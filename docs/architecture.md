@@ -22,3 +22,22 @@ Each tool module registers a `ToolSpec` (id, title, icon, factory) in `fontthing
 ## Threads
 
 A tool never shares a `Font` between threads. The worker opens its own fonts, and the window reads only preview data.
+
+## Look
+
+The theme, style sheet, icons and shared widgets come from Fontvertx 1.2.1 (`gui/`), without its font logic:
+
+| Module | What it holds |
+| --- | --- |
+| `widgets.styles` | Light ("Morbido") and dark ("Ardesia") palettes, sizes, fonts and the application style sheet |
+| `widgets.theme` | Follows the system color scheme while the app runs |
+| `widgets.icons` | Material Symbols from `assets/icons`, tinted with palette tokens, sharp at any scale |
+| `widgets.tooltips`, `widgets.app_style` | Tooltip colors, wrapping and timing; the Fusion-based app style |
+| `widgets.controls` | Scroll bars, elided labels, buttons, spin boxes, combo boxes, folder button, drop zone, file table |
+| `widgets.column_widths`, `widgets.drop_zone_frame` | Column sizing of the file table; the dashed drop-zone frame |
+
+`fontthings.app.appearance` loads the bundled fonts (Inter for the UI, JetBrains Mono for paths and numbers) and applies the style before the window is built. A widget that fixes a color when it is created has a `refresh_theme()` method, which is called after a theme switch.
+
+The Fontvertx modules that hold conversion state (file list, instance tree, run status, log, settings) move with the converter tool.
+
+Bundled assets and their licenses: `assets/fonts/inter` and `assets/fonts/jetbrains_mono` (SIL Open Font License, `OFL.txt` in each folder), `assets/icons` (Material Symbols, Apache License 2.0, see `NOTICE.txt`).

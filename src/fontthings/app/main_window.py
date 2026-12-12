@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from fontthings.app import registry
+from fontthings.widgets.icons import material_icon
 
 SIDEBAR_WIDTH = 200
 SIDEBAR_COLLAPSED_WIDTH = 48
@@ -26,10 +27,12 @@ class Sidebar(QWidget):
     def __init__(self, tools: list[registry.ToolSpec], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("sidebar")
+        # A plain QWidget paints a style sheet background only with this attribute.
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._collapsed = False
         self.toggle_button = QToolButton()
         self.toggle_button.setObjectName("sidebarToggle")
-        self.toggle_button.setText("«")
+        self.toggle_button.setIcon(material_icon("menu_open", "text_muted"))
         self.toggle_button.setToolTip("Collapse the sidebar")
         self.toggle_button.clicked.connect(self.toggle)
         self.list = QListWidget()
@@ -39,11 +42,13 @@ class Sidebar(QWidget):
             item = QListWidgetItem(spec.title)
             item.setData(Qt.ItemDataRole.UserRole, spec.id)
             item.setToolTip(spec.description or spec.title)
+            if spec.icon:
+                item.setIcon(material_icon(spec.icon, "text_secondary", 20))
             self.list.addItem(item)
         self.list.currentItemChanged.connect(self._on_current_changed)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
-        layout.addWidget(self.toggle_button, alignment=Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(self.toggle_button, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.list)
         self.setFixedWidth(SIDEBAR_WIDTH)
 
@@ -55,7 +60,8 @@ class Sidebar(QWidget):
         """Collapse the sidebar to a narrow strip, or expand it."""
         self._collapsed = collapsed
         self.list.setVisible(not collapsed)
-        self.toggle_button.setText("»" if collapsed else "«")
+        icon = "menu" if collapsed else "menu_open"
+        self.toggle_button.setIcon(material_icon(icon, "text_muted"))
         self.toggle_button.setToolTip("Expand the sidebar" if collapsed else "Collapse the sidebar")
         self.setFixedWidth(SIDEBAR_COLLAPSED_WIDTH if collapsed else SIDEBAR_WIDTH)
 
