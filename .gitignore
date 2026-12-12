@@ -1,0 +1,26 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# JetBrains IDEs
+.idea
+
+# Test coverage reports
+.coverage
+htmlcov/
+
+# PyInstaller
+*.spec.bak
+packaging/**/build/
+packaging/**/dist/
+
+# OS files
+.DS_Store
+Thumbs.db
