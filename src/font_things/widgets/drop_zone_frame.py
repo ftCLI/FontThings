@@ -7,7 +7,7 @@ are ordinary labels on top.
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 
-from fontthings.widgets.styles import colors
+from font_things.widgets.styles import colors
 
 ZONE_RADIUS = 14
 BORDER_WIDTH = 1.5

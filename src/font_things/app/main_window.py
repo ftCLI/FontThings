@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from fontthings.app import registry
-from fontthings.widgets.icons import material_icon
+from font_things.app import registry
+from font_things.widgets.icons import material_icon
 
 SIDEBAR_WIDTH = 200
 SIDEBAR_COLLAPSED_WIDTH = 48

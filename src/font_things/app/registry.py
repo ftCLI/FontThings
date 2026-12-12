@@ -3,7 +3,7 @@
 A tool registers an id, a title, an icon name and a factory that builds its widget. The
 widget is built the first time the tool is opened. A tool that is not finished is registered
 with ``hidden=True``: it is left out of release builds and shown only when the environment
-variable ``FONTTHINGS_SHOW_HIDDEN`` is set, so it does not block a release of the others.
+variable ``FONT_THINGS_SHOW_HIDDEN`` is set, so it does not block a release of the others.
 """
 
 import os
@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from PySide6.QtWidgets import QWidget
 
-SHOW_HIDDEN_ENV = "FONTTHINGS_SHOW_HIDDEN"
+SHOW_HIDDEN_ENV = "FONT_THINGS_SHOW_HIDDEN"
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ def unregister(tool_id: str) -> None:
 
 
 def show_hidden() -> bool:
-    """True when the hidden tools are shown (``FONTTHINGS_SHOW_HIDDEN`` is set and not 0)."""
+    """True when the hidden tools are shown (``FONT_THINGS_SHOW_HIDDEN`` is set and not 0)."""
     return os.environ.get(SHOW_HIDDEN_ENV, "") not in ("", "0")
 
 

@@ -20,10 +20,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from fontthings.widgets import controls as widgets_module
-from fontthings.widgets import styles
-from fontthings.widgets.controls import FileTable
-from fontthings.widgets.styles import DARK, LIGHT, Palette, build_stylesheet
+from font_things.widgets import controls as widgets_module
+from font_things.widgets import styles
+from font_things.widgets.controls import FileTable
+from font_things.widgets.styles import DARK, LIGHT, Palette, build_stylesheet
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 INDICATOR_MARKS = ("check", "dash", "dot")
@@ -601,7 +601,7 @@ def test_selected_row_color_is_distinct_from_hover() -> None:
 
 @pytest.mark.parametrize("ratio", [1.0, 1.25, 1.5, 1.75, 2.0])
 def test_step_badge_check_lands_on_whole_pixels(ratio: float) -> None:
-    from fontthings.widgets.controls import STEP_ICON_SIZE, centered_icon_pixels
+    from font_things.widgets.controls import STEP_ICON_SIZE, centered_icon_pixels
 
     icon_px, offset_px = centered_icon_pixels(24, STEP_ICON_SIZE, ratio)
     box_px = round(24 * ratio)
@@ -633,7 +633,7 @@ def test_warning_palette_is_one_amber_family() -> None:
 def test_radius_scale_replaces_single_radius() -> None:
     import inspect
 
-    from fontthings.widgets import styles
+    from font_things.widgets import styles
 
     assert not hasattr(styles, "RADIUS")
     source = (

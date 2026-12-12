@@ -6,18 +6,18 @@ FontThings is one app with several tools, built on [`foundrytools-cli`](https://
 
 | Package | What it holds | May import |
 | --- | --- | --- |
-| `fontthings.app` | Main window, sidebar, tool registry, preferences | PySide6, `fontthings.widgets` |
-| `fontthings.widgets` | Qt widgets that know nothing about fonts: theme, icons, tables, file pickers, log, drop zones | PySide6 and the standard library only |
-| `fontthings.bridge` | Qt code on the library: the worker that runs the batch engine in a thread, forms generated from the operations catalog, font lists from `lib.utils.inspection` | everything except `fontthings.tools` |
-| `fontthings.tools.<tool>` | One tool each: converter, toolbox, assistant… | everything except other tools |
+| `font_things.app` | Main window, sidebar, tool registry, preferences | PySide6, `font_things.widgets` |
+| `font_things.widgets` | Qt widgets that know nothing about fonts: theme, icons, tables, file pickers, log, drop zones | PySide6 and the standard library only |
+| `font_things.bridge` | Qt code on the library: the worker that runs the batch engine in a thread, forms generated from the operations catalog, font lists from `lib.utils.inspection` | everything except `font_things.tools` |
+| `font_things.tools.<tool>` | One tool each: converter, toolbox, assistant… | everything except other tools |
 
 `tests/test_layering.py` checks these rules.
 
 ## Tools
 
-Each tool module registers a `ToolSpec` (id, title, icon, factory) in `fontthings.app.registry`, and is listed in `fontthings.tools.registry_loader.TOOL_MODULES`. A tool's widget is built the first time the tool is opened. A tool that isn't finished is registered with `hidden=True`. It appears only when `FONTTHINGS_SHOW_HIDDEN=1` is set, so it doesn't hold back a release of the others.
+Each tool module registers a `ToolSpec` (id, title, icon, factory) in `font_things.app.registry`, and is listed in `font_things.tools.registry_loader.TOOL_MODULES`. A tool's widget is built the first time the tool is opened. A tool that isn't finished is registered with `hidden=True`. It appears only when `FONT_THINGS_SHOW_HIDDEN=1` is set, so it doesn't hold back a release of the others.
 
-`fontthings --tool <id>` opens a tool at start, and `fontthings --list-tools` lists the ids.
+`font-things --tool <id>` opens a tool at start, and `font-things --list-tools` lists the ids.
 
 ## Threads
 
@@ -36,7 +36,7 @@ The theme, style sheet, icons and shared widgets come from Fontvertx 1.2.1 (`gui
 | `widgets.controls` | Scroll bars, elided labels, buttons, spin boxes, combo boxes, folder button, drop zone, file table |
 | `widgets.column_widths`, `widgets.drop_zone_frame` | Column sizing of the file table; the dashed drop-zone frame |
 
-`fontthings.app.appearance` loads the bundled fonts (Inter for the UI, JetBrains Mono for paths and numbers) and applies the style before the window is built. A widget that fixes a color when it is created has a `refresh_theme()` method, which is called after a theme switch.
+`font_things.app.appearance` loads the bundled fonts (Inter for the UI, JetBrains Mono for paths and numbers) and applies the style before the window is built. A widget that fixes a color when it is created has a `refresh_theme()` method, which is called after a theme switch.
 
 The Fontvertx modules that hold conversion state (file list, instance tree, run status, log, settings) move with the converter tool.
 

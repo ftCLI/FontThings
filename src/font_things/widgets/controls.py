@@ -74,7 +74,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from fontthings.widgets.column_widths import (
+from font_things.widgets.column_widths import (
     FIRST_COLUMN_MIN_WIDTH,
     METRIC_EVENTS,
     OPTIONAL_COLUMN_MAX_WIDTH,
@@ -82,9 +82,9 @@ from fontthings.widgets.column_widths import (
     FillColumnLayout,
     fixed_column_widths,
 )
-from fontthings.widgets.drop_zone_frame import paint_zone_frame
-from fontthings.widgets.icons import material_icon
-from fontthings.widgets.styles import (
+from font_things.widgets.drop_zone_frame import paint_zone_frame
+from font_things.widgets.icons import material_icon
+from font_things.widgets.styles import (
     BUTTON_HEIGHT,
     RADIUS_MD,
     RADIUS_PILL,

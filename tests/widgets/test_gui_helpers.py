@@ -10,11 +10,11 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication
 
-from fontthings.widgets.styles import UI_FONT_FAMILY, mono_family, stylesheet
+from font_things.widgets.styles import UI_FONT_FAMILY, mono_family, stylesheet
 
 
 def test_material_icon_renders_tinted_pixmaps(qapp: QApplication) -> None:
-    from fontthings.widgets.icons import SvgIconEngine, material_icon
+    from font_things.widgets.icons import SvgIconEngine, material_icon
 
     icon = material_icon("visibility", "#123456", 18, disabled_color="#abcdef")
     assert not icon.isNull()

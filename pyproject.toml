@@ -1,5 +1,5 @@
 [project]
-name = "fontthings"
+name = "font-things"
 version = "0.1.0.dev0"
 description = "A desktop app with the font tools of ftCLI: converter, toolbox and assistant."
 readme = "README.md"
@@ -26,7 +26,7 @@ classifiers = [
 ]
 
 [project.gui-scripts]
-fontthings = "fontthings.__main__:main"
+font-things = "font_things.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/ftCLI/FontThings"
@@ -50,7 +50,7 @@ build = ["pyinstaller>=6"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 qt_api = "pyside6"
-addopts = "--cov=fontthings --cov-report=term-missing:skip-covered"
+addopts = "--cov=font_things --cov-report=term-missing:skip-covered"
 
 [tool.ruff]
 target-version = "py312"
@@ -76,4 +76,4 @@ requires = ["uv_build>=0.9,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "fontthings"
+module-name = "font_things"

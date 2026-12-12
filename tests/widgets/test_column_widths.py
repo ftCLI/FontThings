@@ -7,7 +7,7 @@ from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from fontthings.widgets.column_widths import (
+from font_things.widgets.column_widths import (
     FIRST_COLUMN_MIN_WIDTH,
     FORMAT_BADGES,
     OPTIONAL_COLUMN_MAX_WIDTH,
@@ -15,8 +15,8 @@ from fontthings.widgets.column_widths import (
     badge_width,
     upm_width,
 )
-from fontthings.widgets.controls import FileTable
-from fontthings.widgets.styles import LIGHT, build_stylesheet
+from font_things.widgets.controls import FileTable
+from font_things.widgets.styles import LIGHT, build_stylesheet
 
 ROW = ("Name.ttf", "TTF", "TrueType", "16384", "Family", "Style")
 

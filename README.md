@@ -18,8 +18,8 @@ MIT. See [LICENSE](LICENSE).
 
 ```sh
 uv sync --group dev
-uv run fontthings            # or: uv run fontthings --tool <id>
+uv run font-things            # or: uv run font-things --tool <id>
 uv run pytest
 ```
 
-The package layout and its rules are in [docs/architecture.md](docs/architecture.md). The tools that aren't finished yet appear only with `FONTTHINGS_SHOW_HIDDEN=1`.
+The package layout and its rules are in [docs/architecture.md](docs/architecture.md). The tools that aren't finished yet appear only with `FONT_THINGS_SHOW_HIDDEN=1`.

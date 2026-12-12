@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-SRC = Path(__file__).parent.parent / "src" / "fontthings"
+SRC = Path(__file__).parent.parent / "src" / "font_things"
 STDLIB = set(sys.stdlib_module_names)
 QT = {"PySide6", "shiboken6"}
 FONT_LIBS = {"foundrytools_cli", "fontTools"}
@@ -31,20 +31,20 @@ def _files(package: str) -> list[Path]:
 def test_widgets_import_only_qt_and_the_standard_library(path: Path) -> None:
     for name in _imports(path):
         top = name.split(".")[0]
-        assert top in STDLIB | QT or name.startswith("fontthings.widgets"), name
+        assert top in STDLIB | QT or name.startswith("font_things.widgets"), name
 
 
 @pytest.mark.parametrize("path", _files("app"), ids=lambda p: p.name)
 def test_app_does_not_use_the_font_libraries_or_the_tools(path: Path) -> None:
     for name in _imports(path):
         assert name.split(".")[0] not in FONT_LIBS, name
-        assert not name.startswith(("fontthings.tools", "fontthings.bridge")), name
+        assert not name.startswith(("font_things.tools", "font_things.bridge")), name
 
 
 @pytest.mark.parametrize("path", _files("bridge"), ids=lambda p: p.name)
 def test_bridge_does_not_import_the_tools(path: Path) -> None:
     for name in _imports(path):
-        assert not name.startswith("fontthings.tools"), name
+        assert not name.startswith("font_things.tools"), name
 
 
 @pytest.mark.parametrize(
@@ -54,7 +54,7 @@ def test_bridge_does_not_import_the_tools(path: Path) -> None:
 )
 def test_a_tool_does_not_import_another_tool(path: Path) -> None:
     relative = path.relative_to(SRC / "tools")
-    own = "fontthings.tools." + (relative.parts[0].removesuffix(".py"))
+    own = "font_things.tools." + (relative.parts[0].removesuffix(".py"))
     for name in _imports(path):
-        if name.startswith("fontthings.tools."):
+        if name.startswith("font_things.tools."):
             assert name == own or name.startswith(own + "."), name

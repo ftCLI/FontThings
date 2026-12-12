@@ -1656,7 +1656,7 @@ QToolTip {
 
 def _icon_directory() -> Path:
     location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.CacheLocation)
-    base = Path(location) if location else Path(tempfile.gettempdir()) / "fontthings"
+    base = Path(location) if location else Path(tempfile.gettempdir()) / "font-things"
     return base / "icons"
 
 

@@ -12,7 +12,7 @@ from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QWidget
 
-from fontthings.widgets.styles import ITEM_PADDING_LEFT, ITEM_TEXT_MARGIN, chip_font, tabular_font
+from font_things.widgets.styles import ITEM_PADDING_LEFT, ITEM_TEXT_MARGIN, chip_font, tabular_font
 
 # Every badge the Format and Outlines columns can show. Collections show their font count,
 # "TTC (12)": two digits cover real collections (the chip font is monospaced).

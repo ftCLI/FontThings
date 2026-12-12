@@ -4,9 +4,9 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 
-from fontthings.widgets import theme
-from fontthings.widgets.icons import material_icon
-from fontthings.widgets.styles import DARK, LIGHT, resolve_color
+from font_things.widgets import theme
+from font_things.widgets.icons import material_icon
+from font_things.widgets.styles import DARK, LIGHT, resolve_color
 
 
 def _glyph_color(icon_pixmap_image: QImage) -> str:

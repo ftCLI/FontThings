@@ -12,7 +12,7 @@ from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QIconEngine, QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-from fontthings.widgets.styles import ColorToken, resolve_color
+from font_things.widgets.styles import ColorToken, resolve_color
 
 logger = logging.getLogger(__name__)
 

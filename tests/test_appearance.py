@@ -6,9 +6,9 @@ from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from fontthings.app import appearance
-from fontthings.app.main_window import MainWindow
-from fontthings.widgets import styles, theme
+from font_things.app import appearance
+from font_things.app.main_window import MainWindow
+from font_things.widgets import styles, theme
 
 
 def test_bundled_fonts_load(qapp: QApplication) -> None:

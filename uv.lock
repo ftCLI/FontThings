@@ -693,46 +693,7 @@ wheels = [
 ]
 
 [[package]]
-name = "fontmath"
-version = "0.11.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "fonttools" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/f8/a7/4964a541b821325865324dea113646c1806e8280e38095e0b3bc00707b1c/fontmath-0.11.0.tar.gz", hash = "sha256:5d8bfc0e6e898fbf103f1b6c896dd090edf42de40138ee41feb5faddfdbf34d5", size = 32188, upload-time = "2026-12-02T15:22:23.142Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/50/d8/f910a42c4ec14764eaf957d2875d0878d7c14dc98eadaf97cb6d5e0f618d/fontmath-0.11.0-py3-none-any.whl", hash = "sha256:6d2546e91490758788ff36c3617d3bef576cc7ee0ddf999e4a3099257e62a6a4", size = 32848, upload-time = "2026-12-02T15:22:22.384Z" },
-]
-
-[[package]]
-name = "fontparts"
-version = "1.1.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "booleanoperations" },
-    { name = "defcon", extra = ["pens"] },
-    { name = "fontmath" },
-    { name = "fonttools", extra = ["lxml", "unicode"] },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/7d/ea/fd15bcf82ffecf9a947382141da91ab94ef5b6c834b3395db46ee98acf21/fontparts-1.1.2.tar.gz", hash = "sha256:36b0b37433c4c00d9d1f23bd8afe70827b1e9e5a7a7fe46109537880ba327d4d", size = 519657, upload-time = "2026-12-02T19:43:42.405Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e4/18/f065cb27f7ccf7eee1baccb015f8d7e72439c7cd8bede5822dffbfb851c3/fontparts-1.1.2-py3-none-any.whl", hash = "sha256:1002dd599bcf56f8800645cfcd2481af7731dbfd187f71947d62cc43fdb30873", size = 214269, upload-time = "2026-12-02T19:43:40.539Z" },
-]
-
-[[package]]
-name = "fontpens"
-version = "0.4.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "fonttools" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/d2/ad/b9bf945648e5be0136e476b27673c273dba3e8be39a2e82ca9ac3fb06de9/fontpens-0.4.1.tar.gz", hash = "sha256:4987bd820833ac25c1608752de2d95854f7b4247042b9e7e7cd7132ad0f72756", size = 15818, upload-time = "2026-11-11T17:01:38.029Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/de/8b/8a80798892338ffc99f93f7b782958f106368adc4623190bb28332199884/fontpens-0.4.1-py3-none-any.whl", hash = "sha256:827df6c351a1a6434b154507cd5c41c8ec2819ec672c8c9e137f750895c3e0fc", size = 19700, upload-time = "2026-11-11T17:01:36.859Z" },
-]
-
-[[package]]
-name = "fontthings"
+name = "font-things"
 version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
@@ -780,6 +741,45 @@ test = [
     { name = "pytest", specifier = ">=9.0" },
     { name = "pytest-cov", specifier = ">=7.0" },
     { name = "pytest-qt", specifier = ">=4.5" },
+]
+
+[[package]]
+name = "fontmath"
+version = "0.11.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "fonttools" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f8/a7/4964a541b821325865324dea113646c1806e8280e38095e0b3bc00707b1c/fontmath-0.11.0.tar.gz", hash = "sha256:5d8bfc0e6e898fbf103f1b6c896dd090edf42de40138ee41feb5faddfdbf34d5", size = 32188, upload-time = "2026-12-02T15:22:23.142Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/50/d8/f910a42c4ec14764eaf957d2875d0878d7c14dc98eadaf97cb6d5e0f618d/fontmath-0.11.0-py3-none-any.whl", hash = "sha256:6d2546e91490758788ff36c3617d3bef576cc7ee0ddf999e4a3099257e62a6a4", size = 32848, upload-time = "2026-12-02T15:22:22.384Z" },
+]
+
+[[package]]
+name = "fontparts"
+version = "1.1.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "booleanoperations" },
+    { name = "defcon", extra = ["pens"] },
+    { name = "fontmath" },
+    { name = "fonttools", extra = ["lxml", "unicode"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7d/ea/fd15bcf82ffecf9a947382141da91ab94ef5b6c834b3395db46ee98acf21/fontparts-1.1.2.tar.gz", hash = "sha256:36b0b37433c4c00d9d1f23bd8afe70827b1e9e5a7a7fe46109537880ba327d4d", size = 519657, upload-time = "2026-12-02T19:43:42.405Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e4/18/f065cb27f7ccf7eee1baccb015f8d7e72439c7cd8bede5822dffbfb851c3/fontparts-1.1.2-py3-none-any.whl", hash = "sha256:1002dd599bcf56f8800645cfcd2481af7731dbfd187f71947d62cc43fdb30873", size = 214269, upload-time = "2026-12-02T19:43:40.539Z" },
+]
+
+[[package]]
+name = "fontpens"
+version = "0.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "fonttools" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d2/ad/b9bf945648e5be0136e476b27673c273dba3e8be39a2e82ca9ac3fb06de9/fontpens-0.4.1.tar.gz", hash = "sha256:4987bd820833ac25c1608752de2d95854f7b4247042b9e7e7cd7132ad0f72756", size = 15818, upload-time = "2026-11-11T17:01:38.029Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/de/8b/8a80798892338ffc99f93f7b782958f106368adc4623190bb28332199884/fontpens-0.4.1-py3-none-any.whl", hash = "sha256:827df6c351a1a6434b154507cd5c41c8ec2819ec672c8c9e137f750895c3e0fc", size = 19700, upload-time = "2026-11-11T17:01:36.859Z" },
 ]
 
 [[package]]

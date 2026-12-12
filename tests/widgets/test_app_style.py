@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
     QStyleFactory,
 )
 
-from fontthings.widgets import tooltips
-from fontthings.widgets.app_style import AppStyle
+from font_things.widgets import tooltips
+from font_things.widgets.app_style import AppStyle
 
 HINT = QStyle.StyleHint
 

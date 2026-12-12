@@ -3,8 +3,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
-from fontthings import __version__
-from fontthings.app.registry import ToolSpec, register
+from font_things import __version__
+from font_things.app.registry import ToolSpec, register
 
 
 class WelcomePage(QWidget):

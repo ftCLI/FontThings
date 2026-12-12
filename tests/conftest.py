@@ -24,8 +24,8 @@ def qapp() -> QApplication:
 def _light_palette() -> Iterator[None]:
     """Each test ends in the light theme, even one that failed after switching to dark."""
     yield
-    from fontthings.widgets import theme
-    from fontthings.widgets.styles import LIGHT
+    from font_things.widgets import theme
+    from font_things.widgets.styles import LIGHT
 
     theme.apply_palette(LIGHT, None)
 
@@ -51,8 +51,8 @@ def _destroy_qt_widgets() -> Iterator[None]:
 @pytest.fixture
 def app_font(qapp: QApplication) -> Iterator[None]:
     """The application's real fonts (Inter UI, JetBrains Mono), as main() sets them."""
-    from fontthings.app.appearance import app_font as load_app_font
-    from fontthings.app.appearance import mono_family
+    from font_things.app.appearance import app_font as load_app_font
+    from font_things.app.appearance import mono_family
 
     original = qapp.font()
     qapp.setFont(load_app_font())

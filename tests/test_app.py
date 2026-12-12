@@ -4,9 +4,9 @@ import pytest
 from PySide6.QtWidgets import QLabel, QWidget
 from pytestqt.qtbot import QtBot
 
-from fontthings import __main__ as entry
-from fontthings.app import registry
-from fontthings.app.main_window import SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH, MainWindow
+from font_things import __main__ as entry
+from font_things.app import registry
+from font_things.app.main_window import SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH, MainWindow
 
 
 @pytest.fixture

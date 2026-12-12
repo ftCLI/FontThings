@@ -13,8 +13,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
-from fontthings.widgets import icons
-from fontthings.widgets.styles import (
+from font_things.widgets import icons
+from font_things.widgets.styles import (
     DARK,
     LIGHT,
     Palette,
@@ -22,7 +22,7 @@ from fontthings.widgets.styles import (
     set_palette,
     stylesheet,
 )
-from fontthings.widgets.tooltips import install_tooltip_theme
+from font_things.widgets.tooltips import install_tooltip_theme
 
 
 def palette_for(scheme: Qt.ColorScheme) -> Palette:

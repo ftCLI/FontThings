@@ -3,8 +3,8 @@ from __future__ import annotations
 from PySide6.QtGui import QFontMetrics, QPalette, Qt
 from PySide6.QtWidgets import QApplication, QToolTip
 
-from fontthings.widgets import tooltips
-from fontthings.widgets.styles import LIGHT, UI_FONT_FAMILY
+from font_things.widgets import tooltips
+from font_things.widgets.styles import LIGHT, UI_FONT_FAMILY
 
 BACKSLASH = chr(92)
 

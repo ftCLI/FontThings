@@ -15,7 +15,7 @@ from collections.abc import Callable
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPalette
 from PySide6.QtWidgets import QApplication, QToolTip
 
-from fontthings.widgets.styles import colors, ui_font
+from font_things.widgets.styles import colors, ui_font
 
 TOOLTIP_FONT_PIXELS = 12
 TOOLTIP_WRAP_WIDTH = 400  # pixels of text, padding excluded

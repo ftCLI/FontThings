@@ -29,9 +29,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from fontthings.app.appearance import mono_family as _mono_family
-from fontthings.widgets import column_widths
-from fontthings.widgets.controls import (
+from font_things.app.appearance import mono_family as _mono_family
+from font_things.widgets import column_widths
+from font_things.widgets.controls import (
     DROP_ZONE_DRAGGING,
     DROP_ZONE_SCANNING,
     DROP_ZONE_TITLE,
@@ -48,9 +48,9 @@ from fontthings.widgets.controls import (
     accept_local_files,
     dropped_paths,
 )
-from fontthings.widgets.drop_zone_frame import zone_colors
-from fontthings.widgets.icons import material_icon
-from fontthings.widgets.styles import (
+from font_things.widgets.drop_zone_frame import zone_colors
+from font_things.widgets.icons import material_icon
+from font_things.widgets.styles import (
     LIGHT,
     UI_FONT_FAMILY,
     mono_family,

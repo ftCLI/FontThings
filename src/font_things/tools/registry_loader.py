@@ -3,7 +3,7 @@
 import importlib
 
 # The order of the modules is the order of the tools in the sidebar.
-TOOL_MODULES = ("fontthings.tools.welcome",)
+TOOL_MODULES = ("font_things.tools.welcome",)
 
 
 def load_tools() -> None:

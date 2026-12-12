@@ -5,7 +5,7 @@ It changes only a few style hints; everything else comes from the wrapped style.
 
 from PySide6.QtWidgets import QProxyStyle, QStyle
 
-from fontthings.widgets.tooltips import TOOLTIP_FALL_ASLEEP_MS, TOOLTIP_WAKE_UP_MS
+from font_things.widgets.tooltips import TOOLTIP_FALL_ASLEEP_MS, TOOLTIP_WAKE_UP_MS
 
 
 class AppStyle(QProxyStyle):

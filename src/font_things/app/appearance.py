@@ -1,7 +1,7 @@
 """Look of the app: bundled fonts, base style, light/dark palette and tooltips.
 
 Everything here sets up Qt only; the colors and the style sheet live in
-``fontthings.widgets.styles`` so that tools and widgets share them.
+``font_things.widgets.styles`` so that tools and widgets share them.
 """
 
 import ctypes
@@ -13,8 +13,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication, QStyleFactory, QWidget
 
-from fontthings.widgets.app_style import AppStyle
-from fontthings.widgets.styles import (
+from font_things.widgets.app_style import AppStyle
+from font_things.widgets.styles import (
     MONO_FONT_FAMILY,
     UI_FONT_FAMILY,
     set_mono_family,
@@ -22,8 +22,8 @@ from fontthings.widgets.styles import (
     stylesheet,
     ui_font,
 )
-from fontthings.widgets.theme import follow_system_color_scheme, palette_for
-from fontthings.widgets.tooltips import install_tooltip_theme
+from font_things.widgets.theme import follow_system_color_scheme, palette_for
+from font_things.widgets.tooltips import install_tooltip_theme
 
 FONTS = Path(__file__).parent.parent / "assets" / "fonts"
 WINDOWS_APP_ID = "ftCLI.FontThings"
