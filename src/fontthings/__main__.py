@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from fontthings import __version__
 from fontthings.app import registry
+from fontthings.app.appearance import set_windows_app_id, setup_application, style_window
 from fontthings.app.main_window import MainWindow
 from fontthings.tools.registry_loader import load_tools
 
@@ -36,10 +37,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    app = QApplication.instance() or QApplication(sys.argv[:1])
+    set_windows_app_id()
+    existing = QApplication.instance()
+    app = existing if isinstance(existing, QApplication) else QApplication(sys.argv[:1])
     app.setApplicationName("FontThings")
     app.setOrganizationName("ftCLI")
+    setup_application(app)
     window = MainWindow()
+    style_window(app, window)
     if args.tool:
         window.open_tool(args.tool)
     window.show()

@@ -13,15 +13,12 @@ class WelcomePage(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         title = QLabel("FontThings")
-        title.setObjectName("welcomeTitle")
-        font = title.font()
-        font.setPointSizeF(font.pointSizeF() * 2)
-        font.setBold(True)
-        title.setFont(font)
+        title.setObjectName("toolTitle")
         text = QLabel(
             "The font tools of ftCLI in one window. Pick a tool in the sidebar.\n\n"
             f"Version {__version__}"
         )
+        text.setObjectName("hint")
         text.setWordWrap(True)
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
