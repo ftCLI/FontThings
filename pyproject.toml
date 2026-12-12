@@ -1,0 +1,79 @@
+[project]
+name = "fontthings"
+version = "0.1.0.dev0"
+description = "A desktop app with the font tools of ftCLI: converter, toolbox and assistant."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Cesare Gilento", email = "ftCLI@proton.me" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "foundrytools-cli>=3.3,<4",
+    "PySide6-Essentials>=6.12.0",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Text Processing :: Fonts",
+]
+
+[project.gui-scripts]
+fontthings = "fontthings.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/ftCLI/FontThings"
+Issues = "https://github.com/ftCLI/FontThings/issues"
+
+[dependency-groups]
+test = [
+    "pytest>=9.0",
+    "pytest-cov>=7.0",
+    "pytest-qt>=4.5",
+]
+dev = [
+    { include-group = "test" },
+    "ruff>=0.15",
+    "mypy>=1.18",
+    "bandit[toml]>=1.8",
+    "pip-audit>=2.9",
+]
+build = ["pyinstaller>=6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"
+addopts = "--cov=fontthings --cov-report=term-missing:skip-covered"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+warn_unused_configs = true
+check_untyped_defs = true
+ignore_missing_imports = true
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "fontthings"

@@ -13,3 +13,13 @@ All the font logic lives in [`foundrytools-cli`](https://pypi.org/project/foundr
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Development
+
+```sh
+uv sync --group dev
+uv run fontthings            # or: uv run fontthings --tool <id>
+uv run pytest
+```
+
+The package layout and its rules are in [docs/architecture.md](docs/architecture.md). The tools that aren't finished yet appear only with `FONTTHINGS_SHOW_HIDDEN=1`.
