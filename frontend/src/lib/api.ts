@@ -74,7 +74,10 @@ export type InfoColumn = {
   letter: string
   /** A flag that is rarely set: after a divider. */
   rare: boolean
-  kind: "int" | "float" | "text" | "flag" | "choice"
+  /** ``text``: a short code (the vendor ID); ``string``: a name, in a wider column. */
+  kind: "int" | "float" | "text" | "string" | "flag" | "choice"
+  /** The width of the column in pixels; 0: by its kind. */
+  width: number
   /** False for a value that is only recalculated, or only shown. */
   editable: boolean
   /** A flag that can only be set (Regular: setting Italic or Bold clears it). */
@@ -106,7 +109,8 @@ export type InfoParam = {
   help: string
 }
 /** An entry of a menu (Recalculate, Delete, Build…), with the options of its ftcli command. */
-export type InfoOp = { id: string; title: string; command: string; params: InfoParam[] }
+/** A command of a menu; one with a ``preset`` runs with it, without asking for options. */
+export type InfoOp = { id: string; title: string; command: string; params: InfoParam[]; preset?: Record<string, InfoValue> }
 export type InfoRecalc = InfoOp
 /** A record of the name table of a font: the string now and after the edits. */
 export type NameRecord = {
@@ -157,11 +161,12 @@ export type InfoState = {
   columns: InfoColumn[]
   recalcs: InfoRecalc[]
   rows: InfoRow[]
-  /** In the name tab: the font whose records are shown, its records, and the menus. */
+  /** In the name tab: the font whose records are shown, and its records. */
   focus: number | null
   records: NameRecord[] | null
+  /** The commands of the toolbar: ftcli name in the name tab, ftcli cff in the CFF one. */
   menus: NameMenus | null
-  /** A name command can be taken back. */
+  /** A name or CFF command can be taken back. */
   undo: boolean
   /** How many fonts writing changes. */
   edited: number
@@ -236,8 +241,8 @@ export const api = {
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables),
   fixCancel: () => call<FixState>("fix_cancel"),
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
-  infoName: (fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_name", fontIds, op, params),
-  infoNameUndo: () => call<InfoState>("info_name_undo"),
+  infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
+  infoUndo: (tab: string) => call<InfoState>("info_undo", tab),
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),

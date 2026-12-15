@@ -1,6 +1,8 @@
 """
 The Font info tool: the values of the font tables, one row per font, as ``ftcli os2 …`` sets
-them; the records of the ``name`` table (:mod:`font_things.name_records`).
+them; the records of the ``name`` table (:mod:`font_things.name_records`); the names of the
+``CFF`` table, set by the ``ftcli cff`` commands (:mod:`font_things.cff_names`); ``head``, only
+shown.
 
 An edit waits in memory as a call of a foundrytools-cli operation. What each font would get is
 computed on a copy of the font in memory, so the table shows each value now and after writing,
@@ -10,14 +12,16 @@ Writing runs the operations on each font in a fixed order and saves it once.
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from foundrytools_cli.lib.batch import SaveOptions, save_font
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.operations import Level, Param, get_operation
+from foundrytools_cli.lib.operations import Level, Param
 
-from font_things import name_records
+from font_things import cff_names, name_records
+from font_things.cff_names import operation
 
 Json = dict[str, Any]
 Value = int | float | str | bool | None
@@ -32,7 +36,8 @@ class Column:
     name: str
     #: The field of the table that holds the value, shown in the tooltip.
     field: str
-    #: ``int``, ``float``, ``text``, ``flag`` or ``choice``.
+    #: ``int``, ``float``, ``text`` (a short code: the vendor ID, a version), ``string`` (a
+    #: name, in a wider column), ``flag`` or ``choice``.
     kind: str
     read: Callable[[Font], Value]
     #: The operation that sets the value, and its parameter; ``None`` for a value that is only
@@ -48,6 +53,8 @@ class Column:
     letter: str = ""
     #: A flag that is rarely set: shown after the others, past a divider.
     rare: bool = False
+    #: The width of the column in pixels; 0: by its kind.
+    width: int = 0
 
 
 @dataclass(frozen=True)
@@ -475,6 +482,186 @@ POST_GROUPS = (
 )
 
 
+#: The dates of ``head`` count the seconds from 1904.
+EPOCH = datetime(1904, 1, 1, tzinfo=UTC)
+
+
+def _head(read: Callable[[Any], Value]) -> Callable[[Font], Value]:
+    return lambda f: read(f.ttfont["head"])
+
+
+def _date(seconds: int) -> str:
+    try:
+        return (EPOCH + timedelta(seconds=int(seconds))).strftime("%Y-%m-%d %H:%M")
+    except (OverflowError, ValueError):
+        return str(seconds)
+
+
+def _bits(value: int) -> str:
+    return ", ".join(str(bit) for bit in range(16) if value >> bit & 1) or "none"
+
+
+def _mac_style(name: str, bit: int, letter: str, rare: bool = False) -> Column:
+    """A bit of ``head.macStyle``, shown as a letter (Bold and Italic follow fsSelection)."""
+    return Column(
+        f"head.{name.lower()}",
+        name,
+        f"macStyle bit {bit}",
+        "flag",
+        _head(lambda h: bool(h.macStyle >> bit & 1)),
+        letter=letter,
+        rare=rare,
+    )
+
+
+def _head_int(key: str, name: str, attr: str) -> Column:
+    return Column(f"head.{key}", name, attr, "int", _head(lambda h: int(getattr(h, attr))))
+
+
+#: ``head``: only shown, ftcli has no command for it; the edits of the other tabs that change it
+#: (Bold and Italic in OS/2 set macStyle) show in the table.
+HEAD_GROUPS = (
+    Group(
+        "version",
+        "Revision and units",
+        "Revision",
+        "columns",
+        (
+            Column(
+                "head.revision",
+                "Revision",
+                "fontRevision",
+                "text",
+                _head(lambda h: f"{h.fontRevision:.3f}"),
+            ),
+            _head_int("upm", "Units per em", "unitsPerEm"),
+        ),
+    ),
+    Group(
+        "dates",
+        "Dates (UTC)",
+        "Dates",
+        "columns",
+        (
+            Column(
+                "head.created",
+                "Created",
+                "created",
+                "text",
+                _head(lambda h: _date(h.created)),
+                width=164,
+            ),
+            Column(
+                "head.modified",
+                "Modified",
+                "modified",
+                "text",
+                _head(lambda h: _date(h.modified)),
+                width=164,
+            ),
+        ),
+    ),
+    Group(
+        "macstyle",
+        "Style (macStyle)",
+        "Style",
+        "flags",
+        (
+            _mac_style("Bold", 0, "B"),
+            _mac_style("Italic", 1, "I"),
+            _mac_style("Underline", 2, "U", rare=True),
+            _mac_style("Outline", 3, "L", rare=True),
+            _mac_style("Shadow", 4, "S", rare=True),
+            _mac_style("Condensed", 5, "C", rare=True),
+            _mac_style("Extended", 6, "E", rare=True),
+        ),
+    ),
+    Group(
+        "bbox",
+        "Bounding box",
+        "Box",
+        "columns",
+        (
+            _head_int("x-min", "x min", "xMin"),
+            _head_int("y-min", "y min", "yMin"),
+            _head_int("x-max", "x max", "xMax"),
+            _head_int("y-max", "y max", "yMax"),
+        ),
+    ),
+    Group(
+        "other",
+        "Other",
+        "Other",
+        "columns",
+        (
+            _head_int("lowest-ppem", "Lowest PPEM", "lowestRecPPEM"),
+            Column(
+                "head.flags", "Flags", "flags (bits set)", "text", _head(lambda h: _bits(h.flags))
+            ),
+            _head_int("direction", "Direction", "fontDirectionHint"),
+        ),
+    ),
+)
+
+
+def _cff(key: str, option: str, field_: str, width: int) -> Column:
+    """A name of the ``CFF`` table, set by ``ftcli cff set-names``."""
+    return Column(
+        f"cff.{key}",
+        cff_names.TITLES[option],
+        field_,
+        "string",
+        lambda f: cff_names.value(f, option),
+        "cff.set-names",
+        option,
+        width=width,
+    )
+
+
+#: The names of ``CFF``: an edit is a ``cff set-names`` command, as a click on a record of the
+#: name tab is a ``name set-name`` one.
+CFF_GROUPS = (
+    Group(
+        "names",
+        "Names",
+        "Names",
+        "columns",
+        (
+            _cff("font-name", "font_name", "fontNames[0]", 200),
+            _cff("full-name", "full_name", "FullName", 200),
+            _cff("family-name", "family_name", "FamilyName", 180),
+            _cff("weight", "weight", "Weight", 104),
+        ),
+    ),
+    Group(
+        "legal",
+        "Version and legal",
+        "Legal",
+        "columns",
+        (
+            _cff("version", "version", "version", 88),
+            _cff("notice", "notice", "Notice", 240),
+            _cff("copyright", "copyright", "Copyright", 240),
+        ),
+    ),
+    Group(
+        "other",
+        "Other",
+        "Other",
+        "columns",
+        (
+            Column(
+                "cff.unique-id",
+                "Unique ID",
+                "UniqueID",
+                "int",
+                lambda f: cff_names.value(f, "unique_id"),
+            ),
+        ),
+    ),
+)
+
+
 #: The tabs of the tool, in the order of the header, with their groups of columns; the ones
 #: without groups are not built yet.
 GROUPS: dict[str, tuple[Group, ...]] = {
@@ -482,14 +669,17 @@ GROUPS: dict[str, tuple[Group, ...]] = {
     "OS/2": OS2_GROUPS,
     "hhea": HHEA_GROUPS,
     "post": POST_GROUPS,
-    "head": (),
-    "CFF": (),
+    "head": HEAD_GROUPS,
+    "CFF": CFF_GROUPS,
 }
 TABS: dict[str, tuple[Column, ...]] = {
     tab: tuple(c for g in groups for c in g.columns) for tab, groups in GROUPS.items()
 }
 #: The tabs that show the records of a table (one font at a time), not values in columns.
 RECORD_TABS = ("name",)
+#: The commands that wait in the order they were given (and Undo takes back), after the other
+#: edits: ``ftcli name`` and ``ftcli cff``.
+COMMAND_OPS = (*name_records.TITLES, *cff_names.OPERATIONS)
 #: The table each tab needs in a font.
 TABLE_TAGS = {"OS/2": "OS/2", "hhea": "hhea", "post": "post", "head": "head", "CFF": "CFF "}
 #: The ftcli commands of each tab, for the tabs not built yet.
@@ -535,13 +725,14 @@ class FontEdits:
     recalcs: dict[str, Any] = field(default_factory=dict)
     #: The options of the recalculations (``-p``, ``-gn``), used again when writing.
     recalc_params: dict[str, dict[str, Any]] = field(default_factory=dict)
-    #: The ``ftcli name`` commands, in the order they were given, after the other operations
-    #: (the unique ID takes the vendor ID set in OS/2): the number of the action that gave
-    #: each one (for Undo), the operation and its parameters.
-    names: list[tuple[int, str, dict[str, Any]]] = field(default_factory=list)
+    #: The ``ftcli name`` and ``ftcli cff`` commands (:data:`COMMAND_OPS`), in the order they
+    #: were given, after the other operations (the unique ID takes the vendor ID set in OS/2):
+    #: the number of the action that gave each one (for Undo), the operation and its
+    #: parameters.
+    commands: list[tuple[int, str, dict[str, Any]]] = field(default_factory=list)
 
     def __bool__(self) -> bool:
-        return bool(self.params or self.recalcs or self.names)
+        return bool(self.params or self.recalcs or self.commands)
 
     def set_recalc(self, op_id: str, value: Any, params: dict[str, Any]) -> None:
         self.recalcs[op_id] = value
@@ -558,8 +749,12 @@ class FontEdits:
                 yield op_id, self.recalc_params.get(op_id, {})
             elif op_id in self.params:
                 yield op_id, self.params[op_id]
-        for _, op_id, params in self.names:
+        for _, op_id, params in self.commands:
             yield op_id, params
+
+    def changes_cff(self) -> bool:
+        """Whether a command changes the names of the ``CFF`` table."""
+        return any(op_id in cff_names.CHANGE_NAMES for _, op_id, _ in self.commands)
 
 
 def group_json(group: Group) -> Json:
@@ -573,7 +768,7 @@ def group_json(group: Group) -> Json:
 
 
 def column_json(column: Column) -> Json:
-    op = get_operation(column.op) if column.op else None
+    op = operation(column.op) if column.op else None
     param = next(p for p in op.params if p.name == column.param) if op else None
     return {
         "key": column.key,
@@ -582,6 +777,7 @@ def column_json(column: Column) -> Json:
         "letter": column.letter,
         "rare": column.rare,
         "kind": column.kind,
+        "width": column.width,
         "editable": op is not None,
         "set_only": column.set_only,
         "choices": [list(c) for c in column.choices],
@@ -655,7 +851,7 @@ def op_json(op_id: str, title: str) -> Json:
         # The name ID before its string (set-name).
         "params": [
             _param_json(p)
-            for p in sorted(get_operation(op_id).params, key=lambda p: p.name != "name_id")
+            for p in sorted(operation(op_id).params, key=lambda p: p.name != "name_id")
         ],
     }
 
@@ -665,14 +861,36 @@ def recalc_json(op_id: str) -> Json:
     return op_json(op_id, RECALCS[op_id].title)
 
 
-def name_menus_json() -> Json:
-    """The ``ftcli name`` commands of the toolbar of the name tab."""
-    return {
-        "delete": [op_json(o, t) for o, t in name_records.DELETE_MENU],
-        "build": [op_json(o, t) for o, t in name_records.BUILD_MENU],
-        "others": {o: op_json(o, t) for o, t in name_records.OTHERS},
-        "name_ids": {str(k): v for k, v in name_records.NAME_IDS.items()},
-    }
+def menus_json(tab: str) -> Json | None:
+    """
+    The commands of the toolbar of a tab: ``ftcli name`` in the name tab, ``ftcli cff`` in the
+    CFF one. A command with a ``preset`` runs with it, without asking for options.
+    """
+    if tab == "name":
+        return {
+            "delete": [op_json(o, t) for o, t in name_records.DELETE_MENU],
+            "build": [op_json(o, t) for o, t in name_records.BUILD_MENU],
+            "others": {o: op_json(o, t) for o, t in name_records.OTHERS},
+            "name_ids": {str(k): v for k, v in name_records.NAME_IDS.items()},
+        }
+    if tab == "CFF":
+        delete = op_json("cff.del-names", "")
+        return {
+            "delete": [
+                {
+                    **delete,
+                    "title": cff_names.TITLES[option],
+                    "command": f"{delete['command']} --{option.replace('_', '-')}",
+                    "params": [],
+                    "preset": {option: True},
+                }
+                for option in cff_names.DELETE_MENU
+            ],
+            "build": [],
+            "others": {"cff.find-replace": op_json("cff.find-replace", "Find and replace")},
+            "name_ids": {},
+        }
+    return None
 
 
 def check_params(op_id: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -681,12 +899,12 @@ def check_params(op_id: str, params: dict[str, Any]) -> dict[str, Any]:
     of ``find-replace``: an empty one removes the old string.
     """
     given = {k: v for k, v in params.items() if v is not None and (v != "" or k == "new_string")}
-    missing = [p.name for p in get_operation(op_id).params if p.required and p.name not in given]
+    missing = [p.name for p in operation(op_id).params if p.required and p.name not in given]
     if missing:
         label = PARAM_LABELS.get(missing[0], (missing[0],))[0]
         raise ValueError(f"{label}: a value is required.")
     try:
-        return get_operation(op_id).bind(**given)
+        return operation(op_id).bind(**given)
     except Exception as e:
         raise ValueError(str(e).split(": ", 2)[-1]) from e
 
@@ -705,8 +923,10 @@ def check_value(column: Column, value: Any) -> Any:
         )
     if column.set_only and value is not True:
         raise ValueError(f"{column.name} can only be set: set Italic or Bold to clear it.")
+    if column.kind == "string" and not str(value).strip():
+        raise ValueError(f"{column.name} can't be empty: use Delete to remove it.")
     try:
-        return get_operation(column.op).bind(**{column.param: value})[column.param]
+        return operation(column.op).bind(**{column.param: value})[column.param]
     except Exception as e:
         raise ValueError(str(e).split(": ", 2)[-1]) from e
 
@@ -774,7 +994,7 @@ def _run(font: Font, op_id: str, params: dict[str, Any]) -> list[str]:
 
     :raises RuntimeError: If the operation failed.
     """
-    op = get_operation(op_id)
+    op = operation(op_id)
     reason = op.not_applicable_reason(font)
     if reason is not None:
         return [f"{op.name}: {reason}"]
@@ -797,6 +1017,27 @@ class Preview:
     modified: bool
 
 
+def _cff_names(font: Font, edits: FontEdits) -> tuple[Any, ...] | None:
+    """The CFF names of a font that the commands change, before them."""
+    if not edits.changes_cff() or "CFF " not in font.ttfont:
+        return None
+    return cff_names.read(font)
+
+
+def _modified(font: Font, cff: tuple[Any, ...] | None) -> bool:
+    """
+    Whether the operations changed the font: the tables compared with the font as it was read,
+    and the CFF names with ``cff`` (``CFF`` keeps no copy to compare: a command that changed a
+    name, then one that put it back, leave it marked as changed).
+    """
+    if cff is None:
+        return font.is_modified
+    changes = font.changes()
+    if "CFF " in changes and cff_names.read(font) == cff:
+        del changes["CFF "]
+    return bool(changes)
+
+
 def preview(path: Path, tab: str, edits: FontEdits) -> Preview:
     """
     A tab of a font after writing the edits, computed on a copy of the font in memory (the
@@ -804,6 +1045,7 @@ def preview(path: Path, tab: str, edits: FontEdits) -> Preview:
     """
     font = _open(path)
     try:
+        cff = _cff_names(font, edits)
         messages: list[str] = []
         for op_id, params in edits.calls():
             if op_id in edits.recalcs and not RECALCS[op_id].again:
@@ -812,7 +1054,7 @@ def preview(path: Path, tab: str, edits: FontEdits) -> Preview:
                 done = _run(font, op_id, params)
                 if op_id not in edits.recalcs:
                     messages.extend(done)
-        return Preview(_read_tab(font, tab), messages, font.is_modified)
+        return Preview(_read_tab(font, tab), messages, _modified(font, cff))
     finally:
         font.close()
 
@@ -852,6 +1094,7 @@ def write_font(path: Path, edits: FontEdits, options: SaveOptions) -> Json:
         return {"status": "failed", "messages": [f"The font can't be read: {e}"], "out_file": ""}
     messages: list[str] = []
     try:
+        cff = _cff_names(font, edits)
         for op_id, params in edits.calls():
             try:
                 messages.extend(_run(font, op_id, params))
@@ -860,7 +1103,7 @@ def write_font(path: Path, edits: FontEdits, options: SaveOptions) -> Json:
                 return {"status": "failed", "messages": messages, "out_file": ""}
         # The tables compared with the font as it was read: commands that undo each other leave
         # it unchanged.
-        if not font.is_modified:
+        if not _modified(font, cff):
             return {"status": "unchanged", "messages": messages, "out_file": ""}
         out_file = save_font(font, options)
         return {"status": "saved", "messages": messages, "out_file": str(out_file)}

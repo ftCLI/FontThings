@@ -37,7 +37,7 @@ def _wait(app: Api, tab: str = "OS/2") -> dict[str, Any]:
 def test_the_values_of_each_font_are_read(fonts_folder: Path) -> None:
     state = _open(fonts_folder).info_state("OS/2")
     assert [t["id"] for t in state["tabs"]] == ["name", "OS/2", "hhea", "post", "head", "CFF"]
-    assert [t["id"] for t in state["tabs"] if t["built"]] == ["name", "OS/2", "hhea", "post"]
+    assert all(t["built"] for t in state["tabs"])
     keys = [c["key"] for c in state["columns"]]
     assert keys[:4] == ["os2.version", "os2.weight", "os2.width", "os2.vendor"]
     rows = _rows(state)
@@ -317,14 +317,6 @@ def test_nothing_is_written_while_another_tool_writes(
         app.fix_apply(["fix.monospace"], [SOURCE_IT])
     with pytest.raises(RuntimeError, match="Wait for Font info"):
         app.naming("write", [None, [SOURCE_IT]])
-
-
-def test_the_tabs_not_built_yet_have_no_columns(fonts_folder: Path) -> None:
-    state = _open(fonts_folder).info_state("head")
-    assert state["columns"] == []
-    assert state["recalcs"] == []
-    with pytest.raises(ValueError, match="Unknown tab"):
-        _open(fonts_folder).info_state("GSUB")
 
 
 def test_the_operations_run_in_order() -> None:
