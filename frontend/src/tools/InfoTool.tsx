@@ -186,10 +186,10 @@ export function InfoTool(props: {
   }
   const ids = [...selected]
   const isRecalc = (op: string) => state.recalcs.some((x) => x.id === op)
-  /** Run a recalculation or a name command; one with options asks for them first. */
+  /** Run a recalculation or a command; one with options asks for them first. */
   const runOp = (op: InfoOp) => {
     if (op.params.length) setAsking(op)
-    else call(() => (isRecalc(op.id) ? api.infoRecalc(tab, ids, op.id) : api.infoName(ids, op.id)))
+    else call(() => (isRecalc(op.id) ? api.infoRecalc(tab, ids, op.id) : api.infoCommand(tab, ids, op.id, op.preset ?? {})))
   }
   const names = tab === "name"
   const changedCells = names
@@ -199,13 +199,13 @@ export function InfoTool(props: {
   // An edit of a record goes to the checked fonts when the font in focus is one of them.
   const setRecord = (record: NameRecord, value: string) => {
     if (focus === null || !record.set) return
-    call(() => api.infoName(targets(focus), "name.set-name", { ...record.set, name_string: value }))
+    call(() => api.infoCommand(tab, targets(focus), "name.set-name", { ...record.set, name_string: value }))
   }
   const deleteRecord = (record: NameRecord) => {
     if (focus === null || !record.remove) return
-    call(() => api.infoName(targets(focus), "name.del-names", record.remove!))
+    call(() => api.infoCommand(tab, targets(focus), "name.del-names", record.remove!))
   }
-  const scope = ids.length ? `For the ${plural(ids.length, "checked font")}.` : "For all the fonts."
+  const scope = ids.length ? `For the ${plural(ids.length, names ? "checked font" : "selected font")}.` : "For all the fonts."
 
   const toggle = (id: number, shift: boolean) => {
     const next = new Set(selected)
@@ -244,7 +244,7 @@ export function InfoTool(props: {
           undo={state.undo}
           pending={state.pending}
           onRun={runOp}
-          onUndo={() => call(() => api.infoNameUndo())}
+          onUndo={() => call(() => api.infoUndo(tab))}
           onReset={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
         />
       ) : (
@@ -280,6 +280,9 @@ export function InfoTool(props: {
             </div>
           )}
           <div className="flex-1" />
+          {state.menus && (
+            <CommandButtons menus={state.menus} count={ids.length} running={running} undo={state.undo} onRun={runOp} onUndo={() => call(() => api.infoUndo(tab))} />
+          )}
           {state.recalcs.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -360,7 +363,11 @@ export function InfoTool(props: {
         <span className="min-w-0 truncate text-muted-foreground">
           {names
             ? "Click a string to edit it; the commands go to the checked fonts, else to all"
-            : "Click a value to edit it; with fonts selected, the edit goes to all of them"}
+            : tab === "head"
+              ? "Bold and Italic are set in macStyle and fsSelection together; the rest is only shown"
+              : tab === "CFF"
+                ? "Click a name to edit it; with fonts selected, edits and commands go to them"
+                : "Click a value to edit it; with fonts selected, the edit goes to all of them"}
         </span>
         {ids.length > 0 && (
           <span className="flex items-center gap-1 text-muted-foreground">
@@ -390,7 +397,7 @@ export function InfoTool(props: {
         onRun={(params) => {
           const op = asking!.id
           setAsking(null)
-          call(() => (isRecalc(op) ? api.infoRecalc(tab, ids, op, params as Record<string, InfoValue>) : api.infoName(ids, op, params)))
+          call(() => (isRecalc(op) ? api.infoRecalc(tab, ids, op, params as Record<string, InfoValue>) : api.infoCommand(tab, ids, op, params)))
         }}
       />
       <WriteDialog
@@ -434,7 +441,11 @@ const CHIP = 24
 
 /** The width of a column: by the kind of its values, wide enough for its title. */
 const columnWidth = (c: InfoColumn) =>
-  c.kind === "text"
+  c.width
+    ? c.width
+    : c.kind === "string"
+      ? 160
+      : c.kind === "text"
     ? 108
     : c.kind === "choice" && !numeric(c)
       ? 180
@@ -451,7 +462,8 @@ function segmentsOf(state: InfoState, hidden: Set<string>): Segment[] {
         group.kind === "menu"
           ? ["212px"]
           : group.kind === "flags"
-            ? [`${columns.length * CHIP + (columns.length - 1) * 4 + 24 + rare}px`]
+            ? // Wide enough for the title too (two letters are narrower than "Style (macStyle)").
+              [`${Math.max(columns.length * CHIP + (columns.length - 1) * 4 + 24 + rare, Math.ceil(group.title.length * 7.2) + 28)}px`]
             : columns.map((c) => `${columnWidth(c)}px`)
       return { group, columns, widths }
     })
@@ -618,6 +630,19 @@ function FlagChips(props: { columns: InfoColumn[]; row: InfoRow; disabled: boole
             </Fragment>
           )
         const locked = c.set_only && after === true
+        if (!c.editable)
+          return (
+            <Fragment key={c.key}>
+              {dividerBefore(props.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
+              <span
+                data-key={c.key}
+                title={`${c.name} (${c.field}): ${after ? "on" : "off"}${changed ? ` (now ${now ? "on" : "off"})` : ""}`}
+                className={cn("grid size-6 cursor-default place-items-center rounded-[3px] font-mono text-xs font-semibold", chipClass(after === true, changed))}
+              >
+                {c.letter}
+              </span>
+            </Fragment>
+          )
         return (
           <Fragment key={c.key}>
             {dividerBefore(props.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
@@ -730,7 +755,15 @@ function Cell(props: {
   const after = row.after ? (row.after[column.key] ?? null) : now
   const changed = row.after !== null && after !== now
   const mono = column.kind === "text" || numeric(column)
-  const content = changed ? (
+  // A name is too long for "old → new": the new one alone (the old one in the tooltip), or the
+  // old one struck when it is deleted.
+  const content = changed && column.kind === "string" ? (
+    after === null ? (
+      <span className="truncate text-primary line-through">{show(column, now)}</span>
+    ) : (
+      <span className="truncate font-semibold text-primary">{show(column, after)}</span>
+    )
+  ) : changed ? (
     <span className="flex min-w-0 items-center gap-1">
       <span className={cn("truncate text-muted-foreground", mono && "font-mono text-xs")}>{show(column, now, true)}</span>
       <span className="text-muted-foreground">→</span>
@@ -739,7 +772,10 @@ function Cell(props: {
   ) : (
     <span className={cn("truncate", mono && "font-mono text-xs", now === null && "text-muted-foreground")}>{show(column, now)}</span>
   )
-  const editable = column.editable && now !== null && !props.disabled
+  // A name of CFF can be set where the font has none (the full name); the fonts without the
+  // table have no value at all.
+  const hasTable = Object.values(row.values).some((v) => v !== null)
+  const editable = column.editable && (now !== null || (column.kind === "string" && hasTable)) && !props.disabled
   const title = !column.editable
     ? column.recalc
       ? "Recalculated only: use Recalculate"
@@ -796,7 +832,13 @@ function Cell(props: {
 
   if (props.editing) return <EditBox column={column} value={after} className={props.className} onCancel={props.onCancel} onSet={props.onSet} />
   return (
-    <button data-key={column.key} className={cn(props.className, "outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")} title={column.help} onClick={props.onStartEdit}>
+    <button
+      data-key={column.key}
+      className={cn(props.className, "outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
+      // A name may not fit: the whole of it.
+      title={column.kind === "string" ? (changed ? `${show(column, now)} → ${show(column, after)}` : show(column, now)) : column.help}
+      onClick={props.onStartEdit}
+    >
       {content}
     </button>
   )
@@ -823,7 +865,7 @@ function EditBox(props: { column: InfoColumn; value: InfoValue; className: strin
     <div data-key={props.column.key} className={cn(props.className, "px-1")}>
       <input
         autoFocus
-        className="h-7 w-full rounded-sm border border-ring bg-background px-2 text-right font-mono text-xs outline-none"
+        className={cn("h-7 w-full rounded-sm border border-ring bg-background px-2 outline-none", props.column.kind === "string" ? "text-left" : "text-right font-mono text-xs")}
         value={text}
         inputMode={props.column.kind === "int" ? "numeric" : props.column.kind === "float" ? "decimal" : undefined}
         maxLength={props.column.kind === "text" ? 4 : undefined}
@@ -847,9 +889,45 @@ function actionOf(op: InfoOp | null): string {
   if (!op) return ""
   if (op.id.startsWith("name.build")) return "Build"
   if (op.id.startsWith("name.del")) return "Delete"
-  if (op.id === "name.find-replace") return "Replace"
+  if (op.id === "name.find-replace" || op.id === "cff.find-replace") return "Replace"
   if (op.id === "name.set-name") return "Add"
   return "Recalculate"
+}
+
+/** The commands of the CFF tab: ftcli cff find-replace and del-names, on the selected fonts, else on all. */
+function CommandButtons(props: { menus: NonNullable<InfoState["menus"]>; count: number; running: boolean; undo: boolean; onRun: (op: InfoOp) => void; onUndo: () => void }) {
+  const find = props.menus.others["cff.find-replace"]
+  return (
+    <>
+      {find && (
+        <Button variant="outline" size="sm" disabled={props.running} onClick={() => props.onRun(find)}>
+          <Replace /> Find and replace…
+        </Button>
+      )}
+      {props.menus.delete.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" disabled={props.running}>
+              <Trash2 /> Delete <ChevronDown className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+              {props.count ? `From the ${plural(props.count, "selected font")}` : "From all the fonts"}
+            </DropdownMenuLabel>
+            {props.menus.delete.map((op) => (
+              <DropdownMenuItem key={op.title} onSelect={() => props.onRun(op)} title={op.command}>
+                {op.title}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <Button variant="outline" size="sm" disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last command, of this tab or of the name tab">
+        <Undo /> Undo
+      </Button>
+    </>
+  )
 }
 
 /** The commands of the name tab: ftcli name, on the checked fonts, else on all. */
@@ -922,7 +1000,7 @@ function NamesToolbar(props: {
         </DropdownMenu>
       </div>
       <div className="flex-1" />
-      <Button variant="outline" size="sm" disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last name command">
+      <Button variant="outline" size="sm" disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last command, of this tab or of the CFF one">
         <Undo /> Undo
       </Button>
       <Button variant="outline" size="sm" disabled={props.running || !props.pending} onClick={props.onReset} title={props.count ? "Drop the edits of the checked fonts" : "Drop all the edits"}>

@@ -16,7 +16,7 @@ from typing import Any, Literal
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
 
-from font_things import __version__, info, name_records
+from font_things import __version__, cff_names, info, name_records
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.info import FontEdits
@@ -478,8 +478,8 @@ class Api:
             "rows": rows,
             "focus": focus if records else None,
             "records": focused,
-            "menus": info.name_menus_json() if records else None,
-            "undo": any(e.names for e in edits.values()),
+            "menus": info.menus_json(tab),
+            "undo": any(e.commands for e in edits.values()),
             # The fonts that writing changes, and those with edits (for Reset): commands that
             # change nothing count only in ``pending``.
             "edited": sum(1 for row in rows if row["modified"]),
@@ -497,6 +497,11 @@ class Api:
         if column is None:
             raise ValueError(f"No column {key} in {tab}.")
         value = info.check_value(column, value)
+        if column.op in info.COMMAND_OPS:
+            # A name of CFF: a command, after the ones given before.
+            if not font_ids:
+                raise ValueError("No font to edit.")
+            return self.info_command(tab, font_ids, column.op, {column.param or "": value})
         with self._lock:
             ws = self._require()
             self._check_info_idle()
@@ -546,39 +551,49 @@ class Api:
             self._info_job = Job("recalc", fonts, work, done).start()
         return self.info_state(tab)
 
-    def info_name(self, font_ids: list[int], op_id: str, params: Json | None = None) -> Json:
+    def info_command(
+        self, tab: str, font_ids: list[int], op_id: str, params: Json | None = None
+    ) -> Json:
         """
-        Give an ``ftcli name`` command to the fonts (all of them when ``font_ids`` is empty), with
-        its options: an edit that waits to be written, after the ones given before.
+        Give an ``ftcli name`` or ``ftcli cff`` command to the fonts (all of them when
+        ``font_ids`` is empty), with its options: an edit that waits to be written, after the
+        ones given before. The ``cff`` commands go only to the static PostScript fonts.
         """
-        if op_id not in name_records.TITLES:
-            raise ValueError(f"Unknown name command: {op_id}")
+        if op_id not in info.COMMAND_OPS:
+            raise ValueError(f"Unknown command: {op_id}")
         options = info.check_params(op_id, params or {})
         with self._lock:
             ws = self._require()
             self._check_info_idle()
-            ids = sorted(set(font_ids)) if font_ids else range(len(ws.fonts))
+            ids = [
+                i
+                for i in (sorted(set(font_ids)) if font_ids else range(len(ws.fonts)))
+                if 0 <= i < len(ws.fonts)
+            ]
+            if op_id in cff_names.OPERATIONS:
+                ids = [i for i in ids if _has_cff_names(ws.fonts[i])]
+                if not ids:
+                    raise ValueError("No font with CFF names: only static .otf fonts have them.")
             self._info_action += 1
             for i in ids:
-                if 0 <= i < len(ws.fonts):
-                    edits = self._info_edits.setdefault(i, FontEdits())
-                    edits.names.append((self._info_action, op_id, options))
-                    self._info_changed(i)
-        return self.info_state("name")
+                edits = self._info_edits.setdefault(i, FontEdits())
+                edits.commands.append((self._info_action, op_id, options))
+                self._info_changed(i)
+        return self.info_state(tab)
 
-    def info_name_undo(self) -> Json:
-        """Take back the last name command, from all the fonts it was given to."""
+    def info_undo(self, tab: str) -> Json:
+        """Take back the last name or CFF command, from all the fonts it was given to."""
         with self._lock:
             self._require()
             self._check_info_idle()
-            last = max((n[0] for e in self._info_edits.values() for n in e.names), default=None)
+            last = max((n[0] for e in self._info_edits.values() for n in e.commands), default=None)
             if last is None:
-                raise ValueError("No name command to undo.")
+                raise ValueError("No command to undo.")
             for i, edits in list(self._info_edits.items()):
-                if any(n[0] == last for n in edits.names):
-                    edits.names = [n for n in edits.names if n[0] != last]
+                if any(n[0] == last for n in edits.commands):
+                    edits.commands = [n for n in edits.commands if n[0] != last]
                     self._info_changed(i)
-        return self.info_state("name")
+        return self.info_state(tab)
 
     def info_reset(self, tab: str, font_ids: list[int] | None = None) -> Json:
         """Drop the edits of the fonts (all of them when ``font_ids`` is empty)."""
@@ -831,6 +846,11 @@ def _stamp(path: Path) -> Stamp:
     except OSError:
         return (0, -1)
     return (st.st_mtime_ns, st.st_size)
+
+
+def _has_cff_names(entry: FontFile) -> bool:
+    """A static PostScript font: its CFF table has names (CFF2, of variable fonts, has none)."""
+    return entry.outlines == "PostScript" and not entry.variable
 
 
 def _info_columns(tab: str) -> tuple[info.Column, ...]:
