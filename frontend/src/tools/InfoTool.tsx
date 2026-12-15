@@ -1,13 +1,15 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { Check, ChevronDown, RefreshCw, Search, Square, TriangleAlert, Undo2, X } from "lucide-react"
+import { Check, ChevronDown, Hammer, Plus, RefreshCw, Replace, Search, Square, Trash2, TriangleAlert, Undo, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { api, isBrowserMode, type Folder, type InfoColumn, type InfoGroup, type InfoRecalc, type InfoRow, type InfoState, type InfoValue } from "@/lib/api"
+import { api, isBrowserMode, type Folder, type InfoColumn, type InfoGroup, type InfoOp, type InfoRow, type InfoState, type InfoValue, type NameRecord } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { NamesView } from "./info/NamesView"
+import { OpDialog } from "./info/OpDialog"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.info.${key}`)
 const store = (key: string, value: string) => localStorage.setItem(`fontthings.info.${key}`, value)
@@ -58,8 +60,17 @@ export function InfoTool(props: {
   const anchor = useRef<number | null>(null)
   const [editing, setEditing] = useState<{ id: number; key: string } | null>(null)
   const [writeOpen, setWriteOpen] = useState(false)
-  /** A recalculation with options waits for them in a dialog. */
-  const [asking, setAsking] = useState<InfoRecalc | null>(null)
+  /** A recalculation or a name command with options waits for them in a dialog. */
+  const [asking, setAsking] = useState<InfoOp | null>(null)
+  // The name tab: the font whose records are shown.
+  const [focus, setFocus] = useState<number | null>(null)
+  const focusOf = useRef<{ tab: string; focus: number | null }>({ tab, focus })
+  focusOf.current = { tab, focus }
+  /** The state of the tab, with the records of the font in focus in the name tab. */
+  const fetchState = useCallback(() => {
+    const { tab: t, focus: f } = focusOf.current
+    return api.infoState(t, t === "name" ? f : null)
+  }, [])
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null)
   useEffect(() => {
     if (!toast || toast.error) return
@@ -67,20 +78,26 @@ export function InfoTool(props: {
     return () => clearTimeout(t)
   }, [toast])
 
-  const call = useCallback(async (action: () => Promise<InfoState>) => {
-    try {
-      setState(await action())
-    } catch (e) {
-      setToast({ text: message(e), error: true })
-    }
-  }, [])
+  const call = useCallback(
+    async (action: () => Promise<InfoState>) => {
+      try {
+        const s = await action()
+        // The actions answer without the records of the name tab: ask for them.
+        setState(s.tab === "name" && focusOf.current.focus !== null ? await fetchState() : s)
+      } catch (e) {
+        setToast({ text: message(e), error: true })
+      }
+    },
+    [fetchState],
+  )
 
   // The values of the tab, read again when the fonts of the folder change.
   useEffect(() => {
-    call(() => api.infoState(tab))
-  }, [call, tab, folder.path, folder.fonts])
+    call(fetchState)
+  }, [call, fetchState, tab, focus, folder.path, folder.fonts])
   useEffect(() => {
     setSelected(new Set())
+    setFocus(null)
   }, [folder.path])
 
   // While a recalculation or a write runs, ask how far it is; when a write ends, say how it went.
@@ -89,7 +106,7 @@ export function InfoTool(props: {
     if (!running) return
     const timer = setInterval(async () => {
       try {
-        const s = await api.infoState(tab)
+        const s = await fetchState()
         setState(s)
         if (s.job?.running) return
         onChanged()
@@ -104,7 +121,7 @@ export function InfoTool(props: {
       }
     }, 250)
     return () => clearInterval(timer)
-  }, [running, tab, onChanged, onShowLog])
+  }, [running, fetchState, onChanged, onShowLog])
 
   const columns = useMemo(() => state?.columns ?? [], [state])
   const rows = useMemo(() => {
@@ -112,6 +129,11 @@ export function InfoTool(props: {
     const all = (state?.rows ?? []).filter((r) => !q || r.file.toLowerCase().includes(q) || r.family.toLowerCase().includes(q))
     return grouped ? [...all].sort((a, b) => a.family.localeCompare(b.family) || a.file.localeCompare(b.file)) : all
   }, [state, filter, grouped])
+
+  // The name tab shows the records of one font: the first one until another is clicked.
+  useEffect(() => {
+    if (tab === "name" && rows.length && (focus === null || !rows.some((r) => r.id === focus))) setFocus(rows[0].id)
+  }, [tab, rows, focus])
 
   const nav =
     props.nav &&
@@ -163,13 +185,27 @@ export function InfoTool(props: {
     call(() => api.infoEdit(tab, targets(row.id), column.key, value))
   }
   const ids = [...selected]
-  const recalculate = (op: string) => {
-    const r = state.recalcs.find((x) => x.id === op)
-    if (r && r.params.length) setAsking(r)
-    else call(() => api.infoRecalc(tab, ids, op))
+  const isRecalc = (op: string) => state.recalcs.some((x) => x.id === op)
+  /** Run a recalculation or a name command; one with options asks for them first. */
+  const runOp = (op: InfoOp) => {
+    if (op.params.length) setAsking(op)
+    else call(() => (isRecalc(op.id) ? api.infoRecalc(tab, ids, op.id) : api.infoName(ids, op.id)))
   }
-  const changedCells = state.rows.reduce((n, r) => n + (r.after ? columns.filter((c) => r.after![c.key] !== r.values[c.key]).length : 0), 0)
-  const changedFonts = state.rows.filter((r) => r.after && columns.some((c) => r.after![c.key] !== r.values[c.key])).length
+  const names = tab === "name"
+  const changedCells = names
+    ? state.rows.reduce((n, r) => n + (r.changes ?? 0), 0)
+    : state.rows.reduce((n, r) => n + (r.after ? columns.filter((c) => r.after![c.key] !== r.values[c.key]).length : 0), 0)
+  const changedFonts = names ? state.rows.filter((r) => r.changes).length : state.rows.filter((r) => r.after && columns.some((c) => r.after![c.key] !== r.values[c.key])).length
+  // An edit of a record goes to the checked fonts when the font in focus is one of them.
+  const setRecord = (record: NameRecord, value: string) => {
+    if (focus === null || !record.set) return
+    call(() => api.infoName(targets(focus), "name.set-name", { ...record.set, name_string: value }))
+  }
+  const deleteRecord = (record: NameRecord) => {
+    if (focus === null || !record.remove) return
+    call(() => api.infoName(targets(focus), "name.del-names", record.remove!))
+  }
+  const scope = ids.length ? `For the ${plural(ids.length, "checked font")}.` : "For all the fonts."
 
   const toggle = (id: number, shift: boolean) => {
     const next = new Set(selected)
@@ -198,68 +234,83 @@ export function InfoTool(props: {
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {nav}
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <div className="relative w-48 min-w-28 shrink">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file or family" className="h-8 pl-8" />
-        </div>
-        <Button variant={grouped ? "selected" : "outline"} size="sm" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
-          Group by family
-        </Button>
-        {state.groups.length > 1 && (
-          <div className="ml-2 flex shrink-0 items-center gap-2">
-            <span className="text-muted-foreground">Show</span>
-            <div className="flex" role="group" aria-label="Groups of columns">
-              {state.groups.map((g, i) => {
-                const on = !hidden.has(g.id)
-                return (
-                  <Button
-                    key={g.id}
-                    variant={on ? "selected" : "outline"}
-                    size="sm"
-                    aria-pressed={on}
-                    className={cn("rounded-none", i === 0 && "rounded-l-sm", i === state.groups.length - 1 && "rounded-r-sm", i > 0 && "-ml-px")}
-                    onClick={() => toggleGroup(g.id)}
-                    title={`${on ? "Hide" : "Show"} ${g.title}`}
-                  >
-                    {g.button}
-                  </Button>
-                )
-              })}
-            </div>
+      {names && state.menus ? (
+        <NamesToolbar
+          menus={state.menus}
+          filter={filter}
+          setFilter={setFilter}
+          count={ids.length}
+          running={running}
+          undo={state.undo}
+          pending={state.pending}
+          onRun={runOp}
+          onUndo={() => call(() => api.infoNameUndo())}
+          onReset={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
+        />
+      ) : (
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <div className="relative w-48 min-w-28 shrink">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file or family" className="h-8 pl-8" />
           </div>
-        )}
-        <div className="flex-1" />
-        {state.recalcs.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" disabled={running}>
-                <RefreshCw /> Recalculate <ChevronDown className="text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-                {ids.length ? `For the ${plural(ids.length, "selected font")}` : "For all the fonts"}
-              </DropdownMenuLabel>
-              {state.recalcs.map((r) => (
-                <DropdownMenuItem key={r.id} onSelect={() => recalculate(r.id)}>
-                  {r.title}
-                  {r.params.length > 0 && "…"}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={running || !state.edited}
-          onClick={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
-          title={ids.length ? "Drop the edits of the selected fonts" : "Drop all the edits"}
-        >
-          <Undo2 /> Reset
-        </Button>
-      </div>
+          <Button variant={grouped ? "selected" : "outline"} size="sm" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+            Group by family
+          </Button>
+          {state.groups.length > 1 && (
+            <div className="ml-2 flex shrink-0 items-center gap-2">
+              <span className="text-muted-foreground">Show</span>
+              <div className="flex" role="group" aria-label="Groups of columns">
+                {state.groups.map((g, i) => {
+                  const on = !hidden.has(g.id)
+                  return (
+                    <Button
+                      key={g.id}
+                      variant={on ? "selected" : "outline"}
+                      size="sm"
+                      aria-pressed={on}
+                      className={cn("rounded-none", i === 0 && "rounded-l-sm", i === state.groups.length - 1 && "rounded-r-sm", i > 0 && "-ml-px")}
+                      onClick={() => toggleGroup(g.id)}
+                      title={`${on ? "Hide" : "Show"} ${g.title}`}
+                    >
+                      {g.button}
+                    </Button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          <div className="flex-1" />
+          {state.recalcs.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" disabled={running}>
+                  <RefreshCw /> Recalculate <ChevronDown className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+                  {ids.length ? `For the ${plural(ids.length, "selected font")}` : "For all the fonts"}
+                </DropdownMenuLabel>
+                {state.recalcs.map((r) => (
+                  <DropdownMenuItem key={r.id} onSelect={() => runOp(r)}>
+                    {r.title}
+                    {r.params.length > 0 && "…"}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={running || !state.pending}
+            onClick={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
+            title={ids.length ? "Drop the edits of the selected fonts" : "Drop all the edits"}
+          >
+            <Undo2 /> Reset
+          </Button>
+        </div>
+      )}
       {state.job?.running && (
         <div className="flex h-9 shrink-0 items-center gap-3 border-b px-4">
           <span className="shrink-0">{state.job.kind === "write" ? "Writing" : "Recalculating"}…</span>
@@ -275,6 +326,21 @@ export function InfoTool(props: {
         </div>
       )}
 
+      {names ? (
+        <NamesView
+          rows={rows}
+          grouped={grouped}
+          selected={selected}
+          focus={focus}
+          records={state.records}
+          disabled={running}
+          onFocus={setFocus}
+          onToggle={toggle}
+          onSetMany={setMany}
+          onSet={setRecord}
+          onDelete={deleteRecord}
+        />
+      ) : (
       <Table
         state={state}
         rows={rows}
@@ -288,9 +354,14 @@ export function InfoTool(props: {
         onSetMany={setMany}
         onSet={edit}
       />
+      )}
 
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        <span className="min-w-0 truncate text-muted-foreground">Click a value to edit it; with fonts selected, the edit goes to all of them</span>
+        <span className="min-w-0 truncate text-muted-foreground">
+          {names
+            ? "Click a string to edit it; the commands go to the checked fonts, else to all"
+            : "Click a value to edit it; with fonts selected, the edit goes to all of them"}
+        </span>
         {ids.length > 0 && (
           <span className="flex items-center gap-1 text-muted-foreground">
             {plural(ids.length, "font")} selected
@@ -300,7 +371,7 @@ export function InfoTool(props: {
           </span>
         )}
         <span className="text-muted-foreground">
-          {changedCells ? `${plural(changedCells, "value")} changed in ${plural(changedFonts, "font")}` : "No changes"}
+          {changedCells ? `${plural(changedCells, names ? "name" : "value")} changed in ${plural(changedFonts, "font")}` : state.edited ? "No changes in this table" : "No changes"}
         </span>
         <div className="flex-1" />
         <Button disabled={running || !state.edited} onClick={() => setWriteOpen(true)}>
@@ -308,14 +379,18 @@ export function InfoTool(props: {
         </Button>
       </footer>
 
-      <RecalcDialog
-        recalc={asking}
-        count={ids.length}
+      <OpDialog
+        op={asking}
+        title={asking && isRecalc(asking.id) ? `Recalculate ${asking.title}` : undefined}
+        scope={scope}
+        action={actionOf(asking)}
+        icon={asking && isRecalc(asking.id) ? <RefreshCw /> : undefined}
+        nameIds={state.menus?.name_ids}
         onClose={() => setAsking(null)}
         onRun={(params) => {
           const op = asking!.id
           setAsking(null)
-          call(() => api.infoRecalc(tab, ids, op, params))
+          call(() => (isRecalc(op) ? api.infoRecalc(tab, ids, op, params as Record<string, InfoValue>) : api.infoName(ids, op, params)))
         }}
       />
       <WriteDialog
@@ -767,66 +842,95 @@ function EditBox(props: { column: InfoColumn; value: InfoValue; className: strin
   )
 }
 
-/** The options of a recalculation, as the ftcli command has them (``-p``, ``-gn``). */
-function RecalcDialog(props: { recalc: InfoRecalc | null; count: number; onClose: () => void; onRun: (params: Record<string, InfoValue>) => void }) {
-  const [values, setValues] = useState<Record<string, string>>({})
-  useEffect(() => {
-    if (props.recalc) setValues(Object.fromEntries(props.recalc.params.map((p) => [p.name, p.default === null ? "" : String(p.default)])))
-  }, [props.recalc])
-  const r = props.recalc
-  const run = () => {
-    if (!r) return
-    const params: Record<string, InfoValue> = {}
-    for (const p of r.params) {
-      const t = (values[p.name] ?? "").trim().replace(",", ".")
-      if (!t) continue
-      params[p.name] = p.kind === "text" ? t : Number(t)
-    }
-    props.onRun(params)
-  }
-  return (
-    <Dialog open={r !== null} onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Recalculate {r?.title}</DialogTitle>
-          <DialogDescription>{props.count ? `For the ${plural(props.count, "selected font")}.` : "For all the fonts."} The result waits until Write.</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4">
-          {r?.params.map((p) => (
-            <label key={p.name} className="grid gap-1.5">
-              <span className="flex items-baseline gap-2">
-                <span className="font-medium">{p.name === "glyph_name" ? "Glyph" : p.name === "percentage" ? "Minimum coverage (%)" : p.name}</span>
-                <code className="font-mono text-xs text-muted-foreground">{p.flag}</code>
-              </span>
-              <Input
-                autoFocus
-                className="h-8 w-48 font-mono text-xs"
-                value={values[p.name] ?? ""}
-                placeholder={p.kind === "text" ? "None: the flat height" : undefined}
-                inputMode={p.kind === "text" ? undefined : "decimal"}
-                onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
-                onKeyDown={(e) => e.key === "Enter" && run()}
-              />
-              <span className="text-xs text-muted-foreground">
-                {p.help}
-                {p.min !== null && p.max !== null && ` From ${p.min} to ${p.max}.`}
-              </span>
-            </label>
-          ))}
-        </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
-          <Button onClick={run}>
-            <RefreshCw /> Recalculate
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
+/** The label of the button that runs a command of a dialog. */
+function actionOf(op: InfoOp | null): string {
+  if (!op) return ""
+  if (op.id.startsWith("name.build")) return "Build"
+  if (op.id.startsWith("name.del")) return "Delete"
+  if (op.id === "name.find-replace") return "Replace"
+  if (op.id === "name.set-name") return "Add"
+  return "Recalculate"
 }
 
+/** The commands of the name tab: ftcli name, on the checked fonts, else on all. */
+function NamesToolbar(props: {
+  menus: NonNullable<InfoState["menus"]>
+  filter: string
+  setFilter: (value: string) => void
+  count: number
+  running: boolean
+  undo: boolean
+  pending: number
+  onRun: (op: InfoOp) => void
+  onUndo: () => void
+  onReset: () => void
+}) {
+  const { menus } = props
+  const label = (
+    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+      {props.count ? `For the ${plural(props.count, "checked font")}` : "For all the fonts"}
+    </DropdownMenuLabel>
+  )
+  const others = (id: string) => menus.others[id]
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div className="relative w-64 min-w-28 shrink">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={props.filter} onChange={(e) => props.setFilter(e.target.value)} placeholder="Filter by file or family" className="h-8 pl-8" />
+      </div>
+      <div className="ml-2 flex shrink-0 items-center gap-2">
+        <Button variant="outline" size="sm" disabled={props.running} onClick={() => props.onRun(others("name.set-name"))}>
+          <Plus /> Add name…
+        </Button>
+        <Button variant="outline" size="sm" disabled={props.running} onClick={() => props.onRun(others("name.find-replace"))}>
+          <Replace /> Find and replace…
+        </Button>
+        <Button variant="outline" size="sm" disabled={props.running} onClick={() => props.onRun(others("name.strip-names"))} title="Remove the spaces at the start and end of the names">
+          Strip spaces
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" disabled={props.running}>
+              <Trash2 /> Delete <ChevronDown className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {label}
+            {menus.delete.map((op) => (
+              <DropdownMenuItem key={op.id} onSelect={() => props.onRun(op)}>
+                {op.title}
+                {op.params.length > 0 && "…"}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" disabled={props.running}>
+              <Hammer /> Build <ChevronDown className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {label}
+            {menus.build.map((op) => (
+              <DropdownMenuItem key={op.id} onSelect={() => props.onRun(op)}>
+                {op.title}
+                {op.params.length > 0 && "…"}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="flex-1" />
+      <Button variant="outline" size="sm" disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last name command">
+        <Undo /> Undo
+      </Button>
+      <Button variant="outline" size="sm" disabled={props.running || !props.pending} onClick={props.onReset} title={props.count ? "Drop the edits of the checked fonts" : "Drop all the edits"}>
+        <Undo2 /> Reset
+      </Button>
+    </div>
+  )
+}
 
 /** Where the edited fonts go: over the fonts, or copies in a folder. */
 function WriteDialog(props: {

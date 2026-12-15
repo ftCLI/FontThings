@@ -37,7 +37,7 @@ def _wait(app: Api, tab: str = "OS/2") -> dict[str, Any]:
 def test_the_values_of_each_font_are_read(fonts_folder: Path) -> None:
     state = _open(fonts_folder).info_state("OS/2")
     assert [t["id"] for t in state["tabs"]] == ["name", "OS/2", "hhea", "post", "head", "CFF"]
-    assert [t["id"] for t in state["tabs"] if t["built"]] == ["OS/2", "hhea", "post"]
+    assert [t["id"] for t in state["tabs"] if t["built"]] == ["name", "OS/2", "hhea", "post"]
     keys = [c["key"] for c in state["columns"]]
     assert keys[:4] == ["os2.version", "os2.weight", "os2.width", "os2.vendor"]
     rows = _rows(state)
