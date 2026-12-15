@@ -364,7 +364,7 @@ export function InfoTool(props: {
           {names
             ? "Click a string to edit it; the commands go to the checked fonts, else to all"
             : tab === "head"
-              ? "Only shown: ftcli has no head command; Bold and Italic in OS/2 set macStyle"
+              ? "Bold and Italic are set in macStyle and fsSelection together; the rest is only shown"
               : tab === "CFF"
                 ? "Click a name to edit it; with fonts selected, edits and commands go to them"
                 : "Click a value to edit it; with fonts selected, the edit goes to all of them"}
@@ -462,7 +462,8 @@ function segmentsOf(state: InfoState, hidden: Set<string>): Segment[] {
         group.kind === "menu"
           ? ["212px"]
           : group.kind === "flags"
-            ? [`${columns.length * CHIP + (columns.length - 1) * 4 + 24 + rare}px`]
+            ? // Wide enough for the title too (two letters are narrower than "Style (macStyle)").
+              [`${Math.max(columns.length * CHIP + (columns.length - 1) * 4 + 24 + rare, Math.ceil(group.title.length * 7.2) + 28)}px`]
             : columns.map((c) => `${columnWidth(c)}px`)
       return { group, columns, widths }
     })

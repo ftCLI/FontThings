@@ -501,16 +501,22 @@ def _bits(value: int) -> str:
     return ", ".join(str(bit) for bit in range(16) if value >> bit & 1) or "none"
 
 
-def _mac_style(name: str, bit: int, letter: str, rare: bool = False) -> Column:
-    """A bit of ``head.macStyle``, shown as a letter (Bold and Italic follow fsSelection)."""
+def _mac_style(name: str, param: str, bit: int, fs_bit: int, letter: str) -> Column:
+    """
+    Bold or Italic in ``head.macStyle``: set with the fsSelection flag of OS/2, as the OS/2 tab
+    does (``os2.fsselection`` keeps the two fields and the Regular bit consistent). The other
+    bits (underline, outline, shadow, condensed, extended) are not shown: no command sets them,
+    and the applications of today ignore them.
+    """
     return Column(
-        f"head.{name.lower()}",
+        f"head.{param}",
         name,
-        f"macStyle bit {bit}",
+        f"macStyle bit {bit}, with fsSelection bit {fs_bit}",
         "flag",
         _head(lambda h: bool(h.macStyle >> bit & 1)),
+        "os2.fsselection",
+        param,
         letter=letter,
-        rare=rare,
     )
 
 
@@ -518,8 +524,8 @@ def _head_int(key: str, name: str, attr: str) -> Column:
     return Column(f"head.{key}", name, attr, "int", _head(lambda h: int(getattr(h, attr))))
 
 
-#: ``head``: only shown, ftcli has no command for it; the edits of the other tabs that change it
-#: (Bold and Italic in OS/2 set macStyle) show in the table.
+#: ``head``: ftcli has no command for it. Bold and Italic are set as in OS/2, in both tables;
+#: the rest is only shown.
 HEAD_GROUPS = (
     Group(
         "version",
@@ -567,13 +573,8 @@ HEAD_GROUPS = (
         "Style",
         "flags",
         (
-            _mac_style("Bold", 0, "B"),
-            _mac_style("Italic", 1, "I"),
-            _mac_style("Underline", 2, "U", rare=True),
-            _mac_style("Outline", 3, "L", rare=True),
-            _mac_style("Shadow", 4, "S", rare=True),
-            _mac_style("Condensed", 5, "C", rare=True),
-            _mac_style("Extended", 6, "E", rare=True),
+            _mac_style("Bold", "bold", 0, 5, "B"),
+            _mac_style("Italic", "italic", 1, 0, "I"),
         ),
     ),
     Group(

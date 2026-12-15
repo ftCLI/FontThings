@@ -54,15 +54,34 @@ def test_head_is_shown_with_the_changes_of_the_other_tabs(fonts_folder: Path) ->
     assert (italic["head.revision"], italic["head.upm"]) == ("3.052", 1000)
     assert (italic["head.italic"], italic["head.bold"]) == (True, False)
     assert italic["head.created"].startswith("2023-")
-    assert not any(c["editable"] for c in state["columns"])
+    assert {c["key"] for c in state["columns"] if c["editable"]} == {"head.bold", "head.italic"}
     with pytest.raises(ValueError, match="only shown"):
-        app.info_edit("head", [SOURCE_IT], "head.bold", True)
+        app.info_edit("head", [SOURCE_IT], "head.upm", 2048)
 
     # Bold in OS/2 sets macStyle too.
     app.info_edit("OS/2", [SOURCE_IT], "os2.bold", True)
     state = app.info_state("head")
     assert _after(state, SOURCE_IT, "head.bold") is True
     assert state["edited"] == 1
+    # The same edit: taken back from head.
+    assert app.info_edit("head", [SOURCE_IT], "head.bold", False)["edited"] == 0
+
+
+def test_bold_and_italic_set_in_head_go_to_os2_too(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("head", [SOURCE_REGULAR], "head.italic", True)
+    os2 = app.info_state("OS/2")
+    assert (
+        _after(os2, SOURCE_REGULAR, "os2.italic"),
+        _after(os2, SOURCE_REGULAR, "os2.regular"),
+    ) == (
+        True,
+        False,
+    )
+    state = _write(app, "head")
+    assert state["report"]["saved"] == 1
+    font = TTFont(fonts_folder / "SourceSans3-Regular.otf")
+    assert (font["head"].macStyle & 2, font["OS/2"].fsSelection & 1) == (2, 1)
 
 
 def test_the_cff_names_are_read(fonts_folder: Path) -> None:
