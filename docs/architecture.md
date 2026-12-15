@@ -18,7 +18,7 @@ The stack and the look are the ones of [Font Naming Assistant](https://github.co
 | `frontend/` | The page: React 19, Vite, Tailwind 4, shadcn/ui components (`src/components/ui`). `npm run build` writes `src/font_things/web/`, which is not committed but goes into the wheel. |
 | `frontend/src/tools/index.ts` | The sidebar: six sections, ten tools. A tool that isn't built yet shows what it will do and the `ftcli` commands it stands for. |
 | `frontend/src/tools/<Tool>.tsx` | One page per tool: `FontsTool.tsx`, `FixTool.tsx`, `NamingTool.tsx`. |
-| `frontend/src/tools/naming/` | The pages and dialogs of Font Naming Assistant (Styles, Naming options, Write, Clean family names, Details), copied. `NamingTool.tsx` is that app's main page; its tabs (Fonts, Styles, Naming options) go in the header, after the tool's name. One difference: after a write there is no report dialog, the log has the report (the log opens by itself on errors or warnings). |
+| `frontend/src/tools/naming/` | The pages and dialogs of Font Naming Assistant (Styles, Naming options, Write, Clean family names, Details), copied. `NamingTool.tsx` is that app's main page; its tabs (Fonts, Styles, Naming options) go in the header, after the tool's name. Differences: the Write dialog closes at once and a bar shows the progress (as in Fix; the page asks `naming("progress")` while the write runs); there is no report dialog, the log has the report (the log opens by itself on errors or warnings). |
 
 The page calls Python through `frontend/src/lib/api.ts`: `window.pywebview.api.<name>` in the window, `fetch("/api/<name>")` in browser mode.
 

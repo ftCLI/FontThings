@@ -25,6 +25,7 @@ import {
   type MappingKind,
   type Options,
   type Snapshot,
+  type WriteProgress,
 } from "@/tools/naming/api"
 import { OptionsPage } from "@/tools/naming/OptionsPage"
 import { StylesPage } from "@/tools/naming/StylesPage"
@@ -151,6 +152,23 @@ export function NamingTool(props: {
   }, [detailsOpen])
   /** The font shown in the details: the last one clicked. */
   const [focusId, setFocusId] = useState<number | null>(null)
+  /** The write that runs, and how far it is; ``started`` once the first font is being written. */
+  const [writing, setWriting] = useState<(WriteProgress & { started: boolean }) | null>(null)
+  const isWriting = writing !== null
+  // While the fonts are written, ask how far the write is.
+  useEffect(() => {
+    if (!isWriting) return
+    const timer = setInterval(async () => {
+      const { progress } = await api.progress().catch(() => ({ progress: null }))
+      setWriting((w) => {
+        if (!w) return w
+        if (progress) return { ...progress, total: progress.total || w.total, started: true }
+        // Written: the other tools read the fonts again.
+        return w.started ? { ...w, done: w.total, file: "" } : w
+      })
+    }, 250)
+    return () => clearInterval(timer)
+  }, [isWriting])
 
   const run = useCallback(async (call: () => Promise<Snapshot | null>, done?: string) => {
     setBusy(true)
@@ -213,6 +231,31 @@ export function NamingTool(props: {
   }
   const [revertOpen, setRevertOpen] = useState(false)
   const showError = (e: unknown) => setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
+
+  const write = async (outputDir: string | null, ids: number[] | null, count: number) => {
+    setWriting({ done: 0, total: count, file: "", started: false })
+    try {
+      const { report, snapshot } = await api.write(outputDir, ids)
+      setSnap(snapshot)
+      props.onChanged()
+      // The report of each font is in the log: here only how it went.
+      const parts = [
+        `${report.written} written`,
+        `${report.unchanged} unchanged`,
+        report.failed ? `${report.failed} failed` : "",
+        report.missing.length ? `${report.missing.length} not found` : "",
+      ].filter(Boolean)
+      const errors = report.failed > 0 || report.missing.length > 0
+      const warnings = report.fonts.some((f) => f.warnings.length > 0)
+      setMessage({ text: `${errors ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${errors || warnings ? " · see the log" : ""}`, error: errors })
+      if (errors || warnings) props.onShowLog()
+    } catch (e) {
+      showError(e)
+      props.onChanged()
+    } finally {
+      setWriting(null)
+    }
+  }
   /** Page edits that can be refused: false after showing why, so that the page puts its value back. */
   const attempt = async (call: () => Promise<Snapshot>) => {
     try {
@@ -481,6 +524,17 @@ export function NamingTool(props: {
           props.nav,
         )}
 
+      {writing && (
+        <div className="flex h-9 shrink-0 items-center gap-3 border-b px-4" title={writing.file}>
+          <span className="shrink-0">{writing.started && !writing.file ? "Reading the fonts again…" : "Writing…"}</span>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+            <div className="h-full bg-primary transition-[width]" style={{ width: `${(100 * writing.done) / Math.max(1, writing.total)}%` }} />
+          </div>
+          <span className="shrink-0 text-muted-foreground tabular-nums">
+            {writing.done} of {writing.total} font{writing.total === 1 ? "" : "s"}
+          </span>
+        </div>
+      )}
       {snap.errors.length > 0 && (
         <details className="mx-4 mt-2 rounded-md border border-destructive/30 px-3 py-1.5 text-xs text-destructive">
           <summary>
@@ -558,6 +612,7 @@ export function NamingTool(props: {
               variant="outline"
               size="sm"
               onClick={() => setRebuildOpen(true)}
+              disabled={isWriting}
               title="Read the fonts again and start the rows over"
             >
               <RotateCcw /> Rebuild from fonts
@@ -706,14 +761,14 @@ export function NamingTool(props: {
         <Button
           variant="outline"
           onClick={() => setRevertOpen(true)}
-          disabled={busy || !snap.revertable}
+          disabled={busy || isWriting || !snap.revertable}
           title="Put the project back as it was when the folder was opened"
         >
           <Undo2 /> Revert…
         </Button>
         <Button
           onClick={() => setWriteOpen(true)}
-          disabled={busy || !toWrite || snap.collisions.length > 0}
+          disabled={busy || isWriting || !toWrite || snap.collisions.length > 0}
           title={snap.collisions.length ? "Solve the name collisions first." : !toWrite ? "Nothing to write." : undefined}
         >
           Write {toWrite} changed font{toWrite === 1 ? "" : "s"}…
@@ -744,21 +799,7 @@ export function NamingTool(props: {
         count={toWrite}
         selectedIds={selectedIds}
         selectedCount={snap.rows.filter((r) => selectedIds.includes(r.id) && r.checked && r.changed).length}
-        onWritten={(s, report) => {
-          setSnap(s)
-          props.onChanged()
-          // The report of each font is in the log: here only how it went.
-          const parts = [
-            `${report.written} written`,
-            `${report.unchanged} unchanged`,
-            report.failed ? `${report.failed} failed` : "",
-            report.missing.length ? `${report.missing.length} not found` : "",
-          ].filter(Boolean)
-          const errors = report.failed > 0 || report.missing.length > 0
-          const warnings = report.fonts.some((f) => f.warnings.length > 0)
-          setMessage({ text: `${errors ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${errors || warnings ? " · see the log" : ""}`, error: errors })
-          if (errors || warnings) props.onShowLog()
-        }}
+        onWrite={(outputDir, ids) => write(outputDir, ids, ids ? snap.rows.filter((r) => ids.includes(r.id) && r.checked && r.changed).length : toWrite)}
         onError={showError}
       />
       <Dialog open={revertOpen} onOpenChange={setRevertOpen}>

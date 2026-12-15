@@ -49,6 +49,9 @@ export type Options = {
   auto_shorten: boolean
   cff: boolean
 }
+/** How far a write is: fonts done, fonts to write, the font being written. */
+export type WriteProgress = { done: number; total: number; file: string }
+
 export type WriteReport = {
   written: number
   unchanged: number
@@ -134,4 +137,5 @@ export const api = {
   /** Without ids, every checked font that changes; with ids, only those among them. */
   write: (outputDir: string | null, ids: number[] | null = null) =>
     naming<{ report: WriteReport; snapshot: Snapshot }>("write", outputDir, ids),
+  progress: () => naming<{ progress: WriteProgress | null }>("progress"),
 }

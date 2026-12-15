@@ -115,6 +115,8 @@ class NamingApi:
         #: Whether the family names suggestions were dismissed for the open folder.
         self._family_dismissed = False
         self._lock = threading.Lock()
+        #: How far the running write is (fonts done, fonts to write, the font being written).
+        self._progress: Json | None = None
         self._open(folder, recursive)
 
     @property
@@ -540,6 +542,13 @@ class NamingApi:
 
     # Writing ---------------------------------------------------------------------------------
 
+    def progress(self) -> Json:
+        """
+        How far the running write is: ``{"done", "total", "file"}``, or ``None`` when no write
+        runs. Not locked: the page asks for it while ``write`` holds the lock.
+        """
+        return {"progress": self._progress}
+
     def write(self, output_dir: str | None = None, ids: list[int] | None = None) -> Json:
         """
         Save the project, then write the checked rows to their fonts (over the originals, or as
@@ -557,11 +566,17 @@ class NamingApi:
                 chosen = set(ids)
                 for i, row in enumerate(state.rows):
                     row.selected = row.selected and i in chosen
+
+            def on_progress(done: int, total: int, file: Path) -> None:
+                self._progress = {"done": done - 1, "total": total, "file": file.name}
+
+            self._progress = {"done": 0, "total": 0, "file": ""}
             try:
-                report = apply_rows(state, options)
+                report = apply_rows(state, options, on_progress)
             except CollisionError as e:
                 raise ValueError("Nothing was written: " + "; ".join(e.collisions)) from e
             finally:
+                self._progress = None
                 for row, checked in zip(state.rows, keep, strict=True):
                     row.selected = checked
             self._names.clear()

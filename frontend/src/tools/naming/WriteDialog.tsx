@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { api, isBrowserMode, type Snapshot, type WriteReport } from "@/tools/naming/api"
+import { api, isBrowserMode, type Snapshot } from "@/tools/naming/api"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/input"
 const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
 
 /**
- * Write the fonts that change (not the skipped ones): over the fonts or as copies in a folder. The dialog closes
- * when done: the report of each font is in the log.
+ * Write the fonts that change (not the skipped ones): over the fonts or as copies in a folder. The dialog closes at
+ * once: the page shows the progress, and the log the report of each font.
  */
 export function WriteDialog(props: {
   open: boolean
@@ -20,7 +20,7 @@ export function WriteDialog(props: {
   /** The selected rows, and how many of them would be written (checked and changed). */
   selectedIds: number[]
   selectedCount: number
-  onWritten: (snapshot: Snapshot, report: WriteReport) => void
+  onWrite: (outputDir: string | null, ids: number[] | null) => void
   onError: (message: string) => void
 }) {
   const [copies, setCopies] = useState(false)
@@ -28,7 +28,6 @@ export function WriteDialog(props: {
   const selection = onlySelected && props.selectedIds.length > 0
   const count = selection ? props.selectedCount : props.count
   const [folder, setFolder] = useState("")
-  const [writing, setWriting] = useState(false)
   useEffect(() => {
     if (!props.open) return
     setFolder((f) => f || joinPath(props.snap.folder, "named"))
@@ -42,22 +41,13 @@ export function WriteDialog(props: {
       props.onError(e instanceof Error ? e.message : String(e))
     }
   }
-  const write = async () => {
-    setWriting(true)
-    try {
-      const result = await api.write(copies ? folder.trim() : null, selection ? props.selectedIds : null)
-      props.onOpenChange(false)
-      props.onWritten(result.snapshot, result.report)
-    } catch (e) {
-      props.onOpenChange(false)
-      props.onError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setWriting(false)
-    }
+  const write = () => {
+    props.onOpenChange(false)
+    props.onWrite(copies ? folder.trim() : null, selection ? props.selectedIds : null)
   }
 
   return (
-    <Dialog open={props.open} onOpenChange={(o) => !writing && props.onOpenChange(o)}>
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
@@ -98,12 +88,10 @@ export function WriteDialog(props: {
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline" disabled={writing}>
-              Cancel
-            </Button>
+            <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button onClick={write} disabled={writing || !count || (copies && !folder.trim())}>
-            {writing ? "Writing…" : "Write"}
+          <Button onClick={write} disabled={!count || (copies && !folder.trim())}>
+            Write
           </Button>
         </DialogFooter>
       </DialogContent>

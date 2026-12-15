@@ -47,6 +47,7 @@ NAMING_METHODS = frozenset(
         "accept_family_proposal",
         "dismiss_family_names",
         "write",
+        "progress",
     }
 )
 

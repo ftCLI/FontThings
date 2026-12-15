@@ -1,4 +1,5 @@
 import json
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from typing import Any
 import pytest
 
 from font_things.api import Api
+from font_things.naming import api as naming_api
 from font_things.naming.api import NamingApi, display_file_name, plain_warning
 
 
@@ -437,3 +439,32 @@ def test_the_log_holds_the_report_of_a_write(fonts_folder: Path) -> None:
     assert ("warning", f"Not found {file.name}") in log
     assert sum(1 for level, text in log if level == "info" and text.startswith("Saved ")) == 1
     assert log[-1] == ("info", "Naming done: 1 written, 0 unchanged, 0 failed, 1 not found")
+
+
+def test_the_progress_of_a_write_can_be_asked_while_it_runs(
+    fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = Api(str(fonts_folder))
+    app.initial()
+    app.naming("edit", [[0, 1, 2], "family", "Progress"])
+    seen: list[Any] = []
+    real = naming_api.apply_rows
+
+    def apply_rows(state: Any, options: Any, on_progress: Any = None) -> Any:
+        def spy(done: int, total: int, file: Path) -> None:
+            on_progress(done, total, file)
+            # Asked as the page does, from another thread, while the write holds its lock.
+            asked: list[Any] = []
+            thread = threading.Thread(target=lambda: asked.append(app.naming("progress")))
+            thread.start()
+            thread.join(5)
+            seen.append(asked[0]["progress"])
+
+        return real(state, options, spy)
+
+    monkeypatch.setattr(naming_api, "apply_rows", apply_rows)
+    assert app.naming("progress") == {"progress": None}
+    assert app.naming("write", [None, [0, 1, 2]])["report"]["written"] == 3
+    assert [(p["done"], p["total"]) for p in seen] == [(0, 3), (1, 3), (2, 3)]
+    assert all(p["file"].endswith((".otf", ".ttf")) for p in seen)
+    assert app.naming("progress") == {"progress": None}
