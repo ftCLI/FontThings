@@ -354,15 +354,22 @@ class Api:
                 except (TTLibError, OSError, AssertionError, KeyError):
                     continue
         with self._lock:
-            for font in saved:
-                self._add_log("info", f"Saved {font['out_file']}")
+            # The report of the write is the log: the page only says how it went.
             for font in report["fonts"]:
-                if font["status"] == "failed":
+                if font["status"] == "saved":
+                    self._add_log("info", f"Saved {font['out_file']}")
+                elif font["status"] == "failed":
                     self._add_log("error", f"Not saved {font['file']}: {font['error']}")
+                for warning in font["warnings"]:
+                    self._add_log("warning", f"{font['file']}: {warning}")
+            for missing in report["missing"]:
+                self._add_log("warning", f"Not found {missing}")
             summary = (
                 f"Naming done: {report['written']} written, {report['unchanged']} unchanged, "
                 f"{report['failed']} failed"
             )
+            if report["missing"]:
+                summary += f", {len(report['missing'])} not found"
             self._add_log("error" if report["failed"] else "info", summary)
             if self._workspace is ws and saved and not output_dir:
                 for font_id, entry in changed.items():

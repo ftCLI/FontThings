@@ -422,3 +422,18 @@ def test_no_writing_while_fix_runs(fonts_folder: Path, monkeypatch: pytest.Monke
         app.naming("write", [None, [0]])
     monkeypatch.setattr(app, "_fix_job", None)
     assert app.naming("write", [None, [0]])["report"]["written"] == 1
+
+
+def test_the_log_holds_the_report_of_a_write(fonts_folder: Path) -> None:
+    app = Api(str(fonts_folder))
+    app.initial()
+    app.naming("edit", [[0, 2], "family", "Logged"])
+    file = fonts_folder / app.naming("snapshot", [])["rows"][0]["file"]
+    file.unlink()
+    report = app.naming("write", [None, [0, 2]])["report"]
+    assert report["written"] == 1
+    assert report["missing"] == [file.name]
+    log = [(e["level"], e["text"]) for e in app.snapshot()["log"]]
+    assert ("warning", f"Not found {file.name}") in log
+    assert sum(1 for level, text in log if level == "info" and text.startswith("Saved ")) == 1
+    assert log[-1] == ("info", "Naming done: 1 written, 0 unchanged, 0 failed, 1 not found")

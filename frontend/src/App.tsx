@@ -144,7 +144,7 @@ export default function App() {
               ) : current.id === "fix" ? (
                 <FixTool folder={folder} onChanged={refresh} onError={showError} />
               ) : current.id === "naming" ? (
-                <NamingTool folder={folder} nav={toolNav} onChanged={refresh} />
+                <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={() => setLogOpen(true)} />
               ) : (
                 <ToolPage tool={current} folder={folder} />
               )}

@@ -121,6 +121,8 @@ export function NamingTool(props: {
   nav: HTMLElement | null
   /** Fonts were written: the folder and the log changed. */
   onChanged: () => void
+  /** A write had errors or warnings: the log, which has them, is opened. */
+  onShowLog: () => void
 }) {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [busy, setBusy] = useState(false)
@@ -742,9 +744,20 @@ export function NamingTool(props: {
         count={toWrite}
         selectedIds={selectedIds}
         selectedCount={snap.rows.filter((r) => selectedIds.includes(r.id) && r.checked && r.changed).length}
-        onWritten={(s) => {
+        onWritten={(s, report) => {
           setSnap(s)
           props.onChanged()
+          // The report of each font is in the log: here only how it went.
+          const parts = [
+            `${report.written} written`,
+            `${report.unchanged} unchanged`,
+            report.failed ? `${report.failed} failed` : "",
+            report.missing.length ? `${report.missing.length} not found` : "",
+          ].filter(Boolean)
+          const errors = report.failed > 0 || report.missing.length > 0
+          const warnings = report.fonts.some((f) => f.warnings.length > 0)
+          setMessage({ text: `${errors ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${errors || warnings ? " · see the log" : ""}`, error: errors })
+          if (errors || warnings) props.onShowLog()
         }}
         onError={showError}
       />
