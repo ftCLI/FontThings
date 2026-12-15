@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { FixTool } from "@/tools/FixTool"
 import { FontsTool } from "@/tools/FontsTool"
+import { NamingTool } from "@/tools/NamingTool"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
 const store = (key: string, value: string) => localStorage.setItem(`fontthings.${key}`, value)
@@ -29,6 +30,8 @@ export default function App() {
     store("sidebar", collapsed ? "collapsed" : "open")
   }, [collapsed])
   const [logOpen, setLogOpen] = useState(false)
+  /** A slot in the header, after the tool's name: a tool with pages puts its tabs there. */
+  const [toolNav, setToolNav] = useState<HTMLElement | null>(null)
 
   const run = useCallback(async (call: () => Promise<Snapshot | null>) => {
     setBusy(true)
@@ -79,6 +82,7 @@ export default function App() {
             </>
           )}
         </div>
+        {folder && <div ref={setToolNav} className="flex min-w-0 self-stretch" />}
         <div className="flex-1" />
         <ThemeSwitch />
         {folder && (
@@ -139,6 +143,8 @@ export default function App() {
                 <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} />
               ) : current.id === "fix" ? (
                 <FixTool folder={folder} onChanged={refresh} onError={showError} />
+              ) : current.id === "naming" ? (
+                <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={() => setLogOpen(true)} />
               ) : (
                 <ToolPage tool={current} folder={folder} />
               )}
