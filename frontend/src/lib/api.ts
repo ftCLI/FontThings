@@ -74,8 +74,8 @@ export type InfoColumn = {
   letter: string
   /** A flag that is rarely set: after a divider. */
   rare: boolean
-  kind: "int" | "text" | "flag" | "choice"
-  /** False for a value that is only recalculated. */
+  kind: "int" | "float" | "text" | "flag" | "choice"
+  /** False for a value that is only recalculated, or only shown. */
   editable: boolean
   /** A flag that can only be set (Regular: setting Italic or Bold clears it). */
   set_only: boolean

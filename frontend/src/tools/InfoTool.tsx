@@ -15,8 +15,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** Numbers are right-aligned: the integers, and the menus of numbers (the OS/2 version). */
-const numeric = (c: InfoColumn) => c.kind === "int" || (c.kind === "choice" && c.choices.every(([, label]) => /^\d+$/.test(label)))
+/** Numbers are right-aligned: the integers, the decimals, and the menus of numbers (the OS/2 version). */
+const numeric = (c: InfoColumn) =>
+  c.kind === "int" || c.kind === "float" || (c.kind === "choice" && c.choices.every(([, label]) => /^\d+$/.test(label)))
 
 /**
  * Font info: the values of the font tables, one row per font. An edit waits until Write; the
@@ -407,7 +408,7 @@ function Table(props: {
   const template = `minmax(240px,1fr) ${segments.flatMap((s) => s.widths).join(" ")}`
   const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id))
   const cellClass = (c: InfoColumn, first: boolean) =>
-    cn("flex h-full min-w-0 items-center px-3", numeric(c) ? "justify-end" : "justify-start", first && "border-l")
+    cn("flex h-full min-w-0 items-center px-3", numeric(c) ? "justify-end" : c.kind === "flag" ? "justify-center" : "justify-start", first && "border-l")
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       <div className="sticky top-0 z-20 min-w-fit border-b bg-background">
@@ -634,6 +635,7 @@ function show(column: InfoColumn, value: InfoValue, changed = false): string {
   if (value === null || value === undefined) return "—"
   if (column.kind === "flag") return value ? "✓" : changed ? "–" : ""
   if (column.kind === "choice") return column.choices.find(([v]) => v === value)?.[1] ?? String(value)
+  if (column.kind === "float" && typeof value === "number") return String(Number(value.toFixed(2)))
   return String(value)
 }
 
@@ -652,7 +654,7 @@ function Cell(props: {
   const now = row.values[column.key] ?? null
   const after = row.after ? (row.after[column.key] ?? null) : now
   const changed = row.after !== null && after !== now
-  const mono = column.kind === "int" || column.kind === "text" || numeric(column)
+  const mono = column.kind === "text" || numeric(column)
   const content = changed ? (
     <span className="flex min-w-0 items-center gap-1">
       <span className={cn("truncate text-muted-foreground", mono && "font-mono text-xs")}>{show(column, now, true)}</span>
@@ -663,7 +665,13 @@ function Cell(props: {
     <span className={cn("truncate", mono && "font-mono text-xs", now === null && "text-muted-foreground")}>{show(column, now)}</span>
   )
   const editable = column.editable && now !== null && !props.disabled
-  const title = !column.editable ? "Recalculated only: use Recalculate" : column.set_only && after ? "Set Italic or Bold to clear it" : undefined
+  const title = !column.editable
+    ? column.recalc
+      ? "Recalculated only: use Recalculate"
+      : "Only shown: ftcli doesn't set it"
+    : column.set_only && after
+      ? "Set Italic or Bold to clear it"
+      : undefined
 
   if (!editable)
     return (
@@ -728,9 +736,10 @@ function EditBox(props: { column: InfoColumn; value: InfoValue; className: strin
     done.current = true
     const t = text.trim()
     if (t === String(props.value ?? "")) return props.onCancel()
-    if (props.column.kind === "int") {
-      const n = Number(t)
-      if (!t || !Number.isInteger(n)) return props.onCancel()
+    if (props.column.kind === "int" || props.column.kind === "float") {
+      // A decimal comma is read as a point.
+      const n = Number(t.replace(",", "."))
+      if (!t || !Number.isFinite(n) || (props.column.kind === "int" && !Number.isInteger(n))) return props.onCancel()
       return props.onSet(n)
     }
     props.onSet(t)
@@ -741,7 +750,7 @@ function EditBox(props: { column: InfoColumn; value: InfoValue; className: strin
         autoFocus
         className="h-7 w-full rounded-sm border border-ring bg-background px-2 text-right font-mono text-xs outline-none"
         value={text}
-        inputMode={props.column.kind === "int" ? "numeric" : undefined}
+        inputMode={props.column.kind === "int" ? "numeric" : props.column.kind === "float" ? "decimal" : undefined}
         maxLength={props.column.kind === "text" ? 4 : undefined}
         onChange={(e) => setText(e.target.value)}
         onFocus={(e) => e.target.select()}

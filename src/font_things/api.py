@@ -609,9 +609,9 @@ class Api:
                     if not params:
                         edits.params.pop(column.op or "", None)
                 if r["after"] == r["before"]:
-                    edits.recalcs.pop(op_id, None)
+                    edits.drop_recalc(op_id)
                 else:
-                    edits.recalcs[op_id] = r["after"]
+                    edits.set_recalc(op_id, r["after"], options)
                     changed += 1
                 self._info_changed(r["id"])
             title = info.RECALCS[op_id].title
@@ -652,6 +652,10 @@ class Api:
                     self._info_edits.pop(r["id"], None)
                     self._info_changed(r["id"])
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
+            # Read again even if the time and size of the file look the same (a write within the
+            # tick of the file clock that keeps the size).
+            for key in [k for k in self._info_now if k[0] in changed]:
+                del self._info_now[key]
         # The fonts changed: the other tools read them again.
         entries: dict[int, FontFile] = {}
         for font_id, path in changed.items():
