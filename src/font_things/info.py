@@ -15,10 +15,10 @@ from typing import Any
 
 from foundrytools_cli.lib.batch import SaveOptions, save_font
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.operations import get_operation
+from foundrytools_cli.lib.operations import Level, get_operation
 
 Json = dict[str, Any]
-Value = int | str | bool | None
+Value = int | float | str | bool | None
 
 
 @dataclass(frozen=True)
@@ -30,11 +30,11 @@ class Column:
     name: str
     #: The field of the table that holds the value, shown in the tooltip.
     field: str
-    #: ``int``, ``text``, ``flag`` or ``choice``.
+    #: ``int``, ``float``, ``text``, ``flag`` or ``choice``.
     kind: str
     read: Callable[[Font], Value]
     #: The operation that sets the value, and its parameter; ``None`` for a value that is only
-    #: recalculated.
+    #: recalculated, or only shown.
     op: str | None = None
     param: str | None = None
     #: The operation of the Recalculate menu that computes the value.
@@ -69,6 +69,10 @@ class Recalc:
     title: str
     get: Callable[[Font], Any]
     put: Callable[[Font, Any], None]
+    #: Computed again in every preview, instead of putting back the value computed when it was
+    #: asked: a quick recalculation that follows the edits before it (the average width follows
+    #: the OS/2 version, the caret offset follows the italic angle), as writing does.
+    again: bool = False
 
 
 EMBEDDING = ((0, "Installable"), (2, "Restricted"), (4, "Preview & Print"), (8, "Editable"))
@@ -98,7 +102,9 @@ RECALCS: dict[str, Recalc] = {
     "os2.recalc-cap-height": Recalc(
         "Cap height (sCapHeight)", lambda f: f.t_os_2.cap_height, _set("cap_height")
     ),
-    "os2.recalc-avg-width": Recalc("Average width (xAvgCharWidth)", _avg_width, _set_avg_width),
+    "os2.recalc-avg-width": Recalc(
+        "Average width (xAvgCharWidth)", _avg_width, _set_avg_width, again=True
+    ),
     "os2.recalc-unicode-ranges": Recalc(
         "Unicode ranges",
         lambda f: sorted(f.t_os_2.unicode_ranges),
@@ -111,6 +117,12 @@ RECALCS: dict[str, Recalc] = {
     ),
     "os2.recalc-max-context": Recalc(
         "Max context (usMaxContext)", lambda f: f.t_os_2.max_context, _set("max_context")
+    ),
+    "hhea.recalc-caret-offset": Recalc(
+        "Caret offset (caretOffset)",
+        lambda f: f.t_hhea.caret_offset,
+        lambda f, v: setattr(f.t_hhea, "caret_offset", v),
+        again=True,
     ),
 }
 
@@ -306,13 +318,168 @@ OS2_GROUPS = (
     ),
 )
 
+
+def _hhea(attr: str) -> Callable[[Font], Value]:
+    return lambda f: int(getattr(f.t_hhea, attr))
+
+
+def _slope_angle(font: Font) -> float:
+    return round(font.t_hhea.run_rise_angle, 2)
+
+
+HHEA_GROUPS = (
+    Group(
+        "metrics",
+        "Vertical metrics",
+        "Metrics",
+        "columns",
+        (
+            Column(
+                "hhea.ascent",
+                "Ascender",
+                "ascender",
+                "int",
+                _hhea("ascent"),
+                "hhea.set-attrs",
+                "ascent",
+            ),
+            Column(
+                "hhea.descent",
+                "Descender",
+                "descender",
+                "int",
+                _hhea("descent"),
+                "hhea.set-attrs",
+                "descent",
+            ),
+            Column(
+                "hhea.line-gap",
+                "Line gap",
+                "lineGap",
+                "int",
+                _hhea("line_gap"),
+                "hhea.set-attrs",
+                "line_gap",
+            ),
+        ),
+    ),
+    Group(
+        "caret",
+        "Caret",
+        "Caret",
+        "columns",
+        (
+            Column(
+                "hhea.rise",
+                "Slope rise",
+                "caretSlopeRise",
+                "int",
+                _hhea("caret_slope_rise"),
+                "hhea.set-attrs",
+                "caret_slope_rise",
+            ),
+            Column(
+                "hhea.run",
+                "Slope run",
+                "caretSlopeRun",
+                "int",
+                _hhea("caret_slope_run"),
+                "hhea.set-attrs",
+                "caret_slope_run",
+            ),
+            Column("hhea.angle", "Slope angle", "atan(run / rise), degrees", "float", _slope_angle),
+            Column(
+                "hhea.offset",
+                "Offset",
+                "caretOffset",
+                "int",
+                _hhea("caret_offset"),
+                "hhea.set-attrs",
+                "caret_offset",
+                recalc="hhea.recalc-caret-offset",
+            ),
+        ),
+    ),
+)
+
+POST_GROUPS = (
+    Group(
+        "style",
+        "Italic angle and pitch",
+        "Style",
+        "columns",
+        (
+            Column(
+                "post.italic-angle",
+                "Italic angle",
+                "italicAngle",
+                "float",
+                lambda f: round(f.t_post.italic_angle, 2),
+                "post.set-attrs",
+                "italic_angle",
+            ),
+            Column(
+                "post.fixed-pitch",
+                "Fixed pitch",
+                "isFixedPitch",
+                "flag",
+                lambda f: bool(f.t_post.fixed_pitch),
+                "post.set-attrs",
+                "fixed_pitch",
+            ),
+        ),
+    ),
+    Group(
+        "underline",
+        "Underline",
+        "Underline",
+        "columns",
+        (
+            Column(
+                "post.underline-position",
+                "Position",
+                "underlinePosition",
+                "int",
+                lambda f: int(f.t_post.underline_position),
+                "post.set-attrs",
+                "underline_position",
+            ),
+            Column(
+                "post.underline-thickness",
+                "Thickness",
+                "underlineThickness",
+                "int",
+                lambda f: int(f.t_post.underline_thickness),
+                "post.set-attrs",
+                "underline_thickness",
+            ),
+        ),
+    ),
+    Group(
+        "format",
+        "Glyph names",
+        "Format",
+        "columns",
+        (
+            Column(
+                "post.format",
+                "Format",
+                "formatType (2: names stored, 3: none)",
+                "text",
+                lambda f: f"{f.t_post.table.formatType:g}",
+            ),
+        ),
+    ),
+)
+
+
 #: The tabs of the tool, in the order of the header, with their groups of columns; the ones
 #: without groups are not built yet.
 GROUPS: dict[str, tuple[Group, ...]] = {
     "name": (),
     "OS/2": OS2_GROUPS,
-    "hhea": (),
-    "post": (),
+    "hhea": HHEA_GROUPS,
+    "post": POST_GROUPS,
     "head": (),
     "CFF": (),
 }
@@ -336,10 +503,13 @@ COLUMNS: dict[str, Column] = {c.key: c for columns in TABS.values() for c in col
 #: need it), then the recalculations, then the values set by hand, which win.
 ORDER = (
     "os2.upgrade",
+    # The caret offset is computed from the italic angle.
+    "post.set-attrs",
     *RECALCS,
     "os2.fstype",
     "os2.fsselection",
     "os2.set-attrs",
+    "hhea.set-attrs",
 )
 
 
@@ -359,15 +529,25 @@ class FontEdits:
     params: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: The recalculations, with the values they computed (shown until written).
     recalcs: dict[str, Any] = field(default_factory=dict)
+    #: The options of the recalculations (``-p``, ``-gn``), used again when writing.
+    recalc_params: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         return bool(self.params or self.recalcs)
+
+    def set_recalc(self, op_id: str, value: Any, params: dict[str, Any]) -> None:
+        self.recalcs[op_id] = value
+        self.recalc_params[op_id] = params
+
+    def drop_recalc(self, op_id: str) -> None:
+        self.recalcs.pop(op_id, None)
+        self.recalc_params.pop(op_id, None)
 
     def calls(self) -> Iterator[tuple[str, dict[str, Any]]]:
         """The operations to run, in :data:`ORDER`, with their parameters."""
         for op_id in ORDER:
             if op_id in self.recalcs:
-                yield op_id, {}
+                yield op_id, self.recalc_params.get(op_id, {})
             elif op_id in self.params:
                 yield op_id, self.params[op_id]
 
@@ -439,7 +619,11 @@ def check_value(column: Column, value: Any) -> Any:
     :raises ValueError: For a value that is only recalculated, or that the operation refuses.
     """
     if column.op is None or column.param is None:
-        raise ValueError(f"{column.name} is only recalculated.")
+        raise ValueError(
+            f"{column.name} is only recalculated."
+            if column.recalc
+            else f"{column.name} is only shown: ftcli doesn't set it."
+        )
     if column.set_only and value is not True:
         raise ValueError(f"{column.name} can only be set: set Italic or Bold to clear it.")
     try:
@@ -454,9 +638,9 @@ def set_value(edits: FontEdits, column: Column, value: Any, now: Value) -> None:
     has now removes the edit; a value set by hand replaces its recalculation.
     """
     if column.op is None or column.param is None:
-        raise ValueError(f"{column.name} is only recalculated.")
+        raise ValueError(f"{column.name} can't be set.")
     if column.recalc:
-        edits.recalcs.pop(column.recalc, None)
+        edits.drop_recalc(column.recalc)
     params = edits.params.setdefault(column.op, {})
     for other in CONFLICTS.get((column.op, column.param), ()):
         params.pop(other, None)
@@ -500,7 +684,8 @@ def read_values(path: Path, tab: str) -> dict[str, Value]:
 
 def _run(font: Font, op_id: str, params: dict[str, Any]) -> tuple[list[str], bool]:
     """
-    Run an operation on a font: its messages, and whether it changed the font.
+    Run an operation on a font: its warnings, and whether it changed the font. The other
+    messages (``underline_thickness: 50 -> 60``) say what the table already shows.
 
     :raises RuntimeError: If the operation failed.
     """
@@ -509,25 +694,30 @@ def _run(font: Font, op_id: str, params: dict[str, Any]) -> tuple[list[str], boo
     if reason is not None:
         return [f"{op.name}: {reason}"], False
     result = op.run(font, **op.bind(**params))
-    messages = [f"{op.name}: {m}" for m in result.messages]
     if result.failed:
-        raise RuntimeError("; ".join(messages) or f"{op.name} failed")
-    return messages, result.modified
+        raise RuntimeError("; ".join(f"{op.name}: {m}" for m in result.messages) or op.name)
+    warnings = [
+        f"{op.name}: {m}" for m in result.messages if m.level in (Level.WARNING, Level.ERROR)
+    ]
+    return warnings, result.modified
 
 
 def preview(path: Path, tab: str, edits: FontEdits) -> tuple[dict[str, Value], list[str]]:
     """
     The values of a tab after writing the edits, computed on a copy of the font in memory (the
-    recalculations put back their computed values), and the messages of the operations.
+    recalculations put back their computed values, the quick ones run again), and the messages
+    of the operations.
     """
     font = _open(path)
     try:
         messages: list[str] = []
         for op_id, params in edits.calls():
-            if op_id in edits.recalcs:
+            if op_id in edits.recalcs and not RECALCS[op_id].again:
                 RECALCS[op_id].put(font, edits.recalcs[op_id])
             else:
-                messages.extend(_run(font, op_id, params)[0])
+                done = _run(font, op_id, params)[0]
+                if op_id not in edits.recalcs:
+                    messages.extend(done)
         return _read(font, TABS[tab]), messages
     finally:
         font.close()
@@ -537,13 +727,18 @@ def recalc(
     path: Path, op_id: str, edits: FontEdits, params: dict[str, Any] | None = None
 ) -> tuple[Any, Any]:
     """
-    What a recalculation computes for a font, on a copy in memory after the operations that
-    writing runs before it (the version): the values before and after it.
+    What a recalculation computes for a font, on a copy in memory after the edits that writing
+    runs before it (the OS/2 version, the italic angle): the values before and after it.
     """
     font = _open(path)
     try:
-        if "os2.upgrade" in edits.params:
-            _run(font, "os2.upgrade", edits.params["os2.upgrade"])
+        for prior, prior_params in edits.calls():
+            if ORDER.index(prior) >= ORDER.index(op_id):
+                break
+            if prior in edits.recalcs and not RECALCS[prior].again:
+                RECALCS[prior].put(font, edits.recalcs[prior])
+            else:
+                _run(font, prior, prior_params)
         before = RECALCS[op_id].get(font)
         _run(font, op_id, params or {})
         return before, RECALCS[op_id].get(font)

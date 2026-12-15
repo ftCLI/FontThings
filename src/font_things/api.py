@@ -417,6 +417,10 @@ class Api:
             fonts = list(enumerate(ws.fonts))
             edits = copy.deepcopy(self._info_edits)
             now, after = dict(self._info_now), dict(self._info_after)
+            # The job as it was when the edits were copied: a job that finishes while the rows
+            # are read still shows as running, so its results are never missed.
+            job = self._info_job.progress() if self._info_job is not None else None
+            report = self._info_report
         # Read outside the lock: the other tools are not kept waiting.
         rows: list[Json] = []
         read_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
@@ -444,25 +448,24 @@ class Api:
                     # Only if the edits did not change meanwhile.
                     if self._info_edits.get(key[0]) == edits.get(key[0]):
                         self._info_after[key] = preview
-            job = self._info_job
-            return {
-                "tab": tab,
-                "tabs": [
-                    {"id": t, "built": bool(c), "command": info.COMMANDS[t]}
-                    for t, c in info.TABS.items()
-                ],
-                "groups": [info.group_json(g) for g in info.GROUPS[tab]],
-                "columns": [info.column_json(c) for c in columns],
-                "recalcs": [
-                    info.recalc_json(op_id)
-                    for op_id in info.RECALCS
-                    if any(c.recalc == op_id for c in columns)
-                ],
-                "rows": rows,
-                "edited": sum(1 for e in self._info_edits.values() if e),
-                "job": job.progress() if job is not None else None,
-                "report": self._info_report,
-            }
+        return {
+            "tab": tab,
+            "tabs": [
+                {"id": t, "built": bool(c), "command": info.COMMANDS[t]}
+                for t, c in info.TABS.items()
+            ],
+            "groups": [info.group_json(g) for g in info.GROUPS[tab]],
+            "columns": [info.column_json(c) for c in columns],
+            "recalcs": [
+                info.recalc_json(op_id)
+                for op_id in info.RECALCS
+                if any(c.recalc == op_id for c in columns)
+            ],
+            "rows": rows,
+            "edited": sum(1 for e in edits.values() if e),
+            "job": job,
+            "report": report,
+        }
 
     def info_edit(self, tab: str, font_ids: list[int], key: str, value: Any) -> Json:
         """
@@ -609,9 +612,9 @@ class Api:
                     if not params:
                         edits.params.pop(column.op or "", None)
                 if r["after"] == r["before"]:
-                    edits.recalcs.pop(op_id, None)
+                    edits.drop_recalc(op_id)
                 else:
-                    edits.recalcs[op_id] = r["after"]
+                    edits.set_recalc(op_id, r["after"], options)
                     changed += 1
                 self._info_changed(r["id"])
             title = info.RECALCS[op_id].title
@@ -652,6 +655,10 @@ class Api:
                     self._info_edits.pop(r["id"], None)
                     self._info_changed(r["id"])
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
+            # Read again even if the time and size of the file look the same (a write within the
+            # tick of the file clock that keeps the size).
+            for key in [k for k in self._info_now if k[0] in changed]:
+                del self._info_now[key]
         # The fonts changed: the other tools read them again.
         entries: dict[int, FontFile] = {}
         for font_id, path in changed.items():

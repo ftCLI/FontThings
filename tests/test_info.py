@@ -24,20 +24,20 @@ def _rows(state: dict[str, Any]) -> dict[int, dict[str, Any]]:
     return {r["id"]: r for r in state["rows"]}
 
 
-def _wait(app: Api) -> dict[str, Any]:
+def _wait(app: Api, tab: str = "OS/2") -> dict[str, Any]:
     deadline = time.monotonic() + 60
-    state = app.info_state()
+    state = app.info_state(tab)
     while state["job"] and state["job"]["running"]:
         assert time.monotonic() < deadline, "the job did not finish"
         time.sleep(0.05)
-        state = app.info_state()
+        state = app.info_state(tab)
     return state
 
 
 def test_the_values_of_each_font_are_read(fonts_folder: Path) -> None:
     state = _open(fonts_folder).info_state("OS/2")
     assert [t["id"] for t in state["tabs"]] == ["name", "OS/2", "hhea", "post", "head", "CFF"]
-    assert [t["id"] for t in state["tabs"] if t["built"]] == ["OS/2"]
+    assert [t["id"] for t in state["tabs"] if t["built"]] == ["OS/2", "hhea", "post"]
     keys = [c["key"] for c in state["columns"]]
     assert keys[:4] == ["os2.version", "os2.weight", "os2.width", "os2.vendor"]
     rows = _rows(state)
@@ -47,7 +47,7 @@ def test_the_values_of_each_font_are_read(fonts_folder: Path) -> None:
     assert rows[SOURCE_REGULAR]["values"]["os2.vendor"] == "ADBO"
     assert all(r["after"] is None for r in rows.values())
     assert state["edited"] == 0
-    assert {r["id"] for r in state["recalcs"]} == set(info.RECALCS)
+    assert {r["id"] for r in state["recalcs"]} == {k for k in info.RECALCS if k.startswith("os2.")}
 
 
 def test_each_column_is_in_one_group(fonts_folder: Path) -> None:
@@ -174,6 +174,77 @@ def test_wrong_options_of_a_recalculation_are_refused(
         app.info_recalc("OS/2", [], "os2.recalc-unicode-ranges", params)
 
 
+def test_the_options_of_a_recalculation_are_used_again_when_writing(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-unicode-ranges", {"percentage": 90})
+    after = _rows(_wait(app))[SOURCE_IT]["after"]
+    assert after is not None
+    app.info_write("OS/2")
+    _wait(app)
+    ranges = _rows(app.info_state("OS/2"))[SOURCE_IT]["values"]["os2.unicode-ranges"]
+    assert ranges == after["os2.unicode-ranges"]
+
+
+def test_hhea_and_post_are_read(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    hhea = _rows(app.info_state("hhea"))[SOURCE_IT]["values"]
+    assert (hhea["hhea.rise"], hhea["hhea.run"], hhea["hhea.offset"]) == (1000, 194, -47)
+    assert hhea["hhea.angle"] == pytest.approx(-10.98)
+    post = _rows(app.info_state("post"))[SOURCE_IT]["values"]
+    assert post["post.italic-angle"] == -11.0
+    assert post["post.fixed-pitch"] is False
+    assert post["post.format"] == "3"
+
+
+def test_an_edit_shows_no_warning_for_what_the_table_already_shows(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    state = app.info_edit("post", [SOURCE_IT], "post.underline-thickness", 60)
+    row = _rows(state)[SOURCE_IT]
+    assert row["after"]["post.underline-thickness"] == 60
+    assert row["messages"] == []
+
+
+def test_a_value_that_ftcli_does_not_set_is_only_shown(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    for key in ("hhea.angle", "post.format"):
+        with pytest.raises(ValueError, match="only shown"):
+            app.info_edit("hhea" if key.startswith("hhea") else "post", [SOURCE_IT], key, 1)
+
+
+def test_the_caret_offset_follows_the_italic_angle_being_edited(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret-offset")
+    row = _rows(_wait(app, "hhea"))[SOURCE_IT]
+    with_old_angle = (row["after"] or row["values"])["hhea.offset"]
+
+    app.info_reset("hhea")
+    state = app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    assert _rows(state)[SOURCE_IT]["after"]["post.italic-angle"] == -20.0
+    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret-offset")
+    with_new_angle = _rows(_wait(app, "hhea"))[SOURCE_IT]["after"]["hhea.offset"]
+    assert with_new_angle != with_old_angle
+
+    app.info_write("post")
+    _wait(app)
+    font = TTFont(fonts_folder / "SourceSans3-It.otf")
+    assert font["post"].italicAngle == -20.0
+    assert font["hhea"].caretOffset == with_new_angle
+
+
+def test_a_caret_offset_recalculated_before_editing_the_angle_follows_it(
+    fonts_folder: Path,
+) -> None:
+    app = _open(fonts_folder)
+    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret-offset")
+    _wait(app, "hhea")
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    offset = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]["hhea.offset"]
+
+    app.info_write("hhea")
+    _wait(app)
+    assert TTFont(fonts_folder / "SourceSans3-It.otf")["hhea"].caretOffset == offset
+
+
 def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
     app.fix_check()
@@ -249,7 +320,7 @@ def test_nothing_is_written_while_another_tool_writes(
 
 
 def test_the_tabs_not_built_yet_have_no_columns(fonts_folder: Path) -> None:
-    state = _open(fonts_folder).info_state("hhea")
+    state = _open(fonts_folder).info_state("head")
     assert state["columns"] == []
     assert state["recalcs"] == []
     with pytest.raises(ValueError, match="Unknown tab"):
