@@ -19,6 +19,7 @@ from font_things import __version__
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.jobs import Job
+from font_things.naming.api import NamingApi
 from font_things.workspace import FontFile, Workspace, open_workspace, read_font_file
 
 Json = dict[str, Any]
@@ -26,6 +27,28 @@ Level = Literal["info", "warning", "error"]
 
 #: The entries the log keeps; the oldest go first.
 LOG_LIMIT = 500
+
+#: What the page of the Naming tool can call on :class:`~font_things.naming.api.NamingApi`.
+NAMING_METHODS = frozenset(
+    {
+        "snapshot",
+        "set_checked",
+        "edit",
+        "preview",
+        "details",
+        "recalc",
+        "rebuild",
+        "revert",
+        "set_mapping",
+        "reset_mapping",
+        "set_options",
+        "reset_options",
+        "apply_family_names",
+        "accept_family_proposal",
+        "dismiss_family_names",
+        "write",
+    }
+)
 
 
 class Api:
@@ -50,6 +73,8 @@ class Api:
         self._fix_stale = False
         self._fix_job: Job | None = None
         self._fix_report: Json | None = None
+        # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
+        self._naming: NamingApi | None = None
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -250,9 +275,12 @@ class Api:
                 self._add_log("error", text)
             for font_id, entry in entries.items():
                 ws.fonts[font_id] = entry
+            if self._naming is not None:
+                self._naming.fonts_changed()
             self._start_check(sorted(changed))
 
     def _reset_tools(self) -> None:
+        self._naming = None
         if self._fix_job is not None:
             self._fix_job.cancel()
         self._fix_job = None
@@ -272,6 +300,78 @@ class Api:
             "job": job.progress() if job is not None else None,
             "report": self._fix_report,
         }
+
+    # Naming ----------------------------------------------------------------------------------
+
+    def naming(self, method: str, args: list[Any] | None = None) -> Any:
+        """
+        Call the Naming tool: ``method(*args)`` of the project of the open folder (see
+        :class:`~font_things.naming.api.NamingApi`), opened the first time it is needed.
+        """
+        if method not in NAMING_METHODS:
+            raise ValueError(f"Unknown Naming action: {method}")
+        args = list(args or [])
+        naming = self._naming_project()
+        if method == "write":
+            return self._naming_write(naming, *args)
+        return getattr(naming, method)(*args)
+
+    def _naming_project(self) -> NamingApi:
+        with self._lock:
+            ws = self._require()
+            key = (ws.folder, ws.recursive)
+            if self._naming is not None and self._naming.opened == key:
+                return self._naming
+        # Opening reads every font: the other tools are not kept waiting meanwhile.
+        naming = NamingApi(*key)
+        with self._lock:
+            if self._workspace is not ws:
+                raise RuntimeError("The folder changed: try again.")
+            if self._naming is None or self._naming.opened != key:
+                self._naming = naming
+            return self._naming
+
+    def _naming_write(
+        self, naming: NamingApi, output_dir: str | None = None, ids: list[int] | None = None
+    ) -> Json:
+        with self._lock:
+            ws = self._require()
+            if self._fix_job is not None and not self._fix_job.finished:
+                raise RuntimeError("Wait for the running check or fix to finish.")
+        result = naming.write(output_dir, ids)
+        report = result["report"]
+        saved = [f for f in report["fonts"] if f["status"] == "saved"]
+        changed: dict[int, FontFile] = {}
+        if not output_dir:
+            # The fonts were overwritten: the other tools read them again.
+            index = {entry.path.resolve(): i for i, entry in enumerate(ws.fonts)}
+            for font in saved:
+                font_id = index.get(Path(font["out_file"]).resolve())
+                if font_id is None:
+                    continue
+                try:
+                    changed[font_id] = read_font_file(ws.fonts[font_id].path, ws.folder)
+                except (TTLibError, OSError, AssertionError, KeyError):
+                    continue
+        with self._lock:
+            for font in saved:
+                self._add_log("info", f"Saved {font['out_file']}")
+            for font in report["fonts"]:
+                if font["status"] == "failed":
+                    self._add_log("error", f"Not saved {font['file']}: {font['error']}")
+            summary = (
+                f"Naming done: {report['written']} written, {report['unchanged']} unchanged, "
+                f"{report['failed']} failed"
+            )
+            self._add_log("error" if report["failed"] else "info", summary)
+            if self._workspace is ws and saved and not output_dir:
+                for font_id, entry in changed.items():
+                    ws.fonts[font_id] = entry
+                # Names, flags and classes changed: the last check of Fix no longer holds.
+                self._fix_results = None
+                self._fix_stale = False
+                self._fix_report = None
+        return result
 
     # Log -------------------------------------------------------------------------------------
 

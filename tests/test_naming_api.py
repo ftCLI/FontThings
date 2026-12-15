@@ -1,0 +1,424 @@
+import json
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from font_things.api import Api
+from font_things.naming.api import NamingApi, display_file_name, plain_warning
+
+
+class Naming:
+    """The Naming tool as the page calls it: ``api.naming(method, args)``."""
+
+    def __init__(self, folder: Path) -> None:
+        self.app = Api(str(folder))
+        self.app.initial()
+
+    def __getattr__(self, method: str) -> Any:
+        return lambda *args: self.app.naming(method, list(args))
+
+    @property
+    def project(self) -> NamingApi:
+        self.app.naming("snapshot")
+        assert self.app._naming is not None
+        return self.app._naming
+
+
+def _files(folder: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_snapshot_is_json_and_nothing_is_written(fonts_folder: Path) -> None:
+    before = _files(fonts_folder)
+    api = Naming(fonts_folder)
+    snap = api.snapshot()
+    assert snap is not None
+    json.dumps(snap)  # the page receives it as JSON
+    assert [r["file"] for r in snap["rows"]] == [
+        "IBMPlexSans-Bold.ttf",
+        "SourceSans3-It.otf",
+        "SourceSans3-Regular.otf",
+    ]
+    assert snap["source"].startswith("New project")
+    assert snap["revertable"] is False
+    assert snap["collisions"] == []
+    italic = snap["rows"][1]
+    assert italic["slope"] == "italic"
+    assert italic["weightText"] == "400 · Regular (Rg)"
+    assert italic["old"] and italic["new"]
+    assert {"width", "weight", "slope", "optical", "recalc"} <= set(snap["choices"])
+    assert _files(fonts_folder) == before
+
+
+def test_edits_are_saved_at_once_and_change_the_names(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    snap = api.edit([1, 2], "family", "Test Sans")
+    assert {r["family"] for r in snap["rows"][1:]} == {"Test Sans"}
+    assert snap["revertable"] is True and snap["save_error"] == ""
+    assert snap["source"] == "Project in ftCLI_files"
+    data = json.loads((fonts_folder / "ftCLI_files" / "fonts_data.json").read_text())
+    assert "Test Sans" in json.dumps(data)
+    snap = api.edit([2], "weight", 700)
+    assert snap["rows"][2]["weightText"] == "700 · Bold (Bd)"
+    assert snap["rows"][2]["new"] == "Test Sans Bold"
+    assert snap["rows"][2]["changed"] is True
+    assert any("Full name (ID 4)" in c for c in snap["rows"][2]["changes"])
+    snap = api.edit([2], "slope", "oblique")
+    assert snap["rows"][2]["slope"] == "oblique"
+    snap = api.edit([2], "width", 3)
+    assert snap["rows"][2]["width"] == 3
+    snap = api.edit([2], "optical", "Display")
+    assert snap["rows"][2]["optical"] == "Display"
+    assert snap["uses_optical"] is True
+    # A blank family is ignored.
+    assert api.edit([2], "family", "  ")["rows"][2]["family"] == "Test Sans"
+    with pytest.raises(ValueError):
+        api.edit([2], "colour", "red")
+
+
+def test_collisions_are_marked(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([0, 1, 2], "family", "Same")
+    snap = api.edit([0, 1, 2], "slope", "upright")
+    snap = api.edit([0, 1, 2], "weight", 400)
+    assert snap["collisions"]
+    assert all(r["collision"] for r in snap["rows"])
+    snap = api.set_checked([0, 1], False)
+    assert not any(r["collision"] for r in snap["rows"])
+    assert snap["collisions"] == []
+
+
+def test_recalc_keeps_the_checks(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    api.set_checked([0], False)
+    api.edit([1], "weight", 900)
+    snap = api.recalc([1], 1)
+    assert snap["rows"][1]["weight"] == 400
+    assert [r["checked"] for r in snap["rows"]] == [False, True, True]
+
+
+def test_rebuild_and_save(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([0], "family", "Changed")
+    snap = api.rebuild()
+    assert snap["rows"][0]["family"] == "IBM Plex Sans"
+    snap = api.project.save()
+    assert snap["source"] == "Project in ftCLI_files"
+    data = json.loads((fonts_folder / "ftCLI_files" / "fonts_data.json").read_text())
+    assert len(data["fonts"]) == 3
+    assert (fonts_folder / "ftCLI_files" / "styles_mapping.json").exists()
+    # Opened again, the project comes from ftCLI_files.
+    assert Naming(fonts_folder).snapshot()["source"] == "Project in ftCLI_files"  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [
+        ("Font-Bold.otf", "Font-Bold.otf"),
+        ("sub/Font-Bold.otf", "sub/Font-Bold.otf"),
+        (r"C:\Users\me\fonts\Font-Bold.ttf", "Font-Bold.ttf"),
+        ("C:/Users/me/fonts/Font-Bold.ttf", "Font-Bold.ttf"),
+        ("/home/me/fonts/Font-Bold.ttf", "Font-Bold.ttf"),
+    ],
+)
+def test_display_file_name(stored: str, shown: str) -> None:
+    assert display_file_name(stored) == shown
+
+
+def test_mapping_edits(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    snap = api.snapshot()
+    assert snap is not None
+    assert snap["mapping"]["slopes"] == [["italic", "It", "Italic"], ["oblique", "Obl", "Oblique"]]
+    weights = snap["mapping"]["weights"]
+    weights = [w if w[0] != 400 else [400, "Normal", "Nm"] for w in weights]
+    snap = api.set_mapping("weights", weights)
+    assert [400, "Nm", "Normal"] in snap["mapping"]["weights"]
+    # The rows keep their words until recalculated.
+    assert snap["rows"][2]["weightText"] == "400 · Regular (Rg)"
+    snap = api.recalc([2], 1)
+    assert snap["rows"][2]["weightText"] == "400 · Normal (Nm)"
+    snap = api.set_mapping("slopes", [["italic", "Ita", "Kursiv"]])
+    assert snap["mapping"]["slopes"][0] == ["italic", "Ita", "Kursiv"]
+    snap = api.set_mapping("optical", [[1, "Sm", "Small"]])
+    assert snap["mapping"]["optical"] == [[1, "Sm", "Small"]]
+    for bad in ([[1001, "X", "Xx"]], [[400, "A", "Aa"], [400, "B", "Bb"]], [[400, "", "A"]], []):
+        with pytest.raises(ValueError):
+            api.set_mapping("weights", bad)
+    with pytest.raises(ValueError):
+        api.set_mapping("colours", [])
+    for kind in ("weights", "widths", "slopes", "optical"):
+        snap = api.reset_mapping(kind)
+    assert [400, "Rg", "Regular"] in snap["mapping"]["weights"]
+    assert snap["mapping"]["slopes"][0] == ["italic", "It", "Italic"]
+
+
+def test_options(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    snap = api.snapshot()
+    assert snap is not None
+    options = snap["options"]
+    assert options["linked_styles"] == [400, 700]
+    assert snap["name_ids"]["all"] == [1, 2, 3, 4, 5, 6, 16, 17, 21, 22]
+    snap = api.set_options({**options, "linked_styles": [700, 300], "weight_elidable": " Book "})
+    assert snap["options"]["linked_styles"] == [300, 700]
+    assert snap["options"]["weight_elidable"] == "Book"
+    with pytest.raises(ValueError):
+        api.set_options({**options, "linked_styles": [400, 400]})
+    snap = api.set_options({**options, "exclude_name_ids": [3, 5]})
+    assert snap["options"]["exclude_name_ids"] == [3, 5]
+    assert api.reset_options()["options"] == options
+    # Options that are not the defaults are saved.
+    api.set_options({**options, "alt_uid": True})
+    api.project.save()
+    assert (fonts_folder / "ftCLI_files" / "assistant_options.json").exists()
+
+
+def test_write(fonts_folder: Path, tmp_path: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([0, 1, 2], "family", "Written")
+    api.set_checked([0], False)
+    result = api.write(str(tmp_path / "out"))
+    report = result["report"]
+    assert report["written"] == 2 and report["failed"] == 0
+    assert sorted(f["file"] for f in report["fonts"]) == [
+        "SourceSans3-It.otf",
+        "SourceSans3-Regular.otf",
+    ]
+    assert (tmp_path / "out" / "SourceSans3-Regular.otf").exists()
+    # In place: the names are written, and writing again changes nothing.
+    report = api.write()["report"]
+    assert report["written"] == 2
+    snap = api.snapshot()
+    assert snap is not None and snap["rows"][2]["old"] == "Written Regular"
+    assert api.write()["report"]["unchanged"] == 2
+
+
+def test_write_only_selected(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([0, 1, 2], "family", "Written")
+    api.set_checked([1], False)
+    # Rows 1 (skipped) and 2 are selected: only row 2 is written.
+    report = api.write(None, [1, 2])["report"]
+    assert [f["file"] for f in report["fonts"]] == ["SourceSans3-Regular.otf"]
+    assert report["written"] == 1
+    snap = api.snapshot()
+    assert snap is not None
+    assert [r["checked"] for r in snap["rows"]] == [True, False, True]
+    # The others are written later.
+    assert api.write()["report"]["written"] == 1
+
+
+def test_write_refuses_collisions(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([0, 1, 2], "family", "Same")
+    api.edit([0, 1, 2], "slope", "upright")
+    api.edit([0, 1, 2], "weight", 400)
+    with pytest.raises(ValueError, match="Nothing was written"):
+        api.write()
+
+
+def test_plain_warning() -> None:
+    cli = (
+        "is_bold is false in the fonts data, but the bold flag is set only for the bold weight "
+        "of --linked-styles: bold flag set"
+    )
+    assert "--linked-styles" not in plain_warning(cli)
+    assert plain_warning(cli.replace("flag set", "flag cleared")).startswith(
+        "The bold flag was set"
+    )
+    assert plain_warning("Name shortened") == "Name shortened"
+
+
+def test_preview(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([2], "family", "Previewed")
+    preview = api.preview(2)
+    family = next(line for line in preview["lines"] if line["label"] == "Family (ID 1)")
+    assert family["new"] == "Previewed" and family["changed"] is True
+    with pytest.raises(ValueError, match="No row"):
+        api.preview(99)
+
+
+def test_details(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    snapshot = api.snapshot()
+    assert snapshot is not None
+    cff_row = next(r["id"] for r in snapshot["rows"] if r["file"] == "SourceSans3-Regular.otf")
+    before = (fonts_folder / "SourceSans3-Regular.otf").read_bytes()
+    api.edit([cff_row], "family", "Detailed")
+    details = api.details(cff_row)
+    sections = {s["title"]: s for s in details["sections"]}
+    assert list(sections) == ["Names written", "Other names", "CFF names", "OS/2", "head", "post"]
+    assert sections["Other names"]["compact"] and not sections["Names written"]["compact"]
+    assert all(not line["label"].startswith("1 ·") for line in sections["Other names"]["lines"])
+    family = next(
+        line for line in sections["Names written"]["lines"] if line["label"] == "1 · Family"
+    )
+    assert family["old"] == "Source Sans 3" and family["new"] == "Detailed" and family["changed"]
+    names = sections["Names written"]["lines"] + sections["Other names"]["lines"]
+    assert any(line["other_platform"] for line in names)
+    # CFF names are written only with the option on.
+    assert sections["CFF names"]["note"]
+    assert not any(line["changed"] for line in sections["CFF names"]["lines"])
+    options = dict(snapshot["options"], cff=True)
+    api.set_options(options)
+    cff = {line["label"]: line for line in api.details(cff_row)["sections"][2]["lines"]}
+    assert cff["FamilyName"]["new"] == "Detailed" and cff["FamilyName"]["changed"]
+    # Nothing is written to the font.
+    assert (fonts_folder / "SourceSans3-Regular.otf").read_bytes() == before
+    with pytest.raises(ValueError, match="No row"):
+        api.details(99)
+
+
+def test_revert_a_new_project(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([0], "family", "Reverted")
+    assert (fonts_folder / "ftCLI_files").is_dir()
+    snap = api.revert()
+    # The project did not exist: its files and folder are gone, the rows come from the fonts.
+    assert not (fonts_folder / "ftCLI_files").exists()
+    assert snap["rows"][0]["family"] == "IBM Plex Sans"
+    assert snap["revertable"] is False and snap["source"].startswith("New project")
+
+
+def test_revert_a_saved_project(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([0], "family", "Saved before")
+    data = fonts_folder / "ftCLI_files" / "fonts_data.json"
+    saved = data.read_bytes()
+    api = Naming(fonts_folder)
+    api.set_options(dict(api.snapshot()["options"], cff=True))  # type: ignore[index]
+    api.edit([0], "family", "Changed after")
+    assert data.read_bytes() != saved
+    snap = api.revert()
+    assert data.read_bytes() == saved
+    assert not (fonts_folder / "ftCLI_files" / "assistant_options.json").exists()
+    assert snap["rows"][0]["family"] == "Saved before"
+    assert snap["options"]["cff"] is False
+
+
+def test_autosave_failure_is_shown(fonts_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    api = Naming(fonts_folder)
+
+    def fail(*_: object) -> None:
+        raise PermissionError("read-only folder")
+
+    monkeypatch.setattr(api.project, "_save", fail)
+    snap = api.edit([0], "family", "In memory")
+    assert snap["rows"][0]["family"] == "In memory"
+    assert "read-only folder" in snap["save_error"]
+
+
+def test_family_names_suggestions(tmp_path: Path) -> None:
+    from fontTools.ttLib import TTFont
+
+    folder = tmp_path / "fonts"
+    folder.mkdir()
+    for weight, word in ((400, ""), (800, "ExtraBold")):
+        font = TTFont(Path(__file__).parent / "fixtures" / "fonts" / "IBMPlexSans-Bold.ttf")
+        name = font["name"]
+        for record in [r for r in name.names if r.nameID in (16, 17)]:
+            name.removeNames(nameID=record.nameID)
+        family = f"Test Sans {word}".strip()
+        style = word or "Regular"
+        name.setName(family, 1, 3, 1, 0x409)
+        name.setName("Regular", 2, 3, 1, 0x409)
+        name.setName(f"TestSans-{style}", 6, 3, 1, 0x409)
+        font["OS/2"].usWeightClass = weight
+        font.save(folder / f"TestSans-{style}.ttf")
+    api = Naming(folder)
+    snap = api.snapshot()
+    assert snap is not None
+    hints = snap["family_names"]
+    assert hints["dismissed"] is False
+    assert [(s["old"], s["new"]) for s in hints["suggestions"]] == [
+        ("Test Sans ExtraBold", "Test Sans")
+    ]
+    assert hints["suggestions"][0]["example"]["before"] == "Test Sans ExtraBold ExtraBold"
+    assert hints["suggestions"][0]["example"]["after"] == "Test Sans ExtraBold"
+    assert api.dismiss_family_names()["family_names"]["dismissed"] is True
+    snap = api.apply_family_names([hints["suggestions"][0]["key"]])
+    assert {r["family"] for r in snap["rows"]} == {"Test Sans"}
+    assert snap["family_names"]["suggestions"] == []
+
+
+def test_no_family_names_suggestions_on_the_fixtures(fonts_folder: Path) -> None:
+    snap = Naming(fonts_folder).snapshot()
+    assert snap is not None
+    assert snap["family_names"]["suggestions"] == snap["family_names"]["proposals"] == []
+
+
+# The Naming tool in FontThings -------------------------------------------------------------
+
+
+def test_the_project_is_opened_when_first_used(fonts_folder: Path) -> None:
+    app = Api(str(fonts_folder))
+    app.initial()
+    assert app._naming is None
+    snap = app.naming("snapshot")
+    assert snap["folder"] == str(fonts_folder.resolve())
+    project = app._naming
+    assert app.naming("snapshot") == snap and app._naming is project
+    # Reading the folder again (or opening another) starts from the project files again.
+    app.reload()
+    assert app._naming is None
+    app.close()
+    with pytest.raises(RuntimeError):
+        app.naming("snapshot")
+
+
+def test_only_the_actions_of_the_page_can_be_called(fonts_folder: Path) -> None:
+    app = Api(str(fonts_folder))
+    app.initial()
+    for method in ("save", "_save", "fonts_changed", "__init__"):
+        with pytest.raises(ValueError, match="Unknown Naming action"):
+            app.naming(method)
+
+
+def _wait_for_fix(app: Api) -> dict[str, Any]:
+    deadline = time.monotonic() + 60
+    state = app.fix_state()
+    while state["job"] and state["job"]["running"]:
+        assert time.monotonic() < deadline, "the job did not finish"
+        time.sleep(0.05)
+        state = app.fix_state()
+    return state
+
+
+def test_writing_over_the_fonts_updates_the_other_tools(fonts_folder: Path, tmp_path: Path) -> None:
+    app = Api(str(fonts_folder))
+    app.initial()
+    app.fix_check()
+    assert _wait_for_fix(app)["results"] is not None
+    app.naming("edit", [[2], "family", "Renamed"])
+
+    # Copies: the folder and the last check stay as they are.
+    app.naming("write", [str(tmp_path / "out"), [2]])
+    fonts = {f["file"]: f for f in app.snapshot()["folder"]["fonts"]}
+    assert fonts["SourceSans3-Regular.otf"]["family"] == "Source Sans 3"
+    assert app.fix_state()["results"] is not None
+
+    report = app.naming("write", [None, [2]])["report"]
+    assert report["written"] == 1
+    snap = app.snapshot()
+    fonts = {f["file"]: f for f in snap["folder"]["fonts"]}
+    assert fonts["SourceSans3-Regular.otf"]["family"] == "Renamed"
+    # The fonts changed: Fix checks them again when it is opened.
+    assert app.fix_state()["results"] is None
+    texts = [e["text"] for e in snap["log"]]
+    assert any(t.startswith("Naming done: 1 written") for t in texts)
+
+
+def test_no_writing_while_fix_runs(fonts_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = Api(str(fonts_folder))
+    app.initial()
+    app.naming("edit", [[0], "family", "Waiting"])
+    monkeypatch.setattr(app, "_fix_job", SimpleNamespace(finished=False))
+    with pytest.raises(RuntimeError, match="Wait for the running check"):
+        app.naming("write", [None, [0]])
+    monkeypatch.setattr(app, "_fix_job", None)
+    assert app.naming("write", [None, [0]])["report"]["written"] == 1

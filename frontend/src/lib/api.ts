@@ -84,7 +84,7 @@ declare global {
 
 const inBrowser = () => Boolean(window.FT_BROWSER || import.meta.env.DEV)
 
-async function call<T>(name: string, ...args: unknown[]): Promise<T> {
+export async function call<T>(name: string, ...args: unknown[]): Promise<T> {
   if (!inBrowser()) return (await window.pywebview!.api[name](...args)) as T
   const response = await fetch(`/api/${name}`, { method: "POST", body: JSON.stringify(args) })
   const body = await response.json()

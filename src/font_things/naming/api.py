@@ -1,0 +1,584 @@
+"""
+The Naming tool on the Python side: the project of the open folder and the actions on it, as in
+Font Naming Assistant. :class:`font_things.api.Api` opens it on the folder of the workspace and
+calls its public methods for the page (``naming(method, args)``).
+
+The page never keeps a state of its own: after each change it gets a new :meth:`NamingApi.snapshot`.
+"""
+
+import copy
+import threading
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
+
+from foundrytools_cli.lib.assistant.fonts_data import SOURCE_FILE_NAME, SOURCES, FontRow
+from foundrytools_cli.lib.assistant.naming import (
+    NAME_IDS,
+    SHORTEN_OPTICAL_IDS,
+    SHORTEN_SLOPE_IDS,
+    SHORTEN_WEIGHT_IDS,
+    SHORTEN_WIDTH_IDS,
+)
+from foundrytools_cli.lib.assistant.session import options_from_dict, options_to_dict
+from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping, StyleWords
+from foundrytools_cli.lib.batch import FontStatus, SaveOptions
+
+from font_things.naming import edits, family_names
+from font_things.naming.apply import CollisionError, apply_rows
+from font_things.naming.details import font_details
+from font_things.naming.state import (
+    NamesCache,
+    ProjectState,
+    RowNames,
+    Source,
+    colliding_rows,
+    default_options,
+    open_project,
+    preview_lines,
+)
+
+Json = dict[str, Any]
+
+#: What the page says about where the rows come from.
+SOURCE_TEXT = {
+    Source.SCANNED: "New project: read from the fonts, nothing saved yet",
+    Source.SAVED: "Project in ftCLI_files",
+    Source.LEGACY: "Project from fonts_data.csv: it is saved as JSON",
+}
+
+
+#: The kinds of entries of the styles mapping, as the page names them.
+MAPPING_KINDS = ("weights", "widths", "slopes", "optical")
+#: The usWeightClass and usWidthClass ranges.
+CLASS_RANGES = {"weights": (1, 1000), "widths": (1, 9)}
+
+
+def words_from(short: str, long: str) -> StyleWords:
+    """A (short, long) pair, ordered by length as the styles mapping keeps it."""
+    short, long = str(short).strip(), str(long).strip()
+    if not short or not long:
+        raise ValueError("Both words are needed.")
+    first, second = sorted((short, long), key=len)
+    return first, second
+
+
+def mapping_to_json(mapping: StylesMapping) -> Json:
+    return {
+        "weights": [[k, *v] for k, v in sorted(mapping.weights.items())],
+        "widths": [[k, *v] for k, v in sorted(mapping.widths.items())],
+        "slopes": [["italic", *mapping.italic], ["oblique", *mapping.oblique]],
+        "optical": [[i + 1, *v] for i, v in enumerate(mapping.optical_sizes)],
+    }
+
+
+def _words(short: str, long: str) -> str:
+    return long if not short or short == long else f"{long} ({short})"
+
+
+def plain_warning(text: str) -> str:
+    """The warnings of ``commit_row`` without the names of the CLI (fonts data, --linked-styles)."""
+    if text.startswith("is_bold is ") and "bold flag set" in text:
+        return (
+            "The bold flag was not set in the font: set, as the bold weight of the linked styles."
+        )
+    if text.startswith("is_bold is ") and "bold flag cleared" in text:
+        return (
+            "The bold flag was set in the font: cleared, as only the bold weight of the "
+            "linked styles has it."
+        )
+    return text
+
+
+def display_file_name(file_name: str) -> str:
+    """
+    The file as the table shows it: relative to the fonts folder, as the fonts data stores it.
+    A path the fonts data keeps absolute shows only the file name (the full path is a tooltip).
+    """
+    if PureWindowsPath(file_name).is_absolute() or PurePosixPath(file_name).is_absolute():
+        return PureWindowsPath(file_name).name
+    return file_name
+
+
+class NamingApi:
+    """The project of a fonts folder, and the actions on it."""
+
+    def __init__(self, folder: Path, recursive: bool = False) -> None:
+        self._state: ProjectState | None = None
+        self._names = NamesCache()
+        #: Whether the project was saved since it was opened (Revert restores the files).
+        self._saved_since_open = False
+        #: Why the last automatic save failed, if it did.
+        self._save_error = ""
+        #: The project files as they were when the folder was opened (None: missing).
+        self._opened_files: dict[Path, bytes | None] = {}
+        self._opened: tuple[Path, bool] = (folder, recursive)
+        #: Whether the family names suggestions were dismissed for the open folder.
+        self._family_dismissed = False
+        self._lock = threading.Lock()
+        self._open(folder, recursive)
+
+    @property
+    def opened(self) -> tuple[Path, bool]:
+        """The folder of the project, and whether its subfolders were read."""
+        return self._opened
+
+    def _open(self, folder: Path, recursive: bool) -> None:
+        self._state = open_project(folder, recursive=recursive)
+        self._names.clear()
+        self._saved_since_open = False
+        self._save_error = ""
+        self._family_dismissed = False
+        self._opened = (folder, recursive)
+        self._opened_files = {
+            file: file.read_bytes() if file.is_file() else None
+            for file in self._project_files(self._state)
+        }
+
+    def fonts_changed(self) -> None:
+        """Another tool wrote fonts of the folder: their current names are read again."""
+        with self._lock:
+            self._names.clear()
+
+    @staticmethod
+    def _project_files(state: ProjectState) -> list[Path]:
+        project = state.project
+        return [project.styles_mapping_file, project.fonts_data_file, project.options_file]
+
+    def revert(self) -> Json:
+        """
+        Put the project files back as they were when the folder was opened (removing the ones
+        that did not exist), and read the project again.
+        """
+        with self._lock:
+            state = self._require()
+            for file, content in self._opened_files.items():
+                if content is None:
+                    file.unlink(missing_ok=True)
+                else:
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_bytes(content)
+            project_dir = state.project.project_dir
+            if project_dir.is_dir() and not any(project_dir.iterdir()):
+                project_dir.rmdir()
+            self._open(*self._opened)
+            return self._snapshot()
+
+    # State -----------------------------------------------------------------------------------
+
+    def snapshot(self) -> Json:
+        with self._lock:
+            return self._snapshot()
+
+    def _require(self) -> ProjectState:
+        if self._state is None:
+            raise RuntimeError("No fonts folder is open.")
+        return self._state
+
+    def _snapshot(self) -> Json:
+        state = self._require()
+        names = [self._names.names(state, row) for row in state.rows]
+        collisions = colliding_rows(state.rows, names)
+        mapping = state.mapping
+        return {
+            "folder": str(state.project.root),
+            "source": SOURCE_TEXT[state.source],
+            "revertable": self._saved_since_open,
+            "save_error": self._save_error,
+            "rows": [
+                self._row(i, row, row_names, i in collisions)
+                for i, (row, row_names) in enumerate(zip(state.rows, names, strict=True))
+            ],
+            "collisions": state.project.find_collisions(state.rows, state.options),
+            "errors": list(state.errors),
+            "family_names": self._family_names(state, names),
+            "uses_optical": any(row.optical or row.opt for row in state.rows),
+            "mapping": mapping_to_json(mapping),
+            "options": options_to_dict(state.options),
+            "default_options": options_to_dict(default_options()),
+            "name_ids": {
+                "all": list(NAME_IDS),
+                "shorten_width": list(SHORTEN_WIDTH_IDS),
+                "shorten_weight": list(SHORTEN_WEIGHT_IDS),
+                "shorten_slope": list(SHORTEN_SLOPE_IDS),
+                "shorten_optical": list(SHORTEN_OPTICAL_IDS),
+            },
+            "choices": {
+                "width": [[v, f"{v} · {_words(*w)}"] for v, w in sorted(mapping.widths.items())],
+                "weight": [[v, f"{v} · {_words(*w)}"] for v, w in sorted(mapping.weights.items())],
+                "slope": [[k, v] for k, v in edits.SLOPES.items()],
+                "optical": [["", "None"]]
+                + [[long, _words(short, long)] for short, long in mapping.optical_sizes],
+                "recalc": [[k, v] for k, v in SOURCES.items()],
+            },
+        }
+
+    @staticmethod
+    def _row(index: int, row: FontRow, names: RowNames, collision: bool) -> Json:
+        return {
+            "id": index,
+            "file": display_file_name(row.file_name),
+            "path": row.file_name,
+            "family": row.family_name,
+            "width": row.us_width_class,
+            "widthText": f"{row.us_width_class} · {_words(row.wdt, row.width)}",
+            "weight": row.us_weight_class,
+            "weightText": f"{row.us_weight_class} · {_words(row.wgt, row.weight)}",
+            "slope": edits.slope_of(row),
+            "slopeText": _words(row.slp, row.slope),
+            "optical": row.optical,
+            "opticalText": _words(row.opt, row.optical),
+            "checked": row.selected,
+            "old": names.current,
+            "new": names.new,
+            "ps": names.postscript,
+            "changed": names.changed,
+            "changes": names.changes,
+            "warnings": names.warnings,
+            "collision": collision,
+        }
+
+    # Style words in the family names (experimental) ------------------------------------------
+
+    def _family_analysis(self, state: ProjectState) -> family_names.Analysis:
+        postscript = [self._names.current_name(state, row, 6) for row in state.rows]
+        return family_names.analyze(state.rows, postscript, state.mapping)
+
+    def _family_names(self, state: ProjectState, names: list[RowNames]) -> Json:
+        analysis = self._family_analysis(state)
+        suggestions = []
+        for suggestion in analysis.suggestions:
+            first = suggestion.rows[0]
+            after = copy.deepcopy(state.rows[first])
+            family_names.apply_change(after, analysis.changes[first], state.mapping)
+            suggestions.append(
+                {
+                    "key": suggestion.key,
+                    "old": suggestion.old,
+                    "new": suggestion.new,
+                    "rows": suggestion.rows,
+                    "reasons": suggestion.reasons,
+                    "example": {
+                        "file": display_file_name(state.rows[first].file_name),
+                        "before": names[first].new,
+                        "after": self._names.names(state, after).new,
+                    },
+                }
+            )
+        return {
+            "dismissed": self._family_dismissed,
+            "suggestions": suggestions,
+            "proposals": [
+                {
+                    "key": p.key,
+                    "word": p.word,
+                    "kind": p.kind,
+                    "value": p.value,
+                    "replaces": p.replaces,
+                    "families": p.families,
+                    "rows": p.rows,
+                }
+                for p in analysis.proposals
+            ],
+            "kept": analysis.kept,
+        }
+
+    def apply_family_names(self, keys: list[str]) -> Json:
+        """Apply the family names suggestions with these keys (the others are left)."""
+        with self._lock:
+            state = self._require()
+            analysis = self._family_analysis(state)
+            chosen = set(keys)
+            for suggestion in analysis.suggestions:
+                if suggestion.key in chosen:
+                    for i in suggestion.rows:
+                        family_names.apply_change(state.rows[i], analysis.changes[i], state.mapping)
+            self._changed()
+            return self._snapshot()
+
+    def accept_family_proposal(self, key: str) -> Json:
+        """Put a proposed word in the styles mapping; the rows of its class get it."""
+        with self._lock:
+            state = self._require()
+            for proposal in self._family_analysis(state).proposals:
+                if proposal.key == key:
+                    family_names.accept_proposal(proposal, state.rows, state.mapping)
+                    break
+            else:
+                raise ValueError("This proposal no longer applies.")
+            self._changed()
+            return self._snapshot()
+
+    def dismiss_family_names(self, value: bool = True) -> Json:
+        """Hide (or show again) the family names suggestions until the folder is opened again."""
+        with self._lock:
+            self._require()
+            self._family_dismissed = bool(value)
+            return self._snapshot()
+
+    # Edits -----------------------------------------------------------------------------------
+
+    def set_checked(self, ids: list[int], value: bool) -> Json:
+        """Check or uncheck rows (only the checked rows are written)."""
+        with self._lock:
+            state = self._require()
+            for i in ids:
+                state.rows[i].selected = bool(value)
+            self._changed()
+            return self._snapshot()
+
+    def edit(self, ids: list[int], field: str, value: Any) -> Json:
+        """Set the family, width, weight, slope or optical size of rows."""
+        with self._lock:
+            state = self._require()
+            for i in ids:
+                row = state.rows[i]
+                if field == "family":
+                    if str(value).strip():
+                        edits.set_family(row, str(value))
+                elif field == "width":
+                    edits.set_width(row, int(value), state.mapping)
+                elif field == "weight":
+                    edits.set_weight(row, int(value), state.mapping)
+                elif field == "slope":
+                    edits.set_slope(row, str(value), state.mapping)
+                elif field == "optical":
+                    edits.set_optical(row, str(value), state.mapping)
+                else:
+                    raise ValueError(f"Unknown field: {field}")
+            self._changed()
+            return self._snapshot()
+
+    def preview(self, row_id: int) -> Json:
+        """What writing a row would write to its font, next to what the font has now."""
+        with self._lock:
+            state = self._require()
+            if not 0 <= row_id < len(state.rows):
+                raise ValueError(f"No row {row_id}.")
+            lines, warnings = preview_lines(state, state.rows[row_id])
+            return {
+                "lines": [
+                    {
+                        "label": line.label,
+                        "old": line.current,
+                        "new": line.new,
+                        "changed": line.changed,
+                    }
+                    for line in lines
+                ],
+                "warnings": warnings,
+            }
+
+    def details(self, row_id: int) -> Json:
+        """The name records, CFF names, classes and flags of a font, now and after writing."""
+        with self._lock:
+            state = self._require()
+            if not 0 <= row_id < len(state.rows):
+                raise ValueError(f"No row {row_id}.")
+            row = state.rows[row_id]
+            try:
+                details = font_details(state, row)
+            except Exception as e:  # noqa: BLE001 - shown in the panel
+                return {"file": display_file_name(row.file_name), "error": str(e)}
+            return {
+                "file": display_file_name(details.file),
+                "summary": details.summary,
+                "sections": [
+                    {
+                        "title": section.title,
+                        "note": section.note,
+                        "compact": section.compact,
+                        "lines": [
+                            {
+                                "label": line.label,
+                                "old": line.old,
+                                "new": line.new,
+                                "changed": line.changed,
+                                "other_platform": line.other_platform,
+                            }
+                            for line in section.lines
+                        ],
+                    }
+                    for section in details.sections
+                ],
+                "warnings": [plain_warning(w) for w in details.warnings],
+            }
+
+    def recalc(self, ids: list[int], source: int = SOURCE_FILE_NAME) -> Json:
+        """Rebuild the values of rows from the file name or a name of the font."""
+        with self._lock:
+            state = self._require()
+            keep = [row.selected for row in state.rows]
+            chosen = set(ids)
+            for i, row in enumerate(state.rows):
+                row.selected = i in chosen
+            try:
+                state.project.recalc_rows(
+                    state.rows,
+                    int(source),
+                    state.mapping,
+                    on_error=lambda f, e: state.errors.append(f"{f}: {e}"),
+                )
+            finally:
+                for row, checked in zip(state.rows, keep, strict=True):
+                    row.selected = checked
+            self._changed()
+            return self._snapshot()
+
+    def rebuild(self) -> Json:
+        """Build all the rows again from the fonts; the changes to the rows are lost."""
+        with self._lock:
+            state = self._require()
+            state.rows[:] = state.project.scan_rows(
+                state.mapping, on_error=lambda f, e: state.errors.append(f"{f}: {e}")
+            )
+            self._names.clear()
+            self._changed()
+            return self._snapshot()
+
+    def save(self) -> Json:
+        """
+        Write ``styles_mapping.json``, ``fonts_data.json`` and, when the options are not the
+        defaults or the file exists, ``assistant_options.json``.
+        """
+        with self._lock:
+            self._save()
+            return self._snapshot()
+
+    def _save(self) -> None:
+        state = self._require()
+        project = state.project
+        project.save_styles_mapping(state.mapping)
+        project.save_rows(state.rows)
+        if state.options != default_options() or project.options_file.exists():
+            project.save_options(state.options)
+        state.has_mapping_file = True
+        state.source = Source.SAVED
+        self._saved_since_open = True
+        self._save_error = ""
+
+    def _changed(self) -> None:
+        """Every change is saved at once: a failure is shown, the change is kept in memory."""
+        try:
+            self._save()
+        except OSError as e:
+            self._save_error = f"The project could not be saved: {e}"
+
+    # Styles mapping and options ----------------------------------------------------------------
+
+    def set_mapping(self, kind: str, entries: list[list[Any]]) -> Json:
+        """
+        Replace one kind of entries of the styles mapping: ``[class, short, long]`` for weights
+        and widths, ``[slope, short, long]`` for slopes, ``[order, short, long]`` for optical
+        sizes. The rows are not changed: Recalculate applies the new words.
+        """
+        with self._lock:
+            state = self._require()
+            mapping = state.mapping
+            if kind in CLASS_RANGES:
+                low, high = CLASS_RANGES[kind]
+                values: dict[int, StyleWords] = {}
+                for value, short, long in entries:
+                    number = int(value)
+                    if not low <= number <= high:
+                        raise ValueError(f"The class {number} is not between {low} and {high}.")
+                    if number in values:
+                        raise ValueError(f"The class {number} is there twice.")
+                    values[number] = words_from(short, long)
+                if not values:
+                    raise ValueError("At least one class is needed.")
+                setattr(mapping, kind, values)
+            elif kind == "slopes":
+                for slope, short, long in entries:
+                    if slope not in ("italic", "oblique"):
+                        raise ValueError(f"Unknown slope: {slope}")
+                    setattr(mapping, slope, words_from(short, long))
+            elif kind == "optical":
+                mapping.optical_sizes = [words_from(short, long) for _, short, long in entries]
+            else:
+                raise ValueError(f"Unknown kind: {kind}")
+            self._changed()
+            return self._snapshot()
+
+    def reset_mapping(self, kind: str) -> Json:
+        """Restore the default entries of one kind of the styles mapping."""
+        default = StylesMapping()
+        with self._lock:
+            mapping = self._require().mapping
+            if kind == "weights":
+                mapping.reset_weights()
+            elif kind == "widths":
+                mapping.reset_widths()
+            elif kind == "slopes":
+                mapping.italic, mapping.oblique = default.italic, default.oblique
+            elif kind == "optical":
+                mapping.reset_optical_sizes()
+            else:
+                raise ValueError(f"Unknown kind: {kind}")
+            self._changed()
+            return self._snapshot()
+
+    def set_options(self, values: Json) -> Json:
+        """Replace the naming options with the values of the page (the keys of the JSON file)."""
+        options = options_from_dict(values)
+        if options.linked_styles is not None:
+            regular, bold = options.linked_styles
+            if regular == bold:
+                raise ValueError("The regular and the bold weight must differ.")
+            options.linked_styles = (min(regular, bold), max(regular, bold))
+        for name in ("width_elidable", "weight_elidable", "optical_elidable"):
+            setattr(options, name, getattr(options, name).strip())
+        with self._lock:
+            self._require().options = options
+            self._changed()
+            return self._snapshot()
+
+    def reset_options(self) -> Json:
+        with self._lock:
+            self._require().options = default_options()
+            self._changed()
+            return self._snapshot()
+
+    # Writing ---------------------------------------------------------------------------------
+
+    def write(self, output_dir: str | None = None, ids: list[int] | None = None) -> Json:
+        """
+        Save the project, then write the checked rows to their fonts (over the originals, or as
+        copies in ``output_dir``); with ``ids``, only the checked rows among them. A font that
+        would not change is left as it is.
+        """
+        self.save()
+        with self._lock:
+            state = self._require()
+            options = SaveOptions(
+                output_dir=Path(output_dir).expanduser() if output_dir else None, overwrite=True
+            )
+            keep = [row.selected for row in state.rows]
+            if ids is not None:
+                chosen = set(ids)
+                for i, row in enumerate(state.rows):
+                    row.selected = row.selected and i in chosen
+            try:
+                report = apply_rows(state, options)
+            except CollisionError as e:
+                raise ValueError("Nothing was written: " + "; ".join(e.collisions)) from e
+            finally:
+                for row, checked in zip(state.rows, keep, strict=True):
+                    row.selected = checked
+            self._names.clear()
+            result = {
+                "written": report.count(FontStatus.SAVED),
+                "unchanged": report.count(FontStatus.UNCHANGED),
+                "failed": report.count(FontStatus.FAILED),
+                "missing": report.missing,
+                "fonts": [
+                    {
+                        "file": font.file.name,
+                        "status": font.status.name.lower(),
+                        "out_file": str(font.out_file) if font.out_file else "",
+                        "warnings": [plain_warning(w) for w in font.warnings],
+                        "error": font.error,
+                    }
+                    for font in report.fonts
+                ],
+            }
+            return {"report": result, "snapshot": self._snapshot()}

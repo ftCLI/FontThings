@@ -11,12 +11,14 @@ The stack and the look are the ones of [Font Naming Assistant](https://github.co
 | `src/font_things/workspace.py` | The open folder, shared by every tool: the fonts found in it, read once when it is opened (family, style, format, classes, version, glyphs, hinting). It keeps what the window shows about each font, never an open `Font`. |
 | `src/font_things/details.py` | The Details panel of the Fonts tool: the values of `ftcli print font-info`, read from the font's file when it is shown. |
 | `src/font_things/fix.py` | The Fix tool: the `fix` operations of the foundrytools-cli catalog. A check runs each fix on a copy of each font in memory (needed = the fix would change it); applying runs the chosen fixes in order and saves each font once. |
+| `src/font_things/naming/` | The Naming tool: the backend of Font Naming Assistant (`project/` there), copied with the same behaviour. `NamingApi` is that app's `Api` without the folder methods: it opens the assistant project (`ftCLI_files`) on the open folder. When the code of Font Naming Assistant changes, the same change goes here. |
 | `src/font_things/jobs.py` | `Job`: work on every font in a thread, with progress and cancel; the page polls `fix_state` while it runs. |
-| `src/font_things/api.py` | `Api`: the methods the page calls. Each returns a JSON snapshot (open folder, log); the page keeps no state of its own besides the view. |
+| `src/font_things/api.py` | `Api`: the methods the page calls. Each returns a JSON snapshot (open folder, log); the page keeps no state of its own besides the view. The Naming page calls `naming(method, args)`, limited to the methods of `NAMING_METHODS`; the project is opened the first time it is used and closed with the folder. Writing names over the fonts reads them again for the other tools and clears the Fix results; while a Fix job runs, the names are not written. |
 | `src/font_things/__main__.py` | Opens the window (pywebview) with `web/index.html` and `Api` as its `js_api`. With `--browser`, `server.py` serves the page and `POST /api/<method>` on 127.0.0.1 instead. |
 | `frontend/` | The page: React 19, Vite, Tailwind 4, shadcn/ui components (`src/components/ui`). `npm run build` writes `src/font_things/web/`, which is not committed but goes into the wheel. |
 | `frontend/src/tools/index.ts` | The sidebar: six sections, ten tools. A tool that isn't built yet shows what it will do and the `ftcli` commands it stands for. |
-| `frontend/src/tools/<Tool>.tsx` | One page per tool: `FontsTool.tsx`, `FixTool.tsx`. |
+| `frontend/src/tools/<Tool>.tsx` | One page per tool: `FontsTool.tsx`, `FixTool.tsx`, `NamingTool.tsx`. |
+| `frontend/src/tools/naming/` | The pages and dialogs of Font Naming Assistant (Styles, Naming options, Write, Clean family names, Details), copied. `NamingTool.tsx` is that app's main page; its tabs (Fonts, Styles, Naming options) go in the header, after the tool's name. |
 
 The page calls Python through `frontend/src/lib/api.ts`: `window.pywebview.api.<name>` in the window, `fetch("/api/<name>")` in browser mode.
 
