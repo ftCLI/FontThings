@@ -50,6 +50,36 @@ def test_the_values_of_each_font_are_read(fonts_folder: Path) -> None:
     assert {r["id"] for r in state["recalcs"]} == set(info.RECALCS)
 
 
+def test_each_column_is_in_one_group(fonts_folder: Path) -> None:
+    state = _open(fonts_folder).info_state("OS/2")
+    in_groups = [key for g in state["groups"] for key in g["columns"]]
+    assert sorted(in_groups) == sorted(c["key"] for c in state["columns"])
+    kinds = {g["id"]: g["kind"] for g in state["groups"]}
+    assert kinds == {
+        "classes": "columns",
+        "fstype": "menu",
+        "fsselection": "flags",
+        "heights": "columns",
+        "ranges": "columns",
+    }
+    # The flags shown as letters have one, different from the others of their group.
+    for g in state["groups"]:
+        if g["kind"] == "flags":
+            letters = [c["letter"] for c in state["columns"] if c["key"] in g["columns"]]
+            assert all(letters) and len(set(letters)) == len(letters)
+
+
+def test_the_rare_fsselection_flags_are_edited_and_written(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    state = app.info_edit("OS/2", [SOURCE_REGULAR], "os2.strikeout", True)
+    row = _rows(state)[SOURCE_REGULAR]
+    assert (row["values"]["os2.strikeout"], row["after"]["os2.strikeout"]) == (False, True)
+    app.info_write("OS/2")
+    _wait(app)
+    font = TTFont(fonts_folder / "SourceSans3-Regular.otf")
+    assert font["OS/2"].fsSelection & (1 << 4)
+
+
 def test_an_edit_waits_and_shows_the_values_after_writing(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
     state = app.info_edit("OS/2", [SOURCE_IT, SOURCE_REGULAR], "os2.weight", 300)
@@ -105,6 +135,43 @@ def test_a_recalculation_is_an_edit_too(fonts_folder: Path) -> None:
     after = rows[PLEX_BOLD]["after"]
     assert after is None or after["os2.x-height"] != 1
     assert any(e["text"].startswith("Recalculated x-height") for e in app.snapshot()["log"])
+
+
+def test_a_recalculation_takes_the_options_of_its_command(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    options = {r["id"]: r["params"] for r in app.info_state("OS/2")["recalcs"]}
+    assert [(p["name"], p["flag"], p["default"]) for p in options["os2.recalc-unicode-ranges"]] == [
+        ("percentage", "-p", 33.0)
+    ]
+    assert [p["name"] for p in options["os2.recalc-x-height"]] == ["glyph_name"]
+    assert options["os2.recalc-avg-width"] == []
+
+    counts = {}
+    for percentage in (1, 90):
+        app.info_reset("OS/2")
+        app.info_recalc(
+            "OS/2", [SOURCE_IT], "os2.recalc-unicode-ranges", {"percentage": percentage}
+        )
+        row = _rows(_wait(app))[SOURCE_IT]
+        counts[percentage] = (row["after"] or row["values"])["os2.unicode-ranges"]
+    assert counts[1] > counts[90]
+    assert any("Unicode ranges (-p 90" in e["text"] for e in app.snapshot()["log"])
+
+    # An empty option is left out: the command's default.
+    app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-x-height", {"glyph_name": ""})
+    _wait(app)
+
+
+@pytest.mark.parametrize(
+    "params, message",
+    [({"percentage": 0}, "less than"), ({"percentage": 101}, "greater than"), ({"foo": 1}, "foo")],
+)
+def test_wrong_options_of_a_recalculation_are_refused(
+    fonts_folder: Path, params: dict[str, Any], message: str
+) -> None:
+    app = _open(fonts_folder)
+    with pytest.raises(ValueError, match=message):
+        app.info_recalc("OS/2", [], "os2.recalc-unicode-ranges", params)
 
 
 def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folder: Path) -> None:

@@ -451,10 +451,11 @@ class Api:
                     {"id": t, "built": bool(c), "command": info.COMMANDS[t]}
                     for t, c in info.TABS.items()
                 ],
+                "groups": [info.group_json(g) for g in info.GROUPS[tab]],
                 "columns": [info.column_json(c) for c in columns],
                 "recalcs": [
-                    {"id": op_id, "title": r.title}
-                    for op_id, r in info.RECALCS.items()
+                    info.recalc_json(op_id)
+                    for op_id in info.RECALCS
                     if any(c.recalc == op_id for c in columns)
                 ],
                 "rows": rows,
@@ -486,13 +487,17 @@ class Api:
                 self._info_changed(i)
         return self.info_state(tab)
 
-    def info_recalc(self, tab: str, font_ids: list[int], op_id: str) -> Json:
+    def info_recalc(
+        self, tab: str, font_ids: list[int], op_id: str, params: Json | None = None
+    ) -> Json:
         """
-        Recalculate a value in the fonts (all of them when ``font_ids`` is empty), in a thread:
-        each result is an edit that waits to be written.
+        Recalculate a value in the fonts (all of them when ``font_ids`` is empty), in a thread,
+        with the options of the operation (``params``): each result is an edit that waits to be
+        written.
         """
         if op_id not in info.RECALCS:
             raise ValueError(f"Unknown recalculation: {op_id}")
+        options = info.check_recalc_params(op_id, params or {})
         with self._lock:
             ws = self._require()
             self._check_info_idle()
@@ -503,13 +508,15 @@ class Api:
             def work(item: tuple[int, FontFile]) -> Json:
                 font_id, entry = item
                 try:
-                    before, after = info.recalc(entry.path, op_id, edits.get(font_id, FontEdits()))
+                    before, after = info.recalc(
+                        entry.path, op_id, edits.get(font_id, FontEdits()), options
+                    )
                 except Exception as e:  # noqa: BLE001 - reported in the log
                     return {"id": font_id, "file": entry.file, "error": str(e)}
                 return {"id": font_id, "file": entry.file, "before": before, "after": after}
 
             def done(job: Job) -> None:
-                self._info_recalculated(job, ws, op_id)
+                self._info_recalculated(job, ws, op_id, options)
 
             self._info_report = None
             self._info_job = Job("recalc", fonts, work, done).start()
@@ -584,7 +591,7 @@ class Api:
         if font_id in self._info_edits and not self._info_edits[font_id]:
             del self._info_edits[font_id]
 
-    def _info_recalculated(self, job: Job, ws: Workspace, op_id: str) -> None:
+    def _info_recalculated(self, job: Job, ws: Workspace, op_id: str, options: Json) -> None:
         # A value set by hand gives way to the recalculation.
         by_hand = [c for c in info.COLUMNS.values() if c.recalc == op_id and c.op]
         with self._lock:
@@ -608,6 +615,9 @@ class Api:
                     changed += 1
                 self._info_changed(r["id"])
             title = info.RECALCS[op_id].title
+            if options:
+                flags = {p["name"]: p["flag"] for p in info.recalc_json(op_id)["params"]}
+                title += " (" + " ".join(f"{flags[k]} {v}" for k, v in options.items()) + ")"
             self._add_log(
                 "info", f"Recalculated {title}: changes in {changed} of {len(job.results)} fonts"
             )

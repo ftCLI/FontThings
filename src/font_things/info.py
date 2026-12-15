@@ -9,7 +9,7 @@ Writing runs the operations on each font in a fixed order and saves it once.
 """
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,10 @@ class Column:
     """A value of a table, shown in a column; set by an operation, or only recalculated."""
 
     key: str
-    label: str
+    #: A short plain title, shown in the table.
+    name: str
+    #: The field of the table that holds the value, shown in the tooltip.
+    field: str
     #: ``int``, ``text``, ``flag`` or ``choice``.
     kind: str
     read: Callable[[Font], Value]
@@ -39,6 +42,24 @@ class Column:
     choices: tuple[tuple[int, str], ...] = ()
     #: A flag that the operation can only set (Regular: setting Italic or Bold clears it).
     set_only: bool = False
+    #: A flag shown as a letter, in a group of kind ``flags`` or ``menu``.
+    letter: str = ""
+    #: A flag that is rarely set: shown after the others, past a divider.
+    rare: bool = False
+
+
+@dataclass(frozen=True)
+class Group:
+    """Columns shown together under a title; the table can hide a group."""
+
+    id: str
+    title: str
+    #: The name on the button that shows or hides the group.
+    button: str
+    #: How the columns are shown: ``columns``, one column each; ``flags``, the flags as letters
+    #: in one column; ``menu``, a value and the flags after it in one cell, set from one menu.
+    kind: str
+    columns: tuple[Column, ...]
 
 
 @dataclass(frozen=True)
@@ -98,136 +119,205 @@ def _flag(name: str) -> Callable[[Font], Value]:
     return lambda f: bool(getattr(f.t_os_2.fs_selection, name))
 
 
-OS2 = (
-    Column(
-        "os2.version",
-        "Version",
-        "choice",
-        lambda f: f.t_os_2.version,
-        "os2.upgrade",
-        "target_version",
-        choices=OS2_VERSIONS,
+def _fs(name: str, param: str, bit: int, letter: str, attr: str = "", rare: bool = False) -> Column:
+    """A flag of ``OS/2.fsSelection``, shown as a letter."""
+    return Column(
+        f"os2.{param.replace('_', '-')}",
+        name,
+        f"fsSelection bit {bit}",
+        "flag",
+        _flag(attr or param),
+        "os2.fsselection",
+        param,
+        letter=letter,
+        rare=rare,
+    )
+
+
+OS2_GROUPS = (
+    Group(
+        "classes",
+        "Version and classes",
+        "Classes",
+        "columns",
+        (
+            Column(
+                "os2.version",
+                "Version",
+                "version",
+                "choice",
+                lambda f: f.t_os_2.version,
+                "os2.upgrade",
+                "target_version",
+                choices=OS2_VERSIONS,
+            ),
+            Column(
+                "os2.weight",
+                "Weight",
+                "usWeightClass",
+                "int",
+                lambda f: f.t_os_2.weight_class,
+                "os2.set-attrs",
+                "weight_class",
+            ),
+            Column(
+                "os2.width",
+                "Width",
+                "usWidthClass",
+                "int",
+                lambda f: f.t_os_2.width_class,
+                "os2.set-attrs",
+                "width_class",
+            ),
+            Column(
+                "os2.vendor",
+                "Vendor",
+                "achVendID",
+                "text",
+                lambda f: f.t_os_2.vendor_id,
+                "os2.set-attrs",
+                "vendor_id",
+            ),
+        ),
     ),
-    Column(
-        "os2.weight",
-        "usWeightClass",
-        "int",
-        lambda f: f.t_os_2.weight_class,
-        "os2.set-attrs",
-        "weight_class",
-    ),
-    Column(
-        "os2.width",
-        "usWidthClass",
-        "int",
-        lambda f: f.t_os_2.width_class,
-        "os2.set-attrs",
-        "width_class",
-    ),
-    Column(
-        "os2.vendor",
-        "achVendID",
-        "text",
-        lambda f: f.t_os_2.vendor_id,
-        "os2.set-attrs",
-        "vendor_id",
-    ),
-    Column(
-        "os2.embedding",
+    Group(
+        "fstype",
+        "Embedding (fsType)",
         "Embedding",
-        "choice",
-        lambda f: f.t_os_2.embed_level,
-        "os2.fstype",
-        "embed_level",
-        choices=EMBEDDING,
+        "menu",
+        (
+            Column(
+                "os2.embedding",
+                "Embedding",
+                "fsType bits 0-3",
+                "choice",
+                lambda f: f.t_os_2.embed_level,
+                "os2.fstype",
+                "embed_level",
+                choices=EMBEDDING,
+            ),
+            Column(
+                "os2.no-subsetting",
+                "No subsetting",
+                "fsType bit 8",
+                "flag",
+                lambda f: f.t_os_2.no_subsetting,
+                "os2.fstype",
+                "no_subsetting",
+                letter="NS",
+            ),
+            Column(
+                "os2.bitmap-only",
+                "Bitmap embedding only",
+                "fsType bit 9",
+                "flag",
+                lambda f: f.t_os_2.bitmap_embed_only,
+                "os2.fstype",
+                "bitmap_embed_only",
+                letter="BO",
+            ),
+        ),
     ),
-    Column(
-        "os2.no-subsetting",
-        "No subsetting",
-        "flag",
-        lambda f: f.t_os_2.no_subsetting,
-        "os2.fstype",
-        "no_subsetting",
+    Group(
+        "fsselection",
+        "Style (fsSelection)",
+        "Style",
+        "flags",
+        (
+            _fs("Italic", "italic", 0, "I"),
+            _fs("Bold", "bold", 5, "B"),
+            replace(_fs("Regular", "regular", 6, "R"), set_only=True),
+            _fs("Oblique", "oblique", 9, "O"),
+            replace(_fs("WWS", "wws_consistent", 8, "W"), key="os2.wws"),
+            replace(_fs("Use typo metrics", "use_typo_metrics", 7, "T"), key="os2.typo-metrics"),
+            _fs("Underscore", "underscore", 1, "U", rare=True),
+            _fs("Negative", "negative", 2, "N", rare=True),
+            _fs("Outline", "outline", 3, "L", attr="outlined", rare=True),
+            _fs("Strikeout", "strikeout", 4, "S", rare=True),
+        ),
     ),
-    Column(
-        "os2.bitmap-only",
-        "Bitmap only",
-        "flag",
-        lambda f: f.t_os_2.bitmap_embed_only,
-        "os2.fstype",
-        "bitmap_embed_only",
+    Group(
+        "heights",
+        "Heights and widths",
+        "Heights",
+        "columns",
+        (
+            Column(
+                "os2.x-height",
+                "x-height",
+                "sxHeight",
+                "int",
+                lambda f: f.t_os_2.x_height,
+                "os2.set-attrs",
+                "x_height",
+                recalc="os2.recalc-x-height",
+            ),
+            Column(
+                "os2.cap-height",
+                "Cap height",
+                "sCapHeight",
+                "int",
+                lambda f: f.t_os_2.cap_height,
+                "os2.set-attrs",
+                "cap_height",
+                recalc="os2.recalc-cap-height",
+            ),
+            Column(
+                "os2.avg-width",
+                "Avg width",
+                "xAvgCharWidth",
+                "int",
+                _avg_width,
+                recalc="os2.recalc-avg-width",
+            ),
+        ),
     ),
-    Column("os2.italic", "Italic", "flag", _flag("italic"), "os2.fsselection", "italic"),
-    Column("os2.bold", "Bold", "flag", _flag("bold"), "os2.fsselection", "bold"),
-    Column(
-        "os2.regular",
-        "Regular",
-        "flag",
-        _flag("regular"),
-        "os2.fsselection",
-        "regular",
-        set_only=True,
-    ),
-    Column("os2.oblique", "Oblique", "flag", _flag("oblique"), "os2.fsselection", "oblique"),
-    Column("os2.wws", "WWS", "flag", _flag("wws_consistent"), "os2.fsselection", "wws_consistent"),
-    Column(
-        "os2.typo-metrics",
-        "Typo metrics",
-        "flag",
-        _flag("use_typo_metrics"),
-        "os2.fsselection",
-        "use_typo_metrics",
-    ),
-    Column(
-        "os2.x-height",
-        "sxHeight",
-        "int",
-        lambda f: f.t_os_2.x_height,
-        "os2.set-attrs",
-        "x_height",
-        recalc="os2.recalc-x-height",
-    ),
-    Column(
-        "os2.cap-height",
-        "sCapHeight",
-        "int",
-        lambda f: f.t_os_2.cap_height,
-        "os2.set-attrs",
-        "cap_height",
-        recalc="os2.recalc-cap-height",
-    ),
-    Column("os2.avg-width", "xAvgCharWidth", "int", _avg_width, recalc="os2.recalc-avg-width"),
-    Column(
-        "os2.unicode-ranges",
-        "Unicode ranges",
-        "int",
-        lambda f: len(f.t_os_2.unicode_ranges),
-        recalc="os2.recalc-unicode-ranges",
-    ),
-    Column(
-        "os2.code-pages",
-        "Code pages",
-        "int",
-        lambda f: len(f.t_os_2.codepage_ranges),
-        recalc="os2.recalc-codepage-ranges",
-    ),
-    Column(
-        "os2.max-context",
-        "usMaxContext",
-        "int",
-        lambda f: f.t_os_2.max_context,
-        recalc="os2.recalc-max-context",
+    Group(
+        "ranges",
+        "Ranges and context",
+        "Ranges",
+        "columns",
+        (
+            Column(
+                "os2.unicode-ranges",
+                "Unicode",
+                "ulUnicodeRange1-4 (bits set)",
+                "int",
+                lambda f: len(f.t_os_2.unicode_ranges),
+                recalc="os2.recalc-unicode-ranges",
+            ),
+            Column(
+                "os2.code-pages",
+                "Code pages",
+                "ulCodePageRange1-2 (bits set)",
+                "int",
+                lambda f: len(f.t_os_2.codepage_ranges),
+                recalc="os2.recalc-codepage-ranges",
+            ),
+            Column(
+                "os2.max-context",
+                "Max context",
+                "usMaxContext",
+                "int",
+                lambda f: f.t_os_2.max_context,
+                recalc="os2.recalc-max-context",
+            ),
+        ),
     ),
 )
 
-#: The tabs of the tool, in the order of the header; the ones without columns are not built yet.
-TABS: dict[str, tuple[Column, ...]] = {
+#: The tabs of the tool, in the order of the header, with their groups of columns; the ones
+#: without groups are not built yet.
+GROUPS: dict[str, tuple[Group, ...]] = {
     "name": (),
-    "OS/2": OS2,
+    "OS/2": OS2_GROUPS,
     "hhea": (),
     "post": (),
     "head": (),
     "CFF": (),
+}
+TABS: dict[str, tuple[Column, ...]] = {
+    tab: tuple(c for g in groups for c in g.columns) for tab, groups in GROUPS.items()
 }
 #: The table each tab needs in a font.
 TABLE_TAGS = {"OS/2": "OS/2", "hhea": "hhea", "post": "post", "head": "head", "CFF": "CFF "}
@@ -244,7 +334,13 @@ COMMANDS = {
 COLUMNS: dict[str, Column] = {c.key: c for columns in TABS.values() for c in columns}
 #: The order in which writing runs the operations: the version first (the values of version 2
 #: need it), then the recalculations, then the values set by hand, which win.
-ORDER = ("os2.upgrade", *RECALCS, "os2.fstype", "os2.fsselection", "os2.set-attrs")
+ORDER = (
+    "os2.upgrade",
+    *RECALCS,
+    "os2.fstype",
+    "os2.fsselection",
+    "os2.set-attrs",
+)
 
 
 #: The parameters an edit removes: Regular clears Italic and Bold, which clear Regular.
@@ -276,12 +372,25 @@ class FontEdits:
                 yield op_id, self.params[op_id]
 
 
+def group_json(group: Group) -> Json:
+    return {
+        "id": group.id,
+        "title": group.title,
+        "button": group.button,
+        "kind": group.kind,
+        "columns": [c.key for c in group.columns],
+    }
+
+
 def column_json(column: Column) -> Json:
     op = get_operation(column.op) if column.op else None
     param = next(p for p in op.params if p.name == column.param) if op else None
     return {
         "key": column.key,
-        "label": column.label,
+        "name": column.name,
+        "field": column.field,
+        "letter": column.letter,
+        "rare": column.rare,
         "kind": column.kind,
         "editable": op is not None,
         "set_only": column.set_only,
@@ -293,6 +402,36 @@ def column_json(column: Column) -> Json:
     }
 
 
+def recalc_json(op_id: str) -> Json:
+    """A recalculation of the menu, with the options of its operation (``-p``, ``-gn``)."""
+    op = get_operation(op_id)
+    return {
+        "id": op_id,
+        "title": RECALCS[op_id].title,
+        "params": [
+            {
+                "name": p.name,
+                "kind": "float" if p.type is float else "int" if p.type is int else "text",
+                "default": p.default,
+                "min": p.min,
+                "max": p.max,
+                "flag": p.flags[0] if p.flags else "",
+                "help": " ".join(p.help.replace("``", "").split()),
+            }
+            for p in op.params
+        ],
+    }
+
+
+def check_recalc_params(op_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    """The options of a recalculation, checked by its operation; empty ones are left out."""
+    given = {k: v for k, v in params.items() if v not in (None, "")}
+    try:
+        return get_operation(op_id).bind(**given)
+    except Exception as e:
+        raise ValueError(str(e).split(": ", 2)[-1]) from e
+
+
 def check_value(column: Column, value: Any) -> Any:
     """
     The value, checked by the operation that sets it.
@@ -300,9 +439,9 @@ def check_value(column: Column, value: Any) -> Any:
     :raises ValueError: For a value that is only recalculated, or that the operation refuses.
     """
     if column.op is None or column.param is None:
-        raise ValueError(f"{column.label} is only recalculated.")
+        raise ValueError(f"{column.name} is only recalculated.")
     if column.set_only and value is not True:
-        raise ValueError(f"{column.label} can only be set: set Italic or Bold to clear it.")
+        raise ValueError(f"{column.name} can only be set: set Italic or Bold to clear it.")
     try:
         return get_operation(column.op).bind(**{column.param: value})[column.param]
     except Exception as e:
@@ -315,7 +454,7 @@ def set_value(edits: FontEdits, column: Column, value: Any, now: Value) -> None:
     has now removes the edit; a value set by hand replaces its recalculation.
     """
     if column.op is None or column.param is None:
-        raise ValueError(f"{column.label} is only recalculated.")
+        raise ValueError(f"{column.name} is only recalculated.")
     if column.recalc:
         edits.recalcs.pop(column.recalc, None)
     params = edits.params.setdefault(column.op, {})
@@ -394,7 +533,9 @@ def preview(path: Path, tab: str, edits: FontEdits) -> tuple[dict[str, Value], l
         font.close()
 
 
-def recalc(path: Path, op_id: str, edits: FontEdits) -> tuple[Any, Any]:
+def recalc(
+    path: Path, op_id: str, edits: FontEdits, params: dict[str, Any] | None = None
+) -> tuple[Any, Any]:
     """
     What a recalculation computes for a font, on a copy in memory after the operations that
     writing runs before it (the version): the values before and after it.
@@ -404,7 +545,7 @@ def recalc(path: Path, op_id: str, edits: FontEdits) -> tuple[Any, Any]:
         if "os2.upgrade" in edits.params:
             _run(font, "os2.upgrade", edits.params["os2.upgrade"])
         before = RECALCS[op_id].get(font)
-        _run(font, op_id, {})
+        _run(font, op_id, params or {})
         return before, RECALCS[op_id].get(font)
     finally:
         font.close()

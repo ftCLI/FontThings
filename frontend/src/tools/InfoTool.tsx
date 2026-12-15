@@ -1,12 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { ChevronDown, RefreshCw, Search, Square, TriangleAlert, Undo2, X } from "lucide-react"
+import { Check, ChevronDown, RefreshCw, Search, Square, TriangleAlert, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { api, isBrowserMode, type Folder, type InfoColumn, type InfoRow, type InfoState, type InfoValue } from "@/lib/api"
+import { api, isBrowserMode, type Folder, type InfoColumn, type InfoGroup, type InfoRecalc, type InfoRow, type InfoState, type InfoValue } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.info.${key}`)
@@ -15,9 +15,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** The width of a column: by the kind of its values, wide enough for its title. */
-const MIN_WIDTH: Record<InfoColumn["kind"], number> = { flag: 72, int: 96, text: 112, choice: 220 }
-const width = (c: InfoColumn) => `${Math.max(numeric(c) ? 80 : MIN_WIDTH[c.kind], Math.ceil(c.label.length * 7.6) + 28)}px`
 /** Numbers are right-aligned: the integers, and the menus of numbers (the OS/2 version). */
 const numeric = (c: InfoColumn) => c.kind === "int" || (c.kind === "choice" && c.choices.every(([, label]) => /^\d+$/.test(label)))
 
@@ -44,10 +41,24 @@ export function InfoTool(props: {
   useEffect(() => {
     store("grouped", grouped ? "1" : "0")
   }, [grouped])
+  // The groups of columns hidden in each tab.
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set((stored(`hidden.${tab}`) ?? "").split(",").filter(Boolean)))
+  useEffect(() => {
+    setHidden(new Set((stored(`hidden.${tab}`) ?? "").split(",").filter(Boolean)))
+  }, [tab])
+  const toggleGroup = (id: string) => {
+    const next = new Set(hidden)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    store(`hidden.${tab}`, [...next].join(","))
+    setHidden(next)
+  }
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const anchor = useRef<number | null>(null)
   const [editing, setEditing] = useState<{ id: number; key: string } | null>(null)
   const [writeOpen, setWriteOpen] = useState(false)
+  /** A recalculation with options waits for them in a dialog. */
+  const [asking, setAsking] = useState<InfoRecalc | null>(null)
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null)
   useEffect(() => {
     if (!toast || toast.error) return
@@ -151,6 +162,11 @@ export function InfoTool(props: {
     call(() => api.infoEdit(tab, targets(row.id), column.key, value))
   }
   const ids = [...selected]
+  const recalculate = (op: string) => {
+    const r = state.recalcs.find((x) => x.id === op)
+    if (r && r.params.length) setAsking(r)
+    else call(() => api.infoRecalc(tab, ids, op))
+  }
   const changedCells = state.rows.reduce((n, r) => n + (r.after ? columns.filter((c) => r.after![c.key] !== r.values[c.key]).length : 0), 0)
   const changedFonts = state.rows.filter((r) => r.after && columns.some((c) => r.after![c.key] !== r.values[c.key])).length
 
@@ -177,22 +193,41 @@ export function InfoTool(props: {
     }
     setSelected(next)
   }
-  const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id))
-
-  const template = `minmax(280px,1fr) ${columns.map(width).join(" ")}`
-  const cellClass = (c: InfoColumn) => cn("flex h-full min-w-0 items-center px-3", c.kind === "flag" ? "justify-center" : numeric(c) ? "justify-end" : "justify-start")
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {nav}
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <div className="relative w-72">
+        <div className="relative w-48 min-w-28 shrink">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file or family" className="h-8 pl-8" />
         </div>
         <Button variant={grouped ? "selected" : "outline"} size="sm" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
           Group by family
         </Button>
+        {state.groups.length > 1 && (
+          <div className="ml-2 flex shrink-0 items-center gap-2">
+            <span className="text-muted-foreground">Show</span>
+            <div className="flex" role="group" aria-label="Groups of columns">
+              {state.groups.map((g, i) => {
+                const on = !hidden.has(g.id)
+                return (
+                  <Button
+                    key={g.id}
+                    variant={on ? "selected" : "outline"}
+                    size="sm"
+                    aria-pressed={on}
+                    className={cn("rounded-none", i === 0 && "rounded-l-sm", i === state.groups.length - 1 && "rounded-r-sm", i > 0 && "-ml-px")}
+                    onClick={() => toggleGroup(g.id)}
+                    title={`${on ? "Hide" : "Show"} ${g.title}`}
+                  >
+                    {g.button}
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
+        )}
         <div className="flex-1" />
         {state.recalcs.length > 0 && (
           <DropdownMenu>
@@ -206,8 +241,9 @@ export function InfoTool(props: {
                 {ids.length ? `For the ${plural(ids.length, "selected font")}` : "For all the fonts"}
               </DropdownMenuLabel>
               {state.recalcs.map((r) => (
-                <DropdownMenuItem key={r.id} onSelect={() => call(() => api.infoRecalc(tab, ids, r.id))}>
+                <DropdownMenuItem key={r.id} onSelect={() => recalculate(r.id)}>
                   {r.title}
+                  {r.params.length > 0 && "…"}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -220,7 +256,7 @@ export function InfoTool(props: {
           onClick={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
           title={ids.length ? "Drop the edits of the selected fonts" : "Drop all the edits"}
         >
-          <Undo2 /> Reset edits
+          <Undo2 /> Reset
         </Button>
       </div>
       {state.job?.running && (
@@ -238,75 +274,22 @@ export function InfoTool(props: {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="sticky top-0 z-20 grid h-9 min-w-fit border-b bg-background font-medium text-muted-foreground" style={{ gridTemplateColumns: template }}>
-          <div className="sticky left-0 z-10 flex items-center gap-3 bg-background px-3">
-            <Checkbox checked={allOn} onCheckedChange={(v) => setMany(rows.map((r) => r.id), v === true)} aria-label="Select all" />
-            File
-          </div>
-          {columns.map((c) => (
-            <div key={c.key} className={cellClass(c)} title={c.help || (c.recalc ? "Recalculated only: use Recalculate" : undefined)}>
-              <span className="truncate">{c.label}</span>
-            </div>
-          ))}
-        </div>
-        {rows.length === 0 && <div className="px-4 py-6 text-muted-foreground">{state.rows.length ? "No font matches the filter." : "No fonts in this folder."}</div>}
-        {rows.map((r, i) => {
-          const family = grouped && (i === 0 || rows[i - 1].family !== r.family)
-          const familyIds = family ? rows.filter((g) => g.family === r.family).map((g) => g.id) : []
-          const on = selected.has(r.id)
-          return (
-            <Fragment key={r.id}>
-              {family && (
-                // As wide as the rows, with the name always in view when the table scrolls sideways.
-                <div className="grid h-9 min-w-fit border-b bg-muted" style={{ gridTemplateColumns: template }}>
-                  <div className="sticky left-0 z-10 flex items-center gap-3 bg-muted px-3 whitespace-nowrap">
-                    <Checkbox checked={familyIds.every((id) => selected.has(id))} onCheckedChange={(v) => setMany(familyIds, v === true)} aria-label={`Select ${r.family}`} />
-                    <span className="font-semibold">{r.family || "No family name"}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">{plural(familyIds.length, "font")}</span>
-                  </div>
-                </div>
-              )}
-              <div data-file={r.file} className={cn("group grid h-9 min-w-fit border-b", on ? "bg-selection" : "bg-background hover:bg-accent")} style={{ gridTemplateColumns: template }}>
-                <div className={cn("sticky left-0 z-10 flex min-w-0 items-center gap-3 px-3", on ? "bg-selection" : "bg-background group-hover:bg-accent")}>
-                  <Checkbox
-                    checked={on}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      toggle(r.id, e.shiftKey)
-                    }}
-                    aria-label={`Select ${r.file}`}
-                  />
-                  <span className="truncate" title={r.file}>
-                    {r.file}
-                  </span>
-                  {(r.error || r.messages.length > 0) && (
-                    <span title={[r.error, ...r.messages].filter(Boolean).join("\n")} className={r.error ? "text-destructive" : "text-[#9a6700] dark:text-[#d29922]"}>
-                      <TriangleAlert className="size-4" />
-                    </span>
-                  )}
-                </div>
-                {columns.map((c) => (
-                  <Cell
-                    key={c.key}
-                    column={c}
-                    row={r}
-                    className={cellClass(c)}
-                    disabled={running}
-                    editing={editing?.id === r.id && editing.key === c.key}
-                    onStartEdit={() => setEditing({ id: r.id, key: c.key })}
-                    onCancel={() => setEditing(null)}
-                    onSet={(v) => edit(r, c, v)}
-                  />
-                ))}
-              </div>
-            </Fragment>
-          )
-        })}
-      </div>
+      <Table
+        state={state}
+        rows={rows}
+        grouped={grouped}
+        selected={selected}
+        hidden={hidden}
+        disabled={running}
+        editing={editing}
+        setEditing={setEditing}
+        onToggle={toggle}
+        onSetMany={setMany}
+        onSet={edit}
+      />
 
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        <span className="text-muted-foreground">Click a value to edit it; with fonts selected, the edit goes to all of them</span>
+        <span className="min-w-0 truncate text-muted-foreground">Click a value to edit it; with fonts selected, the edit goes to all of them</span>
         {ids.length > 0 && (
           <span className="flex items-center gap-1 text-muted-foreground">
             {plural(ids.length, "font")} selected
@@ -324,6 +307,16 @@ export function InfoTool(props: {
         </Button>
       </footer>
 
+      <RecalcDialog
+        recalc={asking}
+        count={ids.length}
+        onClose={() => setAsking(null)}
+        onRun={(params) => {
+          const op = asking!.id
+          setAsking(null)
+          call(() => api.infoRecalc(tab, ids, op, params))
+        }}
+      />
       <WriteDialog
         open={writeOpen}
         onOpenChange={setWriteOpen}
@@ -356,6 +349,286 @@ export function InfoTool(props: {
   )
 }
 
+const nowOf = (row: InfoRow, key: string) => row.values[key] ?? null
+const afterOf = (row: InfoRow, key: string) => (row.after ? (row.after[key] ?? null) : nowOf(row, key))
+
+/** A group of columns as the table shows it, with the widths of its grid columns. */
+type Segment = { group: InfoGroup; columns: InfoColumn[]; widths: string[] }
+const CHIP = 24
+
+/** The width of a column: by the kind of its values, wide enough for its title. */
+const columnWidth = (c: InfoColumn) =>
+  c.kind === "text"
+    ? 108
+    : c.kind === "choice" && !numeric(c)
+      ? 180
+      : Math.max(numeric(c) && c.kind === "choice" ? 76 : 88, Math.ceil(c.name.length * 7.2) + 28)
+
+function segmentsOf(state: InfoState, hidden: Set<string>): Segment[] {
+  const byKey = new Map(state.columns.map((c) => [c.key, c]))
+  return state.groups
+    .filter((g) => !hidden.has(g.id))
+    .map((group): Segment => {
+      const columns = group.columns.map((k) => byKey.get(k)).filter((c): c is InfoColumn => Boolean(c))
+      const rare = columns.some((c) => c.rare) ? 9 : 0
+      const widths =
+        group.kind === "menu"
+          ? ["212px"]
+          : group.kind === "flags"
+            ? [`${columns.length * CHIP + (columns.length - 1) * 4 + 24 + rare}px`]
+            : columns.map((c) => `${columnWidth(c)}px`)
+      return { group, columns, widths }
+    })
+    .filter((s) => s.columns.length > 0)
+}
+
+/** The rarely set flags come after a divider. */
+const dividerBefore = (columns: InfoColumn[], i: number) => columns[i].rare && (i === 0 || !columns[i - 1].rare)
+
+/**
+ * The values of the fonts, one row per font, by groups of columns: the flags as letters, the
+ * groups that are not needed hidden.
+ */
+function Table(props: {
+  state: InfoState
+  rows: InfoRow[]
+  grouped: boolean
+  selected: Set<number>
+  hidden: Set<string>
+  disabled: boolean
+  editing: { id: number; key: string } | null
+  setEditing: (e: { id: number; key: string } | null) => void
+  onToggle: (id: number, shift: boolean) => void
+  onSetMany: (ids: number[], on: boolean) => void
+  onSet: (row: InfoRow, column: InfoColumn, value: InfoValue) => void
+}) {
+  const { state, rows, selected } = props
+  const segments = segmentsOf(state, props.hidden)
+  const template = `minmax(240px,1fr) ${segments.flatMap((s) => s.widths).join(" ")}`
+  const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id))
+  const cellClass = (c: InfoColumn, first: boolean) =>
+    cn("flex h-full min-w-0 items-center px-3", numeric(c) ? "justify-end" : "justify-start", first && "border-l")
+  return (
+    <div className="min-h-0 flex-1 overflow-auto">
+      <div className="sticky top-0 z-20 min-w-fit border-b bg-background">
+        <div className="grid h-7 min-w-fit" style={{ gridTemplateColumns: template }}>
+          <div className="sticky left-0 z-10 bg-background" />
+          {segments.map((s) => (
+            <div key={s.group.id} style={{ gridColumn: `span ${s.widths.length}` }} className="flex min-w-0 items-end border-l px-3 pb-0.5 text-xs font-semibold">
+              <span className="truncate">{s.group.title}</span>
+            </div>
+          ))}
+        </div>
+        <div className="grid h-8 min-w-fit font-medium text-muted-foreground" style={{ gridTemplateColumns: template }}>
+          <div className="sticky left-0 z-10 flex items-center gap-3 bg-background px-3">
+            <Checkbox checked={allOn} onCheckedChange={(v) => props.onSetMany(rows.map((r) => r.id), v === true)} aria-label="Select all" />
+            File
+          </div>
+          {segments.map((s) =>
+            s.group.kind === "flags" ? (
+              <div key={s.group.id} className="flex items-center gap-1 border-l px-3">
+                {s.columns.map((c, i) => (
+                  <Fragment key={c.key}>
+                    {dividerBefore(s.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
+                    <span className="w-6 text-center font-mono text-xs" title={`${c.name} (${c.field})`}>
+                      {c.letter}
+                    </span>
+                  </Fragment>
+                ))}
+              </div>
+            ) : s.group.kind === "menu" ? (
+              <div
+                key={s.group.id}
+                className="flex min-w-0 items-center border-l px-3"
+                title={s.columns.map((c) => `${c.letter || c.name}: ${c.name} (${c.field})`).join("\n")}
+              >
+                <span className="truncate">{[s.columns[0].name, ...s.columns.slice(1).map((c) => c.letter)].join(" · ")}</span>
+              </div>
+            ) : (
+              s.columns.map((c, i) => (
+                <div key={c.key} className={cellClass(c, i === 0)} title={`${c.field}${c.help ? ` — ${c.help}` : ""}`}>
+                  <span className="truncate">{c.name}</span>
+                </div>
+              ))
+            ),
+          )}
+        </div>
+      </div>
+      {rows.length === 0 && <div className="px-4 py-6 text-muted-foreground">{state.rows.length ? "No font matches the filter." : "No fonts in this folder."}</div>}
+      {rows.map((r, i) => {
+        const family = props.grouped && (i === 0 || rows[i - 1].family !== r.family)
+        const familyIds = family ? rows.filter((g) => g.family === r.family).map((g) => g.id) : []
+        const on = selected.has(r.id)
+        return (
+          <Fragment key={r.id}>
+            {family && (
+              <div className="grid h-9 min-w-fit border-b bg-muted" style={{ gridTemplateColumns: template }}>
+                <div className="sticky left-0 z-10 flex items-center gap-3 bg-muted px-3 whitespace-nowrap">
+                  <Checkbox checked={familyIds.every((id) => selected.has(id))} onCheckedChange={(v) => props.onSetMany(familyIds, v === true)} aria-label={`Select ${r.family}`} />
+                  <span className="font-semibold">{r.family || "No family name"}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{plural(familyIds.length, "font")}</span>
+                </div>
+              </div>
+            )}
+            <div data-file={r.file} className={cn("group grid h-9 min-w-fit border-b", on ? "bg-selection" : "bg-background hover:bg-accent")} style={{ gridTemplateColumns: template }}>
+              <div className={cn("sticky left-0 z-10 flex min-w-0 items-center gap-3 px-3", on ? "bg-selection" : "bg-background group-hover:bg-accent")}>
+                <Checkbox
+                  checked={on}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    props.onToggle(r.id, e.shiftKey)
+                  }}
+                  aria-label={`Select ${r.file}`}
+                />
+                <span className="truncate" title={r.file}>
+                  {r.file}
+                </span>
+                {(r.error || r.messages.length > 0) && (
+                  <span title={[r.error, ...r.messages].filter(Boolean).join("\n")} className={r.error ? "text-destructive" : "text-[#9a6700] dark:text-[#d29922]"}>
+                    <TriangleAlert className="size-4" />
+                  </span>
+                )}
+              </div>
+              {segments.map((s) =>
+                s.group.kind === "flags" ? (
+                  <FlagChips key={s.group.id} columns={s.columns} row={r} disabled={props.disabled} onSet={(c, v) => props.onSet(r, c, v)} />
+                ) : s.group.kind === "menu" ? (
+                  <MenuCell key={s.group.id} columns={s.columns} row={r} disabled={props.disabled} onSet={(c, v) => props.onSet(r, c, v)} />
+                ) : (
+                  s.columns.map((c, i) => (
+                    <Cell
+                      key={c.key}
+                      column={c}
+                      row={r}
+                      className={cellClass(c, i === 0)}
+                      disabled={props.disabled}
+                      editing={props.editing?.id === r.id && props.editing.key === c.key}
+                      onStartEdit={() => props.setEditing({ id: r.id, key: c.key })}
+                      onCancel={() => props.setEditing(null)}
+                      onSet={(v) => props.onSet(r, c, v)}
+                    />
+                  ))
+                ),
+              )}
+            </div>
+          </Fragment>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A flag as a letter: dark = on, light = off; blue = it changes on writing (dashed = it is cleared). */
+function chipClass(on: boolean, changed: boolean) {
+  if (changed) return on ? "bg-primary text-primary-foreground" : "border border-dashed border-primary text-primary line-through"
+  return on ? "bg-foreground/80 text-background" : "border text-muted-foreground/60"
+}
+
+function FlagChips(props: { columns: InfoColumn[]; row: InfoRow; disabled: boolean; onSet: (column: InfoColumn, value: InfoValue) => void }) {
+  const { row } = props
+  return (
+    <div className="flex h-full items-center gap-1 border-l px-3">
+      {props.columns.map((c, i) => {
+        const now = nowOf(row, c.key)
+        const after = afterOf(row, c.key)
+        const changed = row.after !== null && after !== now
+        if (now === null)
+          return (
+            <Fragment key={c.key}>
+              {dividerBefore(props.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
+              <span className="w-6 text-center text-muted-foreground" title={`${c.name}: not in this OS/2 version`}>
+                —
+              </span>
+            </Fragment>
+          )
+        const locked = c.set_only && after === true
+        return (
+          <Fragment key={c.key}>
+            {dividerBefore(props.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
+            <button
+              data-key={c.key}
+              disabled={props.disabled}
+              onClick={() => {
+                if (!locked) props.onSet(c, !after)
+              }}
+              title={`${c.name} (${c.field}): ${after ? "on" : "off"}${changed ? ` (now ${now ? "on" : "off"})` : ""}${locked ? " — set Italic or Bold to clear it" : ""}`}
+              className={cn(
+                "grid size-6 place-items-center rounded-[3px] font-mono text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                chipClass(after === true, changed),
+                !locked && "hover:ring-2 hover:ring-ring/40",
+              )}
+            >
+              {c.letter}
+            </button>
+          </Fragment>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A value and the flags after it in one cell (the embedding level and the bits of fsType), set from one menu. */
+function MenuCell(props: { columns: InfoColumn[]; row: InfoRow; disabled: boolean; onSet: (column: InfoColumn, value: InfoValue) => void }) {
+  const { row } = props
+  const level = props.columns.find((c) => c.kind === "choice")
+  const bits = props.columns.filter((c) => c.kind === "flag")
+  if (!level) return <div className="border-l" />
+  const now = nowOf(row, level.key)
+  const after = afterOf(row, level.key)
+  const changed = row.after !== null && after !== now
+  const badges = bits
+    .map((c) => ({ c, now: nowOf(row, c.key), after: afterOf(row, c.key) }))
+    .filter((b) => b.now === true || b.after === true)
+    .map((b) => (
+      <span
+        key={b.c.key}
+        title={`${b.c.name} (${b.c.field})`}
+        className={cn("rounded-[3px] px-1 font-mono text-[11px] leading-4 font-semibold", chipClass(b.after === true, row.after !== null && b.after !== b.now))}
+      >
+        {b.c.letter}
+      </span>
+    ))
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={props.disabled || now === null}>
+        <button data-key={level.key} className="flex h-full min-w-0 items-center gap-1.5 border-l px-3 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring">
+          {changed ? (
+            <span className="flex min-w-0 items-center gap-1">
+              <span className="truncate text-muted-foreground">{show(level, now, true)}</span>
+              <span className="text-muted-foreground">→</span>
+              <span className="truncate font-semibold text-primary">{show(level, after, true)}</span>
+            </span>
+          ) : (
+            <span className="truncate">{show(level, now)}</span>
+          )}
+          {badges}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{level.name}</DropdownMenuLabel>
+        {level.choices.map(([value, label]) => (
+          <DropdownMenuItem key={value} onSelect={() => props.onSet(level, value)}>
+            <Check className={cn("size-4", value !== after && "invisible")} />
+            {label}
+            {value === now && <span className="ml-auto pl-4 text-xs text-muted-foreground">now</span>}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        {bits.map((c) => {
+          const on = afterOf(row, c.key) === true
+          return (
+            <DropdownMenuItem key={c.key} onSelect={() => props.onSet(c, !on)}>
+              <Check className={cn("size-4", !on && "invisible")} />
+              {c.name}
+              <span className="ml-auto pl-4 font-mono text-xs text-muted-foreground">{c.letter}</span>
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /** A value as the table shows it. */
 function show(column: InfoColumn, value: InfoValue, changed = false): string {
   if (value === null || value === undefined) return "—"
@@ -381,11 +654,10 @@ function Cell(props: {
   const changed = row.after !== null && after !== now
   const mono = column.kind === "int" || column.kind === "text" || numeric(column)
   const content = changed ? (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1">
       <span className={cn("truncate text-muted-foreground", mono && "font-mono text-xs")}>{show(column, now, true)}</span>
       <span className="text-muted-foreground">→</span>
-      <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-      <span className={cn("truncate font-semibold", mono && "font-mono text-xs")}>{show(column, after, true)}</span>
+      <span className={cn("truncate font-semibold", mono && "font-mono text-xs", "text-primary")}>{show(column, after, true)}</span>
     </span>
   ) : (
     <span className={cn("truncate", mono && "font-mono text-xs", now === null && "text-muted-foreground")}>{show(column, now)}</span>
@@ -485,6 +757,67 @@ function EditBox(props: { column: InfoColumn; value: InfoValue; className: strin
     </div>
   )
 }
+
+/** The options of a recalculation, as the ftcli command has them (``-p``, ``-gn``). */
+function RecalcDialog(props: { recalc: InfoRecalc | null; count: number; onClose: () => void; onRun: (params: Record<string, InfoValue>) => void }) {
+  const [values, setValues] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (props.recalc) setValues(Object.fromEntries(props.recalc.params.map((p) => [p.name, p.default === null ? "" : String(p.default)])))
+  }, [props.recalc])
+  const r = props.recalc
+  const run = () => {
+    if (!r) return
+    const params: Record<string, InfoValue> = {}
+    for (const p of r.params) {
+      const t = (values[p.name] ?? "").trim().replace(",", ".")
+      if (!t) continue
+      params[p.name] = p.kind === "text" ? t : Number(t)
+    }
+    props.onRun(params)
+  }
+  return (
+    <Dialog open={r !== null} onOpenChange={(open) => !open && props.onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Recalculate {r?.title}</DialogTitle>
+          <DialogDescription>{props.count ? `For the ${plural(props.count, "selected font")}.` : "For all the fonts."} The result waits until Write.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          {r?.params.map((p) => (
+            <label key={p.name} className="grid gap-1.5">
+              <span className="flex items-baseline gap-2">
+                <span className="font-medium">{p.name === "glyph_name" ? "Glyph" : p.name === "percentage" ? "Minimum coverage (%)" : p.name}</span>
+                <code className="font-mono text-xs text-muted-foreground">{p.flag}</code>
+              </span>
+              <Input
+                autoFocus
+                className="h-8 w-48 font-mono text-xs"
+                value={values[p.name] ?? ""}
+                placeholder={p.kind === "text" ? "None: the flat height" : undefined}
+                inputMode={p.kind === "text" ? undefined : "decimal"}
+                onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
+                onKeyDown={(e) => e.key === "Enter" && run()}
+              />
+              <span className="text-xs text-muted-foreground">
+                {p.help}
+                {p.min !== null && p.max !== null && ` From ${p.min} to ${p.max}.`}
+              </span>
+            </label>
+          ))}
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button onClick={run}>
+            <RefreshCw /> Recalculate
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 
 /** Where the edited fonts go: over the fonts, or copies in a folder. */
 function WriteDialog(props: {
