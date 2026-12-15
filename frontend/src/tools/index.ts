@@ -21,7 +21,7 @@ export type Section = { title: string; tools: Tool[] }
 export const SECTIONS: Section[] = [
   {
     title: "Overview",
-    tools: [{ id: "fonts", title: "Fonts", summary: "All fonts at a glance", icon: Table2, commands: ["print font-info", "print font-names", "print instances"], ready: false }],
+    tools: [{ id: "fonts", title: "Fonts", summary: "All fonts at a glance", icon: Table2, commands: ["print font-info", "print font-names", "print instances"], ready: true }],
   },
   {
     title: "Convert",

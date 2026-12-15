@@ -16,6 +16,27 @@ def test_fonts_of_a_folder(fonts_folder: Path) -> None:
     assert [f.outlines for f in ws.fonts] == ["TrueType", "PostScript", "PostScript"]
     assert all(f.flavor == "" and not f.variable for f in ws.fonts)
     assert ws.errors == []
+    plex = ws.fonts[0]
+    assert (plex.family, plex.style, plex.weight, plex.width) == ("IBM Plex Sans", "Bold", 700, 5)
+    assert (plex.version, plex.upm, plex.format, plex.hinting) == ("3.005", 1000, "TTF", "TrueType")
+    assert plex.glyphs > 0
+    assert [f.hinting for f in ws.fonts[1:]] == ["PostScript", "PostScript"]
+
+
+def test_variable_fonts(variable_folder: Path) -> None:
+    fonts = {f.file: f for f in open_workspace(variable_folder).fonts}
+    cff2, ttf = fonts["SourceSans3VF-Upright.otf"], fonts["TestVF.ttf"]
+    assert (cff2.format, cff2.variable, cff2.hinting) == ("OTF VF", True, "")
+    assert (ttf.format, ttf.variable, ttf.hinting) == ("TTF VF", True, "")
+
+
+def test_ttfautohint(fonts_folder: Path) -> None:
+    from fontTools.ttLib import TTFont
+
+    font = TTFont(fonts_folder / "IBMPlexSans-Bold.ttf")
+    font["name"].setName("Version 3.005; ttfautohint (v1.8.4)", 5, 3, 1, 0x409)
+    font.save(fonts_folder / "IBMPlexSans-Bold.ttf")
+    assert open_workspace(fonts_folder).fonts[0].hinting == "ttfautohint"
 
 
 def test_subfolders_only_when_recursive(fonts_folder: Path) -> None:
@@ -34,7 +55,8 @@ def test_web_fonts(fonts_folder: Path) -> None:
     font.flavor = "woff"
     font.save(fonts_folder / "IBMPlexSans-Bold.woff")
     ws = open_workspace(fonts_folder)
-    assert {f.file: f.flavor for f in ws.fonts}["IBMPlexSans-Bold.woff"] == "woff"
+    woff = {f.file: f for f in ws.fonts}["IBMPlexSans-Bold.woff"]
+    assert (woff.flavor, woff.format) == ("woff", "WOFF")
 
 
 def test_broken_and_other_files(fonts_folder: Path) -> None:

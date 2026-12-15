@@ -13,7 +13,7 @@ FontThings is a desktop app for [ftCLI](https://github.com/ftCLI/FoundryTools-CL
 
 All the font logic lives in [`foundrytools-cli`](https://pypi.org/project/foundrytools-cli/), which FontThings uses as a library. A fix made there therefore applies to both the command line and the app.
 
-**Status:** early development. The window, the open folder and the log work; the tools come one at a time. Nothing has been released yet.
+**Status:** early development. The window, the open folder, the log and the Fonts tool work; the other tools come one at a time. Nothing has been released yet.
 
 ## License
 

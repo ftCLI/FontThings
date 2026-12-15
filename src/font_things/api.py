@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from font_things import __version__
+from font_things.details import font_details
 from font_things.workspace import Workspace, open_workspace
 
 Json = dict[str, Any]
@@ -62,6 +63,13 @@ class Api:
                 self._add_log("warning", f"Not read: {error}")
             return self._snapshot()
 
+    def reload(self) -> Json:
+        """Read the open folder again: fonts changed, added or removed outside the app."""
+        with self._lock:
+            ws = self._require()
+            folder, recursive = ws.folder, ws.recursive
+        return self.open(str(folder), recursive)
+
     def close(self) -> Json:
         """Close the folder, back to the start screen."""
         with self._lock:
@@ -69,6 +77,17 @@ class Api:
                 self._add_log("info", f"Closed {self._workspace.folder}")
             self._workspace = None
             return self._snapshot()
+
+    # Fonts -----------------------------------------------------------------------------------
+
+    def details(self, font_id: int) -> Json:
+        """The details of a font of the open folder, read from its file."""
+        with self._lock:
+            fonts = self._require().fonts
+            if not 0 <= font_id < len(fonts):
+                raise ValueError(f"No font {font_id} in the folder.")
+            entry = fonts[font_id]
+        return font_details(entry)
 
     # Log -------------------------------------------------------------------------------------
 
@@ -100,13 +119,28 @@ class Api:
                         "outlines": f.outlines,
                         "flavor": f.flavor,
                         "variable": f.variable,
+                        "format": f.format,
+                        "family": f.family,
+                        "style": f.style,
+                        "weight": f.weight,
+                        "width": f.width,
+                        "version": f.version,
+                        "glyphs": f.glyphs,
+                        "upm": f.upm,
+                        "hinting": f.hinting,
                     }
                     for i, f in enumerate(ws.fonts)
                 ],
+                "families": len({f.family for f in ws.fonts}),
                 "errors": list(ws.errors),
             },
             "log": list(self._log),
         }
+
+    def _require(self) -> Workspace:
+        if self._workspace is None:
+            raise RuntimeError("No folder is open.")
+        return self._workspace
 
     def _add_log(self, level: Level, text: str) -> None:
         self._log.append(

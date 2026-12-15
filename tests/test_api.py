@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from font_things.api import LOG_LIMIT, Api
 
 
@@ -44,3 +46,26 @@ def test_log_is_bounded(fonts_folder: Path) -> None:
     for _ in range(LOG_LIMIT):
         api.open(str(fonts_folder))
     assert len(api.snapshot()["log"]) == LOG_LIMIT
+
+
+def test_fonts_and_details(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    snap = api.initial()
+    fonts = snap["folder"]["fonts"]
+    assert snap["folder"]["families"] == 2
+    assert fonts[0]["format"] == "TTF" and fonts[0]["family"] == "IBM Plex Sans"
+    assert api.details(2)["file"] == "SourceSans3-Regular.otf"
+    with pytest.raises(ValueError):
+        api.details(3)
+
+
+def test_reload(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    (fonts_folder / "SourceSans3-It.otf").unlink()
+    assert len(api.reload()["folder"]["fonts"]) == 2
+    api.close()
+    with pytest.raises(RuntimeError):
+        api.reload()
+    with pytest.raises(RuntimeError):
+        api.details(0)
