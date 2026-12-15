@@ -15,3 +15,11 @@ def fonts_folder(tmp_path: Path) -> Path:
     for name in FONTS:
         shutil.copy(FIXTURES / name, folder / name)
     return folder
+
+
+@pytest.fixture
+def variable_folder(fonts_folder: Path) -> Path:
+    """The three fonts of ``fonts_folder``, plus a CFF2 and a TrueType variable font."""
+    for name in ("SourceSans3VF-Upright.otf", "TestVF.ttf"):
+        shutil.copy(FIXTURES / name, fonts_folder / name)
+    return fonts_folder

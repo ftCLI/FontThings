@@ -8,6 +8,7 @@ import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot } 
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
+import { FontsTool } from "@/tools/FontsTool"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
 const store = (key: string, value: string) => localStorage.setItem(`fontthings.${key}`, value)
@@ -122,8 +123,12 @@ export default function App() {
                 </div>
               </details>
             )}
-            <div className="min-h-0 flex-1 overflow-auto">
-              <ToolPage tool={current} folder={folder} />
+            <div className="min-h-0 flex-1">
+              {current.id === "fonts" ? (
+                <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} />
+              ) : (
+                <ToolPage tool={current} folder={folder} />
+              )}
             </div>
             {logOpen && <LogPanel log={snap?.log ?? []} onClear={() => run(api.clearLog)} onClose={() => setLogOpen(false)} />}
           </main>
@@ -249,7 +254,7 @@ function Sidebar(props: {
 /** A tool's page. The tools come one per pull request: until then, what the tool will do. */
 function ToolPage({ tool, folder }: { tool: Tool; folder: Folder }) {
   return (
-    <div className="grid min-h-full place-items-center px-6 py-10 text-center">
+    <div className="grid h-full place-items-center overflow-auto px-6 py-10 text-center">
       <div className="flex max-w-md flex-col items-center">
         <tool.icon className="mb-3 size-8 text-muted-foreground" strokeWidth={1.5} />
         <h1 className="text-lg font-semibold">{tool.title}</h1>

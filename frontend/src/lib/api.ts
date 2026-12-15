@@ -6,8 +6,28 @@ export type FontFile = {
   outlines: "TrueType" | "PostScript"
   flavor: "" | "woff" | "woff2"
   variable: boolean
+  /** TTF, OTF, WOFF2…, with " VF" for a variable font. */
+  format: string
+  family: string
+  style: string
+  weight: number
+  width: number
+  version: string
+  glyphs: number
+  upm: number
+  /** "ttfautohint", "TrueType", "PostScript", or "" when the font is not hinted. */
+  hinting: string
 }
-export type Folder = { path: string; name: string; recursive: boolean; fonts: FontFile[]; errors: string[] }
+export type Folder = { path: string; name: string; recursive: boolean; fonts: FontFile[]; families: number; errors: string[] }
+export type Details = {
+  file: string
+  error?: string
+  title?: string
+  format?: string
+  sections?: { title: string; lines: [string, string][] }[]
+  tables?: string[]
+  features?: string[]
+}
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
 export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[] }
 
@@ -53,5 +73,7 @@ export const api = {
   pickFolder: (recursive: boolean) => call<Snapshot | null>("pick_folder", recursive),
   open: (folder: string, recursive: boolean) => call<Snapshot>("open", folder, recursive),
   close: () => call<Snapshot>("close"),
+  reload: () => call<Snapshot>("reload"),
+  details: (id: number) => call<Details>("details", id),
   clearLog: () => call<Snapshot>("clear_log"),
 }

@@ -8,12 +8,15 @@ window shows about each font, never an open :class:`~foundrytools_cli.lib.core.f
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fontTools.ttLib import TTLibError
+from fontTools.misc.psCharStrings import SimpleT2Decompiler
+from fontTools.ttLib import TTFont, TTLibError
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.font_finder import iter_files
 
 #: The extensions of the files that are reported when they can't be read as fonts.
 FONT_SUFFIXES = {".ttf", ".otf", ".woff", ".woff2"}
+#: The tables that only a hinted TrueType font has.
+TT_HINTING_TABLES = ("fpgm", "prep", "cvt ")
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,28 @@ class FontFile:
     #: "woff", "woff2" or "" for a desktop font.
     flavor: str
     variable: bool
+    family: str = ""
+    style: str = ""
+    weight: int = 0
+    width: int = 0
+    #: head.fontRevision, as the CLI prints it (3 decimals).
+    version: str = ""
+    glyphs: int = 0
+    upm: int = 0
+    #: "ttfautohint", "TrueType", "PostScript" or "" for an unhinted font.
+    hinting: str = ""
+
+    @property
+    def format(self) -> str:
+        """TTF, OTF, WOFF2…, and "VF" for a variable font: as the table shows it."""
+        kind = (
+            self.flavor.upper()
+            if self.flavor
+            else "OTF"
+            if self.outlines == "PostScript"
+            else "TTF"
+        )
+        return f"{kind} VF" if self.variable else kind
 
 
 @dataclass
@@ -35,6 +60,30 @@ class Workspace:
     fonts: list[FontFile] = field(default_factory=list)
     #: Files with a font extension that could not be read, with the reason.
     errors: list[str] = field(default_factory=list)
+
+
+def ps_hinted(ttfont: TTFont) -> bool:
+    """
+    Whether a charstring has hints, subroutines included: ``CFFTable.has_hints`` of
+    foundrytools-cli, which reads only a ``CFF`` table, extended to ``CFF2``.
+    """
+    cff = ttfont["CFF " if "CFF " in ttfont else "CFF2"].cff
+    for charstring in cff.topDictIndex[0].CharStrings.values():
+        private = charstring.private
+        decompiler = SimpleT2Decompiler(getattr(private, "Subrs", []), cff.GlobalSubrs, private)
+        decompiler.execute(charstring)
+        if decompiler.hintCount:
+            return True
+    return False
+
+
+def hinting_of(font: Font) -> str:
+    """How the font is hinted, without reading every glyph of a TrueType font."""
+    if font.is_ps:
+        return "PostScript" if ps_hinted(font.ttfont) else ""
+    if not any(tag in font.ttfont for tag in TT_HINTING_TABLES):
+        return ""
+    return "ttfautohint" if "ttfautohint" in font.t_name.get_debug_name(5) else "TrueType"
 
 
 def read_font_file(path: Path, folder: Path) -> FontFile:
@@ -47,6 +96,14 @@ def read_font_file(path: Path, folder: Path) -> FontFile:
             outlines="PostScript" if font.is_ps else "TrueType",
             flavor="woff2" if font.is_woff2 else "woff" if font.is_woff else "",
             variable=font.is_variable,
+            family=font.t_name.get_best_family_name(),
+            style=font.t_name.get_best_subfamily_name(),
+            weight=font.t_os_2.weight_class,
+            width=font.t_os_2.width_class,
+            version=f"{font.t_head.font_revision:.3f}",
+            glyphs=font.ttfont["maxp"].numGlyphs,
+            upm=font.t_head.units_per_em,
+            hinting=hinting_of(font),
         )
     finally:
         font.close()
@@ -61,7 +118,7 @@ def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
     for path in sorted(iter_files((root,), recursive), key=lambda p: p.as_posix().lower()):
         try:
             workspace.fonts.append(read_font_file(path, root))
-        except (TTLibError, OSError, AssertionError) as e:
+        except (TTLibError, OSError, AssertionError, KeyError) as e:
             if path.suffix.lower() in FONT_SUFFIXES:
                 workspace.errors.append(f"{path.relative_to(root).as_posix()}: {e}")
     return workspace
