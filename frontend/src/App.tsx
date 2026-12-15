@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { FixTool } from "@/tools/FixTool"
 import { FontsTool } from "@/tools/FontsTool"
+import { InfoTool } from "@/tools/InfoTool"
 import { NamingTool } from "@/tools/NamingTool"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
@@ -65,6 +66,7 @@ export default function App() {
     api.snapshot().then(setSnap, (e) => setError(String(e)))
   }, [])
   const showError = useCallback((message: string) => setError(message), [])
+  const showLog = useCallback(() => setLogOpen(true), [])
 
   const folder = snap?.folder ?? null
   const current = toolById(tool) ?? TOOLS[0]
@@ -144,7 +146,9 @@ export default function App() {
               ) : current.id === "fix" ? (
                 <FixTool folder={folder} onChanged={refresh} onError={showError} />
               ) : current.id === "naming" ? (
-                <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={() => setLogOpen(true)} />
+                <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={showLog} />
+              ) : current.id === "info" ? (
+                <InfoTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={showLog} />
               ) : (
                 <ToolPage tool={current} folder={folder} />
               )}

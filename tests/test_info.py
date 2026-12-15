@@ -1,0 +1,201 @@
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fontTools.ttLib import TTFont
+
+from font_things import info
+from font_things.api import Api
+from font_things.info import FontEdits
+
+# The fonts of ``fonts_folder``, by id (sorted by file name).
+PLEX_BOLD, SOURCE_IT, SOURCE_REGULAR = 0, 1, 2
+
+
+def _open(folder: Path) -> Api:
+    app = Api(str(folder))
+    app.initial()
+    return app
+
+
+def _rows(state: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    return {r["id"]: r for r in state["rows"]}
+
+
+def _wait(app: Api) -> dict[str, Any]:
+    deadline = time.monotonic() + 60
+    state = app.info_state()
+    while state["job"] and state["job"]["running"]:
+        assert time.monotonic() < deadline, "the job did not finish"
+        time.sleep(0.05)
+        state = app.info_state()
+    return state
+
+
+def test_the_values_of_each_font_are_read(fonts_folder: Path) -> None:
+    state = _open(fonts_folder).info_state("OS/2")
+    assert [t["id"] for t in state["tabs"]] == ["name", "OS/2", "hhea", "post", "head", "CFF"]
+    assert [t["id"] for t in state["tabs"] if t["built"]] == ["OS/2"]
+    keys = [c["key"] for c in state["columns"]]
+    assert keys[:4] == ["os2.version", "os2.weight", "os2.width", "os2.vendor"]
+    rows = _rows(state)
+    assert rows[PLEX_BOLD]["values"]["os2.weight"] == 700
+    assert rows[PLEX_BOLD]["values"]["os2.bold"] is True
+    assert rows[SOURCE_IT]["values"]["os2.italic"] is True
+    assert rows[SOURCE_REGULAR]["values"]["os2.vendor"] == "ADBO"
+    assert all(r["after"] is None for r in rows.values())
+    assert state["edited"] == 0
+    assert {r["id"] for r in state["recalcs"]} == set(info.RECALCS)
+
+
+def test_an_edit_waits_and_shows_the_values_after_writing(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    state = app.info_edit("OS/2", [SOURCE_IT, SOURCE_REGULAR], "os2.weight", 300)
+    rows = _rows(state)
+    assert rows[SOURCE_IT]["values"]["os2.weight"] == 400
+    assert rows[SOURCE_IT]["after"]["os2.weight"] == 300
+    assert rows[PLEX_BOLD]["after"] is None
+    assert state["edited"] == 2
+    # Nothing is written.
+    assert TTFont(fonts_folder / "SourceSans3-It.otf")["OS/2"].usWeightClass == 400
+
+    # Back to the value of the font: no edit left.
+    state = app.info_edit("OS/2", [SOURCE_IT], "os2.weight", 400)
+    assert _rows(state)[SOURCE_IT]["after"] is None
+    assert state["edited"] == 1
+
+
+def test_the_side_effects_of_an_operation_are_shown(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    rows = _rows(app.info_edit("OS/2", [SOURCE_IT], "os2.regular", True))
+    after = rows[SOURCE_IT]["after"]
+    assert (after["os2.regular"], after["os2.italic"]) == (True, False)
+    # Setting Italic again takes Regular back: nothing changes.
+    state = app.info_edit("OS/2", [SOURCE_IT], "os2.italic", True)
+    assert _rows(state)[SOURCE_IT]["after"] is None
+    assert state["edited"] == 0
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("os2.weight", 0, "less than 1"),
+        ("os2.vendor", "TOOLONG", "vendor ID"),
+        ("os2.embedding", 3, "not one of"),
+        ("os2.avg-width", 500, "only recalculated"),
+        ("os2.regular", False, "can only be set"),
+    ],
+)
+def test_a_wrong_value_is_refused(fonts_folder: Path, key: str, value: Any, message: str) -> None:
+    app = _open(fonts_folder)
+    with pytest.raises(ValueError, match=message):
+        app.info_edit("OS/2", [SOURCE_IT], key, value)
+    assert app.info_state()["edited"] == 0
+
+
+def test_a_recalculation_is_an_edit_too(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [PLEX_BOLD], "os2.x-height", 1)
+    app.info_recalc("OS/2", [], "os2.recalc-x-height")
+    state = _wait(app)
+    rows = _rows(state)
+    # The value set by hand gives way to the recalculation.
+    after = rows[PLEX_BOLD]["after"]
+    assert after is None or after["os2.x-height"] != 1
+    assert any(e["text"].startswith("Recalculated x-height") for e in app.snapshot()["log"])
+
+
+def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.fix_check()
+    app.info_edit("OS/2", [SOURCE_IT], "os2.vendor", "TEST")
+    app.info_edit("OS/2", [SOURCE_IT, SOURCE_REGULAR], "os2.width", 4)
+    deadline = time.monotonic() + 60
+    while (job := app.fix_state()["job"]) and job["running"]:
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert app.fix_state()["results"] is not None
+
+    app.info_write("OS/2")
+    state = _wait(app)
+    assert state["report"] == {"saved": 2, "unchanged": 0, "failed": 0, "cancelled": False}
+    assert state["edited"] == 0
+    rows = _rows(state)
+    assert rows[SOURCE_IT]["values"]["os2.vendor"] == "TEST"
+    assert rows[SOURCE_REGULAR]["values"]["os2.width"] == 4
+    os2 = TTFont(fonts_folder / "SourceSans3-It.otf")["OS/2"]
+    assert (os2.achVendID, os2.usWidthClass) == ("TEST", 4)
+    fonts = {f["file"]: f for f in app.snapshot()["folder"]["fonts"]}
+    assert fonts["SourceSans3-Regular.otf"]["width"] == 4
+    # The fonts changed: Fix checks them again when it is opened.
+    assert app.fix_state()["results"] is None
+    log = [e["text"] for e in app.snapshot()["log"]]
+    assert log[-1] == "Font info done: 2 saved, 0 unchanged, 0 failed"
+
+
+def test_writing_copies_keeps_the_fonts_and_the_edits(fonts_folder: Path, tmp_path: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_IT], "os2.weight", 300)
+    app.info_write("OS/2", str(tmp_path / "out"))
+    state = _wait(app)
+    assert state["report"]["saved"] == 1
+    assert TTFont(tmp_path / "out" / "SourceSans3-It.otf")["OS/2"].usWeightClass == 300
+    assert TTFont(fonts_folder / "SourceSans3-It.otf")["OS/2"].usWeightClass == 400
+    assert state["edited"] == 1
+
+
+def test_a_font_changed_outside_is_read_again(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    assert _rows(app.info_state())[SOURCE_IT]["values"]["os2.weight"] == 400
+    font = TTFont(fonts_folder / "SourceSans3-It.otf")
+    font["OS/2"].usWeightClass = 500
+    font.save(fonts_folder / "SourceSans3-It.otf")
+    assert _rows(app.info_state())[SOURCE_IT]["values"]["os2.weight"] == 500
+
+
+def test_reset_drops_the_edits(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_IT, SOURCE_REGULAR], "os2.weight", 300)
+    assert app.info_reset("OS/2", [SOURCE_IT])["edited"] == 1
+    assert app.info_reset("OS/2")["edited"] == 0
+
+
+def test_nothing_is_written_while_another_tool_writes(
+    fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = _open(fonts_folder)
+    with pytest.raises(ValueError, match="Nothing to write"):
+        app.info_write("OS/2")
+    app.info_edit("OS/2", [SOURCE_IT], "os2.weight", 300)
+    monkeypatch.setattr(app, "_fix_job", SimpleNamespace(finished=False))
+    with pytest.raises(RuntimeError, match="Wait for the running check"):
+        app.info_write("OS/2")
+    monkeypatch.setattr(app, "_fix_job", None)
+    # And the other tools wait for Font info.
+    monkeypatch.setattr(app, "_info_job", SimpleNamespace(finished=False))
+    with pytest.raises(RuntimeError, match="Wait for Font info"):
+        app.fix_apply(["fix.monospace"], [SOURCE_IT])
+    with pytest.raises(RuntimeError, match="Wait for Font info"):
+        app.naming("write", [None, [SOURCE_IT]])
+
+
+def test_the_tabs_not_built_yet_have_no_columns(fonts_folder: Path) -> None:
+    state = _open(fonts_folder).info_state("hhea")
+    assert state["columns"] == []
+    assert state["recalcs"] == []
+    with pytest.raises(ValueError, match="Unknown tab"):
+        _open(fonts_folder).info_state("GSUB")
+
+
+def test_the_operations_run_in_order() -> None:
+    edits = FontEdits(
+        params={"os2.set-attrs": {"x_height": 500}, "os2.upgrade": {"target_version": 4}},
+        recalcs={"os2.recalc-avg-width": 500},
+    )
+    assert [op for op, _ in edits.calls()] == [
+        "os2.upgrade",
+        "os2.recalc-avg-width",
+        "os2.set-attrs",
+    ]
