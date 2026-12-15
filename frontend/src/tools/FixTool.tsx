@@ -1,0 +1,459 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { CircleCheck, CircleX, Minus, RefreshCw, Square, TriangleAlert, Wrench } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { api, isBrowserMode, type Fix, type FixParam, type FixReport, type FixResult, type FixState, type Folder } from "@/lib/api"
+import { cn } from "@/lib/utils"
+
+type Counts = { needed: number[]; ok: number[]; na: number[]; error: number[] }
+
+/** The fonts of each status, for one fix. */
+function countsOf(state: FixState, fixId: string): Counts {
+  const counts: Counts = { needed: [], ok: [], na: [], error: [] }
+  for (const [id, report] of Object.entries(state.results ?? {})) {
+    const status = report[fixId]?.status
+    const key = status === "n/a" ? "na" : status
+    if (key) counts[key].push(Number(id))
+  }
+  return counts
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** Check and fix: the fixes of `ftcli fix`, checked on every font in memory, applied to the chosen fonts. */
+export function FixTool(props: { folder: Folder; onChanged: () => void; onError: (message: string) => void }) {
+  const { folder, onChanged, onError } = props
+  const [state, setState] = useState<FixState | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [applyOpen, setApplyOpen] = useState(false)
+  const running = Boolean(state?.job?.running)
+  const lastResults = useRef<FixState["results"]>(null)
+
+  const call = useCallback(
+    async (fn: () => Promise<FixState>) => {
+      try {
+        setState(await fn())
+      } catch (e) {
+        onError(e instanceof Error ? e.message : String(e))
+      }
+    },
+    [onError],
+  )
+
+  // The first time the tool is shown for a folder, check it.
+  useEffect(() => {
+    api
+      .fixState()
+      .then((s) => (s.results === null && !s.job?.running ? api.fixCheck() : s))
+      .then(setState)
+      .catch((e) => onError(e instanceof Error ? e.message : String(e)))
+  }, [folder.path, onError])
+
+  // While a check or a fix runs, ask for its progress; when it ends, the folder may have changed.
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(async () => {
+      const s = await api.fixState()
+      setState(s)
+      if (!s.job?.running) onChanged()
+    }, 250)
+    return () => clearInterval(timer)
+  }, [running, onChanged])
+
+  // New results: select the fixes that some font needs.
+  useEffect(() => {
+    if (!state?.results || state.results === lastResults.current) return
+    lastResults.current = state.results
+    setSelected(new Set(state.catalog.filter((f) => countsOf(state, f.id).needed.length > 0).map((f) => f.id)))
+  }, [state])
+
+  const fixes = state?.catalog ?? []
+  const counts = useMemo(() => Object.fromEntries(fixes.map((f) => [f.id, state ? countsOf(state, f.id) : null])), [fixes, state])
+  const needed = fixes.filter((f) => (counts[f.id]?.needed.length ?? 0) > 0)
+  const rest = fixes.filter((f) => !needed.includes(f))
+  const focused = fixes.find((f) => f.id === focusId) ?? needed[0] ?? fixes[0]
+  // The fonts that will change: those that need one of the selected fixes.
+  const fontIds = [...new Set([...selected].flatMap((id) => counts[id]?.needed ?? []))].sort((a, b) => a - b)
+
+  if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the fixes…</div>
+
+  const row = (fix: Fix) => {
+    const c = counts[fix.id]
+    const checked = selected.has(fix.id)
+    return (
+      <div
+        key={fix.id}
+        onClick={() => setFocusId(fix.id)}
+        className={cn("flex gap-3 border-b px-4 py-2.5", focused?.id === fix.id ? "bg-selection" : "hover:bg-accent/60")}
+      >
+        <Checkbox
+          className="mt-0.5"
+          checked={checked}
+          disabled={running}
+          aria-label={`Apply ${fix.title}`}
+          onClick={(e) => e.stopPropagation()}
+          onCheckedChange={(v) => {
+            const next = new Set(selected)
+            if (v === true) next.add(fix.id)
+            else next.delete(fix.id)
+            setSelected(next)
+          }}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <span className="font-semibold">{fix.title}</span>
+            <code className="font-mono text-xs text-muted-foreground">fix {fix.name}</code>
+          </div>
+          <div className="text-muted-foreground">{fix.summary}</div>
+          {fix.params.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2" onClick={(e) => e.stopPropagation()}>
+              {fix.params.map((p) => (
+                <ParamInput key={p.name} param={p} value={state.params[fix.id]?.[p.name]} disabled={running} onChange={(v) => call(() => api.fixSetParam(fix.id, p.name, v))} />
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex shrink-0 items-start gap-1.5">
+          {fix.scope.map((s) => (
+            <Badge key={s} variant="outline">
+              {s}
+            </Badge>
+          ))}
+          {c && c.error.length > 0 && <Badge variant="destructive">{plural(c.error.length, "error")}</Badge>}
+          {c && state.results && (c.needed.length > 0 ? (
+            <Badge variant="attention">
+              {c.needed.length} of {plural(folder.fonts.length, "font")}
+            </Badge>
+          ) : c.ok.length > 0 ? (
+            <Badge variant="success">ok</Badge>
+          ) : (
+            c.error.length === 0 && <Badge variant="secondary">not applicable</Badge>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+        <span className="flex-1 truncate text-muted-foreground">
+          {state.stale ? "Some values changed after the last check: check again to see their effect." : "Checked on copies of the fonts in memory: nothing is written until you apply."}
+        </span>
+        {running ? (
+          <Button variant="outline" size="sm" onClick={() => call(api.fixCancel)}>
+            <Square /> Stop
+          </Button>
+        ) : (
+          <Button variant={state.stale ? "default" : "outline"} size="sm" onClick={() => call(api.fixCheck)}>
+            <RefreshCw /> Check again
+          </Button>
+        )}
+      </div>
+      {state.job?.running && (
+        <div className="flex h-9 shrink-0 items-center gap-3 border-b px-4">
+          <span className="shrink-0">{state.job.kind === "check" ? "Checking" : "Fixing"}…</span>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+            <div className="h-full bg-primary transition-[width]" style={{ width: `${(100 * state.job.done) / Math.max(1, state.job.total)}%` }} />
+          </div>
+          <span className="shrink-0 text-muted-foreground tabular-nums">
+            {state.job.done} of {plural(state.job.total, "font")}
+          </span>
+        </div>
+      )}
+      {state.report && !running && <ReportBar report={state.report} />}
+
+      <div className="flex min-h-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-y-auto">
+          {state.results && (
+            <>
+              <SectionTitle>Needed · {needed.length}</SectionTitle>
+              {needed.length === 0 && <div className="border-b px-4 py-3 text-muted-foreground">No font needs a fix.</div>}
+              {needed.map(row)}
+              <SectionTitle>Nothing to fix · {rest.length}</SectionTitle>
+              {rest.map(row)}
+            </>
+          )}
+          {!state.results && fixes.map(row)}
+        </div>
+        {focused && <FixPanel fix={focused} state={state} folder={folder} />}
+      </div>
+
+      <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
+        <span className="text-muted-foreground">{plural(selected.size, "fix", "fixes")} selected</span>
+        <span className="text-muted-foreground">{plural(fontIds.length, "font")} will change</span>
+        <div className="flex-1" />
+        <Button size="sm" disabled={running || !state.results || !selected.size || !fontIds.length} onClick={() => setApplyOpen(true)}>
+          <Wrench /> Apply {plural(selected.size, "fix", "fixes")} to {plural(fontIds.length, "font")}…
+        </Button>
+      </footer>
+
+      <ApplyDialog
+        open={applyOpen}
+        onOpenChange={setApplyOpen}
+        folder={folder}
+        fixes={fixes.filter((f) => selected.has(f.id))}
+        fontCount={fontIds.length}
+        onApply={(outputDir, reorder) => {
+          setApplyOpen(false)
+          // Fixes in the order of the list.
+          call(() => api.fixApply(fixes.filter((f) => selected.has(f.id)).map((f) => f.id), fontIds, outputDir, reorder))
+        }}
+        onError={onError}
+      />
+    </div>
+  )
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <div className="sticky top-0 z-10 border-b bg-muted px-4 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{children}</div>
+}
+
+/** A parameter of a fix: a check box, a menu of choices or a number. */
+function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
+  const { param: p } = props
+  const label = p.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
+  if (p.type === "bool")
+    return (
+      <label className="flex items-center gap-2" title={p.help}>
+        <Checkbox checked={props.value === true} disabled={props.disabled} onCheckedChange={(v) => props.onChange(v === true)} />
+        {label}
+      </label>
+    )
+  // A small integer range is a choice too (italic-angle --mode 1-3).
+  const choices = p.choices ?? (p.type === "int" && p.min !== null && p.max !== null && p.max - p.min <= 5 ? range(p.min, p.max) : null)
+  return (
+    <label className="flex items-center gap-2" title={p.help}>
+      <span className="text-muted-foreground">{label}</span>
+      {choices ? (
+        <select
+          className="h-8 rounded-md border bg-background px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          value={String(props.value)}
+          disabled={props.disabled}
+          onChange={(e) => props.onChange(p.type === "int" ? Number(e.target.value) : e.target.value)}
+        >
+          {choices.map((c) => (
+            <option key={String(c)} value={String(c)}>
+              {String(c)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <NumberInput value={props.value as number} type={p.type} disabled={props.disabled} onChange={props.onChange} />
+      )}
+    </label>
+  )
+}
+
+const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
+
+/** A number that is sent when the field loses focus or Enter is pressed. */
+function NumberInput(props: { value: number; type: string; disabled: boolean; onChange: (value: unknown) => void }) {
+  const [text, setText] = useState(String(props.value))
+  useEffect(() => setText(String(props.value)), [props.value])
+  const commit = () => {
+    const n = Number(text)
+    if (text.trim() === "" || Number.isNaN(n)) return setText(String(props.value))
+    if (n !== props.value) props.onChange(props.type === "int" ? Math.round(n) : n)
+  }
+  return (
+    <Input
+      className="h-8 w-20 tabular-nums"
+      value={text}
+      disabled={props.disabled}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+    />
+  )
+}
+
+/** The focused fix: what it does, and what the check found in each font. */
+function FixPanel(props: { fix: Fix; state: FixState; folder: Folder }) {
+  const { fix, state, folder } = props
+  const results = folder.fonts.map((f) => ({ font: f, result: state.results?.[String(f.id)]?.[fix.id] }))
+  const shown = results.filter((r) => r.result && (r.result.status === "needed" || r.result.status === "error"))
+  const ok = results.filter((r) => r.result?.status === "ok").length
+  const na = results.filter((r) => r.result?.status === "n/a")
+  const params = fix.params.filter((p) => state.params[fix.id]?.[p.name] !== p.default)
+  const command = ["ftcli fix", fix.name, ...params.map((p) => (p.type === "bool" ? p.flag : `${p.flag} ${state.params[fix.id]?.[p.name]}`)), "FOLDER"].join(" ")
+  return (
+    <aside className="w-[380px] shrink-0 overflow-y-auto border-l px-5 py-4" aria-label="Fix details">
+      <h2 className="text-[15px] font-semibold">{fix.title}</h2>
+      <p className="mt-1 select-text">{fix.description[0]}</p>
+      <div className="mt-1 grid gap-1.5 text-muted-foreground select-text">
+        {fix.description.slice(1).map((d, i) =>
+          d.startsWith("• ") ? (
+            <p key={i} className="flex gap-1.5 pl-1">
+              <span>•</span>
+              <span>{d.slice(2)}</span>
+            </p>
+          ) : (
+            <p key={i} className={cn(/:$/.test(d) && "mt-1 font-medium text-foreground")}>
+              {d}
+            </p>
+          ),
+        )}
+      </div>
+      {fix.params.map((p) => (
+        <p key={p.name} className="mt-2 text-xs text-muted-foreground select-text">
+          <code className="font-mono">{p.flag}</code>: {p.help}
+        </p>
+      ))}
+      {state.results && (
+        <section className="mt-4">
+          <h3 className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Fonts</h3>
+          {shown.map(({ font, result }) => (
+            <FontResult key={font.id} file={font.file} result={result!} />
+          ))}
+          {ok > 0 && (
+            <div className="flex items-center gap-2 border-b py-1.5 text-muted-foreground last:border-b-0">
+              <CircleCheck className="size-4 shrink-0 text-[#1a7f37] dark:text-[#3fb950]" /> {plural(ok, "font")}: nothing to fix
+            </div>
+          )}
+          {na.length > 0 && (
+            <div className="flex items-center gap-2 py-1.5 text-muted-foreground">
+              <Minus className="size-4 shrink-0" /> {plural(na.length, "font")}: {na[0].result?.reason}
+            </div>
+          )}
+        </section>
+      )}
+      <section className="mt-4">
+        <h3 className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Same as</h3>
+        <code className="block font-mono text-xs break-words select-text">{command}</code>
+      </section>
+    </aside>
+  )
+}
+
+function FontResult({ file, result }: { file: string; result: FixResult }) {
+  return (
+    <div className="flex gap-2 border-b py-1.5">
+      {result.status === "error" ? (
+        <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />
+      ) : (
+        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[#9a6700] dark:text-[#d29922]" />
+      )}
+      <div className="min-w-0 flex-1 select-text">
+        <div className="truncate" title={file}>
+          {file}
+        </div>
+        {result.messages.map((m, i) => (
+          <div key={i} className={cn("text-xs break-words", result.status === "error" ? "text-destructive" : "text-muted-foreground")}>
+            {m}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ReportBar({ report }: { report: FixReport }) {
+  const parts = [`${report.saved} saved`, `${report.unchanged} unchanged`, report.failed ? `${report.failed} failed` : "", report.cancelled ? "stopped" : ""].filter(Boolean)
+  return (
+    <details className={cn("shrink-0 border-b px-4 py-2", report.failed ? "bg-destructive/5" : "bg-muted")}>
+      <summary className="cursor-default">
+        <span className="font-medium">Fix applied:</span> {parts.join(" · ")}
+      </summary>
+      <div className="mt-2 max-h-48 overflow-auto">
+        {report.fonts.map((f) => (
+          <div key={f.file} className="flex gap-2 py-1">
+            {f.status === "saved" ? (
+              <CircleCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+            ) : f.status === "failed" ? (
+              <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />
+            ) : (
+              <Minus className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            )}
+            <div className="min-w-0 flex-1 select-text">
+              <span>{f.file}</span> <span className="text-xs text-muted-foreground">{f.status}</span>
+              {f.status === "saved" && <div className="truncate font-mono text-xs text-muted-foreground">{f.out_file}</div>}
+              {f.messages.map((m, i) => (
+                <div key={i} className="text-xs text-muted-foreground">
+                  {m}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </details>
+  )
+}
+
+const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
+
+/** Where the fixed fonts go: over the originals or as copies in a folder. */
+function ApplyDialog(props: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  folder: Folder
+  fixes: Fix[]
+  fontCount: number
+  onApply: (outputDir: string | null, reorderTables: boolean) => void
+  onError: (message: string) => void
+}) {
+  const [copies, setCopies] = useState(false)
+  const [outputDir, setOutputDir] = useState("")
+  const [reorder, setReorder] = useState(true)
+  useEffect(() => {
+    if (props.open) setOutputDir((d) => d || joinPath(props.folder.path, "fixed"))
+  }, [props.open, props.folder.path])
+  const browse = async () => {
+    try {
+      const picked = await api.pickOutputFolder()
+      if (picked) setOutputDir(picked)
+    } catch (e) {
+      props.onError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            Apply {plural(props.fixes.length, "fix", "fixes")} to {plural(props.fontCount, "font")}
+          </DialogTitle>
+          <DialogDescription>
+            {props.fixes.map((f) => f.title).join(", ")}. Each font is fixed in the order of the list and saved once; a font that no fix changes is left
+            as it is.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <label className="flex items-center gap-2.5">
+            <input type="radio" name="target" className="size-4 accent-primary" checked={!copies} onChange={() => setCopies(false)} />
+            Overwrite the fonts
+          </label>
+          <label className="flex items-center gap-2.5">
+            <input type="radio" name="target" className="size-4 accent-primary" checked={copies} onChange={() => setCopies(true)} />
+            Save copies in a folder (the subfolders are kept)
+          </label>
+          <div className={cn("ml-6.5 flex gap-2", !copies && "opacity-50")}>
+            <Input className="h-8 font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
+            {!isBrowserMode() && (
+              <Button variant="outline" size="sm" disabled={!copies} onClick={browse}>
+                Browse…
+              </Button>
+            )}
+          </div>
+          <label className="flex items-center gap-2.5 border-t pt-3">
+            <Checkbox checked={reorder} onCheckedChange={(v) => setReorder(v === true)} />
+            Sort the tables by tag (as ftcli does by default)
+          </label>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, reorder)}>
+            Apply
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

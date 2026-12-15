@@ -9,11 +9,16 @@ The page keeps no state of the folder: after each change it gets a new :meth:`Ap
 import threading
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Literal
+
+from foundrytools_cli.lib.batch import SaveOptions
 
 from font_things import __version__
 from font_things.details import font_details
-from font_things.workspace import Workspace, open_workspace
+from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
+from font_things.jobs import Job
+from font_things.workspace import FontFile, Workspace, open_workspace
 
 Json = dict[str, Any]
 Level = Literal["info", "warning", "error"]
@@ -37,6 +42,13 @@ class Api:
         self._workspace: Workspace | None = None
         self._log: list[Json] = []
         self._lock = threading.Lock()
+        # Fix tool: the parameters of the fixes, the last check (by font id), the running job and
+        # the report of the last apply.
+        self._fix_params: Params = bind_params({})
+        self._fix_results: dict[int, dict[str, Json]] | None = None
+        self._fix_stale = False
+        self._fix_job: Job | None = None
+        self._fix_report: Json | None = None
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -56,6 +68,7 @@ class Api:
         """Open a fonts folder: every tool works on its fonts. Nothing is written."""
         workspace = open_workspace(folder, recursive)
         with self._lock:
+            self._reset_tools()
             self._workspace = workspace
             where = " and subfolders" if recursive else ""
             self._add_log("info", f"Opened {workspace.folder}{where}: {_fonts(workspace)}")
@@ -75,6 +88,7 @@ class Api:
         with self._lock:
             if self._workspace is not None:
                 self._add_log("info", f"Closed {self._workspace.folder}")
+            self._reset_tools()
             self._workspace = None
             return self._snapshot()
 
@@ -88,6 +102,156 @@ class Api:
                 raise ValueError(f"No font {font_id} in the folder.")
             entry = fonts[font_id]
         return font_details(entry)
+
+    # Fix -------------------------------------------------------------------------------------
+
+    def fix_state(self) -> Json:
+        """The fixes, their parameters, the last check, the running job and the last report."""
+        with self._lock:
+            return self._fix_state()
+
+    def fix_set_param(self, op_id: str, name: str, value: Any) -> Json:
+        """Change a parameter of a fix. The last check stays, marked as made with other values."""
+        with self._lock:
+            params = {k: dict(v) for k, v in self._fix_params.items()}
+            params.setdefault(op_id, {})[name] = value
+            self._fix_params = bind_params(params)
+            self._fix_stale = self._fix_results is not None
+            return self._fix_state()
+
+    def fix_reset_params(self) -> Json:
+        with self._lock:
+            self._fix_params = bind_params({})
+            self._fix_stale = self._fix_results is not None
+            return self._fix_state()
+
+    def fix_check(self) -> Json:
+        """Check every font of the folder with every fix, in a thread (see :meth:`fix_state`)."""
+        with self._lock:
+            job = self._fix_job
+            if job is not None and job.kind == "apply" and not job.finished:
+                raise RuntimeError("Wait for the fix to finish.")
+            self._start_check()
+            return self._fix_state()
+
+    def fix_apply(
+        self,
+        fixes: list[str],
+        font_ids: list[int],
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+    ) -> Json:
+        """
+        Run the fixes on the fonts, in a thread, and save each font that changed: over the
+        original, or in ``output_dir`` (keeping the subfolders). The folder is checked again
+        after the fonts are overwritten.
+        """
+        with self._lock:
+            ws = self._require()
+            if self._fix_job is not None and not self._fix_job.finished:
+                raise RuntimeError("Wait for the running check or fix to finish.")
+            unknown = set(fixes) - set(self._fix_params)
+            if unknown or not fixes:
+                raise ValueError(f"Unknown or no fixes: {', '.join(sorted(unknown))}")
+            fonts = [ws.fonts[i] for i in font_ids if 0 <= i < len(ws.fonts)]
+            params = self._fix_params
+            folder = ws.folder
+
+            def work(entry: FontFile) -> Json:
+                out = Path(output_dir).expanduser() if output_dir else None
+                if out is not None:
+                    out = out / Path(entry.file).parent
+                options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                return {"file": entry.file, **apply_fixes(entry.path, fixes, params, options)}
+
+            def done(job: Job) -> None:
+                self._fix_applied(job, folder, overwrite=not output_dir)
+
+            self._fix_report = None
+            names = ", ".join(f.removeprefix("fix.") for f in fixes)
+            self._add_log("info", f"Fix {names} on {len(fonts)} font(s)")
+            self._fix_job = Job("apply", fonts, work, done).start()
+            return self._fix_state()
+
+    def fix_cancel(self) -> Json:
+        """Stop the running check or fix after the font it is working on."""
+        with self._lock:
+            if self._fix_job is not None:
+                self._fix_job.cancel()
+            return self._fix_state()
+
+    def pick_output_folder(self) -> str | None:
+        return self._folder_dialog() if self._folder_dialog is not None else None
+
+    def _start_check(self) -> None:
+        ws = self._require()
+        if self._fix_job is not None and self._fix_job.kind == "check":
+            self._fix_job.cancel()
+        params = self._fix_params
+        fonts = list(enumerate(ws.fonts))
+
+        def work(item: tuple[int, FontFile]) -> Json:
+            return {"id": item[0], "report": check_font(item[1].path, params)}
+
+        def done(job: Job) -> None:
+            with self._lock:
+                if job is not self._fix_job or job.cancelled:
+                    return
+                self._fix_results = {r["id"]: r["report"] for r in job.results}
+                self._fix_stale = False
+
+        self._fix_job = Job("check", fonts, work, done).start()
+
+    def _fix_applied(self, job: Job, folder: Path, overwrite: bool) -> None:
+        saved = [r for r in job.results if r["status"] == "saved"]
+        failed = [r for r in job.results if r["status"] == "failed"]
+        with self._lock:
+            if job is not self._fix_job:
+                return
+            self._fix_report = {
+                "saved": len(saved),
+                "unchanged": sum(r["status"] == "unchanged" for r in job.results),
+                "failed": len(failed),
+                "cancelled": job.cancelled,
+                "fonts": job.results,
+            }
+            for r in saved:
+                self._add_log("info", f"Saved {r['out_file']}")
+            for r in failed:
+                self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
+            summary = f"Fix done: {len(saved)} saved, {len(failed)} failed"
+            self._add_log("error" if failed else "info", summary)
+            if not overwrite or self._workspace is None or self._workspace.folder != folder:
+                return
+            recursive = self._workspace.recursive
+        # The fonts changed: read the folder again and check it again.
+        workspace = open_workspace(folder, recursive)
+        with self._lock:
+            if self._fix_job is not job:
+                return
+            self._workspace = workspace
+            self._start_check()
+
+    def _reset_tools(self) -> None:
+        if self._fix_job is not None:
+            self._fix_job.cancel()
+        self._fix_job = None
+        self._fix_results = None
+        self._fix_stale = False
+        self._fix_report = None
+
+    def _fix_state(self) -> Json:
+        job = self._fix_job
+        return {
+            "catalog": fix_catalog(),
+            "params": self._fix_params,
+            "results": None
+            if self._fix_results is None
+            else {str(k): v for k, v in self._fix_results.items()},
+            "stale": self._fix_stale,
+            "job": job.progress() if job is not None else None,
+            "report": self._fix_report,
+        }
 
     # Log -------------------------------------------------------------------------------------
 
@@ -132,10 +296,23 @@ class Api:
                     for i, f in enumerate(ws.fonts)
                 ],
                 "families": len({f.family for f in ws.fonts}),
+                "fixes_needed": self._fixes_needed(),
                 "errors": list(ws.errors),
             },
             "log": list(self._log),
         }
+
+    def _fixes_needed(self) -> int | None:
+        """How many fixes the last check found needed for at least one font."""
+        if self._fix_results is None:
+            return None
+        needed = {
+            op_id
+            for report in self._fix_results.values()
+            for op_id, r in report.items()
+            if r["status"] == "needed"
+        }
+        return len(needed)
 
     def _require(self) -> Workspace:
         if self._workspace is None:

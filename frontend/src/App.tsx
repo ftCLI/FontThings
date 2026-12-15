@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { ChevronDown, FolderOpen, Monitor, Moon, PanelLeftClose, PanelLeftOpen, SquareTerminal, Sun, Trash2, X } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -8,6 +9,7 @@ import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot } 
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
+import { FixTool } from "@/tools/FixTool"
 import { FontsTool } from "@/tools/FontsTool"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
@@ -51,6 +53,11 @@ export default function App() {
     if (s?.folder && then) setTool(then)
   }
   const openPath = (path: string, recursive: boolean) => run(() => api.open(path, recursive))
+  // For the tools: the folder changed (fonts written), or something failed.
+  const refresh = useCallback(() => {
+    api.snapshot().then(setSnap, (e) => setError(String(e)))
+  }, [])
+  const showError = useCallback((message: string) => setError(message), [])
 
   const folder = snap?.folder ?? null
   const current = toolById(tool) ?? TOOLS[0]
@@ -101,7 +108,7 @@ export default function App() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <Sidebar current={tool} collapsed={collapsed} logOpen={logOpen} onPick={setTool} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
+          <Sidebar current={tool} badges={{ fix: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={setTool} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
           <main className="flex min-w-0 flex-1 flex-col">
             {error && (
               <div className="flex items-center gap-2 border-b border-destructive/30 bg-destructive/5 px-4 py-2 text-destructive">
@@ -126,6 +133,8 @@ export default function App() {
             <div className="min-h-0 flex-1">
               {current.id === "fonts" ? (
                 <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} />
+              ) : current.id === "fix" ? (
+                <FixTool folder={folder} onChanged={refresh} onError={showError} />
               ) : (
                 <ToolPage tool={current} folder={folder} />
               )}
@@ -203,6 +212,8 @@ function StartScreen(props: {
 
 function Sidebar(props: {
   current: ToolId
+  /** A number on a tool (the fixes needed), shown when it is not 0. */
+  badges: Partial<Record<ToolId, number>>
   collapsed: boolean
   logOpen: boolean
   onPick: (id: ToolId) => void
@@ -231,7 +242,15 @@ function Sidebar(props: {
               >
                 {props.current === t.id && <span className="absolute top-1.5 bottom-1.5 -left-2 w-[3px] rounded-r bg-tab" />}
                 <t.icon className="size-4 shrink-0" strokeWidth={1.75} />
-                {!collapsed && <span className="truncate">{t.title}</span>}
+                {!collapsed && <span className="flex-1 truncate text-left">{t.title}</span>}
+                {!!props.badges[t.id] &&
+                  (collapsed ? (
+                    <span className="absolute top-1 right-1.5 size-2 rounded-full bg-[#d4a72c]" />
+                  ) : (
+                    <Badge variant="attention" className="px-1.5 tabular-nums">
+                      {props.badges[t.id]}
+                    </Badge>
+                  ))}
               </button>
             ))}
           </div>

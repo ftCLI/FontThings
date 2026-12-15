@@ -1,0 +1,217 @@
+"""
+The Fix tool: the ``fix`` operations of the foundrytools-cli catalog (``ftcli fix …``).
+
+A check runs every fix on a copy of each font in memory: a fix that would change the font is
+needed for it. Applying runs the chosen fixes in sequence on each font and saves it once, only if
+one of them changed it.
+"""
+
+import re
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+from fontTools.ttLib import TTFont
+from foundrytools_cli.lib.batch import SaveOptions, save_font
+from foundrytools_cli.lib.core.font import Font
+from foundrytools_cli.lib.operations import Operation, OperationError, all_operations
+
+Json = dict[str, Any]
+#: Parameter values of the fixes, by operation id.
+Params = dict[str, dict[str, Any]]
+
+#: The name of each fix in the window, in the order of the list.
+TITLES = {
+    "fix.fs-selection": "Style flags",
+    "fix.italic-angle": "Italic angle",
+    "fix.weight-class": "Weight class of variable fonts",
+    "fix.monospace": "Monospaced fonts",
+    "fix.invalid-values": "Out-of-range values",
+    "fix.unwanted-tables": "Unwanted tables",
+    "fix.control-chars": "Control characters",
+    "fix.empty-notdef": "Empty .notdef",
+    "fix.nbsp-missing": "Missing non-breaking space",
+    "fix.nbsp-width": "Non-breaking space width",
+    "fix.kern-table": "kern table",
+    "fix.legacy-accents": "Legacy accents",
+    "fix.overlaps-bit": "Overlap flags",
+    "fix.nested-components": "Nested components",
+    "fix.duplicate-components": "Duplicate components",
+    "fix.transformed-components": "Transformed components",
+    "fix.integer-ppem-if-hinted": "Integer ppem of hinted fonts",
+    "fix.unhinted-gasp": "gasp of unhinted fonts",
+}
+
+
+def fix_operations() -> list[Operation]:
+    """The fixes of the catalog, in the order of :data:`TITLES`, then the new ones by id."""
+    ops = all_operations("fix")
+    order = list(TITLES)
+    return sorted(ops, key=lambda op: (order.index(op.id) if op.id in order else len(order), op.id))
+
+
+def _plain(text: str) -> str:
+    """A docstring as plain text: no reStructuredText literals, one space between words."""
+    # Click's "\b" (no rewrapping) is a backspace character in a non-raw docstring.
+    text = text.replace("\x08", " ").replace("\\b", " ")
+    return " ".join(re.sub(r"``(.+?)``", r"\1", text).split())
+
+
+def _paragraphs(text: str) -> list[str]:
+    """
+    A docstring as paragraphs of plain text; each item of a bulleted list is a paragraph that
+    starts with "• ".
+    """
+    paragraphs: list[str] = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        items = re.split(r"\n\s*\* ", "\n" + block.strip()) if "\n" in block else [block]
+        for i, item in enumerate(items):
+            if not item.strip():
+                continue
+            starts_list = i > 0 or block.strip().startswith("* ")
+            item = item.strip().removeprefix("* ")
+            paragraphs.append(("• " if starts_list else "") + _plain(item))
+    return paragraphs
+
+
+def _summary(op: Operation) -> str:
+    first = _plain(op.description.strip().split("\n\n")[0])
+    return first.split(". ")[0].rstrip(".") + "."
+
+
+def _scope(op: Operation) -> list[str]:
+    scope = []
+    if op.truetype_only:
+        scope.append("TrueType")
+    if op.cff_only:
+        scope.append("PostScript")
+    if op.static_only:
+        scope.append("Static")
+    if op.variable_only:
+        scope.append("Variable")
+    return scope
+
+
+def _param_json(param: Any) -> Json:
+    return {
+        "name": param.name,
+        "type": param.type.__name__,
+        "default": param.default,
+        "choices": list(param.choices) if param.choices is not None else None,
+        "min": param.min,
+        "max": param.max,
+        "help": _plain(param.help),
+        "flag": param.cli_flags[-1],
+    }
+
+
+def fix_catalog() -> list[Json]:
+    """What the page shows about each fix."""
+    return [
+        {
+            "id": op.id,
+            "name": op.name,
+            "title": TITLES.get(op.id, op.name.replace("-", " ").capitalize()),
+            "summary": _summary(op),
+            "description": _paragraphs(op.description),
+            "scope": _scope(op),
+            "params": [_param_json(p) for p in op.params],
+        }
+        for op in fix_operations()
+    ]
+
+
+def bind_params(params: Params) -> Params:
+    """
+    Every fix with all its parameters: the given values, the defaults of the others.
+
+    :raises OperationError: For an unknown fix or parameter, or an invalid value.
+    """
+    known = {op.id: op for op in fix_operations()}
+    unknown = set(params) - set(known)
+    if unknown:
+        raise OperationError(f"Unknown fix(es): {', '.join(sorted(unknown))}")
+    return {op_id: op.bind(**params.get(op_id, {})) for op_id, op in known.items()}
+
+
+def _messages(result: Any) -> list[str]:
+    return [str(m) for m in result.messages]
+
+
+def _sfnt_bytes(path: Path) -> bytes:
+    """The font as plain sfnt data, so that a WOFF2 font is decoded once, not once per fix."""
+    data = path.read_bytes()
+    font = TTFont(BytesIO(data), lazy=True)
+    try:
+        if font.flavor is None:
+            return data
+        font.flavor = None
+        buffer = BytesIO()
+        font.save(buffer, reorderTables=False)
+        return buffer.getvalue()
+    finally:
+        font.close()
+
+
+def check_font(path: Path, params: Params) -> dict[str, Json]:
+    """
+    Whether each fix is needed for a font: ``status`` is ``needed``, ``ok``, ``n/a`` (with
+    ``reason``) or ``error``, with the messages of the fix.
+    """
+    try:
+        data = _sfnt_bytes(path)
+    except Exception as e:  # noqa: BLE001 - shown on every fix of the font
+        return {op_id: {"status": "error", "messages": [str(e)]} for op_id in params}
+    report: dict[str, Json] = {}
+    for op in fix_operations():
+        font = Font(TTFont(BytesIO(data), lazy=True))
+        try:
+            reason = op.not_applicable_reason(font)
+            if reason is not None:
+                report[op.id] = {"status": "n/a", "reason": reason, "messages": []}
+                continue
+            result = op.run(font, **params[op.id])
+            status = "error" if result.failed else "needed" if result.modified else "ok"
+            report[op.id] = {"status": status, "messages": _messages(result)}
+        except Exception as e:  # noqa: BLE001 - a fix that fails on a font is reported
+            report[op.id] = {"status": "error", "messages": [f"{type(e).__name__}: {e}"]}
+        finally:
+            font.close()
+    return report
+
+
+def apply_fixes(path: Path, fixes: list[str], params: Params, options: SaveOptions) -> Json:
+    """
+    Run the fixes in order on a font and save it once, if one of them changed it. A fix that does
+    not apply to the font is skipped; a fix that fails leaves the font unsaved.
+    """
+    ops = {op.id: op for op in fix_operations()}
+    messages: list[str] = []
+    try:
+        font = Font(path)
+    except Exception as e:  # noqa: BLE001
+        return {"status": "failed", "messages": [f"The font can't be read: {e}"], "out_file": ""}
+    try:
+        changed = False
+        for op_id in fixes:
+            op = ops[op_id]
+            if op.not_applicable_reason(font) is not None:
+                continue
+            try:
+                result = op.run(font, **params[op_id])
+            except Exception as e:  # noqa: BLE001
+                messages.append(f"{op.name}: {type(e).__name__}: {e}")
+                return {"status": "failed", "messages": messages, "out_file": ""}
+            messages.extend(f"{op.name}: {m}" for m in _messages(result))
+            if result.failed:
+                return {"status": "failed", "messages": messages, "out_file": ""}
+            changed = changed or result.modified
+        if not changed:
+            return {"status": "unchanged", "messages": messages, "out_file": ""}
+        out_file = save_font(font, options)
+        return {"status": "saved", "messages": messages, "out_file": str(out_file)}
+    except Exception as e:  # noqa: BLE001 - the save itself
+        messages.append(f"The font can't be saved: {e}")
+        return {"status": "failed", "messages": messages, "out_file": ""}
+    finally:
+        font.close()
