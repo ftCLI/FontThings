@@ -92,8 +92,21 @@ def _scope(op: Operation) -> list[str]:
     return scope
 
 
+def _choice_labels(param: Any) -> dict[str, str]:
+    """
+    What each value of a small integer range means, from its help ("1: Only set the italic
+    bits. 2: …"), for the menu of the page.
+    """
+    if param.type is not int or param.min is None or param.max is None:
+        return {}
+    found = dict(re.findall(r"(?:^|\s)(\d+): ([^.]+)\.", _plain(param.help)))
+    values = [str(v) for v in range(int(param.min), int(param.max) + 1)]
+    return {v: found[v] for v in values} if all(v in found for v in values) else {}
+
+
 def _param_json(param: Any) -> Json:
     return {
+        "choice_labels": _choice_labels(param),
         "name": param.name,
         "type": param.type.__name__,
         "default": param.default,

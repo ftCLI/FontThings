@@ -33,6 +33,8 @@ export type FixParam = {
   type: "bool" | "int" | "float" | "str"
   default: unknown
   choices: (string | number)[] | null
+  /** What each value of a small integer range means ("1": "Only set the italic bits"). */
+  choice_labels: Record<string, string>
   min: number | null
   max: number | null
   help: string

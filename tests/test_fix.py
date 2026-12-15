@@ -21,6 +21,12 @@ def test_catalog() -> None:
     assert any(d.startswith("• ") for d in overlaps["description"])
     mode = by_id["fix.italic-angle"]["params"][1]
     assert "\x08" not in mode["help"] and "1: Only set the italic bits." in mode["help"]
+    assert mode["choice_labels"] == {
+        "1": "Only set the italic bits",
+        "2": "Only set the oblique bit",
+        "3": "Set the italic and oblique bits",
+    }
+    assert overlaps["params"][0]["choice_labels"] == {}
 
 
 def test_paragraphs() -> None:

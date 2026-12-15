@@ -238,7 +238,7 @@ function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean;
         >
           {choices.map((c) => (
             <option key={String(c)} value={String(c)}>
-              {String(c)}
+              {p.choice_labels[String(c)] ? `${c}: ${p.choice_labels[String(c)]}` : String(c)}
             </option>
           ))}
         </select>
@@ -251,18 +251,25 @@ function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean;
 
 const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
 
-/** A number that is sent when the field loses focus or Enter is pressed. */
+/** A number shown as ftcli takes it (two decimals for a float), sent on Enter or when the field loses focus. */
 function NumberInput(props: { value: number; type: string; disabled: boolean; onChange: (value: unknown) => void }) {
-  const [text, setText] = useState(String(props.value))
-  useEffect(() => setText(String(props.value)), [props.value])
+  const show = useCallback((n: number) => (props.type === "float" ? n.toFixed(2) : String(n)), [props.type])
+  const [text, setText] = useState(show(props.value))
+  useEffect(() => {
+    setText(show(props.value))
+  }, [props.value, show])
   const commit = () => {
-    const n = Number(text)
-    if (text.trim() === "" || Number.isNaN(n)) return setText(String(props.value))
-    if (n !== props.value) props.onChange(props.type === "int" ? Math.round(n) : n)
+    // A decimal comma is accepted too.
+    const n = Number(text.trim().replace(",", "."))
+    if (text.trim() === "" || Number.isNaN(n)) return setText(show(props.value))
+    const value = props.type === "int" ? Math.round(n) : Math.round(n * 100) / 100
+    setText(show(value))
+    if (value !== props.value) props.onChange(value)
   }
   return (
     <Input
-      className="h-8 w-20 tabular-nums"
+      inputMode="decimal"
+      className="h-8 w-20 text-right tabular-nums"
       value={text}
       disabled={props.disabled}
       onChange={(e) => setText(e.target.value)}

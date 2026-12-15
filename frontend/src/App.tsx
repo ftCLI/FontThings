@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { ChevronDown, FolderOpen, Monitor, Moon, PanelLeftClose, PanelLeftOpen, SquareTerminal, Sun, Trash2, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -21,9 +21,13 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tool, setTool] = useState<ToolId>(() => toolById(stored("tool") ?? "")?.id ?? "fonts")
-  useEffect(() => store("tool", tool), [tool])
+  useEffect(() => {
+    store("tool", tool)
+  }, [tool])
   const [collapsed, setCollapsed] = useState(() => stored("sidebar") === "collapsed")
-  useEffect(() => store("sidebar", collapsed ? "collapsed" : "open"), [collapsed])
+  useEffect(() => {
+    store("sidebar", collapsed ? "collapsed" : "open")
+  }, [collapsed])
   const [logOpen, setLogOpen] = useState(false)
 
   const run = useCallback(async (call: () => Promise<Snapshot | null>) => {
@@ -300,8 +304,12 @@ const LEVEL_CLASS: Record<LogEntry["level"], string> = {
 
 /** What the tools did, newest last, under the open tool. */
 function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => void }) {
-  const [end, setEnd] = useState<HTMLDivElement | null>(null)
-  useEffect(() => end?.scrollIntoView({ block: "end" }), [end, props.log.length])
+  // Keep the newest entry in view. Scroll the list itself: scrollIntoView would also scroll the
+  // page, and it returns a promise in recent Chromium (WebView2), which an effect must not return.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = list.current.scrollHeight
+  }, [props.log.length])
   return (
     <section className="flex h-[200px] shrink-0 flex-col border-t" aria-label="Log">
       <div className="flex h-9 items-center gap-2 border-b px-4">
@@ -315,7 +323,7 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
           <X />
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-2 font-mono text-xs leading-5 select-text">
+      <div ref={list} className="min-h-0 flex-1 overflow-auto px-4 py-2 font-mono text-xs leading-5 select-text">
         {props.log.length === 0 && <div className="font-sans text-muted-foreground">Nothing yet.</div>}
         {props.log.map((e, i) => (
           <div key={i} className={cn("flex gap-3", LEVEL_CLASS[e.level])}>
@@ -323,7 +331,6 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
             <span className="break-all">{e.text}</span>
           </div>
         ))}
-        <div ref={setEnd} />
       </div>
     </section>
   )
