@@ -63,6 +63,62 @@ export type FixState = {
   job: Job | null
   report: FixReport | null
 }
+/** Font info: a value of a table, shown in a column. */
+export type InfoColumn = {
+  key: string
+  /** A short plain title. */
+  name: string
+  /** The field of the table that holds the value. */
+  field: string
+  /** A flag shown as a letter. */
+  letter: string
+  /** A flag that is rarely set: after a divider. */
+  rare: boolean
+  kind: "int" | "text" | "flag" | "choice"
+  /** False for a value that is only recalculated. */
+  editable: boolean
+  /** A flag that can only be set (Regular: setting Italic or Bold clears it). */
+  set_only: boolean
+  choices: [number, string][]
+  min: number | null
+  max: number | null
+  help: string
+  /** The recalculation that computes the value, if any. */
+  recalc: string | null
+}
+/** Columns shown together; ``flags``: the flags as letters; ``menu``: a value and the flags after it, in one cell. */
+export type InfoGroup = { id: string; title: string; button: string; kind: "columns" | "flags" | "menu"; columns: string[] }
+export type InfoValue = number | string | boolean | null
+/** A recalculation of the menu, with the options of its ftcli command (``-p``, ``-gn``). */
+export type InfoRecalc = {
+  id: string
+  title: string
+  params: { name: string; kind: "float" | "int" | "text"; default: number | string | null; min: number | null; max: number | null; flag: string; help: string }[]
+}
+export type InfoRow = {
+  id: number
+  file: string
+  family: string
+  /** The values of the font now, by column key. */
+  values: Record<string, InfoValue>
+  /** The values after writing the edits; null for a font without edits. */
+  after: Record<string, InfoValue> | null
+  messages: string[]
+  error: string
+}
+export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean }
+export type InfoState = {
+  tab: string
+  tabs: { id: string; built: boolean; command: string }[]
+  groups: InfoGroup[]
+  columns: InfoColumn[]
+  recalcs: InfoRecalc[]
+  rows: InfoRow[]
+  /** How many fonts have edits waiting to be written. */
+  edited: number
+  job: InfoJob | null
+  report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | null
+}
 export type Details = {
   file: string
   error?: string
@@ -128,5 +184,11 @@ export const api = {
   fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean) =>
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables),
   fixCancel: () => call<FixState>("fix_cancel"),
+  infoState: (tab: string) => call<InfoState>("info_state", tab),
+  infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
+  infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
+  infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),
+  infoWrite: (tab: string, outputDir: string | null) => call<InfoState>("info_write", tab, outputDir),
+  infoCancel: (tab: string) => call<InfoState>("info_cancel", tab),
   clearLog: () => call<Snapshot>("clear_log"),
 }

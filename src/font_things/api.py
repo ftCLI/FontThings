@@ -6,6 +6,7 @@ mode) and returns plain JSON data.
 The page keeps no state of the folder: after each change it gets a new :meth:`Api.snapshot`.
 """
 
+import copy
 import threading
 from collections.abc import Callable
 from datetime import datetime
@@ -15,15 +16,19 @@ from typing import Any, Literal
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
 
-from font_things import __version__
+from font_things import __version__, info
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
+from font_things.info import FontEdits
 from font_things.jobs import Job
 from font_things.naming.api import NamingApi
 from font_things.workspace import FontFile, Workspace, open_workspace, read_font_file
 
 Json = dict[str, Any]
 Level = Literal["info", "warning", "error"]
+#: When a font file was last changed, and its size: a cached value of the file is still valid
+#: while they are the same.
+Stamp = tuple[int, int]
 
 #: The entries the log keeps; the oldest go first.
 LOG_LIMIT = 500
@@ -76,6 +81,14 @@ class Api:
         self._fix_report: Json | None = None
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
+        # Font info tool: the edits waiting to be written (by font id); the values of each font
+        # now and after its edits, by font id and tab, with the stamp of the file they were read
+        # from; the running job (recalculate or write) and the report of the last write.
+        self._info_edits: dict[int, FontEdits] = {}
+        self._info_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
+        self._info_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
+        self._info_job: Job | None = None
+        self._info_report: Json | None = None
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -177,6 +190,7 @@ class Api:
             ws = self._require()
             if self._fix_job is not None and not self._fix_job.finished:
                 raise RuntimeError("Wait for the running check or fix to finish.")
+            self._check_info_idle()
             unknown = set(fixes) - set(self._fix_params)
             if unknown or not fixes:
                 raise ValueError(f"Unknown or no fixes: {', '.join(sorted(unknown))}")
@@ -282,6 +296,13 @@ class Api:
 
     def _reset_tools(self) -> None:
         self._naming = None
+        if self._info_job is not None:
+            self._info_job.cancel()
+        self._info_job = None
+        self._info_edits = {}
+        self._info_now = {}
+        self._info_after = {}
+        self._info_report = None
         if self._fix_job is not None:
             self._fix_job.cancel()
         self._fix_job = None
@@ -339,6 +360,7 @@ class Api:
             ws = self._require()
             if self._fix_job is not None and not self._fix_job.finished:
                 raise RuntimeError("Wait for the running check or fix to finish.")
+            self._check_info_idle()
         result = naming.write(output_dir, ids)
         report = result["report"]
         saved = [f for f in report["fonts"] if f["status"] == "saved"]
@@ -380,6 +402,274 @@ class Api:
                 self._fix_stale = False
                 self._fix_report = None
         return result
+
+    # Font info -------------------------------------------------------------------------------
+
+    def info_state(self, tab: str = "OS/2") -> Json:
+        """
+        The values of a tab of Font info for every font, now and after the edits waiting to be
+        written, and the running job. The values are read from the files the first time, and
+        again when a file changed.
+        """
+        columns = _info_columns(tab)
+        with self._lock:
+            ws = self._require()
+            fonts = list(enumerate(ws.fonts))
+            edits = copy.deepcopy(self._info_edits)
+            now, after = dict(self._info_now), dict(self._info_after)
+        # Read outside the lock: the other tools are not kept waiting.
+        rows: list[Json] = []
+        read_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
+        read_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
+        for font_id, entry in fonts:
+            key, stamp = (font_id, tab), _stamp(entry.path)
+            values = now.get(key)
+            if values is None or values[0] != stamp:
+                values = read_now[key] = (stamp, _info_read(entry.path, tab))
+            row = {"id": font_id, "file": entry.file, "family": entry.family, **values[1]}
+            row["after"], row["messages"] = None, []
+            font_edits = edits.get(font_id)
+            if font_edits and columns:
+                preview = after.get(key)
+                if preview is None or preview[0] != stamp:
+                    preview = read_after[key] = (stamp, _info_preview(entry.path, tab, font_edits))
+                row["after"] = preview[1]["values"]
+                row["messages"] = preview[1]["messages"]
+                row["error"] = row["error"] or preview[1]["error"]
+            rows.append(row)
+        with self._lock:
+            if self._workspace is ws:
+                self._info_now.update(read_now)
+                for key, preview in read_after.items():
+                    # Only if the edits did not change meanwhile.
+                    if self._info_edits.get(key[0]) == edits.get(key[0]):
+                        self._info_after[key] = preview
+            job = self._info_job
+            return {
+                "tab": tab,
+                "tabs": [
+                    {"id": t, "built": bool(c), "command": info.COMMANDS[t]}
+                    for t, c in info.TABS.items()
+                ],
+                "groups": [info.group_json(g) for g in info.GROUPS[tab]],
+                "columns": [info.column_json(c) for c in columns],
+                "recalcs": [
+                    info.recalc_json(op_id)
+                    for op_id in info.RECALCS
+                    if any(c.recalc == op_id for c in columns)
+                ],
+                "rows": rows,
+                "edited": sum(1 for e in self._info_edits.values() if e),
+                "job": job.progress() if job is not None else None,
+                "report": self._info_report,
+            }
+
+    def info_edit(self, tab: str, font_ids: list[int], key: str, value: Any) -> Json:
+        """
+        Set a value in the fonts: an edit that waits to be written. A value equal to the one a
+        font has removes its edit.
+        """
+        column = next((c for c in _info_columns(tab) if c.key == key), None)
+        if column is None:
+            raise ValueError(f"No column {key} in {tab}.")
+        value = info.check_value(column, value)
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
+        now = {i: _info_read(entry.path, tab)["values"].get(key) for i, entry in fonts}
+        with self._lock:
+            if self._workspace is not ws:
+                raise RuntimeError("The folder changed: try again.")
+            for i, _ in fonts:
+                edits = self._info_edits.setdefault(i, FontEdits())
+                info.set_value(edits, column, value, now[i])
+                self._info_changed(i)
+        return self.info_state(tab)
+
+    def info_recalc(
+        self, tab: str, font_ids: list[int], op_id: str, params: Json | None = None
+    ) -> Json:
+        """
+        Recalculate a value in the fonts (all of them when ``font_ids`` is empty), in a thread,
+        with the options of the operation (``params``): each result is an edit that waits to be
+        written.
+        """
+        if op_id not in info.RECALCS:
+            raise ValueError(f"Unknown recalculation: {op_id}")
+        options = info.check_recalc_params(op_id, params or {})
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            ids = sorted(set(font_ids)) if font_ids else range(len(ws.fonts))
+            fonts = [(i, ws.fonts[i]) for i in ids if 0 <= i < len(ws.fonts)]
+            edits = copy.deepcopy(self._info_edits)
+
+            def work(item: tuple[int, FontFile]) -> Json:
+                font_id, entry = item
+                try:
+                    before, after = info.recalc(
+                        entry.path, op_id, edits.get(font_id, FontEdits()), options
+                    )
+                except Exception as e:  # noqa: BLE001 - reported in the log
+                    return {"id": font_id, "file": entry.file, "error": str(e)}
+                return {"id": font_id, "file": entry.file, "before": before, "after": after}
+
+            def done(job: Job) -> None:
+                self._info_recalculated(job, ws, op_id, options)
+
+            self._info_report = None
+            self._info_job = Job("recalc", fonts, work, done).start()
+        return self.info_state(tab)
+
+    def info_reset(self, tab: str, font_ids: list[int] | None = None) -> Json:
+        """Drop the edits of the fonts (all of them when ``font_ids`` is empty)."""
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            for i in list(font_ids or self._info_edits):
+                self._info_edits.pop(i, None)
+                self._info_changed(i)
+        return self.info_state(tab)
+
+    def info_write(self, tab: str, output_dir: str | None = None) -> Json:
+        """
+        Write the edits to the fonts, in a thread: over the originals, or in ``output_dir``
+        (keeping the subfolders). A font that the edits would not change is not saved.
+        """
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            if self._fix_job is not None and not self._fix_job.finished:
+                raise RuntimeError("Wait for the running check or fix to finish.")
+            if self._naming is not None and self._naming.progress()["progress"] is not None:
+                raise RuntimeError("Wait for the names to be written.")
+            fonts = [
+                (i, ws.fonts[i], copy.deepcopy(e))
+                for i, e in sorted(self._info_edits.items())
+                if e and i < len(ws.fonts)
+            ]
+            if not fonts:
+                raise ValueError("Nothing to write.")
+            folder = ws.folder
+
+            def work(item: tuple[int, FontFile, FontEdits]) -> Json:
+                font_id, entry, edits = item
+                out = Path(output_dir).expanduser() if output_dir else None
+                if out is not None:
+                    out = out / Path(entry.file).parent
+                options = SaveOptions(output_dir=out, overwrite=True)
+                return {
+                    "id": font_id,
+                    "file": entry.file,
+                    **info.write_font(entry.path, edits, options),
+                }
+
+            def done(job: Job) -> None:
+                self._info_written(job, folder, overwrite=not output_dir)
+
+            self._info_report = None
+            self._add_log("info", f"Font info: writing {len(fonts)} font(s)")
+            self._info_job = Job("write", fonts, work, done).start()
+        return self.info_state(tab)
+
+    def info_cancel(self, tab: str = "OS/2") -> Json:
+        """Stop the running recalculation or write after the font it is working on."""
+        with self._lock:
+            if self._info_job is not None:
+                self._info_job.cancel()
+        return self.info_state(tab)
+
+    def _check_info_idle(self) -> None:
+        if self._info_job is not None and not self._info_job.finished:
+            raise RuntimeError("Wait for Font info to finish.")
+
+    def _info_changed(self, font_id: int) -> None:
+        """The edits of a font changed: its previews are made again."""
+        for key in [k for k in self._info_after if k[0] == font_id]:
+            del self._info_after[key]
+        if font_id in self._info_edits and not self._info_edits[font_id]:
+            del self._info_edits[font_id]
+
+    def _info_recalculated(self, job: Job, ws: Workspace, op_id: str, options: Json) -> None:
+        # A value set by hand gives way to the recalculation.
+        by_hand = [c for c in info.COLUMNS.values() if c.recalc == op_id and c.op]
+        with self._lock:
+            if job is not self._info_job or self._workspace is not ws or job.cancelled:
+                return
+            changed = 0
+            for r in job.results:
+                if "error" in r:
+                    self._add_log("warning", f"Not recalculated in {r['file']}: {r['error']}")
+                    continue
+                edits = self._info_edits.setdefault(r["id"], FontEdits())
+                for column in by_hand:
+                    params = edits.params.get(column.op or "", {})
+                    params.pop(column.param or "", None)
+                    if not params:
+                        edits.params.pop(column.op or "", None)
+                if r["after"] == r["before"]:
+                    edits.recalcs.pop(op_id, None)
+                else:
+                    edits.recalcs[op_id] = r["after"]
+                    changed += 1
+                self._info_changed(r["id"])
+            title = info.RECALCS[op_id].title
+            if options:
+                flags = {p["name"]: p["flag"] for p in info.recalc_json(op_id)["params"]}
+                title += " (" + " ".join(f"{flags[k]} {v}" for k, v in options.items()) + ")"
+            self._add_log(
+                "info", f"Recalculated {title}: changes in {changed} of {len(job.results)} fonts"
+            )
+
+    def _info_written(self, job: Job, folder: Path, overwrite: bool) -> None:
+        saved = [r for r in job.results if r["status"] == "saved"]
+        failed = [r for r in job.results if r["status"] == "failed"]
+        with self._lock:
+            if job is not self._info_job:
+                return
+            self._info_report = {
+                "saved": len(saved),
+                "unchanged": sum(r["status"] == "unchanged" for r in job.results),
+                "failed": len(failed),
+                "cancelled": job.cancelled,
+            }
+            for r in saved:
+                self._add_log("info", f"Saved {r['out_file']}")
+            for r in failed:
+                self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
+            summary = (
+                f"Font info done: {len(saved)} saved, {self._info_report['unchanged']} unchanged, "
+                f"{len(failed)} failed" + (", stopped" if job.cancelled else "")
+            )
+            self._add_log("error" if failed else "info", summary)
+            ws = self._workspace
+            if not overwrite or ws is None or ws.folder != folder:
+                return
+            # Written (or nothing to write): the edits are done.
+            for r in job.results:
+                if r["status"] != "failed":
+                    self._info_edits.pop(r["id"], None)
+                    self._info_changed(r["id"])
+            changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
+        # The fonts changed: the other tools read them again.
+        entries: dict[int, FontFile] = {}
+        for font_id, path in changed.items():
+            try:
+                entries[font_id] = read_font_file(path, folder)
+            except (TTLibError, OSError, AssertionError, KeyError):
+                continue
+        with self._lock:
+            if self._workspace is not ws:
+                return
+            for font_id, entry in entries.items():
+                ws.fonts[font_id] = entry
+            if changed:
+                self._fix_results = None
+                self._fix_stale = False
+                self._fix_report = None
+                if self._naming is not None:
+                    self._naming.fonts_changed()
 
     # Log -------------------------------------------------------------------------------------
 
@@ -452,6 +742,35 @@ class Api:
             {"time": datetime.now().strftime("%H:%M:%S"), "level": level, "text": text}
         )
         del self._log[:-LOG_LIMIT]
+
+
+def _stamp(path: Path) -> Stamp:
+    try:
+        st = path.stat()
+    except OSError:
+        return (0, -1)
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _info_columns(tab: str) -> tuple[info.Column, ...]:
+    if tab not in info.TABS:
+        raise ValueError(f"Unknown tab: {tab}")
+    return info.TABS[tab]
+
+
+def _info_read(path: Path, tab: str) -> Json:
+    try:
+        return {"values": info.read_values(path, tab), "error": ""}
+    except Exception as e:  # noqa: BLE001 - shown on the row of the font
+        return {"values": {}, "error": f"The font can't be read: {e}"}
+
+
+def _info_preview(path: Path, tab: str, edits: FontEdits) -> Json:
+    try:
+        values, messages = info.preview(path, tab, edits)
+    except Exception as e:  # noqa: BLE001 - shown on the row of the font
+        return {"values": None, "messages": [], "error": str(e)}
+    return {"values": values, "messages": messages, "error": ""}
 
 
 def _fonts(workspace: Workspace) -> str:
