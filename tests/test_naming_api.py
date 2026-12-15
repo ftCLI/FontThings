@@ -130,19 +130,42 @@ def test_display_file_name(stored: str, shown: str) -> None:
     assert display_file_name(stored) == shown
 
 
+def test_the_elidable_word_follows_its_rename(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    snap = api.snapshot()
+    assert snap is not None
+    # The italic: "Source Sans 3 Italic", without the word of weight 400.
+    italic_names = snap["rows"][1]["new"]
+    weights = [w if w[0] != 400 else [400, "Nm", "Normal"] for w in snap["mapping"]["weights"]]
+    snap = api.set_mapping("weights", weights)
+    # The option takes the new word, and the rows that had the old one too: still left out.
+    assert snap["options"]["weight_elidable"] == "Normal"
+    assert snap["rows"][2]["weightText"] == "400 · Normal (Nm)"
+    assert snap["rows"][1]["new"] == italic_names
+    # And after Recalculate too.
+    assert api.recalc([1], 1)["rows"][1]["new"] == italic_names
+    widths = [w if w[0] != 5 else [5, "Std", "Standard"] for w in snap["mapping"]["widths"]]
+    assert api.set_mapping("widths", widths)["options"]["width_elidable"] == "Standard"
+    # Back to the defaults: back to Normal.
+    assert api.reset_mapping("widths")["options"]["width_elidable"] == "Normal"
+    # Another word renamed: the option stays.
+    snap = api.set_mapping("weights", [w if w[0] != 700 else [700, "Hv", "Heavy"] for w in weights])
+    assert snap["options"]["weight_elidable"] == "Normal"
+
+
 def test_mapping_edits(fonts_folder: Path) -> None:
     api = Naming(fonts_folder)
     snap = api.snapshot()
     assert snap is not None
     assert snap["mapping"]["slopes"] == [["italic", "It", "Italic"], ["oblique", "Obl", "Oblique"]]
     weights = snap["mapping"]["weights"]
-    weights = [w if w[0] != 400 else [400, "Normal", "Nm"] for w in weights]
+    weights = [w if w[0] != 700 else [700, "Heavy", "Hv"] for w in weights]
     snap = api.set_mapping("weights", weights)
-    assert [400, "Nm", "Normal"] in snap["mapping"]["weights"]
+    assert [700, "Hv", "Heavy"] in snap["mapping"]["weights"]
     # The rows keep their words until recalculated.
-    assert snap["rows"][2]["weightText"] == "400 · Regular (Rg)"
-    snap = api.recalc([2], 1)
-    assert snap["rows"][2]["weightText"] == "400 · Normal (Nm)"
+    assert snap["rows"][0]["weightText"] == "700 · Bold (Bd)"
+    snap = api.recalc([0], 1)
+    assert snap["rows"][0]["weightText"] == "700 · Heavy (Hv)"
     snap = api.set_mapping("slopes", [["italic", "Ita", "Kursiv"]])
     assert snap["mapping"]["slopes"][0] == ["italic", "Ita", "Kursiv"]
     snap = api.set_mapping("optical", [[1, "Sm", "Small"]])
