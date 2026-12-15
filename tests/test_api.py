@@ -103,14 +103,34 @@ def test_fix_check_and_apply(variable_folder: Path, tmp_path: Path) -> None:
     assert state["report"]["saved"] == 1 and (out / "TestVF.ttf").is_file()
     assert state["results"][vf]["fix.fs-selection"]["status"] == "needed"
 
-    # Overwritten: the folder is read and checked again.
+    # Overwritten: only the saved font is read and checked again, the other results are kept.
+    others = {k: v for k, v in state["results"].items() if k != vf}
     api.fix_apply(["fix.fs-selection"], [int(vf)])
     state = _wait(api)
-    assert state["job"]["kind"] == "check"
+    assert state["job"]["kind"] == "check" and state["job"]["total"] == 1
     assert state["report"]["saved"] == 1
     assert state["results"][vf]["fix.fs-selection"]["status"] == "ok"
+    assert {k: v for k, v in state["results"].items() if k != vf} == others
     texts = [e["text"] for e in api.snapshot()["log"]]
     assert any(t.startswith("Fix done: 1 saved") for t in texts)
+
+    # Nothing saved: nothing is checked again.
+    api.fix_apply(["fix.fs-selection"], [int(vf)])
+    state = _wait(api)
+    assert state["job"]["kind"] == "apply" and state["report"]["unchanged"] == 1
+
+
+def test_fix_apply_after_changing_params_checks_every_font(variable_folder: Path) -> None:
+    api = Api(str(variable_folder))
+    api.initial()
+    api.fix_check()
+    state = _wait(api)
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    api.fix_set_param("fix.italic-angle", "min_slant", 3)
+    api.fix_apply(["fix.fs-selection"], [ids["TestVF.ttf"]])
+    state = _wait(api)
+    assert state["job"]["kind"] == "check" and state["job"]["total"] == len(ids)
+    assert state["stale"] is False
 
 
 def test_fix_params(fonts_folder: Path) -> None:

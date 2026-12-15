@@ -12,13 +12,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
 
 from font_things import __version__
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.jobs import Job
-from font_things.workspace import FontFile, Workspace, open_workspace
+from font_things.workspace import FontFile, Workspace, open_workspace, read_font_file
 
 Json = dict[str, Any]
 Level = Literal["info", "warning", "error"]
@@ -143,8 +144,8 @@ class Api:
     ) -> Json:
         """
         Run the fixes on the fonts, in a thread, and save each font that changed: over the
-        original, or in ``output_dir`` (keeping the subfolders). The folder is checked again
-        after the fonts are overwritten.
+        original, or in ``output_dir`` (keeping the subfolders). The fonts that were overwritten
+        are read and checked again; the results of the other fonts are kept.
         """
         with self._lock:
             ws = self._require()
@@ -153,16 +154,18 @@ class Api:
             unknown = set(fixes) - set(self._fix_params)
             if unknown or not fixes:
                 raise ValueError(f"Unknown or no fixes: {', '.join(sorted(unknown))}")
-            fonts = [ws.fonts[i] for i in font_ids if 0 <= i < len(ws.fonts)]
+            fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
             params = self._fix_params
             folder = ws.folder
 
-            def work(entry: FontFile) -> Json:
+            def work(item: tuple[int, FontFile]) -> Json:
+                font_id, entry = item
                 out = Path(output_dir).expanduser() if output_dir else None
                 if out is not None:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                return {"file": entry.file, **apply_fixes(entry.path, fixes, params, options)}
+                report = apply_fixes(entry.path, fixes, params, options)
+                return {"id": font_id, "file": entry.file, **report}
 
             def done(job: Job) -> None:
                 self._fix_applied(job, folder, overwrite=not output_dir)
@@ -183,12 +186,19 @@ class Api:
     def pick_output_folder(self) -> str | None:
         return self._folder_dialog() if self._folder_dialog is not None else None
 
-    def _start_check(self) -> None:
+    def _start_check(self, font_ids: list[int] | None = None) -> None:
+        """
+        Check every font, or only ``font_ids`` when the last check is still valid for the others
+        (same parameters): their results are kept.
+        """
         ws = self._require()
         if self._fix_job is not None and self._fix_job.kind == "check":
             self._fix_job.cancel()
         params = self._fix_params
-        fonts = list(enumerate(ws.fonts))
+        partial = font_ids is not None and self._fix_results is not None and not self._fix_stale
+        kept = dict(self._fix_results or {}) if partial else {}
+        ids = font_ids if partial and font_ids is not None else range(len(ws.fonts))
+        fonts = [(i, ws.fonts[i]) for i in ids]
 
         def work(item: tuple[int, FontFile]) -> Json:
             return {"id": item[0], "report": check_font(item[1].path, params)}
@@ -197,7 +207,7 @@ class Api:
             with self._lock:
                 if job is not self._fix_job or job.cancelled:
                     return
-                self._fix_results = {r["id"]: r["report"] for r in job.results}
+                self._fix_results = kept | {r["id"]: r["report"] for r in job.results}
                 self._fix_stale = False
 
         self._fix_job = Job("check", fonts, work, done).start()
@@ -221,16 +231,26 @@ class Api:
                 self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
             summary = f"Fix done: {len(saved)} saved, {len(failed)} failed"
             self._add_log("error" if failed else "info", summary)
-            if not overwrite or self._workspace is None or self._workspace.folder != folder:
+            ws = self._workspace
+            if not overwrite or not saved or ws is None or ws.folder != folder:
                 return
-            recursive = self._workspace.recursive
-        # The fonts changed: read the folder again and check it again.
-        workspace = open_workspace(folder, recursive)
+            changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
+        # Only the saved fonts changed: read them again and check only them.
+        entries: dict[int, FontFile] = {}
+        unreadable: list[str] = []
+        for font_id, path in changed.items():
+            try:
+                entries[font_id] = read_font_file(path, folder)
+            except (TTLibError, OSError, AssertionError, KeyError) as e:
+                unreadable.append(f"Can't read {path.relative_to(folder).as_posix()} again: {e}")
         with self._lock:
-            if self._fix_job is not job:
+            if self._fix_job is not job or self._workspace is not ws:
                 return
-            self._workspace = workspace
-            self._start_check()
+            for text in unreadable:
+                self._add_log("error", text)
+            for font_id, entry in entries.items():
+                ws.fonts[font_id] = entry
+            self._start_check(sorted(changed))
 
     def _reset_tools(self) -> None:
         if self._fix_job is not None:
