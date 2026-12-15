@@ -53,7 +53,7 @@ export function StylesPage(props: Props) {
 }
 
 const INTRO =
-  "Changing the words does not change the rows: use Recalculate on the Fonts page, or edit the rows, to apply them."
+  "Changing the words does not change the rows: use Recalculate on the Fonts page, or edit the rows, to apply them. Only the word left out of the names (Regular, Normal) follows at once, in the rows and in Naming options."
 
 function ListLayout(props: Props & { missing: Record<MappingKind, [number, number][]> }) {
   const [current, setCurrent] = useState<MappingKind>("weights")

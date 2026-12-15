@@ -51,6 +51,13 @@ SOURCE_TEXT = {
 MAPPING_KINDS = ("weights", "widths", "slopes", "optical")
 #: The usWeightClass and usWidthClass ranges.
 CLASS_RANGES = {"weights": (1, 1000), "widths": (1, 9)}
+#: The option of the word left out of the names, for the kinds of the mapping that have one,
+#: and the fields of a row that hold the class (none for optical sizes) and the two words.
+ELIDABLE = {
+    "weights": ("weight_elidable", "us_weight_class", "wgt", "weight"),
+    "widths": ("width_elidable", "us_width_class", "wdt", "width"),
+    "optical": ("optical_elidable", "", "opt", "optical"),
+}
 
 
 def words_from(short: str, long: str) -> StyleWords:
@@ -60,6 +67,38 @@ def words_from(short: str, long: str) -> StyleWords:
         raise ValueError("Both words are needed.")
     first, second = sorted((short, long), key=len)
     return first, second
+
+
+def _words_by_key(mapping: StylesMapping, kind: str) -> dict[int, StyleWords]:
+    """The entries of a kind, by class (weights, widths) or by order from 1 (optical sizes)."""
+    if kind == "optical":
+        return {i + 1: words for i, words in enumerate(mapping.optical_sizes)}
+    return dict(getattr(mapping, kind))
+
+
+def follow_elidable(state: ProjectState, kind: str, before: dict[int, StyleWords]) -> None:
+    """
+    The word left out of the names (Regular, Normal, Text) renamed in the mapping: the option
+    takes the new word, and the rows that have the old one in that class get the new words, so
+    that it is still left out of their names. The other words reach the rows on Recalculate.
+    """
+    if kind not in ELIDABLE:
+        return
+    option, class_field, short_field, long_field = ELIDABLE[kind]
+    elidable = getattr(state.options, option).lower()
+    after = _words_by_key(state.mapping, kind)
+    for key, (old_short, old_long) in before.items():
+        if old_long.lower() != elidable or key not in after or after[key] == (old_short, old_long):
+            continue
+        new_short, new_long = after[key]
+        setattr(state.options, option, new_long)
+        for row in state.rows:
+            if class_field and getattr(row, class_field) != key:
+                continue
+            if getattr(row, long_field).lower() == old_long.lower():
+                setattr(row, short_field, new_short)
+                setattr(row, long_field, new_long)
+        return
 
 
 def mapping_to_json(mapping: StylesMapping) -> Json:
@@ -471,11 +510,13 @@ class NamingApi:
         """
         Replace one kind of entries of the styles mapping: ``[class, short, long]`` for weights
         and widths, ``[slope, short, long]`` for slopes, ``[order, short, long]`` for optical
-        sizes. The rows are not changed: Recalculate applies the new words.
+        sizes. The rows are not changed, Recalculate applies the new words; but the word left
+        out of the names follows at once (:func:`follow_elidable`).
         """
         with self._lock:
             state = self._require()
             mapping = state.mapping
+            before = _words_by_key(mapping, kind) if kind in ELIDABLE else {}
             if kind in CLASS_RANGES:
                 low, high = CLASS_RANGES[kind]
                 values: dict[int, StyleWords] = {}
@@ -498,6 +539,7 @@ class NamingApi:
                 mapping.optical_sizes = [words_from(short, long) for _, short, long in entries]
             else:
                 raise ValueError(f"Unknown kind: {kind}")
+            follow_elidable(state, kind, before)
             self._changed()
             return self._snapshot()
 
@@ -505,7 +547,9 @@ class NamingApi:
         """Restore the default entries of one kind of the styles mapping."""
         default = StylesMapping()
         with self._lock:
-            mapping = self._require().mapping
+            state = self._require()
+            mapping = state.mapping
+            before = _words_by_key(mapping, kind) if kind in ELIDABLE else {}
             if kind == "weights":
                 mapping.reset_weights()
             elif kind == "widths":
@@ -516,6 +560,7 @@ class NamingApi:
                 mapping.reset_optical_sizes()
             else:
                 raise ValueError(f"Unknown kind: {kind}")
+            follow_elidable(state, kind, before)
             self._changed()
             return self._snapshot()
 
