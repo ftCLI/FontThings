@@ -242,7 +242,7 @@ export function InfoTool(props: {
           count={ids.length}
           running={running}
           undo={state.undo}
-          edited={state.edited}
+          pending={state.pending}
           onRun={runOp}
           onUndo={() => call(() => api.infoNameUndo())}
           onReset={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
@@ -303,7 +303,7 @@ export function InfoTool(props: {
           <Button
             variant="outline"
             size="sm"
-            disabled={running || !state.edited}
+            disabled={running || !state.pending}
             onClick={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
             title={ids.length ? "Drop the edits of the selected fonts" : "Drop all the edits"}
           >
@@ -371,7 +371,7 @@ export function InfoTool(props: {
           </span>
         )}
         <span className="text-muted-foreground">
-          {changedCells ? `${plural(changedCells, names ? "name" : "value")} changed in ${plural(changedFonts, "font")}` : "No changes"}
+          {changedCells ? `${plural(changedCells, names ? "name" : "value")} changed in ${plural(changedFonts, "font")}` : state.edited ? "No changes in this table" : "No changes"}
         </span>
         <div className="flex-1" />
         <Button disabled={running || !state.edited} onClick={() => setWriteOpen(true)}>
@@ -860,7 +860,7 @@ function NamesToolbar(props: {
   count: number
   running: boolean
   undo: boolean
-  edited: number
+  pending: number
   onRun: (op: InfoOp) => void
   onUndo: () => void
   onReset: () => void
@@ -925,7 +925,7 @@ function NamesToolbar(props: {
       <Button variant="outline" size="sm" disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last name command">
         <Undo /> Undo
       </Button>
-      <Button variant="outline" size="sm" disabled={props.running || !props.edited} onClick={props.onReset} title={props.count ? "Drop the edits of the checked fonts" : "Drop all the edits"}>
+      <Button variant="outline" size="sm" disabled={props.running || !props.pending} onClick={props.onReset} title={props.count ? "Drop the edits of the checked fonts" : "Drop all the edits"}>
         <Undo2 /> Reset
       </Button>
     </div>

@@ -437,8 +437,8 @@ class Api:
             if values is None or values[0] != stamp:
                 values = read_now[key] = (stamp, _info_read(entry.path, tab))
             row = {"id": font_id, "file": entry.file, "family": entry.family, **values[1]}
-            row["after"], row["messages"] = None, []
             font_edits = edits.get(font_id)
+            row["after"], row["messages"], row["modified"] = None, [], bool(font_edits)
             if font_edits and (columns or records):
                 preview = after.get(key)
                 if preview is None or preview[0] != stamp:
@@ -446,6 +446,7 @@ class Api:
                 row["after"] = preview[1]["values"]
                 row["messages"] = preview[1]["messages"]
                 row["error"] = row["error"] or preview[1]["error"]
+                row["modified"] = preview[1]["modified"]
             rows.append(row)
         focused: list[Json] | None = None
         if records:
@@ -479,7 +480,10 @@ class Api:
             "records": focused,
             "menus": info.name_menus_json() if records else None,
             "undo": any(e.names for e in edits.values()),
-            "edited": sum(1 for e in edits.values() if e),
+            # The fonts that writing changes, and those with edits (for Reset): commands that
+            # change nothing count only in ``pending``.
+            "edited": sum(1 for row in rows if row["modified"]),
+            "pending": sum(1 for e in edits.values() if e),
             "job": job,
             "report": report,
         }
@@ -598,13 +602,17 @@ class Api:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             if self._naming is not None and self._naming.progress()["progress"] is not None:
                 raise RuntimeError("Wait for the names to be written.")
-            fonts = [
-                (i, ws.fonts[i], copy.deepcopy(e))
-                for i, e in sorted(self._info_edits.items())
-                if e and i < len(ws.fonts)
-            ]
+            fonts: list[tuple[int, FontFile, FontEdits]] = []
+            skipped: list[int] = []
+            for i, e in sorted(self._info_edits.items()):
+                if not e or i >= len(ws.fonts):
+                    continue
+                if self._info_unchanged(i, ws.fonts[i].path):
+                    skipped.append(i)
+                else:
+                    fonts.append((i, ws.fonts[i], copy.deepcopy(e)))
             if not fonts:
-                raise ValueError("Nothing to write.")
+                raise ValueError("Nothing to write: the edits change no font.")
             folder = ws.folder
 
             def work(item: tuple[int, FontFile, FontEdits]) -> Json:
@@ -620,7 +628,7 @@ class Api:
                 }
 
             def done(job: Job) -> None:
-                self._info_written(job, folder, overwrite=not output_dir)
+                self._info_written(job, folder, not output_dir, skipped)
 
             self._info_report = None
             self._add_log("info", f"Font info: writing {len(fonts)} font(s)")
@@ -637,6 +645,18 @@ class Api:
     def _check_info_idle(self) -> None:
         if self._info_job is not None and not self._info_job.finished:
             raise RuntimeError("Wait for Font info to finish.")
+
+    def _info_unchanged(self, font_id: int, path: Path) -> bool:
+        """
+        Whether a preview shows that writing leaves the font as it is: commands that undo each
+        other, or that find nothing to do. Such a font is not written.
+        """
+        stamp = _stamp(path)
+        return any(
+            not preview["modified"]
+            for key, (when, preview) in self._info_after.items()
+            if key[0] == font_id and when == stamp
+        )
 
     def _info_changed(self, font_id: int) -> None:
         """The edits of a font changed: its previews are made again."""
@@ -676,15 +696,19 @@ class Api:
                 "info", f"Recalculated {title}: changes in {changed} of {len(job.results)} fonts"
             )
 
-    def _info_written(self, job: Job, folder: Path, overwrite: bool) -> None:
+    def _info_written(self, job: Job, folder: Path, overwrite: bool, skipped: list[int]) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
         failed = [r for r in job.results if r["status"] == "failed"]
+        unchanged = [r["id"] for r in job.results if r["status"] == "unchanged"]
+        if not job.cancelled:
+            # Not written because their edits change nothing.
+            unchanged += skipped
         with self._lock:
             if job is not self._info_job:
                 return
             self._info_report = {
                 "saved": len(saved),
-                "unchanged": sum(r["status"] == "unchanged" for r in job.results),
+                "unchanged": len(unchanged),
                 "failed": len(failed),
                 "cancelled": job.cancelled,
             }
@@ -701,10 +725,9 @@ class Api:
             if not overwrite or ws is None or ws.folder != folder:
                 return
             # Written (or nothing to write): the edits are done.
-            for r in job.results:
-                if r["status"] != "failed":
-                    self._info_edits.pop(r["id"], None)
-                    self._info_changed(r["id"])
+            for font_id in [r["id"] for r in saved] + unchanged:
+                self._info_edits.pop(font_id, None)
+                self._info_changed(font_id)
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
             # Read again even if the time and size of the file look the same (a write within the
             # tick of the file clock that keeps the size).
@@ -825,10 +848,16 @@ def _info_read(path: Path, tab: str) -> Json:
 
 def _info_preview(path: Path, tab: str, edits: FontEdits) -> Json:
     try:
-        values, messages = info.preview(path, tab, edits)
+        after = info.preview(path, tab, edits)
     except Exception as e:  # noqa: BLE001 - shown on the row of the font
-        return {"values": None, "messages": [], "error": str(e)}
-    return {"values": values, "messages": messages, "error": ""}
+        # Writing shows the error: the font counts as one to write.
+        return {"values": None, "messages": [], "error": str(e), "modified": True}
+    return {
+        "values": after.values,
+        "messages": after.messages,
+        "error": "",
+        "modified": after.modified,
+    }
 
 
 def _fonts(workspace: Workspace) -> str:

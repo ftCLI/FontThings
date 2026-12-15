@@ -146,6 +146,8 @@ export type InfoRow = {
   error: string
   /** In the name tab: how many records the edits add, change or delete. */
   changes?: number
+  /** Writing changes the font, in any table. */
+  modified: boolean
 }
 export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean }
 export type InfoState = {
@@ -161,8 +163,10 @@ export type InfoState = {
   menus: NameMenus | null
   /** A name command can be taken back. */
   undo: boolean
-  /** How many fonts have edits waiting to be written. */
+  /** How many fonts writing changes. */
   edited: number
+  /** How many fonts have edits, also those that change nothing (Reset drops them). */
+  pending: number
   job: InfoJob | null
   report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | null
 }

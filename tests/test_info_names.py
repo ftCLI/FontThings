@@ -139,3 +139,27 @@ def test_the_names_are_built_after_the_values_of_the_other_tabs(fonts_folder: Pa
     app.info_name([SOURCE_REGULAR], "name.build-unique-id")
     unique = _records(app.info_state("name", SOURCE_REGULAR))[(3, "Windows")]["after"]
     assert ";TEST;" in unique
+
+
+def test_commands_that_change_nothing_are_not_counted_or_written(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_name([SOURCE_IT], "name.set-name", {"name_id": 19, "name_string": "Hamburgefonstiv"})
+    app.info_name([SOURCE_IT], "name.del-names", {"name_ids": [19]})
+    app.info_name([], "name.strip-names")
+    state = app.info_state("name", SOURCE_IT)
+    assert (state["edited"], state["pending"]) == (0, 3)
+    assert not any(r["modified"] for r in state["rows"])
+    with pytest.raises(ValueError, match="the edits change no font"):
+        app.info_write("name")
+
+    # One font that changes: only that one is written, the edits of the others are done.
+    app.info_name([SOURCE_REGULAR], "name.set-name", {"name_id": 19, "name_string": "Sauce"})
+    state = app.info_state("name")
+    assert (state["edited"], state["pending"]) == (1, 3)
+    italic = (fonts_folder / "SourceSans3-It.otf").stat().st_mtime_ns
+    state = _write(app)
+    assert state["job"]["total"] == 1
+    assert (state["report"]["saved"], state["report"]["unchanged"]) == (1, 2)
+    assert (state["edited"], state["pending"], state["undo"]) == (0, 0, False)
+    assert (fonts_folder / "SourceSans3-It.otf").stat().st_mtime_ns == italic
+    assert TTFont(fonts_folder / "SourceSans3-Regular.otf")["name"].getDebugName(19) == "Sauce"

@@ -767,31 +767,40 @@ def read_values(path: Path, tab: str) -> dict[str, Value]:
         font.close()
 
 
-def _run(font: Font, op_id: str, params: dict[str, Any]) -> tuple[list[str], bool]:
+def _run(font: Font, op_id: str, params: dict[str, Any]) -> list[str]:
     """
-    Run an operation on a font: its warnings, and whether it changed the font. The other
-    messages (``underline_thickness: 50 -> 60``) say what the table already shows.
+    Run an operation on a font: its warnings. The other messages (``underline_thickness: 50 ->
+    60``) say what the table already shows.
 
     :raises RuntimeError: If the operation failed.
     """
     op = get_operation(op_id)
     reason = op.not_applicable_reason(font)
     if reason is not None:
-        return [f"{op.name}: {reason}"], False
+        return [f"{op.name}: {reason}"]
     result = op.run(font, **op.bind(**params))
     if result.failed:
         raise RuntimeError("; ".join(f"{op.name}: {m}" for m in result.messages) or op.name)
-    warnings = [
-        f"{op.name}: {m}" for m in result.messages if m.level in (Level.WARNING, Level.ERROR)
-    ]
-    return warnings, result.modified
+    return [f"{op.name}: {m}" for m in result.messages if m.level in (Level.WARNING, Level.ERROR)]
 
 
-def preview(path: Path, tab: str, edits: FontEdits) -> tuple[dict[str, Value], list[str]]:
+@dataclass
+class Preview:
+    """A tab of a font after writing its edits."""
+
+    #: The values of the tab.
+    values: dict[str, Value]
+    #: The warnings of the operations.
+    messages: list[str]
+    #: Whether writing changes the font, in any table: commands that undo each other (a name
+    #: added, then deleted) or that find nothing to do leave it as it is.
+    modified: bool
+
+
+def preview(path: Path, tab: str, edits: FontEdits) -> Preview:
     """
-    The values of a tab after writing the edits, computed on a copy of the font in memory (the
-    recalculations put back their computed values, the quick ones run again), and the messages
-    of the operations.
+    A tab of a font after writing the edits, computed on a copy of the font in memory (the
+    recalculations put back their computed values, the quick ones run again).
     """
     font = _open(path)
     try:
@@ -800,10 +809,10 @@ def preview(path: Path, tab: str, edits: FontEdits) -> tuple[dict[str, Value], l
             if op_id in edits.recalcs and not RECALCS[op_id].again:
                 RECALCS[op_id].put(font, edits.recalcs[op_id])
             else:
-                done = _run(font, op_id, params)[0]
+                done = _run(font, op_id, params)
                 if op_id not in edits.recalcs:
                     messages.extend(done)
-        return _read_tab(font, tab), messages
+        return Preview(_read_tab(font, tab), messages, font.is_modified)
     finally:
         font.close()
 
@@ -843,16 +852,15 @@ def write_font(path: Path, edits: FontEdits, options: SaveOptions) -> Json:
         return {"status": "failed", "messages": [f"The font can't be read: {e}"], "out_file": ""}
     messages: list[str] = []
     try:
-        changed = False
         for op_id, params in edits.calls():
             try:
-                done, modified = _run(font, op_id, params)
+                messages.extend(_run(font, op_id, params))
             except Exception as e:  # noqa: BLE001
                 messages.append(str(e))
                 return {"status": "failed", "messages": messages, "out_file": ""}
-            messages.extend(done)
-            changed = changed or modified
-        if not changed:
+        # The tables compared with the font as it was read: commands that undo each other leave
+        # it unchanged.
+        if not font.is_modified:
             return {"status": "unchanged", "messages": messages, "out_file": ""}
         out_file = save_font(font, options)
         return {"status": "saved", "messages": messages, "out_file": str(out_file)}
