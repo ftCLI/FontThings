@@ -1,0 +1,66 @@
+import type { LucideIcon } from "lucide-react"
+import { ArrowLeftRight, Files, Hash, ListChecks, PenTool, SlidersVertical, Table2, Type, UnfoldVertical, Wrench } from "lucide-react"
+
+export type ToolId = "fonts" | "converter" | "fix" | "metrics" | "naming" | "info" | "outlines" | "hinting" | "files" | "recipes"
+
+export type Tool = {
+  id: ToolId
+  title: string
+  /** One line, on the start screen. */
+  summary: string
+  icon: LucideIcon
+  /** The ftcli commands the tool does, as the command line names them. */
+  commands: string[]
+  /** False until the tool is built: the page says so. */
+  ready: boolean
+}
+
+export type Section = { title: string; tools: Tool[] }
+
+/** The sidebar: six sections, ten tools. The order is the one of the start screen. */
+export const SECTIONS: Section[] = [
+  {
+    title: "Overview",
+    tools: [{ id: "fonts", title: "Fonts", summary: "All fonts at a glance", icon: Table2, commands: ["print font-info", "print font-names", "print instances"], ready: false }],
+  },
+  {
+    title: "Convert",
+    tools: [
+      {
+        id: "converter",
+        title: "Converter",
+        summary: "TTF, OTF, variable, web",
+        icon: ArrowLeftRight,
+        commands: ["converter ttf2otf", "converter otf2ttf", "converter var2static", "converter ft2wf", "converter wf2ft", "converter ttc2sfnt"],
+        ready: false,
+      },
+    ],
+  },
+  {
+    title: "Check and fix",
+    tools: [
+      { id: "fix", title: "Fix", summary: "Fontspector-style fixes", icon: Wrench, commands: ["fix (17 commands)"], ready: false },
+      { id: "metrics", title: "Vertical metrics", summary: "Family vertical metrics", icon: UnfoldVertical, commands: ["fix vertical-metrics"], ready: false },
+    ],
+  },
+  {
+    title: "Edit",
+    tools: [
+      { id: "naming", title: "Naming", summary: "Font Naming Assistant", icon: Type, commands: ["assistant init", "assistant ui", "assistant commit"], ready: false },
+      { id: "info", title: "Font info", summary: "name, OS/2, hhea, post", icon: SlidersVertical, commands: ["name", "os2", "hhea", "post", "cff"], ready: false },
+      { id: "outlines", title: "Outlines and glyphs", summary: "Contours, glyphs, cmap", icon: PenTool, commands: ["font", "cmap", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: false },
+      { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: Hash, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },
+    ],
+  },
+  {
+    title: "Files",
+    tools: [{ id: "files", title: "Rename and organize", summary: "Rename, organize, timestamps", icon: Files, commands: ["utils font-renamer", "utils font-organizer", "utils sync-timestamps"], ready: false }],
+  },
+  {
+    title: "Automate",
+    tools: [{ id: "recipes", title: "Recipes", summary: "Save steps, run again", icon: ListChecks, commands: ["run"], ready: false }],
+  },
+]
+
+export const TOOLS: Tool[] = SECTIONS.flatMap((s) => s.tools)
+export const toolById = (id: string): Tool | undefined => TOOLS.find((t) => t.id === id)
