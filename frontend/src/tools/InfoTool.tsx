@@ -606,10 +606,13 @@ function Table(props: {
   )
 }
 
-/** A flag as a letter: dark = on, light = off; blue = it changes on writing (dashed = it is cleared). */
+/**
+ * A flag as a letter, light as GitHub's toggles: grey background = on, faded letter = off; blue = it
+ * changes on writing (struck through = it is cleared).
+ */
 function chipClass(on: boolean, changed: boolean) {
-  if (changed) return on ? "bg-primary text-primary-foreground" : "border border-dashed border-primary text-primary line-through"
-  return on ? "bg-foreground/80 text-background" : "border text-muted-foreground/60"
+  if (changed) return on ? "bg-selection text-accent-text ring-1 ring-inset ring-primary/60" : "text-accent-text line-through"
+  return on ? "bg-pressed text-foreground" : "text-muted-foreground/45"
 }
 
 function FlagChips(props: { columns: InfoColumn[]; row: InfoRow; disabled: boolean; onSet: (column: InfoColumn, value: InfoValue) => void }) {
@@ -656,7 +659,7 @@ function FlagChips(props: { columns: InfoColumn[]; row: InfoRow; disabled: boole
               className={cn(
                 "grid size-6 place-items-center rounded-[3px] font-mono text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 chipClass(after === true, changed),
-                !locked && "hover:ring-2 hover:ring-ring/40",
+                !locked && "hover:ring-1 hover:ring-pressed-border hover:ring-inset",
               )}
             >
               {c.letter}
