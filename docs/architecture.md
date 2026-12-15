@@ -1,43 +1,24 @@
 # Architecture
 
-FontThings is one app with several tools, built on [`foundrytools-cli`](https://github.com/ftCLI/FoundryTools-CLI) used as a library. FontThings contains no font logic. A new font feature goes into foundrytools-cli first, where the command line gets it too.
+FontThings is one app with several tools, built on [`foundrytools-cli`](https://github.com/ftCLI/FoundryTools-CLI) used as a library. FontThings contains no font logic and never changes that package: if the library lacks something, it is discussed first, and a change there must be useful for the command line alone.
 
-## Packages
+The stack and the look are the ones of [Font Naming Assistant](https://github.com/ftCLI/FontNamingAssistant): pywebview, React, Tailwind and shadcn/ui, GitHub (Primer) colours, Mona Sans and Monaspace Neon. The theme and the components are copied, not shared through a package.
 
-| Package | What it holds | May import |
-| --- | --- | --- |
-| `fontthings.app` | Main window, sidebar, tool registry, preferences | PySide6, `fontthings.widgets` |
-| `fontthings.widgets` | Qt widgets that know nothing about fonts: theme, icons, tables, file pickers, log, drop zones | PySide6 and the standard library only |
-| `fontthings.bridge` | Qt code on the library: the worker that runs the batch engine in a thread, forms generated from the operations catalog, font lists from `lib.utils.inspection` | everything except `fontthings.tools` |
-| `fontthings.tools.<tool>` | One tool each: converter, toolbox, assistant… | everything except other tools |
+## Parts
 
-`tests/test_layering.py` checks these rules.
-
-## Tools
-
-Each tool module registers a `ToolSpec` (id, title, icon, factory) in `fontthings.app.registry`, and is listed in `fontthings.tools.registry_loader.TOOL_MODULES`. A tool's widget is built the first time the tool is opened. A tool that isn't finished is registered with `hidden=True`. It appears only when `FONTTHINGS_SHOW_HIDDEN=1` is set, so it doesn't hold back a release of the others.
-
-`fontthings --tool <id>` opens a tool at start, and `fontthings --list-tools` lists the ids.
-
-## Threads
-
-A tool never shares a `Font` between threads. The worker opens its own fonts, and the window reads only preview data.
-
-## Look
-
-The theme, style sheet, icons and shared widgets come from Fontvertx 1.2.1 (`gui/`), without its font logic:
-
-| Module | What it holds |
+| Part | What it holds |
 | --- | --- |
-| `widgets.styles` | Light ("Morbido") and dark ("Ardesia") palettes, sizes, fonts and the application style sheet |
-| `widgets.theme` | Follows the system color scheme while the app runs |
-| `widgets.icons` | Material Symbols from `assets/icons`, tinted with palette tokens, sharp at any scale |
-| `widgets.tooltips`, `widgets.app_style` | Tooltip colors, wrapping and timing; the Fusion-based app style |
-| `widgets.controls` | Scroll bars, elided labels, buttons, spin boxes, combo boxes, folder button, drop zone, file table |
-| `widgets.column_widths`, `widgets.drop_zone_frame` | Column sizing of the file table; the dashed drop-zone frame |
+| `src/font_things/workspace.py` | The open folder, shared by every tool: the fonts found in it, read once when it is opened. It keeps what the window shows about each font, never an open `Font`. |
+| `src/font_things/api.py` | `Api`: the methods the page calls. Each returns a JSON snapshot (open folder, log); the page keeps no state of its own besides the view. |
+| `src/font_things/__main__.py` | Opens the window (pywebview) with `web/index.html` and `Api` as its `js_api`. With `--browser`, `server.py` serves the page and `POST /api/<method>` on 127.0.0.1 instead. |
+| `frontend/` | The page: React 19, Vite, Tailwind 4, shadcn/ui components (`src/components/ui`). `npm run build` writes `src/font_things/web/`, which is not committed but goes into the wheel. |
+| `frontend/src/tools.ts` | The sidebar: six sections, ten tools. A tool that isn't built yet shows what it will do and the `ftcli` commands it stands for. |
 
-`fontthings.app.appearance` loads the bundled fonts (Inter for the UI, JetBrains Mono for paths and numbers) and applies the style before the window is built. A widget that fixes a color when it is created has a `refresh_theme()` method, which is called after a theme switch.
+The page calls Python through `frontend/src/lib/api.ts`: `window.pywebview.api.<name>` in the window, `fetch("/api/<name>")` in browser mode.
 
-The Fontvertx modules that hold conversion state (file list, instance tree, run status, log, settings) move with the converter tool.
+## Common parts
 
-Bundled assets and their licenses: `assets/fonts/inter` and `assets/fonts/jetbrains_mono` (SIL Open Font License, `OFL.txt` in each folder), `assets/icons` (Material Symbols, Apache License 2.0, see `NOTICE.txt`).
+- One open folder for all the tools (Open folder, Open folder and subfolders, Close folder).
+- A collapsible sidebar; the open tool and the panel state are remembered.
+- The log, under the open tool: what was opened, what could not be read, and later what each tool did.
+- Theme: System, Light or Dark.

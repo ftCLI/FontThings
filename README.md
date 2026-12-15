@@ -1,14 +1,19 @@
 # FontThings
 
-FontThings is a desktop app for [ftCLI](https://github.com/ftCLI/FoundryTools-CLI). It puts several font tools in a single window:
+FontThings is a desktop app for [ftCLI](https://github.com/ftCLI/FoundryTools-CLI). It puts the font tools of the command line in a single window: you open a fonts folder once, and every tool works on its fonts.
 
-- **Converter:** converts fonts between TrueType, PostScript, web and variable formats. It replaces [Fontvertx](https://github.com/ftCLI/Fontvertx).
-- **Toolbox:** forms generated from the ftCLI operations catalog, plus sequences of operations.
-- **Assistant:** a table of font names that you edit, with a preview before saving.
+| Section | Tools |
+| --- | --- |
+| Overview | Fonts |
+| Convert | Converter |
+| Check and fix | Fix, Vertical metrics |
+| Edit | Naming, Font info, Outlines and glyphs, Hinting |
+| Files | Rename and organize |
+| Automate | Recipes |
 
 All the font logic lives in [`foundrytools-cli`](https://pypi.org/project/foundrytools-cli/), which FontThings uses as a library. A fix made there therefore applies to both the command line and the app.
 
-**Status:** early development. Nothing has been released yet.
+**Status:** early development. The window, the open folder and the log work; the tools come one at a time. Nothing has been released yet.
 
 ## License
 
@@ -16,10 +21,16 @@ MIT. See [LICENSE](LICENSE).
 
 ## Development
 
+The interface is a web page (React) in a pywebview window, like [Font Naming Assistant](https://github.com/ftCLI/FontNamingAssistant).
+
 ```sh
+cd frontend && npm ci && npm run build && cd ..   # builds src/font_things/web
 uv sync --group dev
-uv run fontthings            # or: uv run fontthings --tool <id>
+uv run font-things [FOLDER]                       # the app window
+uv run font-things --browser [FOLDER]             # or the page on http://127.0.0.1:8765
 uv run pytest
 ```
 
-The package layout and its rules are in [docs/architecture.md](docs/architecture.md). The tools that aren't finished yet appear only with `FONTTHINGS_SHOW_HIDDEN=1`.
+Each pull request's CI builds a wheel with the interface already built (artifact `font-things-wheel`): `pip install font_things-*.whl`, then `font-things`.
+
+The layout of the code is in [docs/architecture.md](docs/architecture.md).

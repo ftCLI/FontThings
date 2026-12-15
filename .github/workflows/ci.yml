@@ -14,6 +14,35 @@ permissions:
   contents: read
 
 jobs:
+  interface:
+    name: Interface (type check and build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+      # A wheel with the built interface, to try a pull request without Node:
+      # pip install font_things-*.whl, then font-things [FOLDER].
+      - uses: astral-sh/setup-uv@v7
+      - name: Build the wheel
+        working-directory: .
+        run: uv build --wheel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: font-things-wheel
+          path: dist/*.whl
+          retention-days: 14
+
   checks:
     name: Lint, type check and security
     runs-on: ubuntu-latest
@@ -40,21 +69,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.12", "3.14"]
-    env:
-      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
-      - name: Install Qt system libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
       - run: uv sync --no-default-groups --group test
       - name: Use foundrytools-cli from GitHub main (weekly run)
         if: github.event_name == 'schedule'
         run: uv pip install "foundrytools-cli @ git+https://github.com/ftCLI/FoundryTools-CLI@main"
-      - run: uv run --no-sync pytest --capture=sys
+      - run: uv run --no-sync pytest

@@ -24,3 +24,7 @@ packaging/**/dist/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Interface: dependencies and the build (npm run build in frontend/)
+frontend/node_modules/
+src/font_things/web/

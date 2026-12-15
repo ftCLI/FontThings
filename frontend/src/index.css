@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Mona Sans 2.027 from github/mona-sans (double-storey a by default, unlike the
+   2.000 build on Google Fonts and Fontsource), cut to
+   width 100 and upright, weight and optical size axes kept, Latin + Latin Extended;
+   Monaspace Neon from Fontsource. Both OFL. */
+@font-face { font-family: "Mona Sans"; font-weight: 200 900; font-display: block; src: url("./assets/fonts/mona_sans/mona-sans-vf.woff2") format("woff2"); }
+@font-face { font-family: "Monaspace Neon"; font-weight: 400; font-display: block; src: url("./assets/fonts/mona_sans/monaspace-neon-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Monaspace Neon"; font-weight: 500; font-display: block; src: url("./assets/fonts/mona_sans/monaspace-neon-latin-500-normal.woff2") format("woff2"); }
+
+/* GitHub-like ("Primer") colours and corners (3 px check boxes, 6 px controls, 12 px dialogs
+   and floating bars): blue for selection, focus and
+   check marks; green only for the main actions; grey toggles; coral underline of the open tab.
+   The theme is the class of <html> ("light" or "dark"), set by lib/theme.ts. */
+:root, :root.light {
+  --radius: 6px;
+  --background: #ffffff;
+  --foreground: #1f2328;
+  --card: #ffffff;
+  --card-foreground: #1f2328;
+  --popover: #ffffff;
+  --popover-foreground: #1f2328;
+  --primary: #0969da;
+  --primary-foreground: #ffffff;
+  --secondary: #f6f8fa;
+  --secondary-foreground: #1f2328;
+  --muted: #f6f8fa;
+  --muted-foreground: #59636e;
+  --accent: #f3f4f6;
+  --accent-foreground: #1f2328;
+  --accent-text: #0969da;
+  --destructive: #d1242f;
+  --border: #d1d9e0;
+  --input: #d1d9e0;
+  --ring: #0969da;
+  --selection: #ddf4ff;
+  --action: #1f883d;
+  --action-hover: #1c8139;
+  --action-foreground: #ffffff;
+  --button: #f6f8fa;
+  --button-hover: #eff2f5;
+  --pressed: #e6eaef;
+  --pressed-border: #818b98;
+  --bar: #25292e;
+  --tab: #fd8c73;
+  color-scheme: light;
+}
+:root.dark {
+  --background: #0d1117;
+  --foreground: #f0f6fc;
+  --card: #0d1117;
+  --card-foreground: #f0f6fc;
+  --popover: #151b23;
+  --popover-foreground: #f0f6fc;
+  --primary: #1f6feb;
+  --primary-foreground: #ffffff;
+  --secondary: #212830;
+  --secondary-foreground: #f0f6fc;
+  --muted: #151b23;
+  --muted-foreground: #9198a1;
+  --accent: #262c36;
+  --accent-foreground: #f0f6fc;
+  --accent-text: #4493f8;
+  --destructive: #f85149;
+  --border: #3d444d;
+  --input: #3d444d;
+  --ring: #1f6feb;
+  --selection: #121d2f;
+  --action: #238636;
+  --action-hover: #29903b;
+  --action-foreground: #ffffff;
+  --button: #212830;
+  --button-hover: #262c36;
+  --pressed: #2f3742;
+  --pressed-border: #656c76;
+  --bar: #2f3742;
+  --tab: #f78166;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Mona Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "Monaspace Neon", ui-monospace, Consolas, Menlo, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-text: var(--accent-text);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-selection: var(--selection);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-action-foreground: var(--action-foreground);
+  --color-button: var(--button);
+  --color-button-hover: var(--button-hover);
+  --color-pressed: var(--pressed);
+  --color-pressed-border: var(--pressed-border);
+  --color-bar: var(--bar);
+  --color-tab: var(--tab);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html, body, #root { @apply h-full; }
+  body { @apply bg-background text-foreground font-sans text-[13px] antialiased select-none overflow-hidden; }
+  button { @apply cursor-default; }
+}
