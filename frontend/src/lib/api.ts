@@ -89,11 +89,50 @@ export type InfoColumn = {
 /** Columns shown together; ``flags``: the flags as letters; ``menu``: a value and the flags after it, in one cell. */
 export type InfoGroup = { id: string; title: string; button: string; kind: "columns" | "flags" | "menu"; columns: string[] }
 export type InfoValue = number | string | boolean | null
-/** A recalculation of the menu, with the options of its ftcli command (``-p``, ``-gn``). */
-export type InfoRecalc = {
-  id: string
-  title: string
-  params: { name: string; kind: "float" | "int" | "text"; default: number | string | null; min: number | null; max: number | null; flag: string; help: string }[]
+/** An option of an ftcli command, as a dialog asks for it. */
+export type InfoParam = {
+  name: string
+  label: string
+  /** ``list``: several integers (``-n 1 -n 2``); ``choice``: one of ``choices``. */
+  kind: "float" | "int" | "text" | "bool" | "list" | "choice"
+  default: number | string | boolean | null
+  /** What an empty value means (the command's default). */
+  empty: string
+  required: boolean
+  choices: [number, string][]
+  min: number | null
+  max: number | null
+  flag: string
+  help: string
+}
+/** An entry of a menu (Recalculate, Delete, Build…), with the options of its ftcli command. */
+export type InfoOp = { id: string; title: string; command: string; params: InfoParam[] }
+export type InfoRecalc = InfoOp
+/** A record of the name table of a font: the string now and after the edits. */
+export type NameRecord = {
+  key: string
+  name_id: number
+  /** The plain name of the name ID. */
+  name: string
+  platform: string
+  language: string
+  /** Null for a record that the edits add. */
+  string: string | null
+  /** Null for a record that the edits delete. */
+  after: string | null
+  status: "" | "changed" | "added" | "deleted"
+  /** The options of ``name set-name`` for the record; null if ftcli can't set it. */
+  set: Record<string, InfoValue> | null
+  /** The options of ``name del-names`` for the record. */
+  remove: Record<string, InfoValue | number[]> | null
+}
+export type NameMenus = {
+  delete: InfoOp[]
+  build: InfoOp[]
+  /** Add a name, Find and replace, Strip spaces, by operation id. */
+  others: Record<string, InfoOp>
+  /** The plain names of the name IDs. */
+  name_ids: Record<string, string>
 }
 export type InfoRow = {
   id: number
@@ -105,6 +144,8 @@ export type InfoRow = {
   after: Record<string, InfoValue> | null
   messages: string[]
   error: string
+  /** In the name tab: how many records the edits add, change or delete. */
+  changes?: number
 }
 export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean }
 export type InfoState = {
@@ -114,6 +155,12 @@ export type InfoState = {
   columns: InfoColumn[]
   recalcs: InfoRecalc[]
   rows: InfoRow[]
+  /** In the name tab: the font whose records are shown, its records, and the menus. */
+  focus: number | null
+  records: NameRecord[] | null
+  menus: NameMenus | null
+  /** A name command can be taken back. */
+  undo: boolean
   /** How many fonts have edits waiting to be written. */
   edited: number
   job: InfoJob | null
@@ -184,7 +231,9 @@ export const api = {
   fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean) =>
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables),
   fixCancel: () => call<FixState>("fix_cancel"),
-  infoState: (tab: string) => call<InfoState>("info_state", tab),
+  infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
+  infoName: (fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_name", fontIds, op, params),
+  infoNameUndo: () => call<InfoState>("info_name_undo"),
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),

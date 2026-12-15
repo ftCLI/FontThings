@@ -16,7 +16,7 @@ from typing import Any, Literal
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
 
-from font_things import __version__, info
+from font_things import __version__, info, name_records
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.info import FontEdits
@@ -89,6 +89,8 @@ class Api:
         self._info_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         self._info_job: Job | None = None
         self._info_report: Json | None = None
+        # The number of the last name command, for Undo.
+        self._info_action = 0
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -405,13 +407,17 @@ class Api:
 
     # Font info -------------------------------------------------------------------------------
 
-    def info_state(self, tab: str = "OS/2") -> Json:
+    def info_state(self, tab: str = "OS/2", focus: int | None = None) -> Json:
         """
         The values of a tab of Font info for every font, now and after the edits waiting to be
         written, and the running job. The values are read from the files the first time, and
         again when a file changed.
+
+        In the name tab, a row has no values but the number of records its edits change, and
+        ``records`` are those of the font ``focus``.
         """
         columns = _info_columns(tab)
+        records = tab in info.RECORD_TABS
         with self._lock:
             ws = self._require()
             fonts = list(enumerate(ws.fonts))
@@ -433,7 +439,7 @@ class Api:
             row = {"id": font_id, "file": entry.file, "family": entry.family, **values[1]}
             row["after"], row["messages"] = None, []
             font_edits = edits.get(font_id)
-            if font_edits and columns:
+            if font_edits and (columns or records):
                 preview = after.get(key)
                 if preview is None or preview[0] != stamp:
                     preview = read_after[key] = (stamp, _info_preview(entry.path, tab, font_edits))
@@ -441,6 +447,13 @@ class Api:
                 row["messages"] = preview[1]["messages"]
                 row["error"] = row["error"] or preview[1]["error"]
             rows.append(row)
+        focused: list[Json] | None = None
+        if records:
+            for row in rows:
+                if row["id"] == focus:
+                    focused = name_records.records_json(row["values"], row["after"])
+                row["changes"] = name_records.changes(row["values"], row["after"])
+                row["values"], row["after"] = {}, None
         with self._lock:
             if self._workspace is ws:
                 self._info_now.update(read_now)
@@ -451,7 +464,7 @@ class Api:
         return {
             "tab": tab,
             "tabs": [
-                {"id": t, "built": bool(c), "command": info.COMMANDS[t]}
+                {"id": t, "built": bool(c) or t in info.RECORD_TABS, "command": info.COMMANDS[t]}
                 for t, c in info.TABS.items()
             ],
             "groups": [info.group_json(g) for g in info.GROUPS[tab]],
@@ -462,6 +475,10 @@ class Api:
                 if any(c.recalc == op_id for c in columns)
             ],
             "rows": rows,
+            "focus": focus if records else None,
+            "records": focused,
+            "menus": info.name_menus_json() if records else None,
+            "undo": any(e.names for e in edits.values()),
             "edited": sum(1 for e in edits.values() if e),
             "job": job,
             "report": report,
@@ -500,7 +517,7 @@ class Api:
         """
         if op_id not in info.RECALCS:
             raise ValueError(f"Unknown recalculation: {op_id}")
-        options = info.check_recalc_params(op_id, params or {})
+        options = info.check_params(op_id, params or {})
         with self._lock:
             ws = self._require()
             self._check_info_idle()
@@ -524,6 +541,40 @@ class Api:
             self._info_report = None
             self._info_job = Job("recalc", fonts, work, done).start()
         return self.info_state(tab)
+
+    def info_name(self, font_ids: list[int], op_id: str, params: Json | None = None) -> Json:
+        """
+        Give an ``ftcli name`` command to the fonts (all of them when ``font_ids`` is empty), with
+        its options: an edit that waits to be written, after the ones given before.
+        """
+        if op_id not in name_records.TITLES:
+            raise ValueError(f"Unknown name command: {op_id}")
+        options = info.check_params(op_id, params or {})
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            ids = sorted(set(font_ids)) if font_ids else range(len(ws.fonts))
+            self._info_action += 1
+            for i in ids:
+                if 0 <= i < len(ws.fonts):
+                    edits = self._info_edits.setdefault(i, FontEdits())
+                    edits.names.append((self._info_action, op_id, options))
+                    self._info_changed(i)
+        return self.info_state("name")
+
+    def info_name_undo(self) -> Json:
+        """Take back the last name command, from all the fonts it was given to."""
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            last = max((n[0] for e in self._info_edits.values() for n in e.names), default=None)
+            if last is None:
+                raise ValueError("No name command to undo.")
+            for i, edits in list(self._info_edits.items()):
+                if any(n[0] == last for n in edits.names):
+                    edits.names = [n for n in edits.names if n[0] != last]
+                    self._info_changed(i)
+        return self.info_state("name")
 
     def info_reset(self, tab: str, font_ids: list[int] | None = None) -> Json:
         """Drop the edits of the fonts (all of them when ``font_ids`` is empty)."""

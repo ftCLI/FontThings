@@ -1,0 +1,141 @@
+"""The name tab of Font info: the records of each font, and the ftcli name commands as edits."""
+
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fontTools.ttLib import TTFont
+
+from font_things.api import Api
+
+# The fonts of ``fonts_folder``, by id (sorted by file name).
+PLEX_BOLD, SOURCE_IT, SOURCE_REGULAR = 0, 1, 2
+
+
+def _open(folder: Path) -> Api:
+    app = Api(str(folder))
+    app.initial()
+    return app
+
+
+def _records(state: dict[str, Any]) -> dict[tuple[int, str], dict[str, Any]]:
+    """The records of the font in focus, by name ID and platform."""
+    return {(r["name_id"], r["platform"]): r for r in state["records"]}
+
+
+def _write(app: Api) -> dict[str, Any]:
+    app.info_write("name")
+    deadline = time.monotonic() + 60
+    while (state := app.info_state("name"))["job"]["running"]:
+        assert time.monotonic() < deadline, "the write did not finish"
+        time.sleep(0.05)
+    return state
+
+
+def test_the_records_of_the_font_in_focus_are_listed(fonts_folder: Path) -> None:
+    state = _open(fonts_folder).info_state("name", SOURCE_IT)
+    assert [t["id"] for t in state["tabs"] if t["built"]][0] == "name"
+    assert state["focus"] == SOURCE_IT
+    family = _records(state)[(1, "Windows")]
+    assert family["name"] == "Family"
+    assert (family["language"], family["string"], family["status"]) == ("en", "Source Sans 3", "")
+    assert family["set"] == {"name_id": 1, "platform_id": 3, "language_string": "en"}
+    assert [r["name_id"] for r in state["records"]] == sorted(
+        r["name_id"] for r in state["records"]
+    )
+    # Only the font in focus has its records in the state.
+    assert all(r["values"] == {} and r["after"] is None for r in state["rows"])
+    assert {m["id"] for m in state["menus"]["build"]} >= {"name.build-full-name"}
+
+
+def test_a_command_waits_and_shows_the_records_after_it(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_name(
+        [], "name.find-replace", {"old_string": "Source", "new_string": "Sauce", "name_ids": [1, 4]}
+    )
+    state = app.info_state("name", SOURCE_REGULAR)
+    assert {r["id"]: r["changes"] for r in state["rows"]} == {
+        PLEX_BOLD: 0,
+        SOURCE_IT: 2,
+        SOURCE_REGULAR: 2,
+    }
+    family = _records(state)[(1, "Windows")]
+    assert (family["string"], family["after"], family["status"]) == (
+        "Source Sans 3",
+        "Sauce Sans 3",
+        "changed",
+    )
+    # Nothing is written yet.
+    assert TTFont(fonts_folder / "SourceSans3-Regular.otf")["name"].getDebugName(1) == (
+        "Source Sans 3"
+    )
+
+
+def test_records_are_set_added_and_deleted_and_written_once(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    record = _records(app.info_state("name", SOURCE_IT))[(3, "Windows")]
+    app.info_name([SOURCE_IT], "name.del-names", record["remove"])
+    app.info_name([SOURCE_IT], "name.set-name", {"name_id": 19, "name_string": "Hamburgefonstiv"})
+    family = _records(app.info_state("name", SOURCE_IT))[(1, "Windows")]
+    app.info_name([SOURCE_IT], "name.set-name", {**family["set"], "name_string": "Sauce"})
+
+    records = _records(app.info_state("name", SOURCE_IT))
+    assert records[(3, "Windows")]["status"] == "deleted"
+    assert (records[(19, "Windows")]["status"], records[(19, "Windows")]["after"]) == (
+        "added",
+        "Hamburgefonstiv",
+    )
+    assert records[(1, "Windows")]["after"] == "Sauce"
+
+    state = _write(app)
+    assert state["report"]["saved"] == 1
+    name = TTFont(fonts_folder / "SourceSans3-It.otf")["name"]
+    assert name.getName(3, 3, 1, 0x409) is None
+    assert name.getDebugName(19) == "Hamburgefonstiv"
+    assert name.getDebugName(1) == "Sauce"
+    assert not _records(app.info_state("name", SOURCE_IT))[(1, "Windows")]["status"]
+
+
+def test_undo_takes_back_the_last_command_from_all_its_fonts(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    assert app.info_state("name")["undo"] is False
+    app.info_name([SOURCE_IT], "name.set-name", {"name_id": 19, "name_string": "One"})
+    app.info_name([], "name.strip-names")
+    app.info_name(
+        [SOURCE_IT, SOURCE_REGULAR], "name.set-name", {"name_id": 19, "name_string": "Two"}
+    )
+    assert _records(app.info_state("name", SOURCE_IT))[(19, "Windows")]["after"] == "Two"
+
+    state = app.info_name_undo()
+    assert state["undo"] is True
+    assert _records(app.info_state("name", SOURCE_IT))[(19, "Windows")]["after"] == "One"
+    assert (19, "Windows") not in _records(app.info_state("name", SOURCE_REGULAR))
+    app.info_name_undo()
+    app.info_name_undo()
+    assert app.info_state("name")["undo"] is False
+    assert app.info_state("name")["edited"] == 0
+    with pytest.raises(ValueError, match="No name command"):
+        app.info_name_undo()
+
+
+def test_the_options_are_checked_by_the_command(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    with pytest.raises(ValueError, match="Find: a value is required"):
+        app.info_name([], "name.find-replace", {"old_string": "", "new_string": "x"})
+    with pytest.raises(ValueError, match="Unknown name command"):
+        app.info_name([], "os2.set-attrs", {})
+    with pytest.raises(ValueError):
+        app.info_name([], "name.set-name", {"name_id": 1, "name_string": "x", "platform_id": 2})
+    # An empty new string removes the old one.
+    app.info_name([], "name.find-replace", {"old_string": " 3", "new_string": ""})
+    family = _records(app.info_state("name", SOURCE_IT))[(1, "Windows")]
+    assert family["after"] == "Source Sans"
+
+
+def test_the_names_are_built_after_the_values_of_the_other_tabs(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.vendor", "TEST")
+    app.info_name([SOURCE_REGULAR], "name.build-unique-id")
+    unique = _records(app.info_state("name", SOURCE_REGULAR))[(3, "Windows")]["after"]
+    assert ";TEST;" in unique

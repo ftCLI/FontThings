@@ -1,6 +1,6 @@
 """
 The Font info tool: the values of the font tables, one row per font, as ``ftcli os2 …`` sets
-them.
+them; the records of the ``name`` table (:mod:`font_things.name_records`).
 
 An edit waits in memory as a call of a foundrytools-cli operation. What each font would get is
 computed on a copy of the font in memory, so the table shows each value now and after writing,
@@ -15,7 +15,9 @@ from typing import Any
 
 from foundrytools_cli.lib.batch import SaveOptions, save_font
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.operations import Level, get_operation
+from foundrytools_cli.lib.operations import Level, Param, get_operation
+
+from font_things import name_records
 
 Json = dict[str, Any]
 Value = int | float | str | bool | None
@@ -486,6 +488,8 @@ GROUPS: dict[str, tuple[Group, ...]] = {
 TABS: dict[str, tuple[Column, ...]] = {
     tab: tuple(c for g in groups for c in g.columns) for tab, groups in GROUPS.items()
 }
+#: The tabs that show the records of a table (one font at a time), not values in columns.
+RECORD_TABS = ("name",)
 #: The table each tab needs in a font.
 TABLE_TAGS = {"OS/2": "OS/2", "hhea": "hhea", "post": "post", "head": "head", "CFF": "CFF "}
 #: The ftcli commands of each tab, for the tabs not built yet.
@@ -531,9 +535,13 @@ class FontEdits:
     recalcs: dict[str, Any] = field(default_factory=dict)
     #: The options of the recalculations (``-p``, ``-gn``), used again when writing.
     recalc_params: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: The ``ftcli name`` commands, in the order they were given, after the other operations
+    #: (the unique ID takes the vendor ID set in OS/2): the number of the action that gave
+    #: each one (for Undo), the operation and its parameters.
+    names: list[tuple[int, str, dict[str, Any]]] = field(default_factory=list)
 
     def __bool__(self) -> bool:
-        return bool(self.params or self.recalcs)
+        return bool(self.params or self.recalcs or self.names)
 
     def set_recalc(self, op_id: str, value: Any, params: dict[str, Any]) -> None:
         self.recalcs[op_id] = value
@@ -550,6 +558,8 @@ class FontEdits:
                 yield op_id, self.recalc_params.get(op_id, {})
             elif op_id in self.params:
                 yield op_id, self.params[op_id]
+        for _, op_id, params in self.names:
+            yield op_id, params
 
 
 def group_json(group: Group) -> Json:
@@ -582,30 +592,99 @@ def column_json(column: Column) -> Json:
     }
 
 
-def recalc_json(op_id: str) -> Json:
-    """A recalculation of the menu, with the options of its operation (``-p``, ``-gn``)."""
-    op = get_operation(op_id)
+#: The labels of the options in the dialogs, and what an empty one means.
+PARAM_LABELS = {
+    "percentage": ("Minimum coverage (%)", ""),
+    "glyph_name": ("Glyph", "None: the flat height"),
+    "name_ids": ("Name IDs", "All"),
+    "skip_name_ids": ("Skip name IDs", "None"),
+    "platform_id": ("Platform", "All"),
+    "language_string": ("Language", "All"),
+    "old_string": ("Find", ""),
+    "new_string": ("Replace with", ""),
+    "name_string": ("String", ""),
+    "name_id": ("Name ID", ""),
+    "alternate": ("Alternate", ""),
+}
+#: When ``-p`` is not given, set-name and the build commands write Windows records, and
+#: Macintosh ones only to fonts that have them.
+WRITE_PLATFORMS = "Windows, and Macintosh if the font has Macintosh names"
+
+
+def _param_json(param: Param) -> Json:
+    label, empty = PARAM_LABELS.get(param.name, (param.name.replace("_", " ").capitalize(), ""))
+    kind = (
+        "bool"
+        if param.type is bool
+        else "list"
+        if param.multiple
+        else "float"
+        if param.type is float
+        else "int"
+        if param.type is int
+        else "text"
+    )
+    choices: list[list[Any]] = []
+    if param.name == "platform_id":
+        kind = "choice"
+        values = param.choices or (0, 1, 3)
+        if param.choices:
+            empty = WRITE_PLATFORMS
+        choices = [[v, name_records.PLATFORMS[v]] for v in values]
+    return {
+        "name": param.name,
+        "label": label,
+        "kind": kind,
+        "default": param.default,
+        "empty": empty,
+        "required": param.required,
+        "choices": choices,
+        "min": param.min,
+        "max": param.max,
+        "flag": param.flags[0] if param.flags else "",
+        "help": " ".join(param.help.replace("``", "").split()),
+    }
+
+
+def op_json(op_id: str, title: str) -> Json:
+    """An operation of a menu, with the options of its command (``-p``, ``-gn``, ``-n``)."""
     return {
         "id": op_id,
-        "title": RECALCS[op_id].title,
+        "title": title,
+        "command": "ftcli " + op_id.replace(".", " "),
+        # The name ID before its string (set-name).
         "params": [
-            {
-                "name": p.name,
-                "kind": "float" if p.type is float else "int" if p.type is int else "text",
-                "default": p.default,
-                "min": p.min,
-                "max": p.max,
-                "flag": p.flags[0] if p.flags else "",
-                "help": " ".join(p.help.replace("``", "").split()),
-            }
-            for p in op.params
+            _param_json(p)
+            for p in sorted(get_operation(op_id).params, key=lambda p: p.name != "name_id")
         ],
     }
 
 
-def check_recalc_params(op_id: str, params: dict[str, Any]) -> dict[str, Any]:
-    """The options of a recalculation, checked by its operation; empty ones are left out."""
-    given = {k: v for k, v in params.items() if v not in (None, "")}
+def recalc_json(op_id: str) -> Json:
+    """A recalculation of the menu, with the options of its operation (``-p``, ``-gn``)."""
+    return op_json(op_id, RECALCS[op_id].title)
+
+
+def name_menus_json() -> Json:
+    """The ``ftcli name`` commands of the toolbar of the name tab."""
+    return {
+        "delete": [op_json(o, t) for o, t in name_records.DELETE_MENU],
+        "build": [op_json(o, t) for o, t in name_records.BUILD_MENU],
+        "others": {o: op_json(o, t) for o, t in name_records.OTHERS},
+        "name_ids": {str(k): v for k, v in name_records.NAME_IDS.items()},
+    }
+
+
+def check_params(op_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    """
+    The options of an operation, checked by it; empty ones are left out, but for the new string
+    of ``find-replace``: an empty one removes the old string.
+    """
+    given = {k: v for k, v in params.items() if v is not None and (v != "" or k == "new_string")}
+    missing = [p.name for p in get_operation(op_id).params if p.required and p.name not in given]
+    if missing:
+        label = PARAM_LABELS.get(missing[0], (missing[0],))[0]
+        raise ValueError(f"{label}: a value is required.")
     try:
         return get_operation(op_id).bind(**given)
     except Exception as e:
@@ -657,6 +736,12 @@ def _open(path: Path) -> Font:
     return Font(path, lazy=True)
 
 
+def _read_tab(font: Font, tab: str) -> dict[str, Value]:
+    if tab in RECORD_TABS:
+        return name_records.read_records(font)
+    return _read(font, TABS[tab])
+
+
 def _read(font: Font, columns: tuple[Column, ...]) -> dict[str, Value]:
     values: dict[str, Value] = {}
     for column in columns:
@@ -677,7 +762,7 @@ def read_values(path: Path, tab: str) -> dict[str, Value]:
     try:
         if not _has(font, tab):
             return dict.fromkeys((c.key for c in TABS[tab]), None)
-        return _read(font, TABS[tab])
+        return _read_tab(font, tab)
     finally:
         font.close()
 
@@ -718,7 +803,7 @@ def preview(path: Path, tab: str, edits: FontEdits) -> tuple[dict[str, Value], l
                 done = _run(font, op_id, params)[0]
                 if op_id not in edits.recalcs:
                     messages.extend(done)
-        return _read(font, TABS[tab]), messages
+        return _read_tab(font, tab), messages
     finally:
         font.close()
 
@@ -733,7 +818,8 @@ def recalc(
     font = _open(path)
     try:
         for prior, prior_params in edits.calls():
-            if ORDER.index(prior) >= ORDER.index(op_id):
+            # The name commands come after all the others.
+            if prior not in ORDER or ORDER.index(prior) >= ORDER.index(op_id):
                 break
             if prior in edits.recalcs and not RECALCS[prior].again:
                 RECALCS[prior].put(font, edits.recalcs[prior])
