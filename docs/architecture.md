@@ -10,11 +10,13 @@ The stack and the look are the ones of [Font Naming Assistant](https://github.co
 | --- | --- |
 | `src/font_things/workspace.py` | The open folder, shared by every tool: the fonts found in it, read once when it is opened (family, style, format, classes, version, glyphs, hinting). It keeps what the window shows about each font, never an open `Font`. |
 | `src/font_things/details.py` | The Details panel of the Fonts tool: the values of `ftcli print font-info`, read from the font's file when it is shown. |
+| `src/font_things/fix.py` | The Fix tool: the `fix` operations of the foundrytools-cli catalog. A check runs each fix on a copy of each font in memory (needed = the fix would change it); applying runs the chosen fixes in order and saves each font once. |
+| `src/font_things/jobs.py` | `Job`: work on every font in a thread, with progress and cancel; the page polls `fix_state` while it runs. |
 | `src/font_things/api.py` | `Api`: the methods the page calls. Each returns a JSON snapshot (open folder, log); the page keeps no state of its own besides the view. |
 | `src/font_things/__main__.py` | Opens the window (pywebview) with `web/index.html` and `Api` as its `js_api`. With `--browser`, `server.py` serves the page and `POST /api/<method>` on 127.0.0.1 instead. |
 | `frontend/` | The page: React 19, Vite, Tailwind 4, shadcn/ui components (`src/components/ui`). `npm run build` writes `src/font_things/web/`, which is not committed but goes into the wheel. |
 | `frontend/src/tools/index.ts` | The sidebar: six sections, ten tools. A tool that isn't built yet shows what it will do and the `ftcli` commands it stands for. |
-| `frontend/src/tools/<Tool>.tsx` | One page per tool: `FontsTool.tsx` so far. |
+| `frontend/src/tools/<Tool>.tsx` | One page per tool: `FontsTool.tsx`, `FixTool.tsx`. |
 
 The page calls Python through `frontend/src/lib/api.ts`: `window.pywebview.api.<name>` in the window, `fetch("/api/<name>")` in browser mode.
 

@@ -10,7 +10,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "foundrytools-cli>=3.4.1,<4",
+    "foundrytools-cli>=3.4.3,<4",
     "pywebview>=6.2,<7",
 ]
 classifiers = [

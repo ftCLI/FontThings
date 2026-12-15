@@ -62,9 +62,13 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const [filter, setFilter] = useState("")
   const [sortBy, setSortBy] = useState<{ id: string; desc: boolean }>({ id: "file", desc: false })
   const [grouped, setGrouped] = useState(() => stored("grouped") !== "0")
-  useEffect(() => store("grouped", grouped), [grouped])
+  useEffect(() => {
+    store("grouped", grouped)
+  }, [grouped])
   const [detailsOpen, setDetailsOpen] = useState(() => stored("details") !== "0")
-  useEffect(() => store("details", detailsOpen), [detailsOpen])
+  useEffect(() => {
+    store("details", detailsOpen)
+  }, [detailsOpen])
   const [focusId, setFocusId] = useState<number | null>(null)
 
   // Grouped, the family always sorts first so that its fonts stay under its header row.

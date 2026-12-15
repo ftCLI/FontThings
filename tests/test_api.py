@@ -1,6 +1,8 @@
+import time
 from pathlib import Path
 
 import pytest
+from foundrytools_cli.lib.operations import OperationError
 
 from font_things.api import LOG_LIMIT, Api
 
@@ -69,3 +71,94 @@ def test_reload(fonts_folder: Path) -> None:
         api.reload()
     with pytest.raises(RuntimeError):
         api.details(0)
+
+
+def _wait(api: Api) -> dict:
+    deadline = time.monotonic() + 60
+    state = api.fix_state()
+    while state["job"] and state["job"]["running"]:
+        assert time.monotonic() < deadline, "the job did not finish"
+        time.sleep(0.05)
+        state = api.fix_state()
+    return state
+
+
+def test_fix_check_and_apply(variable_folder: Path, tmp_path: Path) -> None:
+    api = Api(str(variable_folder))
+    api.initial()
+    state = api.fix_state()
+    assert state["results"] is None and state["job"] is None and len(state["catalog"]) >= 18
+    assert api.snapshot()["folder"]["fixes_needed"] is None
+    api.fix_check()
+    state = _wait(api)
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    vf = str(ids["TestVF.ttf"])
+    assert state["results"][vf]["fix.fs-selection"]["status"] == "needed"
+    assert api.snapshot()["folder"]["fixes_needed"] > 0
+
+    # Copies: the folder is not checked again.
+    out = tmp_path / "out"
+    api.fix_apply(["fix.fs-selection"], [int(vf)], str(out), True)
+    state = _wait(api)
+    assert state["report"]["saved"] == 1 and (out / "TestVF.ttf").is_file()
+    assert state["results"][vf]["fix.fs-selection"]["status"] == "needed"
+
+    # Overwritten: only the saved font is read and checked again, the other results are kept.
+    others = {k: v for k, v in state["results"].items() if k != vf}
+    api.fix_apply(["fix.fs-selection"], [int(vf)])
+    state = _wait(api)
+    assert state["job"]["kind"] == "check" and state["job"]["total"] == 1
+    assert state["report"]["saved"] == 1
+    assert state["results"][vf]["fix.fs-selection"]["status"] == "ok"
+    assert {k: v for k, v in state["results"].items() if k != vf} == others
+    texts = [e["text"] for e in api.snapshot()["log"]]
+    assert any(t.startswith("Fix done: 1 saved") for t in texts)
+
+    # Nothing saved: nothing is checked again.
+    api.fix_apply(["fix.fs-selection"], [int(vf)])
+    state = _wait(api)
+    assert state["job"]["kind"] == "apply" and state["report"]["unchanged"] == 1
+
+
+def test_fix_apply_after_changing_params_checks_every_font(variable_folder: Path) -> None:
+    api = Api(str(variable_folder))
+    api.initial()
+    api.fix_check()
+    state = _wait(api)
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    api.fix_set_param("fix.italic-angle", "min_slant", 3)
+    api.fix_apply(["fix.fs-selection"], [ids["TestVF.ttf"]])
+    state = _wait(api)
+    assert state["job"]["kind"] == "check" and state["job"]["total"] == len(ids)
+    assert state["stale"] is False
+
+
+def test_fix_params(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    state = api.fix_set_param("fix.overlaps-bit", "mode", "set")
+    assert state["params"]["fix.overlaps-bit"] == {"mode": "set"} and state["stale"] is False
+    api.fix_check()
+    _wait(api)
+    assert api.fix_set_param("fix.italic-angle", "min_slant", 3)["stale"] is True
+    assert api.fix_state()["params"]["fix.italic-angle"]["min_slant"] == 3.0
+    state = api.fix_reset_params()
+    assert state["params"]["fix.overlaps-bit"] == {"mode": "both"}
+    with pytest.raises(OperationError):
+        api.fix_set_param("fix.overlaps-bit", "mode", "never")
+    with pytest.raises(ValueError):
+        api.fix_apply([], [0])
+
+
+def test_fix_results_cleared_on_open(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    api.fix_check()
+    _wait(api)
+    api.reload()
+    assert api.fix_state()["results"] is None
+    api.fix_check()
+    api.fix_cancel()
+    api.close()
+    assert api.fix_state()["job"] is None
+    assert api.pick_output_folder() is None
