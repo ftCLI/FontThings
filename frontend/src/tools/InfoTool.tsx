@@ -3,6 +3,7 @@ import { createPortal } from "react-dom"
 import { Check, ChevronDown, Hammer, Plus, RefreshCw, Replace, Search, Square, Trash2, TriangleAlert, Undo, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { StampOption, useStampModified } from "@/components/stamp-option"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -405,9 +406,9 @@ export function InfoTool(props: {
         onOpenChange={setWriteOpen}
         folder={folder}
         count={state.edited}
-        onWrite={(outputDir) => {
+        onWrite={(outputDir, stamp) => {
           setWriteOpen(false)
-          call(() => api.infoWrite(tab, outputDir))
+          call(() => api.infoWrite(tab, outputDir, stamp))
         }}
         onError={(m) => setToast({ text: m, error: true })}
       />
@@ -457,21 +458,17 @@ function segmentsOf(state: InfoState, hidden: Set<string>): Segment[] {
     .filter((g) => !hidden.has(g.id))
     .map((group): Segment => {
       const columns = group.columns.map((k) => byKey.get(k)).filter((c): c is InfoColumn => Boolean(c))
-      const rare = columns.some((c) => c.rare) ? 9 : 0
       const widths =
         group.kind === "menu"
           ? ["212px"]
           : group.kind === "flags"
             ? // Wide enough for the title too (two letters are narrower than "Style (macStyle)").
-              [`${Math.max(columns.length * CHIP + (columns.length - 1) * 4 + 24 + rare, Math.ceil(group.title.length * 7.2) + 28)}px`]
+              [`${Math.max(columns.length * CHIP + (columns.length - 1) * 4 + 24, Math.ceil(group.title.length * 7.2) + 28)}px`]
             : columns.map((c) => `${columnWidth(c)}px`)
       return { group, columns, widths }
     })
     .filter((s) => s.columns.length > 0)
 }
-
-/** The rarely set flags come after a divider. */
-const dividerBefore = (columns: InfoColumn[], i: number) => columns[i].rare && (i === 0 || !columns[i - 1].rare)
 
 /**
  * The values of the fonts, one row per font, by groups of columns: the flags as letters, the
@@ -515,13 +512,10 @@ function Table(props: {
           {segments.map((s) =>
             s.group.kind === "flags" ? (
               <div key={s.group.id} className="flex items-center gap-1 border-l px-3">
-                {s.columns.map((c, i) => (
-                  <Fragment key={c.key}>
-                    {dividerBefore(s.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
-                    <span className="w-6 text-center font-mono text-xs" title={`${c.name} (${c.field})`}>
-                      {c.letter}
-                    </span>
-                  </Fragment>
+                {s.columns.map((c) => (
+                  <span key={c.key} className="w-6 text-center font-mono text-xs" title={`${c.name} (${c.field})`}>
+                    {c.letter}
+                  </span>
                 ))}
               </div>
             ) : s.group.kind === "menu" ? (
@@ -619,52 +613,45 @@ function FlagChips(props: { columns: InfoColumn[]; row: InfoRow; disabled: boole
   const { row } = props
   return (
     <div className="flex h-full items-center gap-1 border-l px-3">
-      {props.columns.map((c, i) => {
+      {props.columns.map((c) => {
         const now = nowOf(row, c.key)
         const after = afterOf(row, c.key)
         const changed = row.after !== null && after !== now
         if (now === null)
           return (
-            <Fragment key={c.key}>
-              {dividerBefore(props.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
-              <span className="w-6 text-center text-muted-foreground" title={`${c.name}: not in this OS/2 version`}>
-                —
-              </span>
-            </Fragment>
+            <span key={c.key} className="w-6 text-center text-muted-foreground" title={`${c.name}: not in this OS/2 version`}>
+              —
+            </span>
           )
         const locked = c.set_only && after === true
         if (!c.editable)
           return (
-            <Fragment key={c.key}>
-              {dividerBefore(props.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
-              <span
-                data-key={c.key}
-                title={`${c.name} (${c.field}): ${after ? "on" : "off"}${changed ? ` (now ${now ? "on" : "off"})` : ""}`}
-                className={cn("grid size-6 cursor-default place-items-center rounded-[3px] font-mono text-xs font-semibold", chipClass(after === true, changed))}
-              >
-                {c.letter}
-              </span>
-            </Fragment>
-          )
-        return (
-          <Fragment key={c.key}>
-            {dividerBefore(props.columns, i) && <span className="mx-0.5 h-4 w-px bg-border" />}
-            <button
+            <span
+              key={c.key}
               data-key={c.key}
-              disabled={props.disabled}
-              onClick={() => {
-                if (!locked) props.onSet(c, !after)
-              }}
-              title={`${c.name} (${c.field}): ${after ? "on" : "off"}${changed ? ` (now ${now ? "on" : "off"})` : ""}${locked ? " — set Italic or Bold to clear it" : ""}`}
-              className={cn(
-                "grid size-6 place-items-center rounded-[3px] font-mono text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                chipClass(after === true, changed),
-                !locked && "hover:ring-1 hover:ring-pressed-border hover:ring-inset",
-              )}
+              title={`${c.name} (${c.field}): ${after ? "on" : "off"}${changed ? ` (now ${now ? "on" : "off"})` : ""}`}
+              className={cn("grid size-6 cursor-default place-items-center rounded-[3px] font-mono text-xs font-semibold", chipClass(after === true, changed))}
             >
               {c.letter}
-            </button>
-          </Fragment>
+            </span>
+          )
+        return (
+          <button
+            key={c.key}
+            data-key={c.key}
+            disabled={props.disabled}
+            onClick={() => {
+              if (!locked) props.onSet(c, !after)
+            }}
+            title={`${c.name} (${c.field}): ${after ? "on" : "off"}${changed ? ` (now ${now ? "on" : "off"})` : ""}${locked ? " — set Italic or Bold to clear it" : ""}`}
+            className={cn(
+              "grid size-6 place-items-center rounded-[3px] font-mono text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              chipClass(after === true, changed),
+              !locked && "hover:ring-1 hover:ring-pressed-border hover:ring-inset",
+            )}
+          >
+            {c.letter}
+          </button>
         )
       })}
     </div>
@@ -1019,11 +1006,12 @@ function WriteDialog(props: {
   onOpenChange: (open: boolean) => void
   folder: Folder
   count: number
-  onWrite: (outputDir: string | null) => void
+  onWrite: (outputDir: string | null, stamp: boolean) => void
   onError: (message: string) => void
 }) {
   const [copies, setCopies] = useState(false)
   const [outputDir, setOutputDir] = useState("")
+  const [stamp, setStamp] = useStampModified()
   useEffect(() => {
     if (props.open) setOutputDir((d) => d || joinPath(props.folder.path, "edited"))
   }, [props.open, props.folder.path])
@@ -1062,12 +1050,13 @@ function WriteDialog(props: {
               </Button>
             )}
           </div>
+          <StampOption className="border-t pt-3" checked={stamp} onChange={setStamp} />
         </div>
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onWrite(copies ? outputDir.trim() : null)}>
+          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onWrite(copies ? outputDir.trim() : null, stamp)}>
             Write
           </Button>
         </DialogFooter>

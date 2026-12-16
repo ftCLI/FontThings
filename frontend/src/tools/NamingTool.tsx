@@ -232,10 +232,10 @@ export function NamingTool(props: {
   const [revertOpen, setRevertOpen] = useState(false)
   const showError = (e: unknown) => setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
 
-  const write = async (outputDir: string | null, ids: number[] | null, count: number) => {
+  const write = async (outputDir: string | null, ids: number[] | null, count: number, stamp: boolean) => {
     setWriting({ done: 0, total: count, file: "", started: false })
     try {
-      const { report, snapshot } = await api.write(outputDir, ids)
+      const { report, snapshot } = await api.write(outputDir, ids, stamp)
       setSnap(snapshot)
       props.onChanged()
       // The report of each font is in the log: here only how it went.
@@ -799,7 +799,9 @@ export function NamingTool(props: {
         count={toWrite}
         selectedIds={selectedIds}
         selectedCount={snap.rows.filter((r) => selectedIds.includes(r.id) && r.checked && r.changed).length}
-        onWrite={(outputDir, ids) => write(outputDir, ids, ids ? snap.rows.filter((r) => ids.includes(r.id) && r.checked && r.changed).length : toWrite)}
+        onWrite={(outputDir, ids, stamp) =>
+          write(outputDir, ids, ids ? snap.rows.filter((r) => ids.includes(r.id) && r.checked && r.changed).length : toWrite, stamp)
+        }
         onError={showError}
       />
       <Dialog open={revertOpen} onOpenChange={setRevertOpen}>

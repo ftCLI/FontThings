@@ -594,11 +594,14 @@ class NamingApi:
         """
         return {"progress": self._progress}
 
-    def write(self, output_dir: str | None = None, ids: list[int] | None = None) -> Json:
+    def write(
+        self, output_dir: str | None = None, ids: list[int] | None = None, stamp: bool = False
+    ) -> Json:
         """
         Save the project, then write the checked rows to their fonts (over the originals, or as
         copies in ``output_dir``); with ``ids``, only the checked rows among them. A font that
-        would not change is left as it is.
+        would not change is left as it is. With ``stamp``, the written fonts get the current time
+        as ``head.modified``.
         """
         self.save()
         with self._lock:
@@ -617,7 +620,7 @@ class NamingApi:
 
             self._progress = {"done": 0, "total": 0, "file": ""}
             try:
-                report = apply_rows(state, options, on_progress)
+                report = apply_rows(state, options, on_progress, stamp)
             except CollisionError as e:
                 raise ValueError("Nothing was written: " + "; ".join(e.collisions)) from e
             finally:

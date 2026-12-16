@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fontTools.ttLib import TTFont
 
 from font_things.api import Api
 from font_things.naming import api as naming_api
@@ -220,6 +221,20 @@ def test_write(fonts_folder: Path, tmp_path: Path) -> None:
     snap = api.snapshot()
     assert snap is not None and snap["rows"][2]["old"] == "Written Regular"
     assert api.write()["report"]["unchanged"] == 2
+
+
+def test_write_updates_the_modified_date_on_request(fonts_folder: Path) -> None:
+    def modified() -> int:
+        return int(TTFont(fonts_folder / "SourceSans3-Regular.otf")["head"].modified)
+
+    api = Naming(fonts_folder)
+    before = modified()
+    api.edit([2], "family", "Kept")
+    assert api.write()["report"]["written"] >= 1
+    assert modified() == before
+    api.edit([2], "family", "Stamped")
+    assert api.write(None, None, True)["report"]["written"] >= 1
+    assert modified() > before
 
 
 def test_write_only_selected(fonts_folder: Path) -> None:
@@ -473,7 +488,7 @@ def test_the_progress_of_a_write_can_be_asked_while_it_runs(
     seen: list[Any] = []
     real = naming_api.apply_rows
 
-    def apply_rows(state: Any, options: Any, on_progress: Any = None) -> Any:
+    def apply_rows(state: Any, options: Any, on_progress: Any = None, stamp: bool = False) -> Any:
         def spy(done: int, total: int, file: Path) -> None:
             on_progress(done, total, file)
             # Asked as the page does, from another thread, while the write holds its lock.
@@ -483,7 +498,7 @@ def test_the_progress_of_a_write_can_be_asked_while_it_runs(
             thread.join(5)
             seen.append(asked[0]["progress"])
 
-        return real(state, options, spy)
+        return real(state, options, spy, stamp)
 
     monkeypatch.setattr(naming_api, "apply_rows", apply_rows)
     assert app.naming("progress") == {"progress": None}

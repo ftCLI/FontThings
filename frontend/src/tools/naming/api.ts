@@ -135,7 +135,7 @@ export const api = {
   /** The folder dialog of the app, shared by the tools. */
   pickOutputFolder: () => call<string | null>("pick_output_folder"),
   /** Without ids, every checked font that changes; with ids, only those among them. */
-  write: (outputDir: string | null, ids: number[] | null = null) =>
-    naming<{ report: WriteReport; snapshot: Snapshot }>("write", outputDir, ids),
+  write: (outputDir: string | null, ids: number[] | null = null, stamp = false) =>
+    naming<{ report: WriteReport; snapshot: Snapshot }>("write", outputDir, ids, stamp),
   progress: () => naming<{ progress: WriteProgress | null }>("progress"),
 }

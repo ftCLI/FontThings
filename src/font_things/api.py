@@ -182,11 +182,13 @@ class Api:
         font_ids: list[int],
         output_dir: str | None = None,
         reorder_tables: bool = True,
+        stamp: bool = False,
     ) -> Json:
         """
         Run the fixes on the fonts, in a thread, and save each font that changed: over the
         original, or in ``output_dir`` (keeping the subfolders). The fonts that were overwritten
-        are read and checked again; the results of the other fonts are kept.
+        are read and checked again; the results of the other fonts are kept. With ``stamp``, the
+        saved fonts get the current time as ``head.modified``.
         """
         with self._lock:
             ws = self._require()
@@ -206,7 +208,7 @@ class Api:
                 if out is not None:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                report = apply_fixes(entry.path, fixes, params, options)
+                report = apply_fixes(entry.path, fixes, params, options, stamp)
                 return {"id": font_id, "file": entry.file, **report}
 
             def done(job: Job) -> None:
@@ -356,14 +358,18 @@ class Api:
             return self._naming
 
     def _naming_write(
-        self, naming: NamingApi, output_dir: str | None = None, ids: list[int] | None = None
+        self,
+        naming: NamingApi,
+        output_dir: str | None = None,
+        ids: list[int] | None = None,
+        stamp: bool = False,
     ) -> Json:
         with self._lock:
             ws = self._require()
             if self._fix_job is not None and not self._fix_job.finished:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             self._check_info_idle()
-        result = naming.write(output_dir, ids)
+        result = naming.write(output_dir, ids, stamp)
         report = result["report"]
         saved = [f for f in report["fonts"] if f["status"] == "saved"]
         changed: dict[int, FontFile] = {}
@@ -605,10 +611,11 @@ class Api:
                 self._info_changed(i)
         return self.info_state(tab)
 
-    def info_write(self, tab: str, output_dir: str | None = None) -> Json:
+    def info_write(self, tab: str, output_dir: str | None = None, stamp: bool = False) -> Json:
         """
         Write the edits to the fonts, in a thread: over the originals, or in ``output_dir``
-        (keeping the subfolders). A font that the edits would not change is not saved.
+        (keeping the subfolders). A font that the edits would not change is not saved. With
+        ``stamp``, the saved fonts get the current time as ``head.modified``.
         """
         with self._lock:
             ws = self._require()
@@ -639,7 +646,7 @@ class Api:
                 return {
                     "id": font_id,
                     "file": entry.file,
-                    **info.write_font(entry.path, edits, options),
+                    **info.write_font(entry.path, edits, options, stamp),
                 }
 
             def done(job: Job) -> None:
