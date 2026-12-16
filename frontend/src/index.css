@@ -69,6 +69,8 @@
   --invisible-active: #818b9826;
   --danger-emphasis: #cf222e;
   --danger-active: #a40e26;
+  --border-emphasis: #818b98;
+  --shadow-inset: inset 0 1px 0 0 #1f23280a;
   color-scheme: light;
 }
 :root.dark {
@@ -125,6 +127,8 @@
   --invisible-active: #656c7640;
   --danger-emphasis: #b62324;
   --danger-active: #da3633;
+  --border-emphasis: #656c76;
+  --shadow-inset: inset 0 1px 0 0 #0104093d;
   color-scheme: dark;
 }
 
@@ -182,6 +186,7 @@
   --color-invisible-active: var(--invisible-active);
   --color-danger-emphasis: var(--danger-emphasis);
   --color-danger-active: var(--danger-active);
+  --color-border-emphasis: var(--border-emphasis);
 }
 
 @layer base {

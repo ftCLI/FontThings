@@ -1,18 +1,19 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+/** Primer's TextInput: 32 px, 14 px text, a faint inner shadow; focus = blue border and outline. */
+const fieldClass =
+  "h-8 rounded-md border border-input bg-background text-sm shadow-[var(--shadow-inset)] outline-none focus:border-ring focus:outline-2 focus:-outline-offset-1 focus:outline-solid focus:outline-ring disabled:cursor-not-allowed disabled:border-disabled-border disabled:bg-disabled disabled:text-disabled-foreground disabled:shadow-none"
+
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
     <input
       type={type}
       data-slot="input"
-      className={cn(
-        "h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 py-1 text-[13px] transition-[color,box-shadow] outline-none select-text placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        className,
-      )}
+      className={cn(fieldClass, "w-full min-w-0 px-3 select-text placeholder:text-muted-foreground", className)}
       {...props}
     />
   )
 }
 
-export { Input }
+export { Input, fieldClass }

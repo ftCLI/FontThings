@@ -6,6 +6,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Select } from "@/components/ui/select"
+import { Radio } from "@/components/ui/radio"
 import { api, isBrowserMode, type Fix, type FixParam, type FixReport, type FixResult, type FixState, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -245,8 +247,7 @@ function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean;
     <label className="flex items-center gap-2" title={p.help}>
       <span className="text-muted-foreground">{label}</span>
       {choices ? (
-        <select
-          className="h-8 rounded-md border bg-background px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        <Select
           value={String(props.value)}
           disabled={props.disabled}
           onChange={(e) => props.onChange(p.type === "int" ? Number(e.target.value) : e.target.value)}
@@ -256,7 +257,7 @@ function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean;
               {p.choice_labels[String(c)] ? `${c}: ${p.choice_labels[String(c)]}` : String(c)}
             </option>
           ))}
-        </select>
+        </Select>
       ) : (
         <NumberInput value={props.value as number} type={p.type} disabled={props.disabled} onChange={props.onChange} />
       )}
@@ -284,7 +285,7 @@ function NumberInput(props: { value: number; type: string; disabled: boolean; on
   return (
     <Input
       inputMode="decimal"
-      className="h-8 w-20 text-right tabular-nums"
+      className="w-20 text-right tabular-nums"
       value={text}
       disabled={props.disabled}
       onChange={(e) => setText(e.target.value)}
@@ -447,15 +448,15 @@ function ApplyDialog(props: {
         </DialogHeader>
         <div className="grid gap-3">
           <label className="flex items-center gap-2.5">
-            <input type="radio" name="target" className="size-4 accent-primary" checked={!copies} onChange={() => setCopies(false)} />
+            <Radio name="target" checked={!copies} onChange={() => setCopies(false)} />
             Overwrite the fonts
           </label>
           <label className="flex items-center gap-2.5">
-            <input type="radio" name="target" className="size-4 accent-primary" checked={copies} onChange={() => setCopies(true)} />
+            <Radio name="target" checked={copies} onChange={() => setCopies(true)} />
             Save copies in a folder (the subfolders are kept)
           </label>
-          <div className={cn("ml-6.5 flex gap-2", !copies && "opacity-50")}>
-            <Input className="h-8 font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
+          <div className="ml-6.5 flex gap-2">
+            <Input className="font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
             {!isBrowserMode() && (
               <Button disabled={!copies} onClick={browse}>
                 Browse…

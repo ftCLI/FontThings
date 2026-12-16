@@ -125,7 +125,7 @@ export function OpDialog(props: {
               ) : p.kind !== "bool" ? (
                 <Input
                   autoFocus={i === 0}
-                  className={cn("h-8 font-mono text-xs", p.kind === "text" || p.kind === "list" ? "w-full" : "w-48")}
+                  className={cn("font-mono text-xs", p.kind === "text" || p.kind === "list" ? "w-full" : "w-48")}
                   value={String(values[p.name] ?? "")}
                   placeholder={p.empty || undefined}
                   inputMode={p.kind === "int" ? "numeric" : p.kind === "float" ? "decimal" : undefined}

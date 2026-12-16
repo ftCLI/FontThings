@@ -565,7 +565,7 @@ export function NamingTool(props: {
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter by file, family or name"
-                className="h-8 pl-8"
+                className="pl-8"
               />
             </div>
             <Button variant={onlyChanged ? "selected" : "default"} onClick={() => setOnlyChanged((v) => !v)}>

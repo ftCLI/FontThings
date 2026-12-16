@@ -25,11 +25,14 @@ and copy its sizes, colors and states. Don't invent new styles.
     is on (pressed fill, normal border). Sizes: `default` = Primer's
     medium (32 px, 14 px text), `sm` = small (28 px, 12 px), `lg` = large.
   - `.segmented` in `index.css` = SegmentedControl.
+  - Checkbox = Checkbox, Radio = Radio (never the system's radio),
+    Input = TextInput, Select = Select (never a bare `<select>`).
   - Badge = Label, dialog = Dialog, dropdown-menu and context-menu =
     ActionMenu, the sidebar = NavList, tool tabs = UnderlineNav.
 - Sizes: controls 32 px, radius 6, dialogs 12. Body text 13 px, small
   text 12 px; buttons and segmented controls 14 px, as in Primer.
-- Focus: a 2 px solid outline in `ring`, inside the control.
+- Focus: a 2 px solid outline in `ring`: inside buttons and text
+  inputs, outside checkboxes and radios.
 - Current items (tab, sidebar item, toggle) keep their width when their
   weight changes: a hidden semibold copy (`data-text` + `::after`).
 - Icons: lucide, 16 px. Pick the one closest to the matching Octicon.
