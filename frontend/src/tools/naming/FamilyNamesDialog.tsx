@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { ArrowRight, Info } from "lucide-react"
+import { ArrowRightIcon, InfoIcon } from "@primer/octicons-react"
 import { api, type FamilyNames, type Snapshot } from "@/tools/naming/api"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -18,13 +18,13 @@ export function FamilyNamesBanner(props: { hints: FamilyNames; onReview: () => v
   ].filter(Boolean)
   return (
     <div className="mx-4 mt-2 flex items-center gap-3 rounded-md border border-primary/30 bg-selection px-3 py-1.5">
-      <Info className="size-4 shrink-0 text-accent-text" />
+      <InfoIcon className="size-4 shrink-0 text-accent-text" />
       <span className="min-w-0 flex-1 truncate">
         {parts.join(", and ")}
         {first && (
           <span className="text-muted-foreground">
             {" "}
-            · for example {first.old} <ArrowRight className="inline size-3" /> {first.new}
+            · for example {first.old} <ArrowRightIcon className="inline size-3" /> {first.new}
           </span>
         )}
       </span>
@@ -110,7 +110,7 @@ export function FamilyNamesDialog(props: {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline gap-2">
                         <span>{s.old}</span>
-                        <ArrowRight className="size-3.5 self-center text-muted-foreground" />
+                        <ArrowRightIcon className="size-3.5 self-center text-muted-foreground" />
                         <span className="font-semibold">{s.new}</span>
                         <span className="text-xs text-muted-foreground">{plural(s.rows.length, "font")}</span>
                       </div>
@@ -118,7 +118,7 @@ export function FamilyNamesDialog(props: {
                       {s.example.before !== s.example.after && (
                         <div className="text-xs text-muted-foreground">
                           {s.example.file}: <span className="line-through">{s.example.before}</span>{" "}
-                          <ArrowRight className="inline size-3" /> <span className="text-foreground">{s.example.after}</span>
+                          <ArrowRightIcon className="inline size-3" /> <span className="text-foreground">{s.example.after}</span>
                         </div>
                       )}
                     </div>

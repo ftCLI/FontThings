@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react"
-import { Trash2, TriangleAlert } from "lucide-react"
+import { AlertIcon, TrashIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { InfoRow, NameRecord } from "@/lib/api"
@@ -80,7 +80,7 @@ export function NamesView(props: {
                   </span>
                   {(r.error || r.messages.length > 0) && (
                     <span title={[r.error, ...r.messages].filter(Boolean).join("\n")} className={r.error ? "text-destructive" : "text-attention"}>
-                      <TriangleAlert className="size-4" />
+                      <AlertIcon className="size-4" />
                     </span>
                   )}
                   {Boolean(r.changes) && (
@@ -184,7 +184,7 @@ function Record(props: { record: NameRecord; disabled: boolean; many: number; on
             aria-label={`Delete name ${r.name_id}`}
             title={`Delete this name${where}`}
           >
-            <Trash2 className="size-4" />
+            <TrashIcon className="size-4" />
           </button>
         )}
       </span>

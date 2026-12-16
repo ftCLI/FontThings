@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { ArrowRight, Check, ChevronDown, TriangleAlert } from "lucide-react"
+import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon } from "@primer/octicons-react"
 import { api, type MappingKind, type Options, type Preview, type Snapshot } from "@/tools/naming/api"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -149,13 +149,13 @@ function Picker(props: {
           )}
         >
           <span className="truncate">{props.label}</span>
-          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {props.choices.map(([v, l]) => (
           <DropdownMenuItem key={v} onSelect={() => props.onPick(v)} className={cn("pl-7", v === props.value && "font-semibold")}>
-            {v === props.value && <Check className="absolute left-2 text-primary" />}
+            {v === props.value && <CheckIcon className="absolute left-2 text-primary" />}
             {l}
           </DropdownMenuItem>
         ))}
@@ -323,7 +323,7 @@ function PreviewPanel({ snap }: { snap: Snapshot }) {
         )}
         {preview?.warnings.map((w) => (
           <div key={w} className="mt-2 flex items-start gap-1.5 text-xs text-attention">
-            <TriangleAlert className="mt-px size-3 shrink-0" /> {w}
+            <AlertIcon className="mt-px size-3 shrink-0" /> {w}
           </div>
         ))}
       </div>
@@ -338,7 +338,7 @@ export function Lines({ lines }: { lines: Preview["lines"] }): ReactNode {
       {l.changed ? (
         <div className="flex flex-wrap items-center gap-x-1.5 select-text">
           {l.old && <s className="text-muted-foreground decoration-muted-foreground/60">{l.old}</s>}
-          {l.old && <ArrowRight className="size-3 text-muted-foreground" />}
+          {l.old && <ArrowRightIcon className="size-3 text-muted-foreground" />}
           <span className="font-semibold">{l.new || <span className="font-normal text-muted-foreground italic">removed</span>}</span>
         </div>
       ) : (

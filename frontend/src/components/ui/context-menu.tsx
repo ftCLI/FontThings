@@ -1,6 +1,6 @@
 import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
-import { ChevronRight } from "lucide-react"
+import { ChevronRightIcon } from "@primer/octicons-react"
 import { cn } from "@/lib/utils"
 import { menuContent, menuItem, menuItemDanger, menuSeparator } from "@/components/ui/dropdown-menu"
 
@@ -24,7 +24,7 @@ function ContextMenuSubTrigger({ className, children, ...props }: React.Componen
   return (
     <ContextMenuPrimitive.SubTrigger className={cn(menuItem, className)} {...props}>
       {children}
-      <ChevronRight className="ml-auto" />
+      <ChevronRightIcon className="ml-auto" />
     </ContextMenuPrimitive.SubTrigger>
   )
 }

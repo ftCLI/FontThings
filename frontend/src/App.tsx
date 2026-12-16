@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ChevronDown, FolderOpen, Monitor, Moon, PanelLeftClose, PanelLeftOpen, SquareTerminal, Sun, Trash2, X } from "lucide-react"
+import { ChevronDownIcon, DeviceDesktopIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
 import { Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -90,19 +90,19 @@ export default function App() {
         {folder && (
           <>
             <span className="flex min-w-0 max-w-[18rem] items-center gap-1.5 px-1" title={folder.path}>
-              <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
+              <FileDirectoryOpenFillIcon className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{folder.name}</span>
               <span className="shrink-0 text-muted-foreground tabular-nums">· {countFonts(folder.fonts.length)}</span>
             </span>
             <Button disabled={busy} onClick={() => run(api.close)} title="Close this folder and go back to the start screen">
-              <X /> Close folder
+              <XIcon /> Close folder
             </Button>
           </>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button disabled={busy}>
-              Open folder… <ChevronDown className="text-muted-foreground" />
+              Open folder… <ChevronDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -124,7 +124,7 @@ export default function App() {
               <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
                 <span className="flex-1 select-text">{error}</span>
                 <Button variant="invisible" onClick={() => setError(null)} aria-label="Dismiss">
-                  <X />
+                  <XIcon />
                 </Button>
               </div>
             )}
@@ -172,7 +172,7 @@ function StartScreen(props: {
   const [path, setPath] = useState("")
   return (
     <div className="mx-auto flex min-h-full max-w-[1000px] flex-col items-center justify-center px-6 py-10 text-center">
-      <FolderOpen className="mb-3 size-9 text-muted-foreground" strokeWidth={1.5} />
+      <FileDirectoryOpenFillIcon size={24} className="mb-3 size-9 text-muted-foreground" />
       <h1 className="text-xl font-semibold">Open a fonts folder</h1>
       <p className="mt-2 text-muted-foreground">
         Every tool works on the fonts of the open folder.
@@ -213,7 +213,7 @@ function StartScreen(props: {
             className="rounded-md border px-3.5 py-3 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring"
           >
             <div className="flex items-center gap-2 font-medium">
-              <t.icon className="size-4 shrink-0" strokeWidth={1.75} />
+              <t.icon className="size-4 shrink-0" />
               {t.title}
             </div>
             <div className="mt-1 text-xs text-muted-foreground">{t.summary}</div>
@@ -256,7 +256,7 @@ function Sidebar(props: {
                 className={cn(item, collapsed && "justify-center px-0", "relative", props.current === t.id && "bg-nav-selected font-semibold hover:bg-accent")}
               >
                 {props.current === t.id && <span className="absolute top-1 bottom-1 -left-2 w-1 rounded-md bg-primary" />}
-                <t.icon className="size-4 shrink-0" strokeWidth={1.75} />
+                <t.icon className="size-4 shrink-0" />
                 {!collapsed && <span className="flex-1 truncate text-left">{t.title}</span>}
                 {!!props.badges[t.id] &&
                   (collapsed ? (
@@ -271,11 +271,11 @@ function Sidebar(props: {
       </div>
       <div className="border-t px-2 py-2">
         <button onClick={props.onLog} title={collapsed ? "Log" : undefined} className={cn(item, collapsed && "justify-center px-0", props.logOpen && "bg-pressed")}>
-          <SquareTerminal className="size-4 shrink-0" strokeWidth={1.75} />
+          <TerminalIcon className="size-4 shrink-0" />
           {!collapsed && "Log"}
         </button>
         <button onClick={props.onCollapse} title={collapsed ? "Expand panel" : undefined} className={cn(item, collapsed && "justify-center px-0")}>
-          {collapsed ? <PanelLeftOpen className="size-4 shrink-0" strokeWidth={1.75} /> : <PanelLeftClose className="size-4 shrink-0" strokeWidth={1.75} />}
+          {collapsed ? <SidebarExpandIcon className="size-4 shrink-0" /> : <SidebarCollapseIcon className="size-4 shrink-0" />}
           {!collapsed && "Collapse panel"}
         </button>
       </div>
@@ -288,7 +288,7 @@ function ToolPage({ tool, folder }: { tool: Tool; folder: Folder }) {
   return (
     <div className="grid h-full place-items-center overflow-auto px-6 py-10 text-center">
       <div className="flex max-w-md flex-col items-center">
-        <tool.icon className="mb-3 size-8 text-muted-foreground" strokeWidth={1.5} />
+        <tool.icon size={24} className="mb-3 size-8 text-muted-foreground" />
         <h1 className="text-xl font-semibold">{tool.title}</h1>
         <p className="mt-1 text-muted-foreground">{tool.summary}</p>
         <p className="mt-4">This tool is not built yet. It will work on the {countFonts(folder.fonts.length)} of this folder.</p>
@@ -320,17 +320,23 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
     if (list.current) list.current.scrollTop = list.current.scrollHeight
   }, [props.log.length])
   return (
+    // Primer's box: a grey header with the title in semibold and the X as in dialogs, then the
+    // lines in 12 px monospace.
     <section className="flex h-[200px] shrink-0 flex-col border-t" aria-label="Log">
-      <div className="flex h-9 items-center gap-2 border-b px-4">
-        <span className="font-medium">Log</span>
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-muted pr-1 pl-4">
+        <h2 className="font-semibold">Log</h2>
         <Counter>{props.log.length}</Counter>
         <div className="flex-1" />
         <Button variant="invisible" onClick={props.onClear} disabled={!props.log.length}>
-          <Trash2 /> Clear
+          <TrashIcon /> Clear
         </Button>
-        <Button variant="invisible" onClick={props.onClose} aria-label="Close the log">
-          <X />
-        </Button>
+        <button
+          onClick={props.onClose}
+          aria-label="Close the log"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
+        >
+          <XIcon className="size-4" />
+        </button>
       </div>
       <div ref={list} className="min-h-0 flex-1 overflow-auto px-4 py-2 font-mono text-xs leading-5 select-text">
         {props.log.length === 0 && <div className="font-sans text-muted-foreground">Nothing yet.</div>}
@@ -345,10 +351,10 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
   )
 }
 
-const THEMES: [ThemeMode, string, typeof Sun][] = [
-  ["system", "System", Monitor],
-  ["light", "Light", Sun],
-  ["dark", "Dark", Moon],
+const THEMES: [ThemeMode, string, typeof SunIcon][] = [
+  ["system", "System", DeviceDesktopIcon],
+  ["light", "Light", SunIcon],
+  ["dark", "Dark", MoonIcon],
 ]
 
 /** Light, dark or as the system: Primer's segmented control, with icons. */

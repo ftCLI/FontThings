@@ -13,7 +13,7 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table"
-import { ArrowDown, ArrowUp, PanelRight, RefreshCw, Search } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, SearchIcon, SidebarCollapseIcon, SyncIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Input } from "@/components/ui/input"
@@ -108,7 +108,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       className={cn("flex items-center gap-1 truncate px-3 text-left outline-none hover:text-foreground", numeric && "justify-end")}
     >
       {title}
-      {sortBy.id === id && (sortBy.desc ? <ArrowDown className="size-3.5 shrink-0" /> : <ArrowUp className="size-3.5 shrink-0" />)}
+      {sortBy.id === id && (sortBy.desc ? <ArrowDownIcon className="size-3.5 shrink-0" /> : <ArrowUpIcon className="size-3.5 shrink-0" />)}
     </button>
   )
   const grid = cn(
@@ -123,7 +123,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <div className="relative w-80">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file, family, style or format" className="pl-8" />
         </div>
         <ToggleSwitch className="ml-2" checked={grouped} onCheckedChange={setGrouped}>
@@ -131,10 +131,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         </ToggleSwitch>
         <div className="flex-1" />
         <Button disabled={props.busy} onClick={props.onReload} title="Read the fonts of the folder again">
-          <RefreshCw /> Reload
+          <SyncIcon /> Reload
         </Button>
         <Button variant={detailsOpen ? "selected" : "default"} aria-pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}>
-          <PanelRight /> Details
+          <SidebarCollapseIcon className="-scale-x-100" /> Details
         </Button>
       </div>
 
