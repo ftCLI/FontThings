@@ -60,6 +60,8 @@ export type FixState = {
   results: Record<string, Record<string, FixResult>> | null
   /** The parameters changed after the last check. */
   stale: boolean
+  /** Fonts that another tool wrote after the last check: they have no results. */
+  unchecked: number[]
   job: Job | null
   report: FixReport | null
 }
