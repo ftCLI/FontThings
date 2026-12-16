@@ -1,0 +1,45 @@
+# FontThings
+
+Desktop app (pywebview + React) with GUI tools for foundrytools-cli.
+Python in `src/font_things`, frontend in `frontend/src`.
+Run it in a browser with `uv run font-things FOLDER --browser`.
+
+## UI follows GitHub Primer
+
+The UI copies GitHub's design system, Primer (primer.style).
+Before adding or changing UI, find the matching Primer component
+and copy its sizes, colors and states. Don't invent new styles.
+
+- Colors: only the tokens in `frontend/src/index.css`, light and dark,
+  taken from @primer/primitives. No hex values and no Tailwind palette
+  colors (amber-*, emerald-*) in components. If a token is missing,
+  add it with the Primer value for both themes.
+- Components in `frontend/src/components/ui` and their Primer twins:
+  - Button: `default` (green) = primary, `outline` = default,
+    `ghost` = invisible, `selected` = a toggle that is on
+    (pressed fill, normal border).
+  - `.segmented` in `index.css` = SegmentedControl.
+  - Badge = Label, dialog = Dialog, dropdown-menu and context-menu =
+    ActionMenu, the sidebar = NavList, tool tabs = UnderlineNav.
+- Sizes: our `sm` button (32 px) is Primer's medium button. Radius 6,
+  dialogs 12. Text 13 px, small text 12 px.
+- Current items (tab, sidebar item, toggle) keep their width when their
+  weight changes: a hidden semibold copy (`data-text` + `::after`).
+- Icons: lucide, 16 px. Pick the one closest to the matching Octicon.
+
+## Same UI as Font Naming Assistant
+
+The Naming tool and the shared components are also in
+ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
+`frontend/src/tools/naming` = its `pages`). A change to the tokens,
+`components/ui` or the Naming tool goes to both repos.
+
+## Code
+
+- Never return a value from a `useEffect` arrow: some calls return a
+  Promise in WebView2, and React then calls it as a cleanup.
+- Python: `uv run ruff format`, `uv run ruff check .`, `uv run mypy src`;
+  tests with `uv run pytest`. Frontend: `npm run typecheck` in `frontend`.
+- Don't run `prettier --write` on the whole frontend.
+- Change foundrytools-cli only when the change is also useful to the
+  command line alone.
