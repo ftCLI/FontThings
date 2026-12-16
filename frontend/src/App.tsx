@@ -320,17 +320,23 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
     if (list.current) list.current.scrollTop = list.current.scrollHeight
   }, [props.log.length])
   return (
+    // Primer's box: a grey header with the title in semibold and the X as in dialogs, then the
+    // lines in 12 px monospace.
     <section className="flex h-[200px] shrink-0 flex-col border-t" aria-label="Log">
-      <div className="flex h-9 items-center gap-2 border-b px-4">
-        <span className="font-medium">Log</span>
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-muted pr-1 pl-4">
+        <h2 className="font-semibold">Log</h2>
         <Counter>{props.log.length}</Counter>
         <div className="flex-1" />
         <Button variant="invisible" onClick={props.onClear} disabled={!props.log.length}>
           <TrashIcon /> Clear
         </Button>
-        <Button variant="invisible" onClick={props.onClose} aria-label="Close the log">
-          <XIcon />
-        </Button>
+        <button
+          onClick={props.onClose}
+          aria-label="Close the log"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
+        >
+          <XIcon className="size-4" />
+        </button>
       </div>
       <div ref={list} className="min-h-0 flex-1 overflow-auto px-4 py-2 font-mono text-xs leading-5 select-text">
         {props.log.length === 0 && <div className="font-sans text-muted-foreground">Nothing yet.</div>}

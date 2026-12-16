@@ -45,6 +45,10 @@ and copy its sizes, colors and states. Don't invent new styles.
     semibold text and a 4 px blue bar; section titles 12 px semibold.
   - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the tool tabs
     in the header: 32 px tabs, 14 px text, grey fill on hover.
+  - Selected rows: their commands take the place of the column titles
+    in the table header, as in GitHub's issue list. No floating bars.
+  - The log panel = a Primer box: grey header with the title in
+    semibold and the X of the dialogs, lines in 12 px monospace.
 - Sizes: controls 32 px, radius 6, dialogs 12.
 - Text: Primer's scale only (12, 14, 16, 20, 32 px). Body 14 px
   (`text-sm`, set on `body`), small 12 px (`text-xs`), titles 16 px
