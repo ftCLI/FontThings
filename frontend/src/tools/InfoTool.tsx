@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { Check, ChevronDown, Hammer, Plus, RefreshCw, Replace, Search, Square, Trash2, TriangleAlert, Undo, Undo2, X } from "lucide-react"
+import { Check, ChevronDown, CircleStop, Hammer, Plus, RefreshCw, Replace, Search, Trash2, TriangleAlert, Undo, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
@@ -317,7 +317,7 @@ export function InfoTool(props: {
             {state.job.done} of {plural(state.job.total, "font")}
           </span>
           <Button variant="ghost" size="sm" onClick={() => call(() => api.infoCancel(tab))}>
-            <Square /> Stop
+            <CircleStop className="[&_rect]:fill-current" /> Stop
           </Button>
         </div>
       )}

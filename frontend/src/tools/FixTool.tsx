@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CircleCheck, CircleX, ListChecks, Minus, RefreshCw, Square, TriangleAlert, Wrench } from "lucide-react"
+import { CircleCheck, CircleStop, CircleX, ListChecks, Minus, RefreshCw, TriangleAlert, Wrench } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -144,7 +144,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <span className="flex-1 truncate text-muted-foreground">
           {!state.results
-            ? "Not checked yet. The check runs every fix on copies of the fonts in memory: nothing is written until you apply."
+            ? `${running ? "" : "Not checked yet. "}The check runs every fix on copies of the fonts in memory: nothing is written until you apply.`
             : state.stale
               ? "Some values changed after the last check: check again to see their effect."
               : unchecked
@@ -153,7 +153,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         </span>
         {running ? (
           <Button variant="outline" size="sm" onClick={() => call(api.fixCancel)}>
-            <Square /> Stop
+            <CircleStop className="[&_rect]:fill-current" /> Stop
           </Button>
         ) : !state.results ? (
           <Button size="sm" disabled={!folder.fonts.length} onClick={() => call(api.fixCheck)}>
