@@ -77,6 +77,9 @@
   --shadow-inset: inset 0 1px 0 0 #1f23280a;
   --backdrop: #c8d1da66;
   --nav-selected: #818b9826;
+  --track-active: #dae0e7;
+  --switch-on-hover: #0860ca;
+  --switch-on-active: #0757ba;
   --floating-shadow: 0 0 0 1px #d1d9e040, 0 6px 12px -3px #25292e0a, 0 6px 18px 0 #25292e1f;
   color-scheme: light;
 }
@@ -142,6 +145,9 @@
   --shadow-inset: inset 0 1px 0 0 #0104093d;
   --backdrop: #21283066;
   --nav-selected: #656c7633;
+  --track-active: #2f3742;
+  --switch-on-hover: #2a7aef;
+  --switch-on-active: #3685f3;
   --floating-shadow: 0 0 0 1px #3d444d, 0 6px 12px -3px #01040966, 0 6px 18px 0 #01040966;
   color-scheme: dark;
 }
@@ -196,6 +202,12 @@
   --color-neutral-muted: var(--neutral-muted);
   --color-backdrop: var(--backdrop);
   --color-nav-selected: var(--nav-selected);
+  --color-track: var(--track);
+  --color-track-hover: var(--track-hover);
+  --color-track-active: var(--track-active);
+  --color-knob: var(--knob);
+  --color-switch-on-hover: var(--switch-on-hover);
+  --color-switch-on-active: var(--switch-on-active);
   --color-action-active: var(--action-active);
   --color-action-border: var(--action-border);
   --color-action-disabled: var(--action-disabled);

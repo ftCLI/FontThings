@@ -25,6 +25,10 @@ and copy its sizes, colors and states. Don't invent new styles.
     is on (pressed fill, normal border). Sizes: `default` = Primer's
     medium (32 px, 14 px text), `sm` = small (28 px, 12 px), `lg` = large.
   - `.segmented` in `index.css` = SegmentedControl.
+  - ToggleSwitch = ToggleSwitch (small, label on the left): for an
+    option that is on or off and applies at once (Only changed, Group
+    by family). A Button `selected` stays for toggles that open a
+    panel (Details).
   - Checkbox = Checkbox, Radio = Radio (never the system's radio),
     Input = TextInput, Select = Select (never a bare `<select>`).
   - Badge = Label (small, 20 px; variants `default`, `secondary`,

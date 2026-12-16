@@ -35,6 +35,7 @@ import { DetailsPanel } from "@/tools/naming/DetailsPanel"
 import { FamilyNamesBanner, FamilyNamesDialog } from "@/tools/naming/FamilyNamesDialog"
 import { cn } from "@/lib/utils"
 import { Badge, Counter } from "@/components/ui/badge"
+import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -557,18 +558,19 @@ export function NamingTool(props: {
                 className="pl-8"
               />
             </div>
-            <Button variant={onlyChanged ? "selected" : "default"} onClick={() => setOnlyChanged((v) => !v)}>
+            <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
               Only changed
-            </Button>
-            <Button
-              variant={grouped ? "selected" : "default"}
-              onClick={() => {
-                setSortBy({ id: grouped ? "family" : "file", desc: false })
-                setGrouped(!grouped)
+            </ToggleSwitch>
+            <ToggleSwitch
+              className="ml-2"
+              checked={grouped}
+              onCheckedChange={(on) => {
+                setSortBy({ id: on ? "file" : "family", desc: false })
+                setGrouped(on)
               }}
             >
               Group by family
-            </Button>
+            </ToggleSwitch>
             <div className="flex-1" />
             {/* The selected fonts, or every font shown when none is selected. */}
             <DropdownMenu>
