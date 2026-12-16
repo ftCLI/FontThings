@@ -265,7 +265,9 @@ export function InfoTool(props: {
                   const on = !hidden.has(g.id)
                   return (
                     <button key={g.id} aria-pressed={on} data-on={on} onClick={() => toggleGroup(g.id)} title={`${on ? "Hide" : "Show"} ${g.title}`}>
-                      <span>{g.button}</span>
+                      <span>
+                        <span data-text={g.button}>{g.button}</span>
+                      </span>
                     </button>
                   )
                 })}
