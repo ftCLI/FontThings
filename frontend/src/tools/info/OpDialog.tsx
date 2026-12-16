@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import type { InfoOp, InfoParam } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -86,7 +86,7 @@ export function OpDialog(props: {
             {props.scope} Same as <code className="font-mono text-xs">{op?.command}</code>; the result waits until Write.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4">
+        <DialogBody className="grid gap-4">
           {op?.params.map((p, i) => (
             <div key={p.name} className="grid gap-1.5">
               {p.kind === "bool" ? (
@@ -148,7 +148,7 @@ export function OpDialog(props: {
               </span>
             </div>
           ))}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
             <Button>Cancel</Button>

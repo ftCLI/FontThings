@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { api, isBrowserMode, type Snapshot } from "@/tools/naming/api"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
@@ -61,7 +61,7 @@ export function WriteDialog(props: {
             would not change are left as they are. The project files are saved first.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3">
+        <DialogBody className="grid gap-3">
           {props.selectedIds.length > 0 && (
             <label className="flex items-center gap-2.5 border-b pb-3">
               <Checkbox checked={onlySelected} onCheckedChange={(v) => setOnlySelected(v === true)} />
@@ -89,7 +89,7 @@ export function WriteDialog(props: {
             )}
           </div>
           <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
-        </div>
+        </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
             <Button>Cancel</Button>

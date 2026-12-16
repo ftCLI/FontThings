@@ -2,7 +2,7 @@ import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
 import { ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { menuContent, menuItem } from "@/components/ui/dropdown-menu"
+import { menuContent, menuItem, menuItemDanger, menuSeparator } from "@/components/ui/dropdown-menu"
 
 const ContextMenu = ContextMenuPrimitive.Root
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger
@@ -11,13 +11,13 @@ const ContextMenuSub = ContextMenuPrimitive.Sub
 function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Content className={cn(menuContent, className)} {...props} />
+      <ContextMenuPrimitive.Content className={cn(menuContent, "max-h-[var(--radix-context-menu-content-available-height)]", className)} {...props} />
     </ContextMenuPrimitive.Portal>
   )
 }
 
-function ContextMenuItem({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Item>) {
-  return <ContextMenuPrimitive.Item className={cn(menuItem, className)} {...props} />
+function ContextMenuItem({ className, variant, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & { variant?: "default" | "danger" }) {
+  return <ContextMenuPrimitive.Item className={cn(menuItem, variant === "danger" && menuItemDanger, className)} {...props} />
 }
 
 function ContextMenuSubTrigger({ className, children, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger>) {
@@ -38,7 +38,7 @@ function ContextMenuSubContent({ className, ...props }: React.ComponentProps<typ
 }
 
 function ContextMenuSeparator({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Separator>) {
-  return <ContextMenuPrimitive.Separator className={cn("-mx-1 my-1 h-px bg-border", className)} {...props} />
+  return <ContextMenuPrimitive.Separator className={cn(menuSeparator, className)} {...props} />
 }
 
 export {

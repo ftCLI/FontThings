@@ -7,10 +7,20 @@ const DropdownMenu = DropdownMenuPrimitive.Root
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger
 const DropdownMenuSub = DropdownMenuPrimitive.Sub
 
+/** Primer's ActionMenu: 12 px corners, the floating-small shadow (its ring is the border), 8 px inside. */
 export const menuContent =
-  "z-50 min-w-[10rem] overflow-y-auto border bg-popover p-1 text-popover-foreground shadow-lg rounded-md max-h-[var(--radix-dropdown-menu-content-available-height)]"
+  "z-50 min-w-48 overflow-y-auto rounded-xl bg-popover py-2 text-popover-foreground shadow-[var(--floating-shadow)] outline-none max-h-[var(--radix-dropdown-menu-content-available-height)]"
+/** Primer's ActionList item: 32 px, 14 px text, 6 px corners, 8 px from the sides; grey icons. */
 export const menuItem =
-  "relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[highlighted]:bg-accent data-[state=open]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4"
+  "relative mx-2 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm leading-5 outline-none select-none data-[highlighted]:bg-accent data-[state=open]:bg-accent active:bg-invisible-active data-[disabled]:pointer-events-none data-[disabled]:text-disabled-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg:not([class*='text-'])]:text-muted-foreground data-[disabled]:[&_svg]:text-disabled-foreground"
+/** Primer's danger item, for what deletes: red text and icon, a pale red fill when highlighted. */
+export const menuItemDanger =
+  "text-destructive [&_svg:not([class*='text-'])]:text-destructive data-[highlighted]:bg-danger-muted active:bg-danger-muted"
+/** Primer's ActionList divider and group heading. */
+export const menuSeparator = "mt-[7px] mb-2 h-px bg-border-muted"
+export const menuLabel = "px-4 py-1.5 text-xs leading-[18px] font-semibold text-muted-foreground"
+
+type ItemProps = { variant?: "default" | "danger" }
 
 function DropdownMenuContent({ className, sideOffset = 4, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -20,8 +30,8 @@ function DropdownMenuContent({ className, sideOffset = 4, ...props }: React.Comp
   )
 }
 
-function DropdownMenuItem({ className, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Item>) {
-  return <DropdownMenuPrimitive.Item className={cn(menuItem, className)} {...props} />
+function DropdownMenuItem({ className, variant, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & ItemProps) {
+  return <DropdownMenuPrimitive.Item className={cn(menuItem, variant === "danger" && menuItemDanger, className)} {...props} />
 }
 
 function DropdownMenuSubTrigger({ className, children, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
@@ -42,11 +52,11 @@ function DropdownMenuSubContent({ className, ...props }: React.ComponentProps<ty
 }
 
 function DropdownMenuLabel({ className, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Label>) {
-  return <DropdownMenuPrimitive.Label className={cn("px-2 py-1.5 text-xs font-medium text-muted-foreground", className)} {...props} />
+  return <DropdownMenuPrimitive.Label className={cn(menuLabel, className)} {...props} />
 }
 
 function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
-  return <DropdownMenuPrimitive.Separator className={cn("-mx-1 my-1 h-px bg-border", className)} {...props} />
+  return <DropdownMenuPrimitive.Separator className={cn(menuSeparator, className)} {...props} />
 }
 
 export {

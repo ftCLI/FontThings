@@ -4,7 +4,7 @@ import { Check, ChevronDown, CircleStop, Hammer, Plus, RefreshCw, Replace, Searc
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
@@ -287,7 +287,7 @@ export function InfoTool(props: {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+                <DropdownMenuLabel>
                   {ids.length ? `For the ${plural(ids.length, "selected font")}` : "For all the fonts"}
                 </DropdownMenuLabel>
                 {state.recalcs.map((r) => (
@@ -410,8 +410,8 @@ export function InfoTool(props: {
         <div
           role="status"
           className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-lg",
-            toast.error ? "bg-destructive text-white" : "bg-foreground text-background",
+            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
+            toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
           )}
         >
           <span className="select-text">{toast.text}</span>
@@ -695,7 +695,7 @@ function MenuCell(props: { columns: InfoColumn[]; row: InfoRow; disabled: boolea
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{level.name}</DropdownMenuLabel>
+        <DropdownMenuLabel>{level.name}</DropdownMenuLabel>
         {level.choices.map(([value, label]) => (
           <DropdownMenuItem key={value} onSelect={() => props.onSet(level, value)}>
             <Check className={cn("size-4", value !== after && "invisible")} />
@@ -901,11 +901,11 @@ function CommandButtons(props: { menus: NonNullable<InfoState["menus"]>; count: 
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+            <DropdownMenuLabel>
               {props.count ? `From the ${plural(props.count, "selected font")}` : "From all the fonts"}
             </DropdownMenuLabel>
             {props.menus.delete.map((op) => (
-              <DropdownMenuItem key={op.title} onSelect={() => props.onRun(op)} title={op.command}>
+              <DropdownMenuItem key={op.title} variant="danger" onSelect={() => props.onRun(op)} title={op.command}>
                 {op.title}
               </DropdownMenuItem>
             ))}
@@ -934,7 +934,7 @@ function NamesToolbar(props: {
 }) {
   const { menus } = props
   const label = (
-    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+    <DropdownMenuLabel>
       {props.count ? `For the ${plural(props.count, "checked font")}` : "For all the fonts"}
     </DropdownMenuLabel>
   )
@@ -964,7 +964,7 @@ function NamesToolbar(props: {
           <DropdownMenuContent align="start">
             {label}
             {menus.delete.map((op) => (
-              <DropdownMenuItem key={op.id} onSelect={() => props.onRun(op)}>
+              <DropdownMenuItem key={op.id} variant="danger" onSelect={() => props.onRun(op)}>
                 {op.title}
                 {op.params.length > 0 && "…"}
               </DropdownMenuItem>
@@ -1032,7 +1032,7 @@ function WriteDialog(props: {
             the progress is shown on the page, and the report in the log.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3">
+        <DialogBody className="grid gap-3">
           <label className="flex items-center gap-2.5">
             <Radio name="target" checked={!copies} onChange={() => setCopies(false)} />
             Overwrite the fonts
@@ -1050,7 +1050,7 @@ function WriteDialog(props: {
             )}
           </div>
           <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
-        </div>
+        </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
             <Button>Cancel</Button>

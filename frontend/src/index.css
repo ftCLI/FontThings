@@ -75,6 +75,8 @@
   --danger-active: #a40e26;
   --border-emphasis: #818b98;
   --shadow-inset: inset 0 1px 0 0 #1f23280a;
+  --backdrop: #c8d1da66;
+  --floating-shadow: 0 0 0 1px #d1d9e040, 0 6px 12px -3px #25292e0a, 0 6px 18px 0 #25292e1f;
   color-scheme: light;
 }
 :root.dark {
@@ -137,6 +139,8 @@
   --danger-active: #da3633;
   --border-emphasis: #656c76;
   --shadow-inset: inset 0 1px 0 0 #0104093d;
+  --backdrop: #21283066;
+  --floating-shadow: 0 0 0 1px #3d444d, 0 6px 12px -3px #01040966, 0 6px 18px 0 #01040966;
   color-scheme: dark;
 }
 
@@ -188,6 +192,7 @@
   --color-success-emphasis: var(--success-emphasis);
   --color-border-muted: var(--border-muted);
   --color-neutral-muted: var(--neutral-muted);
+  --color-backdrop: var(--backdrop);
   --color-action-active: var(--action-active);
   --color-action-border: var(--action-border);
   --color-action-disabled: var(--action-disabled);
