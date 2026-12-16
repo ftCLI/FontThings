@@ -260,21 +260,13 @@ export function InfoTool(props: {
           {state.groups.length > 1 && (
             <div className="ml-2 flex shrink-0 items-center gap-2">
               <span className="text-muted-foreground">Show</span>
-              <div className="flex" role="group" aria-label="Groups of columns">
-                {state.groups.map((g, i) => {
+              <div className="segmented" role="group" aria-label="Groups of columns">
+                {state.groups.map((g) => {
                   const on = !hidden.has(g.id)
                   return (
-                    <Button
-                      key={g.id}
-                      variant={on ? "selected" : "outline"}
-                      size="sm"
-                      aria-pressed={on}
-                      className={cn("rounded-none", i === 0 && "rounded-l-sm", i === state.groups.length - 1 && "rounded-r-sm", i > 0 && "-ml-px")}
-                      onClick={() => toggleGroup(g.id)}
-                      title={`${on ? "Hide" : "Show"} ${g.title}`}
-                    >
-                      {g.button}
-                    </Button>
+                    <button key={g.id} aria-pressed={on} data-on={on} onClick={() => toggleGroup(g.id)} title={`${on ? "Hide" : "Show"} ${g.title}`}>
+                      <span>{g.button}</span>
+                    </button>
                   )
                 })}
               </div>

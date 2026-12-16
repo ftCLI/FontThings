@@ -352,27 +352,26 @@ const THEMES: [ThemeMode, string, typeof Sun][] = [
   ["dark", "Dark", Moon],
 ]
 
-/** Light, dark or as the system: three small buttons joined in one frame. */
+/** Light, dark or as the system: Primer's segmented control, with icons. */
 function ThemeSwitch() {
   const [mode, setMode] = useState<ThemeMode>(themeMode)
   return (
-    <div className="flex h-8 overflow-hidden rounded-md border" role="radiogroup" aria-label="Theme">
+    <div className="segmented icons" role="radiogroup" aria-label="Theme">
       {THEMES.map(([value, label, Icon]) => (
         <button
           key={value}
           role="radio"
           aria-checked={mode === value}
+          data-on={mode === value}
           title={`${label} theme`}
           onClick={() => {
             setThemeMode(value)
             setMode(value)
           }}
-          className={cn(
-            "grid w-8 place-items-center text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-            mode === value && "bg-pressed text-foreground",
-          )}
         >
-          <Icon className="size-4" />
+          <span>
+            <Icon className="size-4" />
+          </span>
         </button>
       ))}
     </div>

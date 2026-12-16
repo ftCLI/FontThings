@@ -43,6 +43,9 @@
   --button-hover: #eff2f5;
   --pressed: #e6eaef;
   --pressed-border: #818b98;
+  --track: #e6eaef;
+  --track-hover: #e0e6eb;
+  --knob: #ffffff;
   --bar: #25292e;
   --tab: #fd8c73;
   color-scheme: light;
@@ -75,6 +78,9 @@
   --button-hover: #262c36;
   --pressed: #2f3742;
   --pressed-border: #656c76;
+  --track: #010409;
+  --track-hover: #2a313c;
+  --knob: #262c36;
   --bar: #2f3742;
   --tab: #f78166;
   color-scheme: dark;
@@ -123,4 +129,62 @@
   html, body, #root { @apply h-full; }
   body { @apply bg-background text-foreground font-sans text-[13px] antialiased select-none overflow-hidden; }
   button { @apply cursor-default; }
+}
+
+/* Primer's SegmentedControl: a grey track; the item that is on is a white "knob" with a border,
+   in semibold; the others are plain, with thin dividers that hide next to a knob. Items carry
+   data-on. With several items on (a group of toggles) each one is its own knob. */
+@layer components {
+  .segmented {
+    display: inline-flex;
+    height: 2rem;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--track);
+  }
+  .segmented > button {
+    position: relative;
+    margin: -1px 0;
+    padding: 4px;
+    font-weight: 400;
+    outline: none;
+  }
+  .segmented > button:first-child { margin-left: -1px; }
+  .segmented > button:last-child { margin-right: -1px; }
+  .segmented > button:not(:last-child) { margin-right: 1px; }
+  .segmented > button:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    right: -1px;
+    width: 1px;
+    background: var(--border);
+  }
+  .segmented > button[data-on="true"]::after,
+  .segmented > button:has(+ button[data-on="true"])::after { background: transparent; }
+  .segmented > button > span {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    transition: background-color 0.2s;
+  }
+  .segmented > button:not([data-on="true"]):hover > span { background: var(--track-hover); }
+  .segmented > button[data-on="true"] { padding: 0; font-weight: 600; }
+  .segmented > button[data-on="true"] > span {
+    padding: 0 12px;
+    background: var(--knob);
+    border-color: var(--border);
+    border-radius: 6px;
+  }
+  .segmented > button:focus-visible > span { outline: 2px solid var(--ring); outline-offset: -1px; }
+  .segmented svg { color: var(--muted-foreground); }
+  .segmented.icons > button > span { padding: 0 4px; width: 24px; }
+  .segmented.icons > button[data-on="true"] > span { width: 32px; }
 }
