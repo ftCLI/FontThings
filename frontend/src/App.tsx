@@ -121,7 +121,7 @@ export default function App() {
           <Sidebar current={tool} badges={{ fix: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={setTool} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
           <main className="flex min-w-0 flex-1 flex-col">
             {error && (
-              <div className="flex items-center gap-2 border-b border-destructive/30 bg-destructive/5 px-4 py-2 text-destructive">
+              <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
                 <span className="flex-1 select-text">{error}</span>
                 <Button variant="ghost" size="sm" onClick={() => setError(null)} aria-label="Dismiss">
                   <X />
@@ -129,7 +129,7 @@ export default function App() {
               </div>
             )}
             {folder.errors.length > 0 && (
-              <details className="mx-4 mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs text-destructive">
+              <details className="mx-4 mt-3 rounded-md border border-danger-border px-3 py-1.5 text-xs text-destructive">
                 <summary>
                   {folder.errors.length} file{folder.errors.length === 1 ? "" : "s"} with a font extension could not be read
                 </summary>
@@ -259,7 +259,7 @@ function Sidebar(props: {
                 {!collapsed && <span className="flex-1 truncate text-left">{t.title}</span>}
                 {!!props.badges[t.id] &&
                   (collapsed ? (
-                    <span className="absolute top-1 right-1.5 size-2 rounded-full bg-[#d4a72c]" />
+                    <span className="absolute top-1 right-1.5 size-2 rounded-full bg-attention-emphasis" />
                   ) : (
                     <Badge variant="attention" className="px-1.5 tabular-nums">
                       {props.badges[t.id]}
@@ -308,7 +308,7 @@ function ToolPage({ tool, folder }: { tool: Tool; folder: Folder }) {
 
 const LEVEL_CLASS: Record<LogEntry["level"], string> = {
   info: "",
-  warning: "text-[#9a6700] dark:text-[#d29922]",
+  warning: "text-attention",
   error: "text-destructive",
 }
 

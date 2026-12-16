@@ -28,7 +28,7 @@
   --secondary-foreground: #1f2328;
   --muted: #f6f8fa;
   --muted-foreground: #59636e;
-  --accent: #f3f4f6;
+  --accent: #818b981a;
   --accent-foreground: #1f2328;
   --accent-text: #0969da;
   --destructive: #d1242f;
@@ -48,6 +48,14 @@
   --knob: #ffffff;
   --bar: #25292e;
   --tab: #fd8c73;
+  --success: #1a7f37;
+  --success-muted: #dafbe1;
+  --attention: #9a6700;
+  --attention-muted: #fff8c5;
+  --attention-border: #d4a72c66;
+  --attention-emphasis: #9a6700;
+  --danger-muted: #ffebe9;
+  --danger-border: #ff818266;
   color-scheme: light;
 }
 :root.dark {
@@ -55,34 +63,42 @@
   --foreground: #f0f6fc;
   --card: #0d1117;
   --card-foreground: #f0f6fc;
-  --popover: #151b23;
+  --popover: #010409;
   --popover-foreground: #f0f6fc;
   --primary: #1f6feb;
   --primary-foreground: #ffffff;
-  --secondary: #212830;
+  --secondary: #151b23;
   --secondary-foreground: #f0f6fc;
   --muted: #151b23;
   --muted-foreground: #9198a1;
-  --accent: #262c36;
+  --accent: #656c7633;
   --accent-foreground: #f0f6fc;
   --accent-text: #4493f8;
   --destructive: #f85149;
   --border: #3d444d;
   --input: #3d444d;
   --ring: #1f6feb;
-  --selection: #121d2f;
+  --selection: #388bfd1a;
   --action: #238636;
   --action-hover: #29903b;
   --action-foreground: #ffffff;
   --button: #212830;
   --button-hover: #262c36;
-  --pressed: #2f3742;
+  --pressed: #2a313c;
   --pressed-border: #656c76;
   --track: #010409;
   --track-hover: #2a313c;
   --knob: #262c36;
-  --bar: #2f3742;
+  --bar: #3d444d;
   --tab: #f78166;
+  --success: #3fb950;
+  --success-muted: #2ea04326;
+  --attention: #d29922;
+  --attention-muted: #bb800926;
+  --attention-border: #bb800966;
+  --attention-emphasis: #9e6a03;
+  --danger-muted: #f851491a;
+  --danger-border: #f8514966;
   color-scheme: dark;
 }
 
@@ -122,6 +138,14 @@
   --color-pressed-border: var(--pressed-border);
   --color-bar: var(--bar);
   --color-tab: var(--tab);
+  --color-success: var(--success);
+  --color-success-muted: var(--success-muted);
+  --color-attention: var(--attention);
+  --color-attention-muted: var(--attention-muted);
+  --color-attention-border: var(--attention-border);
+  --color-attention-emphasis: var(--attention-emphasis);
+  --color-danger-muted: var(--danger-muted);
+  --color-danger-border: var(--danger-border);
 }
 
 @layer base {

@@ -78,7 +78,7 @@ export function NamesView(props: {
                     {r.file}
                   </span>
                   {(r.error || r.messages.length > 0) && (
-                    <span title={[r.error, ...r.messages].filter(Boolean).join("\n")} className={r.error ? "text-destructive" : "text-[#9a6700] dark:text-[#d29922]"}>
+                    <span title={[r.error, ...r.messages].filter(Boolean).join("\n")} className={r.error ? "text-destructive" : "text-attention"}>
                       <TriangleAlert className="size-4" />
                     </span>
                   )}
@@ -101,7 +101,7 @@ export function NamesView(props: {
           {many > 0 && <span className="text-muted-foreground">· edits go to the {plural(many, "checked font")}</span>}
         </div>
         {focused && (focused.error || focused.messages.length > 0) && (
-          <div className={cn("shrink-0 border-b px-4 py-2", focused.error ? "text-destructive" : "bg-[#fff8c5] text-[#6f5300] dark:bg-[#bb800926] dark:text-[#d29922]")}>
+          <div className={cn("shrink-0 border-b px-4 py-2", focused.error ? "text-destructive" : "bg-attention-muted text-attention")}>
             {[focused.error, ...focused.messages].filter(Boolean).map((m) => (
               <div key={m}>{m}</div>
             ))}
@@ -195,7 +195,7 @@ function Record(props: { record: NameRecord; disabled: boolean; many: number; on
 
 function Badge(props: { tone: "added" | "deleted"; children: React.ReactNode }) {
   return (
-    <span className={cn("shrink-0 rounded-sm px-1.5 text-xs font-medium", props.tone === "added" ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive")}>
+    <span className={cn("shrink-0 rounded-sm px-1.5 text-xs font-medium", props.tone === "added" ? "bg-primary/10 text-primary" : "bg-danger-muted text-destructive")}>
       {props.children}
     </span>
   )

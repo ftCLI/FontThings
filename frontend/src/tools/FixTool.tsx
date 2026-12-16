@@ -334,7 +334,7 @@ function FixPanel(props: { fix: Fix; state: FixState; folder: Folder }) {
           ))}
           {ok > 0 && (
             <div className="flex items-center gap-2 border-b py-1.5 text-muted-foreground last:border-b-0">
-              <CircleCheck className="size-4 shrink-0 text-[#1a7f37] dark:text-[#3fb950]" /> {plural(ok, "font")}: nothing to fix
+              <CircleCheck className="size-4 shrink-0 text-success" /> {plural(ok, "font")}: nothing to fix
             </div>
           )}
           {na.length > 0 && (
@@ -358,7 +358,7 @@ function FontResult({ file, result }: { file: string; result: FixResult }) {
       {result.status === "error" ? (
         <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />
       ) : (
-        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[#9a6700] dark:text-[#d29922]" />
+        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-attention" />
       )}
       <div className="min-w-0 flex-1 select-text">
         <div className="truncate" title={file}>
@@ -377,7 +377,7 @@ function FontResult({ file, result }: { file: string; result: FixResult }) {
 function ReportBar({ report }: { report: FixReport }) {
   const parts = [`${report.saved} saved`, `${report.unchanged} unchanged`, report.failed ? `${report.failed} failed` : "", report.cancelled ? "stopped" : ""].filter(Boolean)
   return (
-    <details className={cn("shrink-0 border-b px-4 py-2", report.failed ? "bg-destructive/5" : "bg-muted")}>
+    <details className={cn("shrink-0 border-b px-4 py-2", report.failed ? "bg-danger-muted" : "bg-muted")}>
       <summary className="cursor-default">
         <span className="font-medium">Fix applied:</span> {parts.join(" · ")}
       </summary>
