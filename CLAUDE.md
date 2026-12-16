@@ -31,8 +31,12 @@ and copy its sizes, colors and states. Don't invent new styles.
     `accent`, `success`, `attention`, `danger`: border and text colored,
     no fill) for states; Counter = CounterLabel (grey) for numbers.
     No hand-made pills.
-  - Dialog = Dialog, dropdown-menu and context-menu =
-    ActionMenu, the sidebar = NavList, tool tabs = UnderlineNav.
+  - Dialog = Dialog: DialogHeader (title 14 px semibold, DialogDescription
+    = 12 px subtitle, line under it, X), DialogBody (16 px), DialogFooter.
+    A confirmation puts its text in DialogMessage, in the body.
+  - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
+    text, `variant="danger"` for what deletes (red only when
+    highlighted). The sidebar = NavList, tool tabs = UnderlineNav.
 - Sizes: controls 32 px, radius 6, dialogs 12. Body text 13 px, small
   text 12 px; buttons and segmented controls 14 px, as in Primer.
 - Focus: a 2 px solid outline in `ring`: inside buttons and text

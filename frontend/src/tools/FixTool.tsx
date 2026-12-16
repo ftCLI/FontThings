@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Radio } from "@/components/ui/radio"
@@ -444,7 +444,7 @@ function ApplyDialog(props: {
             as it is.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3">
+        <DialogBody className="grid gap-3">
           <label className="flex items-center gap-2.5">
             <Radio name="target" checked={!copies} onChange={() => setCopies(false)} />
             Overwrite the fonts
@@ -462,7 +462,7 @@ function ApplyDialog(props: {
             )}
           </div>
           <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
-        </div>
+        </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
             <Button>Cancel</Button>

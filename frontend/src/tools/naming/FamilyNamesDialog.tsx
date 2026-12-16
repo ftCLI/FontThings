@@ -3,7 +3,7 @@ import { ArrowRight, Info } from "lucide-react"
 import { api, type FamilyNames, type Snapshot } from "@/tools/naming/api"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
@@ -99,7 +99,7 @@ export function FamilyNamesDialog(props: {
             PostScript name confirm them. Nothing changes until you apply. Experimental.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-[60vh] gap-4 overflow-auto">
+        <DialogBody className="grid gap-4">
           {suggestions.length > 0 && (
             <section className="grid gap-1.5">
               <h3 className="font-semibold">Families</h3>
@@ -169,7 +169,7 @@ export function FamilyNamesDialog(props: {
               </ul>
             </details>
           )}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
             <Button disabled={working}>
