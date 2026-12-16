@@ -1,5 +1,5 @@
-import type { LucideIcon } from "lucide-react"
-import { ArrowLeftRight, Files, Hash, ListChecks, PenTool, SlidersVertical, Table2, Type, UnfoldVertical, Wrench } from "lucide-react"
+import type { Icon } from "@primer/octicons-react"
+import { ArrowSwitchIcon, ChecklistIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, TableIcon, ToolsIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
 export type ToolId = "fonts" | "converter" | "fix" | "metrics" | "naming" | "info" | "outlines" | "hinting" | "files" | "recipes"
 
@@ -8,7 +8,7 @@ export type Tool = {
   title: string
   /** One line, on the start screen. */
   summary: string
-  icon: LucideIcon
+  icon: Icon
   /** The ftcli commands the tool does, as the command line names them. */
   commands: string[]
   /** False until the tool is built: the page says so. */
@@ -21,7 +21,7 @@ export type Section = { title: string; tools: Tool[] }
 export const SECTIONS: Section[] = [
   {
     title: "Overview",
-    tools: [{ id: "fonts", title: "Fonts", summary: "All fonts at a glance", icon: Table2, commands: ["print font-info", "print font-names", "print instances"], ready: true }],
+    tools: [{ id: "fonts", title: "Fonts", summary: "All fonts at a glance", icon: TableIcon, commands: ["print font-info", "print font-names", "print instances"], ready: true }],
   },
   {
     title: "Convert",
@@ -30,7 +30,7 @@ export const SECTIONS: Section[] = [
         id: "converter",
         title: "Converter",
         summary: "TTF, OTF, variable, web",
-        icon: ArrowLeftRight,
+        icon: ArrowSwitchIcon,
         commands: ["converter ttf2otf", "converter otf2ttf", "converter var2static", "converter ft2wf", "converter wf2ft", "converter ttc2sfnt"],
         ready: false,
       },
@@ -39,26 +39,26 @@ export const SECTIONS: Section[] = [
   {
     title: "Check and fix",
     tools: [
-      { id: "fix", title: "Fix", summary: "Fontspector-style fixes", icon: Wrench, commands: ["fix (18 commands)"], ready: true },
-      { id: "metrics", title: "Vertical metrics", summary: "Family vertical metrics", icon: UnfoldVertical, commands: ["fix vertical-metrics"], ready: false },
+      { id: "fix", title: "Fix", summary: "Fontspector-style fixes", icon: ToolsIcon, commands: ["fix (18 commands)"], ready: true },
+      { id: "metrics", title: "Vertical metrics", summary: "Family vertical metrics", icon: UnfoldIcon, commands: ["fix vertical-metrics"], ready: false },
     ],
   },
   {
     title: "Edit",
     tools: [
-      { id: "naming", title: "Naming", summary: "Font Naming Assistant", icon: Type, commands: ["assistant init", "assistant ui", "assistant commit"], ready: true },
-      { id: "info", title: "Font info", summary: "name, OS/2, hhea, post", icon: SlidersVertical, commands: ["name", "os2", "hhea", "post", "cff"], ready: true },
-      { id: "outlines", title: "Outlines and glyphs", summary: "Contours, glyphs, cmap", icon: PenTool, commands: ["font", "cmap", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: false },
-      { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: Hash, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },
+      { id: "naming", title: "Naming", summary: "Font Naming Assistant", icon: TypographyIcon, commands: ["assistant init", "assistant ui", "assistant commit"], ready: true },
+      { id: "info", title: "Font info", summary: "name, OS/2, hhea, post", icon: SlidersIcon, commands: ["name", "os2", "hhea", "post", "cff"], ready: true },
+      { id: "outlines", title: "Outlines and glyphs", summary: "Contours, glyphs, cmap", icon: PencilIcon, commands: ["font", "cmap", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: false },
+      { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },
     ],
   },
   {
     title: "Files",
-    tools: [{ id: "files", title: "Rename and organize", summary: "Rename, organize, timestamps", icon: Files, commands: ["utils font-renamer", "utils font-organizer", "utils sync-timestamps"], ready: false }],
+    tools: [{ id: "files", title: "Rename and organize", summary: "Rename, organize, timestamps", icon: FileMovedIcon, commands: ["utils font-renamer", "utils font-organizer", "utils sync-timestamps"], ready: false }],
   },
   {
     title: "Automate",
-    tools: [{ id: "recipes", title: "Recipes", summary: "Save steps, run again", icon: ListChecks, commands: ["run"], ready: false }],
+    tools: [{ id: "recipes", title: "Recipes", summary: "Save steps, run again", icon: ChecklistIcon, commands: ["run"], ready: false }],
   },
 ]
 

@@ -1,6 +1,6 @@
 import * as React from "react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
-import { ChevronRight } from "lucide-react"
+import { ChevronRightIcon } from "@primer/octicons-react"
 import { cn } from "@/lib/utils"
 
 const DropdownMenu = DropdownMenuPrimitive.Root
@@ -38,7 +38,7 @@ function DropdownMenuSubTrigger({ className, children, ...props }: React.Compone
   return (
     <DropdownMenuPrimitive.SubTrigger className={cn(menuItem, className)} {...props}>
       {children}
-      <ChevronRight className="ml-auto" />
+      <ChevronRightIcon className="ml-auto" />
     </DropdownMenuPrimitive.SubTrigger>
   )
 }

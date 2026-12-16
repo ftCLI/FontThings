@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { Check, ChevronDown, CircleStop, Hammer, Plus, RefreshCw, Replace, Search, Trash2, TriangleAlert, Undo, Undo2, X } from "lucide-react"
+import { AlertIcon, CheckIcon, ChevronDownIcon, PlusIcon, SearchIcon, SquareCircleIcon, SyncIcon, ToolsIcon, TrashIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { Replace } from "lucide-react" // Octicons have no replace icon
 import { Button } from "@/components/ui/button"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
@@ -251,7 +252,7 @@ export function InfoTool(props: {
       ) : (
         <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
           <div className="relative w-48 min-w-28 shrink">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file or family" className="pl-8" />
           </div>
           <ToggleSwitch className="ml-2" checked={grouped} onCheckedChange={setGrouped}>
@@ -282,7 +283,7 @@ export function InfoTool(props: {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button disabled={running}>
-                  <RefreshCw /> Recalculate <ChevronDown className="text-muted-foreground" />
+                  <SyncIcon /> Recalculate <ChevronDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -303,7 +304,7 @@ export function InfoTool(props: {
             onClick={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
             title={ids.length ? "Drop the edits of the selected fonts" : "Drop all the edits"}
           >
-            <Undo2 /> Reset
+            <UndoIcon /> Reset
           </Button>
         </div>
       )}
@@ -317,7 +318,7 @@ export function InfoTool(props: {
             {state.job.done} of {plural(state.job.total, "font")}
           </span>
           <Button variant="invisible" onClick={() => call(() => api.infoCancel(tab))}>
-            <CircleStop className="[&_rect]:fill-current" /> Stop
+            <SquareCircleIcon /> Stop
           </Button>
         </div>
       )}
@@ -366,7 +367,7 @@ export function InfoTool(props: {
           <span className="flex items-center gap-1 text-muted-foreground">
             {plural(ids.length, "font")} selected
             <button className="rounded-sm p-0.5 hover:bg-accent" onClick={() => setSelected(new Set())} aria-label="Clear the selection" title="Clear the selection">
-              <X className="size-3.5" />
+              <XIcon className="size-3.5" />
             </button>
           </span>
         )}
@@ -384,7 +385,7 @@ export function InfoTool(props: {
         title={asking && isRecalc(asking.id) ? `Recalculate ${asking.title}` : undefined}
         scope={scope}
         action={actionOf(asking)}
-        icon={asking && isRecalc(asking.id) ? <RefreshCw /> : undefined}
+        icon={asking && isRecalc(asking.id) ? <SyncIcon /> : undefined}
         nameIds={state.menus?.name_ids}
         onClose={() => setAsking(null)}
         onRun={(params) => {
@@ -416,7 +417,7 @@ export function InfoTool(props: {
           <span className="select-text">{toast.text}</span>
           {toast.error && (
             <button onClick={() => setToast(null)} aria-label="Close">
-              <X className="size-4" />
+              <XIcon className="size-4" />
             </button>
           )}
         </div>
@@ -565,7 +566,7 @@ function Table(props: {
                 </span>
                 {(r.error || r.messages.length > 0) && (
                   <span title={[r.error, ...r.messages].filter(Boolean).join("\n")} className={r.error ? "text-destructive" : "text-attention"}>
-                    <TriangleAlert className="size-4" />
+                    <AlertIcon className="size-4" />
                   </span>
                 )}
               </div>
@@ -697,7 +698,7 @@ function MenuCell(props: { columns: InfoColumn[]; row: InfoRow; disabled: boolea
         <DropdownMenuLabel>{level.name}</DropdownMenuLabel>
         {level.choices.map(([value, label]) => (
           <DropdownMenuItem key={value} onSelect={() => props.onSet(level, value)}>
-            <Check className={cn("size-4", value !== after && "invisible")} />
+            <CheckIcon className={cn("size-4", value !== after && "invisible")} />
             {label}
             {value === now && <span className="ml-auto pl-4 text-xs text-muted-foreground">now</span>}
           </DropdownMenuItem>
@@ -707,7 +708,7 @@ function MenuCell(props: { columns: InfoColumn[]; row: InfoRow; disabled: boolea
           const on = afterOf(row, c.key) === true
           return (
             <DropdownMenuItem key={c.key} onSelect={() => props.onSet(c, !on)}>
-              <Check className={cn("size-4", !on && "invisible")} />
+              <CheckIcon className={cn("size-4", !on && "invisible")} />
               {c.name}
               <span className="ml-auto pl-4 font-mono text-xs text-muted-foreground">{c.letter}</span>
             </DropdownMenuItem>
@@ -896,7 +897,7 @@ function CommandButtons(props: { menus: NonNullable<InfoState["menus"]>; count: 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button disabled={props.running}>
-              <Trash2 /> Delete <ChevronDown className="text-muted-foreground" />
+              <TrashIcon /> Delete <ChevronDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -912,7 +913,7 @@ function CommandButtons(props: { menus: NonNullable<InfoState["menus"]>; count: 
         </DropdownMenu>
       )}
       <Button disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last command, of this tab or of the name tab">
-        <Undo /> Undo
+        <UndoIcon /> Undo
       </Button>
     </>
   )
@@ -941,12 +942,12 @@ function NamesToolbar(props: {
   return (
     <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
       <div className="relative w-64 min-w-28 shrink">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={props.filter} onChange={(e) => props.setFilter(e.target.value)} placeholder="Filter by file or family" className="pl-8" />
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-2">
         <Button disabled={props.running} onClick={() => props.onRun(others("name.set-name"))}>
-          <Plus /> Add name…
+          <PlusIcon /> Add name…
         </Button>
         <Button disabled={props.running} onClick={() => props.onRun(others("name.find-replace"))}>
           <Replace /> Find and replace…
@@ -957,7 +958,7 @@ function NamesToolbar(props: {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button disabled={props.running}>
-              <Trash2 /> Delete <ChevronDown className="text-muted-foreground" />
+              <TrashIcon /> Delete <ChevronDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -973,7 +974,7 @@ function NamesToolbar(props: {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button disabled={props.running}>
-              <Hammer /> Build <ChevronDown className="text-muted-foreground" />
+              <ToolsIcon /> Build <ChevronDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -989,10 +990,10 @@ function NamesToolbar(props: {
       </div>
       <div className="flex-1" />
       <Button disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last command, of this tab or of the CFF one">
-        <Undo /> Undo
+        <UndoIcon /> Undo
       </Button>
       <Button disabled={props.running || !props.pending} onClick={props.onReset} title={props.count ? "Drop the edits of the checked fonts" : "Drop all the edits"}>
-        <Undo2 /> Reset
+        <UndoIcon /> Reset
       </Button>
     </div>
   )

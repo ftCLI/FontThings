@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CircleCheck, CircleStop, CircleX, ListChecks, Minus, RefreshCw, TriangleAlert, Wrench } from "lucide-react"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, SquareCircleIcon, SyncIcon, ToolsIcon, XCircleIcon } from "@primer/octicons-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -153,19 +153,19 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         </span>
         {running ? (
           <Button onClick={() => call(api.fixCancel)}>
-            <CircleStop className="[&_rect]:fill-current" /> Stop
+            <SquareCircleIcon /> Stop
           </Button>
         ) : !state.results ? (
           <Button variant="primary" disabled={!folder.fonts.length} onClick={() => call(api.fixCheck)}>
-            <ListChecks /> Check {plural(folder.fonts.length, "font")}
+            <ChecklistIcon /> Check {plural(folder.fonts.length, "font")}
           </Button>
         ) : unchecked ? (
           <Button variant="primary" onClick={() => call(api.fixCheck)}>
-            <RefreshCw /> Check {plural(unchecked, "changed font")}
+            <SyncIcon /> Check {plural(unchecked, "changed font")}
           </Button>
         ) : (
           <Button variant={state.stale ? "primary" : "default"} onClick={() => call(api.fixCheck)}>
-            <RefreshCw /> Check again
+            <SyncIcon /> Check again
           </Button>
         )}
       </div>
@@ -203,7 +203,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         <span className="text-muted-foreground">{plural(fontIds.length, "font")} will change</span>
         <div className="flex-1" />
         <Button variant="primary" disabled={running || !state.results || !selected.size || !fontIds.length} onClick={() => setApplyOpen(true)}>
-          <Wrench /> Apply {plural(selected.size, "fix", "fixes")} to {plural(fontIds.length, "font")}…
+          <ToolsIcon /> Apply {plural(selected.size, "fix", "fixes")} to {plural(fontIds.length, "font")}…
         </Button>
       </footer>
 
@@ -333,12 +333,12 @@ function FixPanel(props: { fix: Fix; state: FixState; folder: Folder }) {
           ))}
           {ok > 0 && (
             <div className="flex items-center gap-2 border-b py-1.5 text-muted-foreground last:border-b-0">
-              <CircleCheck className="size-4 shrink-0 text-success" /> {plural(ok, "font")}: nothing to fix
+              <CheckCircleIcon className="size-4 shrink-0 text-success" /> {plural(ok, "font")}: nothing to fix
             </div>
           )}
           {na.length > 0 && (
             <div className="flex items-center gap-2 py-1.5 text-muted-foreground">
-              <Minus className="size-4 shrink-0" /> {plural(na.length, "font")}: {na[0].result?.reason}
+              <DashIcon className="size-4 shrink-0" /> {plural(na.length, "font")}: {na[0].result?.reason}
             </div>
           )}
         </section>
@@ -355,9 +355,9 @@ function FontResult({ file, result }: { file: string; result: FixResult }) {
   return (
     <div className="flex gap-2 border-b py-1.5">
       {result.status === "error" ? (
-        <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <XCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
       ) : (
-        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-attention" />
+        <AlertIcon className="mt-0.5 size-4 shrink-0 text-attention" />
       )}
       <div className="min-w-0 flex-1 select-text">
         <div className="truncate" title={file}>
@@ -384,11 +384,11 @@ function ReportBar({ report }: { report: FixReport }) {
         {report.fonts.map((f) => (
           <div key={f.file} className="flex gap-2 py-1">
             {f.status === "saved" ? (
-              <CircleCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+              <CheckCircleIcon className="mt-0.5 size-4 shrink-0 text-primary" />
             ) : f.status === "failed" ? (
-              <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <XCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
             ) : (
-              <Minus className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <DashIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             )}
             <div className="min-w-0 flex-1 select-text">
               <span>{f.file}</span> <span className="text-xs text-muted-foreground">{f.status}</span>

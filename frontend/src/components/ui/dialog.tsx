@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
-import { X } from "lucide-react"
+import { XIcon } from "@primer/octicons-react"
 import { cn } from "@/lib/utils"
 
 const Dialog = DialogPrimitive.Root
@@ -50,7 +50,7 @@ function DialogHeader({ className, children, ...props }: React.ComponentProps<"d
         aria-label="Close"
         className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
       >
-        <X className="size-4" />
+        <XIcon className="size-4" />
       </DialogPrimitive.Close>
     </div>
   )

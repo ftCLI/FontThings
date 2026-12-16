@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Plus, Trash2, TriangleAlert } from "lucide-react"
+import { AlertIcon, PlusIcon, TrashIcon } from "@primer/octicons-react"
 import type { FontRow, MappingEntry, MappingKind, Snapshot } from "@/tools/naming/api"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -71,7 +71,7 @@ function ListLayout(props: Props & { missing: Record<MappingKind, [number, numbe
             )}
           >
             <span className="flex-1">{x.title}</span>
-            {props.missing[x.kind].length > 0 && <TriangleAlert className="size-3.5 text-attention" />}
+            {props.missing[x.kind].length > 0 && <AlertIcon className="size-3.5 text-attention" />}
             <span className="text-xs text-muted-foreground tabular-nums">{props.snap.mapping[x.kind].length}</span>
           </button>
         ))}
@@ -142,11 +142,11 @@ function MappingTable(
     <div>
       {props.missing.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-attention-border px-3 py-2 text-xs">
-          <TriangleAlert className="size-3.5 text-attention" />
+          <AlertIcon className="size-3.5 text-attention" />
           <span>Used by the fonts, without words:</span>
           {props.missing.map(([value, count]) => (
             <Button key={value} size="sm" className="h-6 px-2 text-xs" onClick={() => add(value)}>
-              <Plus className="size-3" /> {value}
+              <PlusIcon className="size-3" /> {value}
               <span className="text-muted-foreground">
                 · {count} font{count === 1 ? "" : "s"}
               </span>
@@ -218,7 +218,7 @@ function MappingTable(
                       onClick={() => remove(i)}
                       aria-label="Remove"
                     >
-                      <Trash2 className="size-3.5" />
+                      <TrashIcon className="size-3.5" />
                     </button>
                   </td>
                 )}
@@ -229,7 +229,7 @@ function MappingTable(
       </table>
       {!fixed && (
         <Button variant="invisible" className="mt-2" onClick={() => add()}>
-          <Plus /> Add
+          <PlusIcon /> Add
         </Button>
       )}
     </div>

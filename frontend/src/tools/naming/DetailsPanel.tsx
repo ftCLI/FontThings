@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { ChevronRight, TriangleAlert, X } from "lucide-react"
+import { AlertIcon, ChevronRightIcon, XIcon } from "@primer/octicons-react"
 import { api, type DetailLine, type Details, type Snapshot } from "@/tools/naming/api"
 import { Lines } from "@/tools/naming/OptionsPage"
 import { Button } from "@/components/ui/button"
@@ -50,7 +50,7 @@ export function DetailsPanel(props: { snap: Snapshot; rowId: number | null; onCl
           </div>
         </div>
         <Button variant="invisible" size="icon" className="-mr-2 size-7" onClick={props.onClose} aria-label="Close the details">
-          <X />
+          <XIcon />
         </Button>
       </div>
       {row && (
@@ -87,7 +87,7 @@ export function DetailsPanel(props: { snap: Snapshot; rowId: number | null; onCl
                     })
                   }
                 >
-                  <ChevronRight className={open ? "size-3.5 rotate-90" : "size-3.5"} />
+                  <ChevronRightIcon className={open ? "size-3.5 rotate-90" : "size-3.5"} />
                   {s.title}
                   <span className="ml-auto text-xs font-normal text-muted-foreground">
                     {changed ? `${changed} change${changed === 1 ? "" : "s"}` : "no changes"}
@@ -111,7 +111,7 @@ export function DetailsPanel(props: { snap: Snapshot; rowId: number | null; onCl
         {row &&
           details?.warnings?.map((w) => (
             <div key={w} className="mt-2 flex items-start gap-1.5 text-xs text-attention">
-              <TriangleAlert className="mt-px size-3 shrink-0" /> {w}
+              <AlertIcon className="mt-px size-3 shrink-0" /> {w}
             </div>
           ))}
       </div>
