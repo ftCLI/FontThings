@@ -102,7 +102,7 @@ export function OptionsPage(props: { snap: Snapshot; onSet: (options: Options) =
             <h2 className="text-[15px] font-semibold">{section.title}</h2>
             <p className="text-xs text-muted-foreground">{section.description}</p>
           </div>
-          <Button variant="outline" size="sm" disabled={!modified(section)} onClick={() => reset(section)}>
+          <Button disabled={!modified(section)} onClick={() => reset(section)}>
             Reset
           </Button>
         </div>

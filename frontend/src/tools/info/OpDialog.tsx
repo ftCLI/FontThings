@@ -151,9 +151,9 @@ export function OpDialog(props: {
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button>Cancel</Button>
           </DialogClose>
-          <Button onClick={run} disabled={!ready}>
+          <Button variant="primary" onClick={run} disabled={!ready}>
             {props.icon}
             {props.action}
           </Button>

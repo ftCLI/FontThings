@@ -28,10 +28,10 @@ export function FamilyNamesBanner(props: { hints: FamilyNames; onReview: () => v
           </span>
         )}
       </span>
-      <Button size="sm" variant="outline" onClick={props.onReview}>
+      <Button onClick={props.onReview}>
         Review…
       </Button>
-      <Button size="sm" variant="ghost" onClick={props.onDismiss} title="Hide until the folder is opened again">
+      <Button variant="invisible" onClick={props.onDismiss} title="Hide until the folder is opened again">
         Dismiss
       </Button>
     </div>
@@ -148,8 +148,7 @@ export function FamilyNamesDialog(props: {
                       </div>
                     </div>
                     <Button
-                      size="sm"
-                      variant="outline"
+                     
                       disabled={working}
                       onClick={() => act(() => api.acceptFamilyProposal(p.key), `“${p.word}” added to the styles mapping`, false)}
                     >
@@ -173,12 +172,13 @@ export function FamilyNamesDialog(props: {
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline" disabled={working}>
+            <Button disabled={working}>
               Close
             </Button>
           </DialogClose>
           {suggestions.length > 0 && (
             <Button
+              variant="primary"
               disabled={working || !fonts}
               onClick={() => act(() => api.applyFamilyNames([...chosen]), `Family cleaned in ${plural(fonts, "font")}`, !proposals.length)}
             >

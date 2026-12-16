@@ -83,7 +83,7 @@ function ListLayout(props: Props & { missing: Record<MappingKind, [number, numbe
             <h2 className="text-[15px] font-semibold">{k.title}</h2>
             <p className="text-xs text-muted-foreground">{k.description}</p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => props.onReset(k.kind)}>
+          <Button onClick={() => props.onReset(k.kind)}>
             Reset defaults
           </Button>
         </div>
@@ -145,7 +145,7 @@ function MappingTable(
           <TriangleAlert className="size-3.5 text-attention" />
           <span>Used by the fonts, without words:</span>
           {props.missing.map(([value, count]) => (
-            <Button key={value} variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => add(value)}>
+            <Button key={value} size="sm" className="h-6 px-2 text-xs" onClick={() => add(value)}>
               <Plus className="size-3" /> {value}
               <span className="text-muted-foreground">
                 · {count} font{count === 1 ? "" : "s"}
@@ -228,7 +228,7 @@ function MappingTable(
         </tbody>
       </table>
       {!fixed && (
-        <Button variant="ghost" size="sm" className="mt-2" onClick={() => add()}>
+        <Button variant="invisible" className="mt-2" onClick={() => add()}>
           <Plus /> Add
         </Button>
       )}

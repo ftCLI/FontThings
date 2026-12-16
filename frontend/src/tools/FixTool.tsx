@@ -152,19 +152,19 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
                 : "Checked on copies of the fonts in memory: nothing is written until you apply."}
         </span>
         {running ? (
-          <Button variant="outline" size="sm" onClick={() => call(api.fixCancel)}>
+          <Button onClick={() => call(api.fixCancel)}>
             <CircleStop className="[&_rect]:fill-current" /> Stop
           </Button>
         ) : !state.results ? (
-          <Button size="sm" disabled={!folder.fonts.length} onClick={() => call(api.fixCheck)}>
+          <Button variant="primary" disabled={!folder.fonts.length} onClick={() => call(api.fixCheck)}>
             <ListChecks /> Check {plural(folder.fonts.length, "font")}
           </Button>
         ) : unchecked ? (
-          <Button size="sm" onClick={() => call(api.fixCheck)}>
+          <Button variant="primary" onClick={() => call(api.fixCheck)}>
             <RefreshCw /> Check {plural(unchecked, "changed font")}
           </Button>
         ) : (
-          <Button variant={state.stale ? "default" : "outline"} size="sm" onClick={() => call(api.fixCheck)}>
+          <Button variant={state.stale ? "primary" : "default"} onClick={() => call(api.fixCheck)}>
             <RefreshCw /> Check again
           </Button>
         )}
@@ -202,7 +202,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         <span className="text-muted-foreground">{plural(selected.size, "fix", "fixes")} selected</span>
         <span className="text-muted-foreground">{plural(fontIds.length, "font")} will change</span>
         <div className="flex-1" />
-        <Button size="sm" disabled={running || !state.results || !selected.size || !fontIds.length} onClick={() => setApplyOpen(true)}>
+        <Button variant="primary" disabled={running || !state.results || !selected.size || !fontIds.length} onClick={() => setApplyOpen(true)}>
           <Wrench /> Apply {plural(selected.size, "fix", "fixes")} to {plural(fontIds.length, "font")}…
         </Button>
       </footer>
@@ -457,7 +457,7 @@ function ApplyDialog(props: {
           <div className={cn("ml-6.5 flex gap-2", !copies && "opacity-50")}>
             <Input className="h-8 font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
             {!isBrowserMode() && (
-              <Button variant="outline" size="sm" disabled={!copies} onClick={browse}>
+              <Button disabled={!copies} onClick={browse}>
                 Browse…
               </Button>
             )}
@@ -466,9 +466,9 @@ function ApplyDialog(props: {
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button>Cancel</Button>
           </DialogClose>
-          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, save)}>
+          <Button variant="primary" disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, save)}>
             Apply
           </Button>
         </DialogFooter>

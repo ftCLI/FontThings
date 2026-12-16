@@ -254,7 +254,7 @@ export function InfoTool(props: {
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file or family" className="h-8 pl-8" />
           </div>
-          <Button variant={grouped ? "selected" : "outline"} size="sm" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+          <Button variant={grouped ? "selected" : "default"} aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
             Group by family
           </Button>
           {state.groups.length > 1 && (
@@ -281,7 +281,7 @@ export function InfoTool(props: {
           {state.recalcs.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={running}>
+                <Button disabled={running}>
                   <RefreshCw /> Recalculate <ChevronDown className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -299,8 +299,6 @@ export function InfoTool(props: {
             </DropdownMenu>
           )}
           <Button
-            variant="outline"
-            size="sm"
             disabled={running || !state.pending}
             onClick={() => call(() => api.infoReset(tab, ids.length ? ids : null))}
             title={ids.length ? "Drop the edits of the selected fonts" : "Drop all the edits"}
@@ -318,7 +316,7 @@ export function InfoTool(props: {
           <span className="shrink-0 text-muted-foreground tabular-nums">
             {state.job.done} of {plural(state.job.total, "font")}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => call(() => api.infoCancel(tab))}>
+          <Button variant="invisible" onClick={() => call(() => api.infoCancel(tab))}>
             <CircleStop className="[&_rect]:fill-current" /> Stop
           </Button>
         </div>
@@ -376,7 +374,7 @@ export function InfoTool(props: {
           {changedCells ? `${plural(changedCells, names ? "name" : "value")} changed in ${plural(changedFonts, "font")}` : state.edited ? "No changes in this table" : "No changes"}
         </span>
         <div className="flex-1" />
-        <Button disabled={running || !state.edited} onClick={() => setWriteOpen(true)}>
+        <Button variant="primary" disabled={running || !state.edited} onClick={() => setWriteOpen(true)}>
           Write {plural(state.edited, "changed font")}…
         </Button>
       </footer>
@@ -890,14 +888,14 @@ function CommandButtons(props: { menus: NonNullable<InfoState["menus"]>; count: 
   return (
     <>
       {find && (
-        <Button variant="outline" size="sm" disabled={props.running} onClick={() => props.onRun(find)}>
+        <Button disabled={props.running} onClick={() => props.onRun(find)}>
           <Replace /> Find and replace…
         </Button>
       )}
       {props.menus.delete.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" disabled={props.running}>
+            <Button disabled={props.running}>
               <Trash2 /> Delete <ChevronDown className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -913,7 +911,7 @@ function CommandButtons(props: { menus: NonNullable<InfoState["menus"]>; count: 
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <Button variant="outline" size="sm" disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last command, of this tab or of the name tab">
+      <Button disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last command, of this tab or of the name tab">
         <Undo /> Undo
       </Button>
     </>
@@ -947,18 +945,18 @@ function NamesToolbar(props: {
         <Input value={props.filter} onChange={(e) => props.setFilter(e.target.value)} placeholder="Filter by file or family" className="h-8 pl-8" />
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-2">
-        <Button variant="outline" size="sm" disabled={props.running} onClick={() => props.onRun(others("name.set-name"))}>
+        <Button disabled={props.running} onClick={() => props.onRun(others("name.set-name"))}>
           <Plus /> Add name…
         </Button>
-        <Button variant="outline" size="sm" disabled={props.running} onClick={() => props.onRun(others("name.find-replace"))}>
+        <Button disabled={props.running} onClick={() => props.onRun(others("name.find-replace"))}>
           <Replace /> Find and replace…
         </Button>
-        <Button variant="outline" size="sm" disabled={props.running} onClick={() => props.onRun(others("name.strip-names"))} title="Remove the spaces at the start and end of the names">
+        <Button disabled={props.running} onClick={() => props.onRun(others("name.strip-names"))} title="Remove the spaces at the start and end of the names">
           Strip spaces
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" disabled={props.running}>
+            <Button disabled={props.running}>
               <Trash2 /> Delete <ChevronDown className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -974,7 +972,7 @@ function NamesToolbar(props: {
         </DropdownMenu>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" disabled={props.running}>
+            <Button disabled={props.running}>
               <Hammer /> Build <ChevronDown className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -990,10 +988,10 @@ function NamesToolbar(props: {
         </DropdownMenu>
       </div>
       <div className="flex-1" />
-      <Button variant="outline" size="sm" disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last command, of this tab or of the CFF one">
+      <Button disabled={props.running || !props.undo} onClick={props.onUndo} title="Take back the last command, of this tab or of the CFF one">
         <Undo /> Undo
       </Button>
-      <Button variant="outline" size="sm" disabled={props.running || !props.pending} onClick={props.onReset} title={props.count ? "Drop the edits of the checked fonts" : "Drop all the edits"}>
+      <Button disabled={props.running || !props.pending} onClick={props.onReset} title={props.count ? "Drop the edits of the checked fonts" : "Drop all the edits"}>
         <Undo2 /> Reset
       </Button>
     </div>
@@ -1045,7 +1043,7 @@ function WriteDialog(props: {
           <div className={cn("ml-6.5 flex gap-2", !copies && "opacity-50")}>
             <Input className="h-8 font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
             {!isBrowserMode() && (
-              <Button variant="outline" size="sm" disabled={!copies} onClick={browse}>
+              <Button disabled={!copies} onClick={browse}>
                 Browse…
               </Button>
             )}
@@ -1054,9 +1052,9 @@ function WriteDialog(props: {
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button>Cancel</Button>
           </DialogClose>
-          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onWrite(copies ? outputDir.trim() : null, save)}>
+          <Button variant="primary" disabled={copies && !outputDir.trim()} onClick={() => props.onWrite(copies ? outputDir.trim() : null, save)}>
             Write
           </Button>
         </DialogFooter>
