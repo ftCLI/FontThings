@@ -35,6 +35,8 @@ import { DetailsPanel } from "@/tools/naming/DetailsPanel"
 import { FamilyNamesBanner, FamilyNamesDialog } from "@/tools/naming/FamilyNamesDialog"
 import { cn } from "@/lib/utils"
 import { Badge, Counter } from "@/components/ui/badge"
+import { ToggleSwitch } from "@/components/ui/toggle-switch"
+import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -496,7 +498,7 @@ export function NamingTool(props: {
     <div className="relative flex h-full flex-col">
       {props.nav &&
         createPortal(
-        <nav className="ml-3 flex shrink-0 gap-5 self-stretch whitespace-nowrap" aria-label="Naming pages">
+        <UnderlineNav className="ml-1" aria-label="Naming pages">
           {(
             [
               ["fonts", "Fonts", snap.rows.length],
@@ -504,25 +506,11 @@ export function NamingTool(props: {
               ["options", "Naming options", null],
             ] as const
           ).map(([id, title, count]) => (
-            <button
-              key={id}
-              onClick={() => setPage(id)}
-              className={cn(
-                "-mb-px flex items-center gap-1.5 border-b-2 pb-0.5 outline-none hover:text-foreground focus-visible:text-foreground",
-                page === id ? "border-tab font-medium text-foreground" : "border-transparent text-muted-foreground",
-              )}
-            >
-              {/* The medium weight of the open page is reserved, so the tabs never move. */}
-              <span className="grid">
-                <span className="invisible col-start-1 row-start-1 font-medium" aria-hidden>
-                  {title}
-                </span>
-                <span className="col-start-1 row-start-1">{title}</span>
-              </span>
-              {count !== null && <Counter>{count}</Counter>}
-            </button>
+            <UnderlineNavItem key={id} current={page === id} onClick={() => setPage(id)} counter={count !== null && <Counter>{count}</Counter>}>
+              {title}
+            </UnderlineNavItem>
           ))}
-        </nav>,
+        </UnderlineNav>,
           props.nav,
         )}
 
@@ -570,18 +558,19 @@ export function NamingTool(props: {
                 className="pl-8"
               />
             </div>
-            <Button variant={onlyChanged ? "selected" : "default"} onClick={() => setOnlyChanged((v) => !v)}>
+            <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
               Only changed
-            </Button>
-            <Button
-              variant={grouped ? "selected" : "default"}
-              onClick={() => {
-                setSortBy({ id: grouped ? "family" : "file", desc: false })
-                setGrouped(!grouped)
+            </ToggleSwitch>
+            <ToggleSwitch
+              className="ml-2"
+              checked={grouped}
+              onCheckedChange={(on) => {
+                setSortBy({ id: on ? "file" : "family", desc: false })
+                setGrouped(on)
               }}
             >
               Group by family
-            </Button>
+            </ToggleSwitch>
             <div className="flex-1" />
             {/* The selected fonts, or every font shown when none is selected. */}
             <DropdownMenu>

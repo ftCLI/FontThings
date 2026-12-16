@@ -25,6 +25,10 @@ and copy its sizes, colors and states. Don't invent new styles.
     is on (pressed fill, normal border). Sizes: `default` = Primer's
     medium (32 px, 14 px text), `sm` = small (28 px, 12 px), `lg` = large.
   - `.segmented` in `index.css` = SegmentedControl.
+  - ToggleSwitch = ToggleSwitch (small, label on the left): for an
+    option that is on or off and applies at once (Only changed, Group
+    by family). A Button `selected` stays for toggles that open a
+    panel (Details).
   - Checkbox = Checkbox, Radio = Radio (never the system's radio),
     Input = TextInput, Select = Select (never a bare `<select>`).
   - Badge = Label (small, 20 px; variants `default`, `secondary`,
@@ -36,7 +40,11 @@ and copy its sizes, colors and states. Don't invent new styles.
     A confirmation puts its text in DialogMessage, in the body.
   - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
     text, `variant="danger"` for what deletes (red only when
-    highlighted). The sidebar = NavList, tool tabs = UnderlineNav.
+    highlighted).
+  - The sidebar = NavList: the current tool has the `nav-selected` fill,
+    semibold text and a 4 px blue bar; section titles 12 px semibold.
+  - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the tool tabs
+    in the header: 32 px tabs, 14 px text, grey fill on hover.
 - Sizes: controls 32 px, radius 6, dialogs 12. Body text 13 px, small
   text 12 px; buttons and segmented controls 14 px, as in Primer.
 - Focus: a 2 px solid outline in `ring`: inside buttons and text

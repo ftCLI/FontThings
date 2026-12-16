@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { createPortal } from "react-dom"
 import { Check, ChevronDown, CircleStop, Hammer, Plus, RefreshCw, Replace, Search, Trash2, TriangleAlert, Undo, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { ToggleSwitch } from "@/components/ui/toggle-switch"
+import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -141,23 +143,20 @@ export function InfoTool(props: {
     props.nav &&
     state &&
     createPortal(
-      <nav className="ml-3 flex shrink-0 gap-5 self-stretch whitespace-nowrap" aria-label="Font info tables">
+      <UnderlineNav className="ml-1" aria-label="Font info tables">
         {state.tabs.map((t) => (
-          <button
+          <UnderlineNavItem
             key={t.id}
+            current={tab === t.id}
             onClick={() => {
               setEditing(null)
               setTab(t.id)
             }}
-            className={cn(
-              "-mb-px flex items-center border-b-2 pb-0.5 outline-none hover:text-foreground focus-visible:text-foreground",
-              tab === t.id ? "border-tab font-medium text-foreground" : "border-transparent text-muted-foreground",
-            )}
           >
             {t.id}
-          </button>
+          </UnderlineNavItem>
         ))}
-      </nav>,
+      </UnderlineNav>,
       props.nav,
     )
 
@@ -255,9 +254,9 @@ export function InfoTool(props: {
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file or family" className="pl-8" />
           </div>
-          <Button variant={grouped ? "selected" : "default"} aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+          <ToggleSwitch className="ml-2" checked={grouped} onCheckedChange={setGrouped}>
             Group by family
-          </Button>
+          </ToggleSwitch>
           {state.groups.length > 1 && (
             <div className="ml-2 flex shrink-0 items-center gap-2">
               <span className="text-muted-foreground">Show</span>

@@ -235,7 +235,8 @@ function Sidebar(props: {
   onLog: () => void
 }) {
   const { collapsed } = props
-  const item = "flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+  const item =
+    "flex h-8 w-full items-center gap-2 rounded-md px-2 outline-none hover:bg-accent active:bg-invisible-active focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:text-muted-foreground"
   return (
     <nav className={cn("flex shrink-0 flex-col border-r bg-background", collapsed ? "w-[52px]" : "w-[208px]")} aria-label="Tools">
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
@@ -244,7 +245,7 @@ function Sidebar(props: {
             {collapsed ? (
               <div className="mx-2 mb-1.5 border-t first:hidden" />
             ) : (
-              <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{s.title}</div>
+              <div className="px-2 py-1.5 text-xs leading-[18px] font-semibold text-muted-foreground">{s.title}</div>
             )}
             {s.tools.map((t) => (
               <button
@@ -252,9 +253,9 @@ function Sidebar(props: {
                 onClick={() => props.onPick(t.id)}
                 title={collapsed ? t.title : undefined}
                 aria-current={props.current === t.id ? "page" : undefined}
-                className={cn(item, collapsed && "justify-center px-0", "relative", props.current === t.id && "bg-accent font-medium")}
+                className={cn(item, collapsed && "justify-center px-0", "relative", props.current === t.id && "bg-nav-selected font-semibold hover:bg-accent")}
               >
-                {props.current === t.id && <span className="absolute top-1.5 bottom-1.5 -left-2 w-[3px] rounded-r bg-tab" />}
+                {props.current === t.id && <span className="absolute top-1 bottom-1 -left-2 w-1 rounded-md bg-primary" />}
                 <t.icon className="size-4 shrink-0" strokeWidth={1.75} />
                 {!collapsed && <span className="flex-1 truncate text-left">{t.title}</span>}
                 {!!props.badges[t.id] &&

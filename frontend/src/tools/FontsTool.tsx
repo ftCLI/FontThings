@@ -15,6 +15,7 @@ import {
 } from "@tanstack/react-table"
 import { ArrowDown, ArrowUp, PanelRight, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Input } from "@/components/ui/input"
 import { api, type Details, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -125,9 +126,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file, family, style or format" className="pl-8" />
         </div>
-        <Button variant={grouped ? "selected" : "default"} aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+        <ToggleSwitch className="ml-2" checked={grouped} onCheckedChange={setGrouped}>
           Group by family
-        </Button>
+        </ToggleSwitch>
         <div className="flex-1" />
         <Button disabled={props.busy} onClick={props.onReload} title="Read the fonts of the folder again">
           <RefreshCw /> Reload
