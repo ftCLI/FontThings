@@ -595,19 +595,26 @@ class NamingApi:
         return {"progress": self._progress}
 
     def write(
-        self, output_dir: str | None = None, ids: list[int] | None = None, stamp: bool = False
+        self,
+        output_dir: str | None = None,
+        ids: list[int] | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
     ) -> Json:
         """
         Save the project, then write the checked rows to their fonts (over the originals, or as
         copies in ``output_dir``); with ``ids``, only the checked rows among them. A font that
-        would not change is left as it is. With ``stamp``, the written fonts get the current time
-        as ``head.modified``.
+        would not change is left as it is. With ``reorder_tables``, the tables are saved in the
+        order the OpenType specification recommends; with ``stamp``, the written fonts get the
+        current time as ``head.modified``.
         """
         self.save()
         with self._lock:
             state = self._require()
             options = SaveOptions(
-                output_dir=Path(output_dir).expanduser() if output_dir else None, overwrite=True
+                output_dir=Path(output_dir).expanduser() if output_dir else None,
+                overwrite=True,
+                reorder_tables=reorder_tables,
             )
             keep = [row.selected for row in state.rows]
             if ids is not None:

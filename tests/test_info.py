@@ -1,10 +1,13 @@
 import time
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.sfnt import SFNTReader
+from fontTools.ttLib.ttFont import reorderFontTables
 
 from font_things import info
 from font_things.api import Api
@@ -88,10 +91,38 @@ def test_the_modified_date_is_updated_on_request(fonts_folder: Path) -> None:
     _wait(app)
     assert modified("SourceSans3-Regular.otf") == before[0]
     app.info_edit("OS/2", [SOURCE_REGULAR, SOURCE_IT], "os2.weight", 420)
-    app.info_write("OS/2", None, True)
+    app.info_write("OS/2", None, stamp=True)
     _wait(app)
     assert modified("SourceSans3-Regular.otf") > before[0]
     assert modified("SourceSans3-It.otf") > before[1]
+
+
+def _table_order(path: Path) -> list[str]:
+    with path.open("rb") as f:
+        reader = SFNTReader(f)
+        return [tag for tag, entry in sorted(reader.tables.items(), key=lambda t: t[1].offset)]
+
+
+def test_the_tables_are_ordered_on_request(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    recommended = _table_order(path)
+    # The same font with its tables stored by tag.
+    with path.open("rb") as f:
+        data = BytesIO(f.read())
+    with path.open("wb") as f:
+        reorderFontTables(data, f, sorted(recommended))
+    by_tag = _table_order(path)
+    assert by_tag != recommended
+
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.weight", 410)
+    app.info_write("OS/2", None, False)
+    _wait(app)
+    assert _table_order(path) == by_tag
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.weight", 420)
+    app.info_write("OS/2")
+    _wait(app)
+    assert _table_order(path) == recommended
 
 
 def test_an_edit_waits_and_shows_the_values_after_writing(fonts_folder: Path) -> None:

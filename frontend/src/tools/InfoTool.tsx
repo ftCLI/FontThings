@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import { Check, ChevronDown, Hammer, Plus, RefreshCw, Replace, Search, Square, Trash2, TriangleAlert, Undo, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { StampOption, useStampModified } from "@/components/stamp-option"
+import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -406,9 +406,9 @@ export function InfoTool(props: {
         onOpenChange={setWriteOpen}
         folder={folder}
         count={state.edited}
-        onWrite={(outputDir, stamp) => {
+        onWrite={(outputDir, save) => {
           setWriteOpen(false)
-          call(() => api.infoWrite(tab, outputDir, stamp))
+          call(() => api.infoWrite(tab, outputDir, save.reorderTables, save.stamp))
         }}
         onError={(m) => setToast({ text: m, error: true })}
       />
@@ -1006,12 +1006,12 @@ function WriteDialog(props: {
   onOpenChange: (open: boolean) => void
   folder: Folder
   count: number
-  onWrite: (outputDir: string | null, stamp: boolean) => void
+  onWrite: (outputDir: string | null, save: SaveChoices) => void
   onError: (message: string) => void
 }) {
   const [copies, setCopies] = useState(false)
   const [outputDir, setOutputDir] = useState("")
-  const [stamp, setStamp] = useStampModified()
+  const [save, setSave] = useSaveChoices()
   useEffect(() => {
     if (props.open) setOutputDir((d) => d || joinPath(props.folder.path, "edited"))
   }, [props.open, props.folder.path])
@@ -1050,13 +1050,13 @@ function WriteDialog(props: {
               </Button>
             )}
           </div>
-          <StampOption className="border-t pt-3" checked={stamp} onChange={setStamp} />
+          <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
         </div>
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onWrite(copies ? outputDir.trim() : null, stamp)}>
+          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onWrite(copies ? outputDir.trim() : null, save)}>
             Write
           </Button>
         </DialogFooter>

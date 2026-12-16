@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { StampOption, useStampModified } from "@/components/stamp-option"
+import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 
 const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
 
@@ -21,11 +21,11 @@ export function WriteDialog(props: {
   /** The selected rows, and how many of them would be written (checked and changed). */
   selectedIds: number[]
   selectedCount: number
-  onWrite: (outputDir: string | null, ids: number[] | null, stamp: boolean) => void
+  onWrite: (outputDir: string | null, ids: number[] | null, save: SaveChoices) => void
   onError: (message: string) => void
 }) {
   const [copies, setCopies] = useState(false)
-  const [stamp, setStamp] = useStampModified()
+  const [save, setSave] = useSaveChoices()
   const [onlySelected, setOnlySelected] = useState(false)
   const selection = onlySelected && props.selectedIds.length > 0
   const count = selection ? props.selectedCount : props.count
@@ -45,7 +45,7 @@ export function WriteDialog(props: {
   }
   const write = () => {
     props.onOpenChange(false)
-    props.onWrite(copies ? folder.trim() : null, selection ? props.selectedIds : null, stamp)
+    props.onWrite(copies ? folder.trim() : null, selection ? props.selectedIds : null, save)
   }
 
   return (
@@ -87,7 +87,7 @@ export function WriteDialog(props: {
               </Button>
             )}
           </div>
-          <StampOption className="border-t pt-3" checked={stamp} onChange={setStamp} />
+          <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
         </div>
         <DialogFooter>
           <DialogClose asChild>

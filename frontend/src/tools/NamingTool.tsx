@@ -15,6 +15,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table"
 import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, PanelRight, RefreshCw, RotateCcw, Undo2, Search, TriangleAlert, X } from "lucide-react"
+import type { SaveChoices } from "@/components/save-options"
 import type { Folder } from "@/lib/api"
 import {
   api,
@@ -232,10 +233,10 @@ export function NamingTool(props: {
   const [revertOpen, setRevertOpen] = useState(false)
   const showError = (e: unknown) => setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
 
-  const write = async (outputDir: string | null, ids: number[] | null, count: number, stamp: boolean) => {
+  const write = async (outputDir: string | null, ids: number[] | null, count: number, save: SaveChoices) => {
     setWriting({ done: 0, total: count, file: "", started: false })
     try {
-      const { report, snapshot } = await api.write(outputDir, ids, stamp)
+      const { report, snapshot } = await api.write(outputDir, ids, save.reorderTables, save.stamp)
       setSnap(snapshot)
       props.onChanged()
       // The report of each font is in the log: here only how it went.
@@ -799,8 +800,8 @@ export function NamingTool(props: {
         count={toWrite}
         selectedIds={selectedIds}
         selectedCount={snap.rows.filter((r) => selectedIds.includes(r.id) && r.checked && r.changed).length}
-        onWrite={(outputDir, ids, stamp) =>
-          write(outputDir, ids, ids ? snap.rows.filter((r) => ids.includes(r.id) && r.checked && r.changed).length : toWrite, stamp)
+        onWrite={(outputDir, ids, save) =>
+          write(outputDir, ids, ids ? snap.rows.filter((r) => ids.includes(r.id) && r.checked && r.changed).length : toWrite, save)
         }
         onError={showError}
       />

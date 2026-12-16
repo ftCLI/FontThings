@@ -3,7 +3,7 @@ import { CircleCheck, CircleX, Minus, RefreshCw, Square, TriangleAlert, Wrench }
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { StampOption, useStampModified } from "@/components/stamp-option"
+import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { api, isBrowserMode, type Fix, type FixParam, type FixReport, type FixResult, type FixState, type Folder } from "@/lib/api"
@@ -199,10 +199,10 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         folder={folder}
         fixes={fixes.filter((f) => selected.has(f.id))}
         fontCount={fontIds.length}
-        onApply={(outputDir, reorder, stamp) => {
+        onApply={(outputDir, save) => {
           setApplyOpen(false)
           // Fixes in the order of the list.
-          call(() => api.fixApply(fixes.filter((f) => selected.has(f.id)).map((f) => f.id), fontIds, outputDir, reorder, stamp))
+          call(() => api.fixApply(fixes.filter((f) => selected.has(f.id)).map((f) => f.id), fontIds, outputDir, save.reorderTables, save.stamp))
         }}
         onError={onError}
       />
@@ -402,13 +402,12 @@ function ApplyDialog(props: {
   folder: Folder
   fixes: Fix[]
   fontCount: number
-  onApply: (outputDir: string | null, reorderTables: boolean, stamp: boolean) => void
+  onApply: (outputDir: string | null, save: SaveChoices) => void
   onError: (message: string) => void
 }) {
   const [copies, setCopies] = useState(false)
   const [outputDir, setOutputDir] = useState("")
-  const [reorder, setReorder] = useState(true)
-  const [stamp, setStamp] = useStampModified()
+  const [save, setSave] = useSaveChoices()
   useEffect(() => {
     if (props.open) setOutputDir((d) => d || joinPath(props.folder.path, "fixed"))
   }, [props.open, props.folder.path])
@@ -449,17 +448,13 @@ function ApplyDialog(props: {
               </Button>
             )}
           </div>
-          <label className="flex items-center gap-2.5 border-t pt-3">
-            <Checkbox checked={reorder} onCheckedChange={(v) => setReorder(v === true)} />
-            Sort the tables by tag (as ftcli does by default)
-          </label>
-          <StampOption checked={stamp} onChange={setStamp} />
+          <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
         </div>
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, reorder, stamp)}>
+          <Button disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, save)}>
             Apply
           </Button>
         </DialogFooter>

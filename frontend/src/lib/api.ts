@@ -244,7 +244,8 @@ export const api = {
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),
-  infoWrite: (tab: string, outputDir: string | null, stamp: boolean) => call<InfoState>("info_write", tab, outputDir, stamp),
+  infoWrite: (tab: string, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
+    call<InfoState>("info_write", tab, outputDir, reorderTables, stamp),
   infoCancel: (tab: string) => call<InfoState>("info_cancel", tab),
   clearLog: () => call<Snapshot>("clear_log"),
 }

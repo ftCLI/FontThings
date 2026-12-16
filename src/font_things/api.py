@@ -362,6 +362,7 @@ class Api:
         naming: NamingApi,
         output_dir: str | None = None,
         ids: list[int] | None = None,
+        reorder_tables: bool = True,
         stamp: bool = False,
     ) -> Json:
         with self._lock:
@@ -369,7 +370,7 @@ class Api:
             if self._fix_job is not None and not self._fix_job.finished:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             self._check_info_idle()
-        result = naming.write(output_dir, ids, stamp)
+        result = naming.write(output_dir, ids, reorder_tables, stamp)
         report = result["report"]
         saved = [f for f in report["fonts"] if f["status"] == "saved"]
         changed: dict[int, FontFile] = {}
@@ -611,11 +612,18 @@ class Api:
                 self._info_changed(i)
         return self.info_state(tab)
 
-    def info_write(self, tab: str, output_dir: str | None = None, stamp: bool = False) -> Json:
+    def info_write(
+        self,
+        tab: str,
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
         """
         Write the edits to the fonts, in a thread: over the originals, or in ``output_dir``
         (keeping the subfolders). A font that the edits would not change is not saved. With
-        ``stamp``, the saved fonts get the current time as ``head.modified``.
+        ``reorder_tables``, the tables are saved in the order the OpenType specification
+        recommends; with ``stamp``, the saved fonts get the current time as ``head.modified``.
         """
         with self._lock:
             ws = self._require()
@@ -642,7 +650,7 @@ class Api:
                 out = Path(output_dir).expanduser() if output_dir else None
                 if out is not None:
                     out = out / Path(entry.file).parent
-                options = SaveOptions(output_dir=out, overwrite=True)
+                options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
                 return {
                     "id": font_id,
                     "file": entry.file,
