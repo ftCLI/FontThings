@@ -51,8 +51,6 @@ class Column:
     set_only: bool = False
     #: A flag shown as a letter, in a group of kind ``flags`` or ``menu``.
     letter: str = ""
-    #: A flag that is rarely set: shown after the others, past a divider.
-    rare: bool = False
     #: The width of the column in pixels; 0: by its kind.
     width: int = 0
 
@@ -140,18 +138,17 @@ def _flag(name: str) -> Callable[[Font], Value]:
     return lambda f: bool(getattr(f.t_os_2.fs_selection, name))
 
 
-def _fs(name: str, param: str, bit: int, letter: str, attr: str = "", rare: bool = False) -> Column:
+def _fs(name: str, param: str, bit: int, letter: str) -> Column:
     """A flag of ``OS/2.fsSelection``, shown as a letter."""
     return Column(
         f"os2.{param.replace('_', '-')}",
         name,
         f"fsSelection bit {bit}",
         "flag",
-        _flag(attr or param),
+        _flag(param),
         "os2.fsselection",
         param,
         letter=letter,
-        rare=rare,
     )
 
 
@@ -251,10 +248,9 @@ OS2_GROUPS = (
             _fs("Oblique", "oblique", 9, "O"),
             replace(_fs("WWS", "wws_consistent", 8, "W"), key="os2.wws"),
             replace(_fs("Use typo metrics", "use_typo_metrics", 7, "T"), key="os2.typo-metrics"),
-            _fs("Underscore", "underscore", 1, "U", rare=True),
-            _fs("Negative", "negative", 2, "N", rare=True),
-            _fs("Outline", "outline", 3, "L", attr="outlined", rare=True),
-            _fs("Strikeout", "strikeout", 4, "S", rare=True),
+            # Bits 1-4 (underscore, negative, outlined, strikeout) are not shown, as the bits 2-6
+            # of macStyle in the head tab: legacy styles that the applications of today ignore.
+            # ``ftcli os2 fsselection`` still sets them.
         ),
     ),
     Group(
@@ -776,7 +772,6 @@ def column_json(column: Column) -> Json:
         "name": column.name,
         "field": column.field,
         "letter": column.letter,
-        "rare": column.rare,
         "kind": column.kind,
         "width": column.width,
         "editable": op is not None,
@@ -1084,13 +1079,14 @@ def recalc(
         font.close()
 
 
-def write_font(path: Path, edits: FontEdits, options: SaveOptions) -> Json:
+def write_font(path: Path, edits: FontEdits, options: SaveOptions, stamp: bool = False) -> Json:
     """
     Run the operations of the edits on a font and save it once, if they changed it. An operation
-    that fails leaves the font unsaved.
+    that fails leaves the font unsaved. With ``stamp``, the saved font gets the current time as
+    ``head.modified`` (``ftcli -rts``).
     """
     try:
-        font = Font(path)
+        font = Font(path, recalc_timestamp=stamp)
     except Exception as e:  # noqa: BLE001
         return {"status": "failed", "messages": [f"The font can't be read: {e}"], "out_file": ""}
     messages: list[str] = []

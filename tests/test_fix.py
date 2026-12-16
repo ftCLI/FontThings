@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.operations import OperationError
 
@@ -89,6 +90,15 @@ def test_apply_fixes(variable_folder: Path, tmp_path: Path) -> None:
     assert saved["status"] == "saved" and Path(saved["out_file"]) == font
     again = apply_fixes(font, fixes, params, SaveOptions(overwrite=True))
     assert again["status"] == "unchanged"
+
+
+def test_apply_fixes_updates_the_modified_date_on_request(variable_folder: Path) -> None:
+    params = bind_params({})
+    font = variable_folder / "TestVF.ttf"
+    before = TTFont(font)["head"].modified
+    saved = apply_fixes(font, ["fix.fs-selection"], params, SaveOptions(overwrite=True), True)
+    assert saved["status"] == "saved"
+    assert TTFont(font)["head"].modified > before
 
 
 def test_apply_failures(variable_folder: Path) -> None:

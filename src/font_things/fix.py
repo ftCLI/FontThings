@@ -193,15 +193,18 @@ def check_font(path: Path, params: Params) -> dict[str, Json]:
     return report
 
 
-def apply_fixes(path: Path, fixes: list[str], params: Params, options: SaveOptions) -> Json:
+def apply_fixes(
+    path: Path, fixes: list[str], params: Params, options: SaveOptions, stamp: bool = False
+) -> Json:
     """
     Run the fixes in order on a font and save it once, if one of them changed it. A fix that does
-    not apply to the font is skipped; a fix that fails leaves the font unsaved.
+    not apply to the font is skipped; a fix that fails leaves the font unsaved. With ``stamp``, the
+    saved font gets the current time as ``head.modified`` (``ftcli -rts``).
     """
     ops = {op.id: op for op in fix_operations()}
     messages: list[str] = []
     try:
-        font = Font(path)
+        font = Font(path, recalc_timestamp=stamp)
     except Exception as e:  # noqa: BLE001
         return {"status": "failed", "messages": [f"The font can't be read: {e}"], "out_file": ""}
     try:

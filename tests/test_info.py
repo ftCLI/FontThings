@@ -1,10 +1,13 @@
 import time
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.sfnt import SFNTReader
+from fontTools.ttLib.ttFont import reorderFontTables
 
 from font_things import info
 from font_things.api import Api
@@ -69,15 +72,57 @@ def test_each_column_is_in_one_group(fonts_folder: Path) -> None:
             assert all(letters) and len(set(letters)) == len(letters)
 
 
-def test_the_rare_fsselection_flags_are_edited_and_written(fonts_folder: Path) -> None:
+def test_the_legacy_fsselection_flags_are_not_shown(fonts_folder: Path) -> None:
+    # Bits 1-4 (underscore, negative, outlined, strikeout), as the bits 2-6 of macStyle in head.
+    state = _open(fonts_folder).info_state("OS/2")
+    group = next(g for g in state["groups"] if g["id"] == "fsselection")
+    letters = [c["letter"] for c in state["columns"] if c["key"] in group["columns"]]
+    assert letters == ["I", "B", "R", "O", "W", "T"]
+
+
+def test_the_modified_date_is_updated_on_request(fonts_folder: Path) -> None:
+    def modified(name: str) -> int:
+        return int(TTFont(fonts_folder / name)["head"].modified)
+
     app = _open(fonts_folder)
-    state = app.info_edit("OS/2", [SOURCE_REGULAR], "os2.strikeout", True)
-    row = _rows(state)[SOURCE_REGULAR]
-    assert (row["values"]["os2.strikeout"], row["after"]["os2.strikeout"]) == (False, True)
+    before = modified("SourceSans3-Regular.otf"), modified("SourceSans3-It.otf")
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.weight", 410)
     app.info_write("OS/2")
     _wait(app)
-    font = TTFont(fonts_folder / "SourceSans3-Regular.otf")
-    assert font["OS/2"].fsSelection & (1 << 4)
+    assert modified("SourceSans3-Regular.otf") == before[0]
+    app.info_edit("OS/2", [SOURCE_REGULAR, SOURCE_IT], "os2.weight", 420)
+    app.info_write("OS/2", None, stamp=True)
+    _wait(app)
+    assert modified("SourceSans3-Regular.otf") > before[0]
+    assert modified("SourceSans3-It.otf") > before[1]
+
+
+def _table_order(path: Path) -> list[str]:
+    with path.open("rb") as f:
+        reader = SFNTReader(f)
+        return [tag for tag, entry in sorted(reader.tables.items(), key=lambda t: t[1].offset)]
+
+
+def test_the_tables_are_ordered_on_request(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    recommended = _table_order(path)
+    # The same font with its tables stored by tag.
+    with path.open("rb") as f:
+        data = BytesIO(f.read())
+    with path.open("wb") as f:
+        reorderFontTables(data, f, sorted(recommended))
+    by_tag = _table_order(path)
+    assert by_tag != recommended
+
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.weight", 410)
+    app.info_write("OS/2", None, False)
+    _wait(app)
+    assert _table_order(path) == by_tag
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.weight", 420)
+    app.info_write("OS/2")
+    _wait(app)
+    assert _table_order(path) == recommended
 
 
 def test_an_edit_waits_and_shows_the_values_after_writing(fonts_folder: Path) -> None:

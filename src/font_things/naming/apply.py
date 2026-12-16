@@ -44,12 +44,14 @@ def apply_rows(
     state: ProjectState,
     save_options: SaveOptions,
     on_progress: Callable[[int, int, Path], None] | None = None,
+    stamp: bool = False,
 ) -> ApplyReport:
     """
     Write the checked rows to their fonts with the project's options; a font is saved only if
     it changed. With an output folder, the copies keep the subfolder of the font under the
     fonts folder, so that fonts with the same file name in different subfolders do not
-    overwrite each other.
+    overwrite each other. With ``stamp``, the saved fonts get the current time as
+    ``head.modified`` (``ftcli -rts``).
 
     :raises CollisionError: If two checked rows would get the same names (nothing is written).
     """
@@ -78,7 +80,7 @@ def apply_rows(
             if on_progress is not None:
                 on_progress(done, total, file)
             try:
-                font = Font(file)
+                font = Font(file, recalc_timestamp=stamp)
             except Exception as e:  # noqa: BLE001 - reported, the other fonts go on
                 report.fonts.append(FontReport(file=file, status=FontStatus.FAILED, error=str(e)))
                 continue

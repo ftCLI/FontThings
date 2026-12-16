@@ -72,8 +72,6 @@ export type InfoColumn = {
   field: string
   /** A flag shown as a letter. */
   letter: string
-  /** A flag that is rarely set: after a divider. */
-  rare: boolean
   /** ``text``: a short code (the vendor ID); ``string``: a name, in a wider column. */
   kind: "int" | "float" | "text" | "string" | "flag" | "choice"
   /** The width of the column in pixels; 0: by its kind. */
@@ -237,8 +235,8 @@ export const api = {
   fixSetParam: (fix: string, name: string, value: unknown) => call<FixState>("fix_set_param", fix, name, value),
   fixResetParams: () => call<FixState>("fix_reset_params"),
   fixCheck: () => call<FixState>("fix_check"),
-  fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean) =>
-    call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables),
+  fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
+    call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
   fixCancel: () => call<FixState>("fix_cancel"),
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
@@ -246,7 +244,8 @@ export const api = {
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),
-  infoWrite: (tab: string, outputDir: string | null) => call<InfoState>("info_write", tab, outputDir),
+  infoWrite: (tab: string, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
+    call<InfoState>("info_write", tab, outputDir, reorderTables, stamp),
   infoCancel: (tab: string) => call<InfoState>("info_cancel", tab),
   clearLog: () => call<Snapshot>("clear_log"),
 }
