@@ -94,14 +94,14 @@ export default function App() {
               <span className="truncate">{folder.name}</span>
               <span className="shrink-0 text-muted-foreground tabular-nums">· {countFonts(folder.fonts.length)}</span>
             </span>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => run(api.close)} title="Close this folder and go back to the start screen">
+            <Button disabled={busy} onClick={() => run(api.close)} title="Close this folder and go back to the start screen">
               <X /> Close folder
             </Button>
           </>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" disabled={busy}>
+            <Button disabled={busy}>
               Open folder… <ChevronDown className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -123,7 +123,7 @@ export default function App() {
             {error && (
               <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
                 <span className="flex-1 select-text">{error}</span>
-                <Button variant="ghost" size="sm" onClick={() => setError(null)} aria-label="Dismiss">
+                <Button variant="invisible" onClick={() => setError(null)} aria-label="Dismiss">
                   <X />
                 </Button>
               </div>
@@ -180,10 +180,10 @@ function StartScreen(props: {
         Nothing is written to the fonts until you apply or write.
       </p>
       <div className="mt-5 flex gap-2">
-        <Button size="lg" disabled={props.busy} onClick={() => props.onOpen(false)}>
+        <Button variant="primary" size="lg" disabled={props.busy} onClick={() => props.onOpen(false)}>
           Open folder…
         </Button>
-        <Button size="lg" variant="outline" disabled={props.busy} onClick={() => props.onOpen(true)}>
+        <Button size="lg" disabled={props.busy} onClick={() => props.onOpen(true)}>
           Open folder and subfolders…
         </Button>
       </div>
@@ -197,7 +197,7 @@ function StartScreen(props: {
           }}
         >
           <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Folder path (browser mode)" />
-          <Button type="submit" variant="outline" disabled={props.busy || !path.trim()}>
+          <Button type="submit" disabled={props.busy || !path.trim()}>
             Open
           </Button>
         </form>
@@ -326,10 +326,10 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
         <span className="font-medium">Log</span>
         <span className="text-xs text-muted-foreground tabular-nums">{props.log.length}</span>
         <div className="flex-1" />
-        <Button variant="ghost" size="sm" onClick={props.onClear} disabled={!props.log.length}>
+        <Button variant="invisible" onClick={props.onClear} disabled={!props.log.length}>
           <Trash2 /> Clear
         </Button>
-        <Button variant="ghost" size="sm" onClick={props.onClose} aria-label="Close the log">
+        <Button variant="invisible" onClick={props.onClose} aria-label="Close the log">
           <X />
         </Button>
       </div>

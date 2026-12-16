@@ -125,14 +125,14 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file, family, style or format" className="h-8 pl-8" />
         </div>
-        <Button variant={grouped ? "selected" : "outline"} size="sm" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+        <Button variant={grouped ? "selected" : "default"} aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
           Group by family
         </Button>
         <div className="flex-1" />
-        <Button variant="outline" size="sm" disabled={props.busy} onClick={props.onReload} title="Read the fonts of the folder again">
+        <Button disabled={props.busy} onClick={props.onReload} title="Read the fonts of the folder again">
           <RefreshCw /> Reload
         </Button>
-        <Button variant={detailsOpen ? "selected" : "outline"} size="sm" aria-pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}>
+        <Button variant={detailsOpen ? "selected" : "default"} aria-pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}>
           <PanelRight /> Details
         </Button>
       </div>

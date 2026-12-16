@@ -49,7 +49,7 @@ export function DetailsPanel(props: { snap: Snapshot; rowId: number | null; onCl
               : "Click a font to see its names and flags."}
           </div>
         </div>
-        <Button variant="ghost" size="icon" className="-mr-2 size-7" onClick={props.onClose} aria-label="Close the details">
+        <Button variant="invisible" size="icon" className="-mr-2 size-7" onClick={props.onClose} aria-label="Close the details">
           <X />
         </Button>
       </div>

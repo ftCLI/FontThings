@@ -56,6 +56,19 @@
   --attention-emphasis: #9a6700;
   --danger-muted: #ffebe9;
   --danger-border: #ff818266;
+  --button-shadow: 0 1px 0 0 #1f23280a;
+  --action-shadow: 0 1px 1px 0 #1f23280a, 0 1px 2px 0 #1f232808;
+  --action-active: #197935;
+  --action-active-shadow: inset 0 1px 0 0 #002d114d;
+  --action-border: #1f232826;
+  --action-disabled: #95d8a6;
+  --action-disabled-foreground: #ffffffcc;
+  --disabled: #eff2f5;
+  --disabled-foreground: #818b98;
+  --disabled-border: #818b981a;
+  --invisible-active: #818b9826;
+  --danger-emphasis: #cf222e;
+  --danger-active: #a40e26;
   color-scheme: light;
 }
 :root.dark {
@@ -99,6 +112,19 @@
   --attention-emphasis: #9e6a03;
   --danger-muted: #f851491a;
   --danger-border: #f8514966;
+  --button-shadow: 0 0 0 0 #00000000;
+  --action-shadow: 0 1px 1px 0 #01040999, 0 1px 3px 0 #01040999;
+  --action-active: #2e9a40;
+  --action-active-shadow: 0 0 0 0 #00000000;
+  --action-border: #ffffff26;
+  --action-disabled: #105823;
+  --action-disabled-foreground: #ffffff66;
+  --disabled: #212830;
+  --disabled-foreground: #656c76;
+  --disabled-border: #656c761a;
+  --invisible-active: #656c7640;
+  --danger-emphasis: #b62324;
+  --danger-active: #da3633;
   color-scheme: dark;
 }
 
@@ -146,6 +172,16 @@
   --color-attention-emphasis: var(--attention-emphasis);
   --color-danger-muted: var(--danger-muted);
   --color-danger-border: var(--danger-border);
+  --color-action-active: var(--action-active);
+  --color-action-border: var(--action-border);
+  --color-action-disabled: var(--action-disabled);
+  --color-action-disabled-foreground: var(--action-disabled-foreground);
+  --color-disabled: var(--disabled);
+  --color-disabled-foreground: var(--disabled-foreground);
+  --color-disabled-border: var(--disabled-border);
+  --color-invisible-active: var(--invisible-active);
+  --color-danger-emphasis: var(--danger-emphasis);
+  --color-danger-active: var(--danger-active);
 }
 
 @layer base {
@@ -171,6 +207,7 @@
     position: relative;
     margin: -1px 0;
     padding: 4px;
+    font-size: 14px; /* as Primer's buttons */
     font-weight: 400;
     outline: none;
   }

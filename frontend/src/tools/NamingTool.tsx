@@ -440,13 +440,13 @@ export function NamingTool(props: {
   const barBody = (
     <>
       <span className="px-2 font-semibold whitespace-nowrap">{selectedIds.length} selected</span>
-      <Button variant="ghost" size="sm" onClick={() => setFamilyIds(selectedIds)}>
+      <Button variant="invisible" onClick={() => setFamilyIds(selectedIds)}>
         Family…
       </Button>
       {fields.map((f) => (
         <DropdownMenu key={f.id}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className={cn(!common(f.id) && "text-muted-foreground")}>
+            <Button variant="invisible" className={cn(!common(f.id) && "text-muted-foreground")}>
               {common(f.id) ?? f.title} <ChevronDown className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -462,7 +462,7 @@ export function NamingTool(props: {
       ))}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm">
+          <Button variant="invisible">
             Recalculate <ChevronDown className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
@@ -474,13 +474,12 @@ export function NamingTool(props: {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button variant="ghost" size="sm" onClick={() => setChecked(selectedIds, selSkipped)}>
+      <Button variant="invisible" onClick={() => setChecked(selectedIds, selSkipped)}>
         {selSkipped ? "Write again" : "Don't write"}
       </Button>
       <div className="flex-1" />
       <Button
-        variant="ghost"
-        size="sm"
+        variant="invisible"
         className="text-muted-foreground"
         onClick={() => setSelected(new Set())}
         title="Clear selection"
@@ -569,12 +568,11 @@ export function NamingTool(props: {
                 className="h-8 pl-8"
               />
             </div>
-            <Button variant={onlyChanged ? "selected" : "outline"} size="sm" onClick={() => setOnlyChanged((v) => !v)}>
+            <Button variant={onlyChanged ? "selected" : "default"} onClick={() => setOnlyChanged((v) => !v)}>
               Only changed
             </Button>
             <Button
-              variant={grouped ? "selected" : "outline"}
-              size="sm"
+              variant={grouped ? "selected" : "default"}
               onClick={() => {
                 setSortBy({ id: grouped ? "family" : "file", desc: false })
                 setGrouped(!grouped)
@@ -586,7 +584,7 @@ export function NamingTool(props: {
             {/* The selected fonts, or every font shown when none is selected. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={!visible.length} title="Recalculate width, weight and slope from a name of the fonts">
+                <Button disabled={!visible.length} title="Recalculate width, weight and slope from a name of the fonts">
                   <RefreshCw /> Recalculate from <ChevronDown className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -610,8 +608,6 @@ export function NamingTool(props: {
               </DropdownMenuContent>
             </DropdownMenu>
             <Button
-              variant="outline"
-              size="sm"
               onClick={() => setRebuildOpen(true)}
               disabled={isWriting}
               title="Read the fonts again and start the rows over"
@@ -619,8 +615,7 @@ export function NamingTool(props: {
               <RotateCcw /> Rebuild from fonts
             </Button>
             <Button
-              variant={detailsOpen ? "selected" : "outline"}
-              size="sm"
+              variant={detailsOpen ? "selected" : "default"}
               onClick={() => setDetailsOpen((v) => !v)}
               title="Show or hide the details of the font clicked last (Ctrl+I)"
             >
@@ -760,7 +755,7 @@ export function NamingTool(props: {
         </span>
         <div className="flex-1" />
         <Button
-          variant="outline"
+         
           onClick={() => setRevertOpen(true)}
           disabled={busy || isWriting || !snap.revertable}
           title="Put the project back as it was when the folder was opened"
@@ -768,6 +763,7 @@ export function NamingTool(props: {
           <Undo2 /> Revert…
         </Button>
         <Button
+          variant="primary"
           onClick={() => setWriteOpen(true)}
           disabled={busy || isWriting || !toWrite || snap.collisions.length > 0}
           title={snap.collisions.length ? "Solve the name collisions first." : !toWrite ? "Nothing to write." : undefined}
@@ -816,9 +812,10 @@ export function NamingTool(props: {
           </DialogHeader>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button>Cancel</Button>
             </DialogClose>
             <Button
+              variant="primary"
               onClick={() => {
                 setRevertOpen(false)
                 setSelected(new Set())
@@ -841,9 +838,10 @@ export function NamingTool(props: {
           </DialogHeader>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button>Cancel</Button>
             </DialogClose>
             <Button
+              variant="primary"
               onClick={() => {
                 setRebuildOpen(false)
                 setSelected(new Set())
@@ -982,11 +980,11 @@ function FamilyDialog(props: {
           <Input autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="Family name" />
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">
+              <Button type="button">
                 Cancel
               </Button>
             </DialogClose>
-            <Button type="submit" disabled={!value.trim()}>
+            <Button variant="primary" type="submit" disabled={!value.trim()}>
               Set family
             </Button>
           </DialogFooter>
