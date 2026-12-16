@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { createPortal } from "react-dom"
 import { Check, ChevronDown, CircleStop, Hammer, Plus, RefreshCw, Replace, Search, Trash2, TriangleAlert, Undo, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -141,23 +142,20 @@ export function InfoTool(props: {
     props.nav &&
     state &&
     createPortal(
-      <nav className="ml-3 flex shrink-0 gap-5 self-stretch whitespace-nowrap" aria-label="Font info tables">
+      <UnderlineNav className="ml-1" aria-label="Font info tables">
         {state.tabs.map((t) => (
-          <button
+          <UnderlineNavItem
             key={t.id}
+            current={tab === t.id}
             onClick={() => {
               setEditing(null)
               setTab(t.id)
             }}
-            className={cn(
-              "-mb-px flex items-center border-b-2 pb-0.5 outline-none hover:text-foreground focus-visible:text-foreground",
-              tab === t.id ? "border-tab font-medium text-foreground" : "border-transparent text-muted-foreground",
-            )}
           >
             {t.id}
-          </button>
+          </UnderlineNavItem>
         ))}
-      </nav>,
+      </UnderlineNav>,
       props.nav,
     )
 

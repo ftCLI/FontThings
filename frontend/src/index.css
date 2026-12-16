@@ -76,6 +76,7 @@
   --border-emphasis: #818b98;
   --shadow-inset: inset 0 1px 0 0 #1f23280a;
   --backdrop: #c8d1da66;
+  --nav-selected: #818b9826;
   --floating-shadow: 0 0 0 1px #d1d9e040, 0 6px 12px -3px #25292e0a, 0 6px 18px 0 #25292e1f;
   color-scheme: light;
 }
@@ -140,6 +141,7 @@
   --border-emphasis: #656c76;
   --shadow-inset: inset 0 1px 0 0 #0104093d;
   --backdrop: #21283066;
+  --nav-selected: #656c7633;
   --floating-shadow: 0 0 0 1px #3d444d, 0 6px 12px -3px #01040966, 0 6px 18px 0 #01040966;
   color-scheme: dark;
 }
@@ -193,6 +195,7 @@
   --color-border-muted: var(--border-muted);
   --color-neutral-muted: var(--neutral-muted);
   --color-backdrop: var(--backdrop);
+  --color-nav-selected: var(--nav-selected);
   --color-action-active: var(--action-active);
   --color-action-border: var(--action-border);
   --color-action-disabled: var(--action-disabled);
@@ -260,9 +263,10 @@
   }
   .segmented > button:not([data-on="true"]):hover > span { background: var(--track-hover); }
   .segmented > button[data-on="true"] { padding: 0; font-weight: 600; }
-  /* As Primer: a hidden semibold copy of the label keeps the width when the item is turned on. */
-  .segmented [data-text] { display: inline-block; }
-  .segmented [data-text]::after {
+  /* As Primer: a hidden semibold copy of the label keeps the width when the item is turned on
+     (segmented control, tabs). */
+  [data-text] { display: inline-block; }
+  [data-text]::after {
     content: attr(data-text);
     display: block;
     height: 0;
