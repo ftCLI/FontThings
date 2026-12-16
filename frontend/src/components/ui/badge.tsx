@@ -9,10 +9,10 @@ const badgeVariants = cva(
       variant: {
         default: "border-transparent bg-primary text-primary-foreground",
         secondary: "border-transparent bg-secondary text-secondary-foreground",
-        destructive: "border-destructive/30 bg-destructive/10 text-destructive",
-        success: "border-transparent bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+        destructive: "border-danger-border bg-danger-muted text-destructive",
+        success: "border-transparent bg-success-muted text-success",
         /** Something to look at (Primer "attention"): a fix that is needed. */
-        attention: "border-[#d4a72c66] bg-[#fff8c5] text-[#7d4e00] dark:border-[#bb800966] dark:bg-[#bb800926] dark:text-[#d29922]",
+        attention: "border-attention-border bg-attention-muted text-attention",
         outline: "text-foreground",
       },
     },

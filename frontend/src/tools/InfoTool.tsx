@@ -547,7 +547,13 @@ function Table(props: {
               </div>
             )}
             <div data-file={r.file} className={cn("group grid h-9 min-w-fit border-b", on ? "bg-selection" : "bg-background hover:bg-accent")} style={{ gridTemplateColumns: template }}>
-              <div className={cn("sticky left-0 z-10 flex min-w-0 items-center gap-3 px-3", on ? "bg-selection" : "bg-background group-hover:bg-accent")}>
+              {/* Opaque, unlike the row's translucent colors: the columns scrolled under it must not show through. */}
+              <div
+                className={cn(
+                  "sticky left-0 z-10 flex min-w-0 items-center gap-3 bg-background px-3",
+                  on ? "bg-[image:linear-gradient(var(--selection),var(--selection))]" : "group-hover:bg-[image:linear-gradient(var(--accent),var(--accent))]",
+                )}
+              >
                 <Checkbox
                   checked={on}
                   onClick={(e) => {
@@ -560,7 +566,7 @@ function Table(props: {
                   {r.file}
                 </span>
                 {(r.error || r.messages.length > 0) && (
-                  <span title={[r.error, ...r.messages].filter(Boolean).join("\n")} className={r.error ? "text-destructive" : "text-[#9a6700] dark:text-[#d29922]"}>
+                  <span title={[r.error, ...r.messages].filter(Boolean).join("\n")} className={r.error ? "text-destructive" : "text-attention"}>
                     <TriangleAlert className="size-4" />
                   </span>
                 )}

@@ -71,7 +71,7 @@ function ListLayout(props: Props & { missing: Record<MappingKind, [number, numbe
             )}
           >
             <span className="flex-1">{x.title}</span>
-            {props.missing[x.kind].length > 0 && <TriangleAlert className="size-3.5 text-amber-600" />}
+            {props.missing[x.kind].length > 0 && <TriangleAlert className="size-3.5 text-attention" />}
             <span className="text-xs text-muted-foreground tabular-nums">{props.snap.mapping[x.kind].length}</span>
           </button>
         ))}
@@ -141,8 +141,8 @@ function MappingTable(
   return (
     <div>
       {props.missing.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-600/30 px-3 py-2 text-xs">
-          <TriangleAlert className="size-3.5 text-amber-600" />
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-attention-border px-3 py-2 text-xs">
+          <TriangleAlert className="size-3.5 text-attention" />
           <span>Used by the fonts, without words:</span>
           {props.missing.map(([value, count]) => (
             <Button key={value} variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => add(value)}>
@@ -188,7 +188,7 @@ function MappingTable(
                 {([1, 2] as const).map((j) => (
                   <td key={j} className="py-0.5">
                     <input
-                      className={cn(cell, !String(entry[j]).trim() && "border-amber-600/50")}
+                      className={cn(cell, !String(entry[j]).trim() && "border-attention-border")}
                       value={entry[j]}
                       placeholder={j === 1 ? "Short" : "Long"}
                       onChange={(e) => update(i, j, e.target.value)}

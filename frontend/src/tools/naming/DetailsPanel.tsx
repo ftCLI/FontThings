@@ -110,7 +110,7 @@ export function DetailsPanel(props: { snap: Snapshot; rowId: number | null; onCl
           })}
         {row &&
           details?.warnings?.map((w) => (
-            <div key={w} className="mt-2 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-500">
+            <div key={w} className="mt-2 flex items-start gap-1.5 text-xs text-attention">
               <TriangleAlert className="mt-px size-3 shrink-0" /> {w}
             </div>
           ))}

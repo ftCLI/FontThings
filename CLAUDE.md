@@ -14,6 +14,11 @@ and copy its sizes, colors and states. Don't invent new styles.
   taken from @primer/primitives. No hex values and no Tailwind palette
   colors (amber-*, emerald-*) in components. If a token is missing,
   add it with the Primer value for both themes.
+- Status colors are tokens too: `success`, `attention` (with `-muted`,
+  `-border`, `-emphasis`) and `danger-muted`, `danger-border`.
+- `accent` (hover) and dark `selection` are translucent, as in Primer.
+  A sticky cell over them needs an opaque base: `bg-background` plus the
+  color as a `linear-gradient` image.
 - Components in `frontend/src/components/ui` and their Primer twins:
   - Button: `default` (green) = primary, `outline` = default,
     `ghost` = invisible, `selected` = a toggle that is on

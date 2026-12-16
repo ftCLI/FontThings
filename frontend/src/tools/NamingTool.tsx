@@ -537,7 +537,7 @@ export function NamingTool(props: {
         </div>
       )}
       {snap.errors.length > 0 && (
-        <details className="mx-4 mt-2 rounded-md border border-destructive/30 px-3 py-1.5 text-xs text-destructive">
+        <details className="mx-4 mt-2 rounded-md border border-danger-border px-3 py-1.5 text-xs text-destructive">
           <summary>
             {snap.errors.length} problem{snap.errors.length === 1 ? "" : "s"} reading the project
           </summary>
@@ -948,7 +948,7 @@ function NameCell({ row: r }: { row: FontRow }) {
       )}
       {r.collision && <Badge variant="destructive">collision</Badge>}
       {!r.checked && <Badge variant="outline">skipped</Badge>}
-      {r.warnings.length > 0 && <TriangleAlert className="size-3.5 shrink-0 text-amber-600" />}
+      {r.warnings.length > 0 && <TriangleAlert className="size-3.5 shrink-0 text-attention" />}
     </div>
   )
 }
