@@ -35,8 +35,8 @@ and copy its sizes, colors and states. Don't invent new styles.
     = 12 px subtitle, line under it, X), DialogBody (16 px), DialogFooter.
     A confirmation puts its text in DialogMessage, in the body.
   - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
-    text, `variant="danger"` for what deletes. The sidebar = NavList,
-    tool tabs = UnderlineNav.
+    text, `variant="danger"` for what deletes (red only when
+    highlighted). The sidebar = NavList, tool tabs = UnderlineNav.
 - Sizes: controls 32 px, radius 6, dialogs 12. Body text 13 px, small
   text 12 px; buttons and segmented controls 14 px, as in Primer.
 - Focus: a 2 px solid outline in `ring`: inside buttons and text

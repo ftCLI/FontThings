@@ -13,9 +13,9 @@ export const menuContent =
 /** Primer's ActionList item: 32 px, 14 px text, 6 px corners, 8 px from the sides; grey icons. */
 export const menuItem =
   "relative mx-2 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm leading-5 outline-none select-none data-[highlighted]:bg-accent data-[state=open]:bg-accent active:bg-invisible-active data-[disabled]:pointer-events-none data-[disabled]:text-disabled-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg:not([class*='text-'])]:text-muted-foreground data-[disabled]:[&_svg]:text-disabled-foreground"
-/** Primer's danger item, for what deletes: red text and icon, a pale red fill when highlighted. */
+/** For what deletes: like the others at rest; red text and icon on a pale red fill when highlighted. */
 export const menuItemDanger =
-  "text-destructive [&_svg:not([class*='text-'])]:text-destructive data-[highlighted]:bg-danger-muted active:bg-danger-muted"
+  "data-[highlighted]:bg-danger-muted data-[highlighted]:text-destructive data-[highlighted]:[&_svg:not([class*='text-'])]:text-destructive active:bg-danger-muted"
 /** Primer's ActionList divider and group heading. */
 export const menuSeparator = "mt-[7px] mb-2 h-px bg-border-muted"
 export const menuLabel = "px-4 py-1.5 text-xs leading-[18px] font-semibold text-muted-foreground"
