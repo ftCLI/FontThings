@@ -177,6 +177,18 @@
   }
   .segmented > button:not([data-on="true"]):hover > span { background: var(--track-hover); }
   .segmented > button[data-on="true"] { padding: 0; font-weight: 600; }
+  /* As Primer: a hidden semibold copy of the label keeps the width when the item is turned on. */
+  .segmented [data-text] { display: inline-block; }
+  .segmented [data-text]::after {
+    content: attr(data-text);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 600;
+    pointer-events: none;
+    user-select: none;
+  }
   .segmented > button[data-on="true"] > span {
     padding: 0 12px;
     background: var(--knob);

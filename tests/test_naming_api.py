@@ -455,6 +455,20 @@ def _wait_for_fix(app: Api) -> dict[str, Any]:
     return state
 
 
+def test_a_check_with_new_values_is_of_every_font(fonts_folder: Path) -> None:
+    app = Api(str(fonts_folder))
+    app.initial()
+    assert app.fix_state()["job"] is None  # nothing is checked until asked
+    app.fix_check()
+    _wait_for_fix(app)
+    app.naming("edit", [[2], "family", "Renamed"])
+    app.naming("write", [None, [2]])
+    assert app.fix_state()["unchecked"] == [2]
+    app.fix_set_param("fix.italic-angle", "min_slant", 3)
+    assert app.fix_check()["job"]["total"] == 3
+    assert _wait_for_fix(app)["unchecked"] == []
+
+
 def test_writing_over_the_fonts_updates_the_other_tools(fonts_folder: Path, tmp_path: Path) -> None:
     app = Api(str(fonts_folder))
     app.initial()
@@ -473,8 +487,12 @@ def test_writing_over_the_fonts_updates_the_other_tools(fonts_folder: Path, tmp_
     snap = app.snapshot()
     fonts = {f["file"]: f for f in snap["folder"]["fonts"]}
     assert fonts["SourceSans3-Regular.otf"]["family"] == "Renamed"
-    # The fonts changed: Fix checks them again when it is opened.
-    assert app.fix_state()["results"] is None
+    # The font changed: its last check is dropped, and the next check is only of it.
+    fix = app.fix_state()
+    assert fix["unchecked"] == [2] and "2" not in fix["results"]
+    assert app.fix_check()["job"]["total"] == 1
+    fix = _wait_for_fix(app)
+    assert fix["unchecked"] == [] and "2" in fix["results"]
     texts = [e["text"] for e in snap["log"]]
     assert any(t.startswith("Naming done: 1 written") for t in texts)
 

@@ -8,7 +8,7 @@ The page keeps no state of the folder: after each change it gets a new :meth:`Ap
 
 import copy
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -77,6 +77,8 @@ class Api:
         self._fix_params: Params = bind_params({})
         self._fix_results: dict[int, dict[str, Json]] | None = None
         self._fix_stale = False
+        # Fonts that another tool wrote after the last check: their results were dropped.
+        self._fix_unchecked: set[int] = set()
         self._fix_job: Job | None = None
         self._fix_report: Json | None = None
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
@@ -168,12 +170,20 @@ class Api:
             return self._fix_state()
 
     def fix_check(self) -> Json:
-        """Check every font of the folder with every fix, in a thread (see :meth:`fix_state`)."""
+        """
+        Check the fonts with every fix, in a thread (see :meth:`fix_state`): only the fonts that
+        another tool wrote after the last check, when there are some and the parameters did not
+        change; otherwise every font of the folder. The page starts it: nothing checks the fonts
+        by itself, but the fonts that a fix saves over the originals.
+        """
         with self._lock:
             job = self._fix_job
             if job is not None and job.kind == "apply" and not job.finished:
                 raise RuntimeError("Wait for the fix to finish.")
-            self._start_check()
+            unchecked = (
+                self._fix_unchecked and self._fix_results is not None and not self._fix_stale
+            )
+            self._start_check(sorted(self._fix_unchecked) if unchecked else None)
             return self._fix_state()
 
     def fix_apply(
@@ -253,6 +263,10 @@ class Api:
                     return
                 self._fix_results = kept | {r["id"]: r["report"] for r in job.results}
                 self._fix_stale = False
+                if partial:
+                    self._fix_unchecked -= {r["id"] for r in job.results}
+                else:
+                    self._fix_unchecked = set()
 
         self._fix_job = Job("check", fonts, work, done).start()
 
@@ -312,7 +326,17 @@ class Api:
         self._fix_job = None
         self._fix_results = None
         self._fix_stale = False
+        self._fix_unchecked = set()
         self._fix_report = None
+
+    def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
+        """Another tool wrote these fonts: their last check no longer holds."""
+        self._fix_report = None
+        if self._fix_results is None:
+            return
+        ids = set(font_ids)
+        self._fix_results = {k: v for k, v in self._fix_results.items() if k not in ids}
+        self._fix_unchecked |= ids
 
     def _fix_state(self) -> Json:
         job = self._fix_job
@@ -323,6 +347,7 @@ class Api:
             if self._fix_results is None
             else {str(k): v for k, v in self._fix_results.items()},
             "stale": self._fix_stale,
+            "unchecked": sorted(self._fix_unchecked),
             "job": job.progress() if job is not None else None,
             "report": self._fix_report,
         }
@@ -406,10 +431,8 @@ class Api:
             if self._workspace is ws and saved and not output_dir:
                 for font_id, entry in changed.items():
                     ws.fonts[font_id] = entry
-                # Names, flags and classes changed: the last check of Fix no longer holds.
-                self._fix_results = None
-                self._fix_stale = False
-                self._fix_report = None
+                # Names, flags and classes changed: the last check of these fonts no longer holds.
+                self._fix_fonts_changed(changed)
         return result
 
     # Font info -------------------------------------------------------------------------------
@@ -776,9 +799,7 @@ class Api:
             for font_id, entry in entries.items():
                 ws.fonts[font_id] = entry
             if changed:
-                self._fix_results = None
-                self._fix_stale = False
-                self._fix_report = None
+                self._fix_fonts_changed(changed)
                 if self._naming is not None:
                     self._naming.fonts_changed()
 

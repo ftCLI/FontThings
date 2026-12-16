@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CircleCheck, CircleX, Minus, RefreshCw, Square, TriangleAlert, Wrench } from "lucide-react"
+import { CircleCheck, CircleStop, CircleX, ListChecks, Minus, RefreshCw, TriangleAlert, Wrench } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -45,11 +45,10 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     [onError],
   )
 
-  // The first time the tool is shown for a folder, check it.
+  // Nothing is checked until asked: with many fonts a check takes a while.
   useEffect(() => {
     api
       .fixState()
-      .then((s) => (s.results === null && !s.job?.running ? api.fixCheck() : s))
       .then(setState)
       .catch((e) => onError(e instanceof Error ? e.message : String(e)))
   }, [folder.path, onError])
@@ -81,6 +80,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
   const fontIds = [...new Set([...selected].flatMap((id) => counts[id]?.needed ?? []))].sort((a, b) => a - b)
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the fixes…</div>
+  const unchecked = state.results && !state.stale ? state.unchecked.length : 0
 
   const row = (fix: Fix) => {
     const c = counts[fix.id]
@@ -143,11 +143,25 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <span className="flex-1 truncate text-muted-foreground">
-          {state.stale ? "Some values changed after the last check: check again to see their effect." : "Checked on copies of the fonts in memory: nothing is written until you apply."}
+          {!state.results
+            ? `${running ? "" : "Not checked yet. "}The check runs every fix on copies of the fonts in memory: nothing is written until you apply.`
+            : state.stale
+              ? "Some values changed after the last check: check again to see their effect."
+              : unchecked
+                ? `${plural(unchecked, "font was", "fonts were")} written by another tool after the last check: check ${unchecked === 1 ? "it" : "them"} again.`
+                : "Checked on copies of the fonts in memory: nothing is written until you apply."}
         </span>
         {running ? (
           <Button variant="outline" size="sm" onClick={() => call(api.fixCancel)}>
-            <Square /> Stop
+            <CircleStop className="[&_rect]:fill-current" /> Stop
+          </Button>
+        ) : !state.results ? (
+          <Button size="sm" disabled={!folder.fonts.length} onClick={() => call(api.fixCheck)}>
+            <ListChecks /> Check {plural(folder.fonts.length, "font")}
+          </Button>
+        ) : unchecked ? (
+          <Button size="sm" onClick={() => call(api.fixCheck)}>
+            <RefreshCw /> Check {plural(unchecked, "changed font")}
           </Button>
         ) : (
           <Button variant={state.stale ? "default" : "outline"} size="sm" onClick={() => call(api.fixCheck)}>

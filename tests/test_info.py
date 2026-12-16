@@ -312,8 +312,17 @@ def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folde
     assert (os2.achVendID, os2.usWidthClass) == ("TEST", 4)
     fonts = {f["file"]: f for f in app.snapshot()["folder"]["fonts"]}
     assert fonts["SourceSans3-Regular.otf"]["width"] == 4
-    # The fonts changed: Fix checks them again when it is opened.
-    assert app.fix_state()["results"] is None
+    # The fonts changed: their last check is dropped, and the next check is only of them.
+    fix = app.fix_state()
+    assert fix["unchecked"] == [SOURCE_IT, SOURCE_REGULAR]
+    assert set(fix["results"]) == {str(PLEX_BOLD)}
+    fix = app.fix_check()
+    assert fix["job"]["total"] == 2
+    while (job := app.fix_state()["job"]) and job["running"]:
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    fix = app.fix_state()
+    assert fix["unchecked"] == [] and set(fix["results"]) == {str(i) for i in (0, 1, 2)}
     log = [e["text"] for e in app.snapshot()["log"]]
     assert log[-1] == "Font info done: 2 saved, 0 unchanged, 0 failed"
 
