@@ -45,8 +45,11 @@ and copy its sizes, colors and states. Don't invent new styles.
     semibold text and a 4 px blue bar; section titles 12 px semibold.
   - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the tool tabs
     in the header: 32 px tabs, 14 px text, grey fill on hover.
-- Sizes: controls 32 px, radius 6, dialogs 12. Body text 13 px, small
-  text 12 px; buttons and segmented controls 14 px, as in Primer.
+- Sizes: controls 32 px, radius 6, dialogs 12.
+- Text: Primer's scale only (12, 14, 16, 20, 32 px). Body 14 px
+  (`text-sm`, set on `body`), small 12 px (`text-xs`), titles 16 px
+  (`text-base`) or 20 px (`text-xl`); no `text-[Npx]`. Section titles
+  12 px semibold in sentence case, never uppercase.
 - Focus: a 2 px solid outline in `ring`: inside buttons and text
   inputs, outside checkboxes and radios.
 - Current items (tab, sidebar item, toggle) keep their width when their

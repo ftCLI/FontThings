@@ -215,7 +215,7 @@ function DetailsPanel({ font }: { font: FontFile }) {
 
   return (
     <aside className="w-[360px] shrink-0 overflow-y-auto border-l px-5 py-4" aria-label="Details">
-      <h2 className="truncate text-[15px] font-semibold select-text" title={font.file}>
+      <h2 className="truncate text-base font-semibold select-text" title={font.file}>
         {font.file.split("/").pop()}
       </h2>
       <p className="text-muted-foreground">
@@ -225,10 +225,10 @@ function DetailsPanel({ font }: { font: FontFile }) {
       {details?.file === font.file &&
         details.sections?.map((s) => (
           <section key={s.title} className="mt-4">
-            <h3 className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{s.title}</h3>
+            <h3 className="mb-1 text-xs font-semibold text-muted-foreground">{s.title}</h3>
             {s.lines.map(([label, value]) => (
               <div key={label} className="flex gap-3 border-b py-1.5 last:border-b-0">
-                <span className="w-[46%] shrink-0 text-muted-foreground">{label}</span>
+                <span className="w-[38%] shrink-0 text-muted-foreground">{label}</span>
                 <span className="min-w-0 break-words select-text">{value || "–"}</span>
               </div>
             ))}
@@ -236,13 +236,13 @@ function DetailsPanel({ font }: { font: FontFile }) {
         ))}
       {details?.file === font.file && details.tables && (
         <section className="mt-4">
-          <h3 className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Tables</h3>
+          <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Tables</h3>
           <p className="font-mono text-xs leading-5 select-text">{details.tables.join(" ")}</p>
         </section>
       )}
       {details?.file === font.file && details.features && (
         <section className="mt-4">
-          <h3 className="mb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Features</h3>
+          <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Features</h3>
           <p className="font-mono text-xs leading-5 select-text">{details.features.length ? details.features.join(" ") : "none"}</p>
         </section>
       )}

@@ -75,7 +75,7 @@ export default function App() {
     <div className="flex h-full flex-col">
       <header className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
         <AppIcon className="size-7 shrink-0" />
-        <div className="flex min-w-0 items-center gap-2 text-[15px]">
+        <div className="flex min-w-0 items-center gap-2 text-base">
           <span className="font-semibold">FontThings</span>
           {folder && (
             <>
@@ -173,7 +173,7 @@ function StartScreen(props: {
   return (
     <div className="mx-auto flex min-h-full max-w-[1000px] flex-col items-center justify-center px-6 py-10 text-center">
       <FolderOpen className="mb-3 size-9 text-muted-foreground" strokeWidth={1.5} />
-      <h1 className="text-[22px] font-semibold">Open a fonts folder</h1>
+      <h1 className="text-xl font-semibold">Open a fonts folder</h1>
       <p className="mt-2 text-muted-foreground">
         Every tool works on the fonts of the open folder.
         <br />
@@ -289,7 +289,7 @@ function ToolPage({ tool, folder }: { tool: Tool; folder: Folder }) {
     <div className="grid h-full place-items-center overflow-auto px-6 py-10 text-center">
       <div className="flex max-w-md flex-col items-center">
         <tool.icon className="mb-3 size-8 text-muted-foreground" strokeWidth={1.5} />
-        <h1 className="text-lg font-semibold">{tool.title}</h1>
+        <h1 className="text-xl font-semibold">{tool.title}</h1>
         <p className="mt-1 text-muted-foreground">{tool.summary}</p>
         <p className="mt-4">This tool is not built yet. It will work on the {countFonts(folder.fonts.length)} of this folder.</p>
         <div className="mt-4 text-xs text-muted-foreground">Same as</div>

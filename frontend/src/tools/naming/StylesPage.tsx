@@ -80,7 +80,7 @@ function ListLayout(props: Props & { missing: Record<MappingKind, [number, numbe
       <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
         <div className="mb-3 flex items-start gap-3">
           <div className="flex-1">
-            <h2 className="text-[15px] font-semibold">{k.title}</h2>
+            <h2 className="text-base font-semibold">{k.title}</h2>
             <p className="text-xs text-muted-foreground">{k.description}</p>
           </div>
           <Button onClick={() => props.onReset(k.kind)}>

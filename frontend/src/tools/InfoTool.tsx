@@ -168,7 +168,7 @@ export function InfoTool(props: {
       <div className="grid h-full place-items-center px-6 text-center">
         {nav}
         <div>
-          <h1 className="text-lg font-semibold">{tab}</h1>
+          <h1 className="text-xl font-semibold">{tab}</h1>
           <p className="mt-2">This table is not built yet: it comes in one of the next versions.</p>
           {current?.command && (
             <p className="mt-3 text-xs text-muted-foreground">
@@ -672,7 +672,7 @@ function MenuCell(props: { columns: InfoColumn[]; row: InfoRow; disabled: boolea
       <span
         key={b.c.key}
         title={`${b.c.name} (${b.c.field})`}
-        className={cn("rounded-[3px] px-1 font-mono text-[11px] leading-4 font-semibold", chipClass(b.after === true, row.after !== null && b.after !== b.now))}
+        className={cn("rounded-[3px] px-1 font-mono text-xs leading-4 font-semibold", chipClass(b.after === true, row.after !== null && b.after !== b.now))}
       >
         {b.c.letter}
       </span>
