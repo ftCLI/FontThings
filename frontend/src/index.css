@@ -56,6 +56,10 @@
   --attention-emphasis: #9a6700;
   --danger-muted: #ffebe9;
   --danger-border: #ff818266;
+  --danger-border-emphasis: #cf222e;
+  --success-emphasis: #1f883d;
+  --border-muted: #d1d9e0b3;
+  --neutral-muted: #818b981f;
   --button-shadow: 0 1px 0 0 #1f23280a;
   --action-shadow: 0 1px 1px 0 #1f23280a, 0 1px 2px 0 #1f232808;
   --action-active: #197935;
@@ -114,6 +118,10 @@
   --attention-emphasis: #9e6a03;
   --danger-muted: #f851491a;
   --danger-border: #f8514966;
+  --danger-border-emphasis: #da3633;
+  --success-emphasis: #238636;
+  --border-muted: #3d444db3;
+  --neutral-muted: #656c7633;
   --button-shadow: 0 0 0 0 #00000000;
   --action-shadow: 0 1px 1px 0 #01040999, 0 1px 3px 0 #01040999;
   --action-active: #2e9a40;
@@ -176,6 +184,10 @@
   --color-attention-emphasis: var(--attention-emphasis);
   --color-danger-muted: var(--danger-muted);
   --color-danger-border: var(--danger-border);
+  --color-danger-border-emphasis: var(--danger-border-emphasis);
+  --color-success-emphasis: var(--success-emphasis);
+  --color-border-muted: var(--border-muted);
+  --color-neutral-muted: var(--neutral-muted);
   --color-action-active: var(--action-active);
   --color-action-border: var(--action-border);
   --color-action-disabled: var(--action-disabled);

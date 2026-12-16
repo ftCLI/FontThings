@@ -122,11 +122,9 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         </div>
         <div className="flex shrink-0 items-start gap-1.5">
           {fix.scope.map((s) => (
-            <Badge key={s} variant="outline">
-              {s}
-            </Badge>
+            <Badge key={s}>{s}</Badge>
           ))}
-          {c && c.error.length > 0 && <Badge variant="destructive">{plural(c.error.length, "error")}</Badge>}
+          {c && c.error.length > 0 && <Badge variant="danger">{plural(c.error.length, "error")}</Badge>}
           {c && state.results && (c.needed.length > 0 ? (
             <Badge variant="attention">
               {c.needed.length} of {plural(folder.fonts.length, "font")}

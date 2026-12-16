@@ -27,7 +27,11 @@ and copy its sizes, colors and states. Don't invent new styles.
   - `.segmented` in `index.css` = SegmentedControl.
   - Checkbox = Checkbox, Radio = Radio (never the system's radio),
     Input = TextInput, Select = Select (never a bare `<select>`).
-  - Badge = Label, dialog = Dialog, dropdown-menu and context-menu =
+  - Badge = Label (small, 20 px; variants `default`, `secondary`,
+    `accent`, `success`, `attention`, `danger`: border and text colored,
+    no fill) for states; Counter = CounterLabel (grey) for numbers.
+    No hand-made pills.
+  - Dialog = Dialog, dropdown-menu and context-menu =
     ActionMenu, the sidebar = NavList, tool tabs = UnderlineNav.
 - Sizes: controls 32 px, radius 6, dialogs 12. Body text 13 px, small
   text 12 px; buttons and segmented controls 14 px, as in Primer.
