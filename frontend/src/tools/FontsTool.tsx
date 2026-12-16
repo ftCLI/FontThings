@@ -123,7 +123,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <div className="relative w-80">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file, family, style or format" className="h-8 pl-8" />
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file, family, style or format" className="pl-8" />
         </div>
         <Button variant={grouped ? "selected" : "default"} aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
           Group by family

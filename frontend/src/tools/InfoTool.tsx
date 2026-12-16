@@ -7,6 +7,7 @@ import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/component
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Radio } from "@/components/ui/radio"
 import { api, isBrowserMode, type Folder, type InfoColumn, type InfoGroup, type InfoOp, type InfoRow, type InfoState, type InfoValue, type NameRecord } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { NamesView } from "./info/NamesView"
@@ -252,7 +253,7 @@ export function InfoTool(props: {
         <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
           <div className="relative w-48 min-w-28 shrink">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file or family" className="h-8 pl-8" />
+            <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file or family" className="pl-8" />
           </div>
           <Button variant={grouped ? "selected" : "default"} aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
             Group by family
@@ -942,7 +943,7 @@ function NamesToolbar(props: {
     <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
       <div className="relative w-64 min-w-28 shrink">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={props.filter} onChange={(e) => props.setFilter(e.target.value)} placeholder="Filter by file or family" className="h-8 pl-8" />
+        <Input value={props.filter} onChange={(e) => props.setFilter(e.target.value)} placeholder="Filter by file or family" className="pl-8" />
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-2">
         <Button disabled={props.running} onClick={() => props.onRun(others("name.set-name"))}>
@@ -1033,15 +1034,15 @@ function WriteDialog(props: {
         </DialogHeader>
         <div className="grid gap-3">
           <label className="flex items-center gap-2.5">
-            <input type="radio" name="target" className="size-4 accent-primary" checked={!copies} onChange={() => setCopies(false)} />
+            <Radio name="target" checked={!copies} onChange={() => setCopies(false)} />
             Overwrite the fonts
           </label>
           <label className="flex items-center gap-2.5">
-            <input type="radio" name="target" className="size-4 accent-primary" checked={copies} onChange={() => setCopies(true)} />
+            <Radio name="target" checked={copies} onChange={() => setCopies(true)} />
             Save copies in a folder (the subfolders are kept)
           </label>
-          <div className={cn("ml-6.5 flex gap-2", !copies && "opacity-50")}>
-            <Input className="h-8 font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
+          <div className="ml-6.5 flex gap-2">
+            <Input className="font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
             {!isBrowserMode() && (
               <Button disabled={!copies} onClick={browse}>
                 Browse…

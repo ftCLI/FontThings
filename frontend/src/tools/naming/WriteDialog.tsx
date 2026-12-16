@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Radio } from "@/components/ui/radio"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 
 const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
@@ -72,15 +73,15 @@ export function WriteDialog(props: {
             </label>
           )}
           <label className="flex items-center gap-2.5">
-            <input type="radio" name="target" className="size-4 accent-primary" checked={!copies} onChange={() => setCopies(false)} />
+            <Radio name="target" checked={!copies} onChange={() => setCopies(false)} />
             Overwrite the fonts
           </label>
           <label className="flex items-center gap-2.5">
-            <input type="radio" name="target" className="size-4 accent-primary" checked={copies} onChange={() => setCopies(true)} />
+            <Radio name="target" checked={copies} onChange={() => setCopies(true)} />
             Save copies in a folder
           </label>
-          <div className={cn("ml-6.5 flex gap-2", !copies && "opacity-50")}>
-            <Input className="h-8 font-mono text-xs" value={folder} disabled={!copies} onChange={(e) => setFolder(e.target.value)} />
+          <div className="ml-6.5 flex gap-2">
+            <Input className="font-mono text-xs" value={folder} disabled={!copies} onChange={(e) => setFolder(e.target.value)} />
             {!isBrowserMode() && (
               <Button disabled={!copies} onClick={browse}>
                 Browse…
