@@ -12,8 +12,8 @@ const buttonVariants = cva(
         default: "border-action bg-action text-action-foreground hover:border-action-hover hover:bg-action-hover",
         destructive: "bg-destructive text-white hover:bg-destructive/90",
         outline: "border-border bg-button hover:bg-button-hover",
-        /** A toggle that is on. */
-        selected: "border-pressed-border bg-pressed hover:bg-pressed",
+        /** A toggle that is on: Primer's selected button (the pressed fill, the usual border). */
+        selected: "border-border bg-pressed hover:bg-pressed",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
       },
