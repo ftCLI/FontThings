@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ChevronDown, FolderOpen, Monitor, Moon, PanelLeftClose, PanelLeftOpen, SquareTerminal, Sun, Trash2, X } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -261,9 +261,7 @@ function Sidebar(props: {
                   (collapsed ? (
                     <span className="absolute top-1 right-1.5 size-2 rounded-full bg-attention-emphasis" />
                   ) : (
-                    <Badge variant="attention" className="px-1.5 tabular-nums">
-                      {props.badges[t.id]}
-                    </Badge>
+                    <Counter>{props.badges[t.id]}</Counter>
                   ))}
               </button>
             ))}
@@ -324,7 +322,7 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
     <section className="flex h-[200px] shrink-0 flex-col border-t" aria-label="Log">
       <div className="flex h-9 items-center gap-2 border-b px-4">
         <span className="font-medium">Log</span>
-        <span className="text-xs text-muted-foreground tabular-nums">{props.log.length}</span>
+        <Counter>{props.log.length}</Counter>
         <div className="flex-1" />
         <Button variant="invisible" onClick={props.onClear} disabled={!props.log.length}>
           <Trash2 /> Clear

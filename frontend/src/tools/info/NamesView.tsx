@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Trash2, TriangleAlert } from "lucide-react"
+import { Badge, Counter } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { InfoRow, NameRecord } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -83,9 +84,7 @@ export function NamesView(props: {
                     </span>
                   )}
                   {Boolean(r.changes) && (
-                    <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground tabular-nums" title={`${plural(r.changes!, "name")} changed`}>
-                      {r.changes}
-                    </span>
+                    <Counter title={`${plural(r.changes!, "name")} changed`}>{r.changes}</Counter>
                   )}
                 </div>
               </Fragment>
@@ -159,12 +158,12 @@ function Record(props: { record: NameRecord; disabled: boolean; many: number; on
           {r.status === "deleted" ? (
             <span className="flex max-w-full items-center gap-2">
               <span className="truncate text-muted-foreground line-through">{r.string}</span>
-              <Badge tone="deleted">deleted</Badge>
+              <Badge variant="danger">deleted</Badge>
             </span>
           ) : r.status === "added" ? (
             <span className="flex max-w-full items-center gap-2">
               <span className="truncate font-medium text-primary">{r.after}</span>
-              <Badge tone="added">added</Badge>
+              <Badge variant="accent">added</Badge>
             </span>
           ) : r.status === "changed" ? (
             <>
@@ -190,14 +189,6 @@ function Record(props: { record: NameRecord; disabled: boolean; many: number; on
         )}
       </span>
     </div>
-  )
-}
-
-function Badge(props: { tone: "added" | "deleted"; children: React.ReactNode }) {
-  return (
-    <span className={cn("shrink-0 rounded-sm px-1.5 text-xs font-medium", props.tone === "added" ? "bg-primary/10 text-primary" : "bg-danger-muted text-destructive")}>
-      {props.children}
-    </span>
   )
 }
 
