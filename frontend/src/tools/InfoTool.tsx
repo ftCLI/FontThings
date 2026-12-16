@@ -607,12 +607,12 @@ function Table(props: {
 }
 
 /**
- * A flag as a letter, like the app's toggles (GitHub's pressed button): grey with a border = on, faded
- * letter = off; blue = it changes on writing (dashed and struck through = it is cleared).
+ * A flag as a letter, light as GitHub's toggles: grey background = on, faded letter = off; blue = it
+ * changes on writing (struck through = it is cleared).
  */
 function chipClass(on: boolean, changed: boolean) {
-  if (changed) return on ? "border border-primary bg-selection text-accent-text" : "border border-dashed border-primary text-accent-text line-through"
-  return on ? "border border-pressed-border bg-pressed text-foreground" : "text-muted-foreground/50"
+  if (changed) return on ? "bg-selection text-accent-text ring-1 ring-inset ring-primary/60" : "text-accent-text line-through"
+  return on ? "bg-pressed text-foreground" : "text-muted-foreground/45"
 }
 
 function FlagChips(props: { columns: InfoColumn[]; row: InfoRow; disabled: boolean; onSet: (column: InfoColumn, value: InfoValue) => void }) {
