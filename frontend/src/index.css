@@ -224,7 +224,7 @@
 @layer base {
   * { @apply border-border outline-ring/50; }
   html, body, #root { @apply h-full; }
-  body { @apply bg-background text-foreground font-sans text-[13px] antialiased select-none overflow-hidden; }
+  body { @apply bg-background text-foreground font-sans text-sm antialiased select-none overflow-hidden; }
   button { @apply cursor-default; }
 }
 

@@ -18,7 +18,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     return (
       <div className="grid h-full place-items-center p-8">
         <div className="max-w-xl">
-          <h1 className="text-lg font-semibold">Something went wrong in the window</h1>
+          <h1 className="text-xl font-semibold">Something went wrong in the window</h1>
           <p className="mt-1 text-muted-foreground">Nothing was written to the fonts by this error. Reload the window to go on.</p>
           <pre className="mt-3 max-h-60 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs whitespace-pre-wrap select-text">
             {String(error.stack || error)}

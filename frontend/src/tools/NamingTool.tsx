@@ -369,7 +369,7 @@ export function NamingTool(props: {
             />
           </div>
           <div className="col-span-full col-start-2 flex items-baseline gap-2.5">
-            <span className={cn("text-[15px] font-semibold", !family && "font-normal text-muted-foreground italic")}>
+            <span className={cn("text-base font-semibold", !family && "font-normal text-muted-foreground italic")}>
               {family || "No family"}
             </span>
             <span className="text-xs text-muted-foreground">
@@ -717,7 +717,7 @@ export function NamingTool(props: {
         </>
       )}
 
-      <footer className={cn("flex items-center gap-4 px-4 py-2.5", page !== "fonts" && "border-t")}>
+      <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", page !== "fonts" && "border-t")}>
         <span className="text-muted-foreground">
           {toWrite} changed to write{skipped ? ` · ${skipped} skipped` : ""}
           {page === "fonts" && visible.length !== snap.rows.length && ` · ${visible.length} shown`}
@@ -741,7 +741,7 @@ export function NamingTool(props: {
         ) : (
           <span className="text-muted-foreground">No name collisions</span>
         )}
-        <span className={cn(snap.save_error ? "text-destructive" : "text-muted-foreground")}>
+        <span className={cn("min-w-0 truncate", snap.save_error ? "text-destructive" : "text-muted-foreground")}>
           {snap.save_error || (snap.revertable ? "Changes saved in ftCLI_files" : snap.source)}
         </span>
         <div className="flex-1" />
