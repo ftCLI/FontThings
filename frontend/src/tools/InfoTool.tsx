@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { AlertIcon, CheckIcon, ChevronDownIcon, PlusIcon, SearchIcon, SquareCircleIcon, SyncIcon, ToolsIcon, TrashIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckIcon, ChevronDownIcon, PlusIcon, SearchIcon, SidebarCollapseIcon, SquareCircleIcon, SyncIcon, ToolsIcon, TrashIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import { Replace } from "lucide-react" // Octicons have no replace icon
 import { Button } from "@/components/ui/button"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
@@ -16,6 +16,7 @@ import { api, isBrowserMode, type Folder, type InfoColumn, type InfoGroup, type 
 import { cn } from "@/lib/utils"
 import { NamesView } from "./info/NamesView"
 import { OpDialog } from "./info/OpDialog"
+import { BitsPanel } from "./info/BitsPanel"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.info.${key}`)
 const store = (key: string, value: string) => localStorage.setItem(`fontthings.info.${key}`, value)
@@ -77,6 +78,11 @@ export function InfoTool(props: {
     const { tab: t, focus: f } = focusOf.current
     return api.infoState(t, t === "name" ? f : null)
   }, [])
+  // The Bits panel of the OS/2 and head tabs: the bits of the font clicked last.
+  const [bitsOpen, setBitsOpen] = useState(() => stored("bits") !== "0")
+  useEffect(() => {
+    store("bits", bitsOpen ? "1" : "0")
+  }, [bitsOpen])
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null)
   useEffect(() => {
     if (!toast || toast.error) return
@@ -195,10 +201,14 @@ export function InfoTool(props: {
     else call(() => (isRecalc(op.id) ? api.infoRecalc(tab, ids, op.id) : api.infoCommand(tab, ids, op.id, op.preset ?? {})))
   }
   const names = tab === "name"
+  // A whole bit field changes with its bits: count the bits only.
+  const valueColumns = columns.filter((c) => c.kind !== "bits")
+  const hasBits = tab === "OS/2" || tab === "head"
+  const bitsRow = rows.find((r) => r.id === focus) ?? rows[0] ?? null
   const changedCells = names
     ? state.rows.reduce((n, r) => n + (r.changes ?? 0), 0)
-    : state.rows.reduce((n, r) => n + (r.after ? columns.filter((c) => r.after![c.key] !== r.values[c.key]).length : 0), 0)
-  const changedFonts = names ? state.rows.filter((r) => r.changes).length : state.rows.filter((r) => r.after && columns.some((c) => r.after![c.key] !== r.values[c.key])).length
+    : state.rows.reduce((n, r) => n + (r.after ? valueColumns.filter((c) => r.after![c.key] !== r.values[c.key]).length : 0), 0)
+  const changedFonts = names ? state.rows.filter((r) => r.changes).length : state.rows.filter((r) => r.after && valueColumns.some((c) => r.after![c.key] !== r.values[c.key])).length
   // An edit of a record goes to the checked fonts when the font in focus is one of them.
   const setRecord = (record: NameRecord, value: string) => {
     if (focus === null || !record.set) return
@@ -307,6 +317,11 @@ export function InfoTool(props: {
           >
             <UndoIcon /> Reset
           </Button>
+          {hasBits && (
+            <Button variant={bitsOpen ? "selected" : "default"} aria-pressed={bitsOpen} onClick={() => setBitsOpen(!bitsOpen)} title="Show or hide the bits of the font clicked last">
+              <SidebarCollapseIcon className="-scale-x-100" /> Bits
+            </Button>
+          )}
         </div>
       )}
       {state.job?.running && (
@@ -339,7 +354,10 @@ export function InfoTool(props: {
           onDelete={deleteRecord}
         />
       ) : (
+      <div className="flex min-h-0 flex-1">
       <Table
+        focus={hasBits && bitsOpen ? (bitsRow?.id ?? null) : null}
+        onFocus={setFocus}
         state={state}
         rows={rows}
         grouped={grouped}
@@ -352,6 +370,18 @@ export function InfoTool(props: {
         onSetMany={setMany}
         onSet={edit}
       />
+      {hasBits && bitsOpen && (
+        <BitsPanel
+          tab={tab}
+          row={bitsRow}
+          targets={bitsRow ? (selected.has(bitsRow.id) ? rows.filter((r) => selected.has(r.id)) : [bitsRow]) : []}
+          columns={columns}
+          disabled={running}
+          onSet={edit}
+          onClose={() => setBitsOpen(false)}
+        />
+      )}
+      </div>
       )}
 
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
@@ -474,6 +504,8 @@ function segmentsOf(state: InfoState, hidden: Set<string>): Segment[] {
  * groups that are not needed hidden.
  */
 function Table(props: {
+  focus: number | null
+  onFocus: (id: number) => void
   state: InfoState
   rows: InfoRow[]
   grouped: boolean
@@ -572,7 +604,13 @@ function Table(props: {
                 </div>
               </div>
             )}
-            <div data-file={r.file} className={cn("group grid h-9 min-w-fit border-b", on ? "bg-selection" : "bg-background hover:bg-accent")} style={{ gridTemplateColumns: template }}>
+            <div
+              data-file={r.file}
+              aria-current={props.focus === r.id || undefined}
+              onClick={() => props.onFocus(r.id)}
+              className={cn("group relative grid h-9 min-w-fit border-b", on ? "bg-selection" : "bg-background hover:bg-accent")}
+              style={{ gridTemplateColumns: template }}
+            >
               {/* Opaque, unlike the row's translucent colors: the columns scrolled under it must not show through. */}
               <div
                 className={cn(
@@ -580,6 +618,7 @@ function Table(props: {
                   on ? "bg-[image:linear-gradient(var(--selection),var(--selection))]" : "group-hover:bg-[image:linear-gradient(var(--accent),var(--accent))]",
                 )}
               >
+                {props.focus === r.id && <span className="absolute inset-y-0 left-0 w-1 bg-primary" />}
                 <Checkbox
                   checked={on}
                   onClick={(e) => {

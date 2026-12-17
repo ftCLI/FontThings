@@ -37,7 +37,8 @@ class Column:
     #: The field of the table that holds the value, shown in the tooltip.
     field: str
     #: ``int``, ``float``, ``text`` (a short code: the vendor ID, a version), ``string`` (a
-    #: name, in a wider column), ``flag`` or ``choice``.
+    #: name, in a wider column), ``flag``, ``choice`` or ``bits`` (a whole bit field as a
+    #: number, for the Bits panel; its bits are columns of their own).
     kind: str
     read: Callable[[Font], Value]
     #: The operation that sets the value, and its parameter; ``None`` for a value that is only
@@ -53,6 +54,9 @@ class Column:
     letter: str = ""
     #: The width of the column in pixels; 0: by its kind.
     width: int = 0
+    #: Shown in the table; ``False``: only in the Bits panel (the legacy style bits, and the
+    #: fields as numbers, kind ``bits``).
+    table: bool = True
 
 
 @dataclass(frozen=True)
@@ -152,6 +156,11 @@ def _fs(name: str, param: str, bit: int, letter: str) -> Column:
     )
 
 
+def _bit_field(key: str, field: str, read: Callable[[Font], Any]) -> Column:
+    """A whole bit field as a number, for the Bits panel: its bits are columns of their own."""
+    return Column(f"{key}-bits", field, field, "bits", lambda f: int(read(f)), table=False)
+
+
 OS2_GROUPS = (
     Group(
         "classes",
@@ -234,6 +243,7 @@ OS2_GROUPS = (
                 "bitmap_embed_only",
                 letter="BO",
             ),
+            _bit_field("os2.fs-type", "fsType", lambda f: f.t_os_2.table.fsType),
         ),
     ),
     Group(
@@ -248,9 +258,13 @@ OS2_GROUPS = (
             _fs("Oblique", "oblique", 9, "O"),
             replace(_fs("WWS", "wws_consistent", 8, "W"), key="os2.wws"),
             replace(_fs("Use typo metrics", "use_typo_metrics", 7, "T"), key="os2.typo-metrics"),
-            # Bits 1-4 (underscore, negative, outlined, strikeout) are not shown, as the bits 2-6
-            # of macStyle in the head tab: legacy styles that the applications of today ignore.
-            # ``ftcli os2 fsselection`` still sets them.
+            # Bits 1-4: legacy styles that the applications of today ignore, so not in the
+            # table; the Bits panel shows and sets them.
+            replace(_fs("Underscore", "underscore", 1, "U"), table=False),
+            replace(_fs("Negative", "negative", 2, "N"), table=False),
+            replace(_fs("Outlined", "outline", 3, "L"), key="os2.outlined", table=False),
+            replace(_fs("Strikeout", "strikeout", 4, "S"), table=False),
+            _bit_field("os2.fs-selection", "fsSelection", lambda f: f.t_os_2.table.fsSelection),
         ),
     ),
     Group(
@@ -571,6 +585,7 @@ HEAD_GROUPS = (
         (
             _mac_style("Bold", "bold", 0, 5, "B"),
             _mac_style("Italic", "italic", 1, 0, "I"),
+            _bit_field("head.mac-style", "macStyle", lambda f: f.ttfont["head"].macStyle),
         ),
     ),
     Group(
@@ -595,6 +610,7 @@ HEAD_GROUPS = (
             Column(
                 "head.flags", "Flags", "flags (bits set)", "text", _head(lambda h: _bits(h.flags))
             ),
+            _bit_field("head.flags", "flags", lambda f: f.ttfont["head"].flags),
             _head_int("direction", "Direction", "fontDirectionHint"),
         ),
     ),
@@ -760,7 +776,7 @@ def group_json(group: Group) -> Json:
         "title": group.title,
         "button": group.button,
         "kind": group.kind,
-        "columns": [c.key for c in group.columns],
+        "columns": [c.key for c in group.columns if c.table],
     }
 
 
@@ -781,6 +797,7 @@ def column_json(column: Column) -> Json:
         "max": param.max if param else None,
         "help": " ".join((param.help if param else "").replace("``", "").split()),
         "recalc": column.recalc,
+        "table": column.table,
     }
 
 
