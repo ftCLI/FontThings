@@ -56,7 +56,7 @@ def test_the_values_of_each_font_are_read(fonts_folder: Path) -> None:
 def test_each_column_is_in_one_group(fonts_folder: Path) -> None:
     state = _open(fonts_folder).info_state("OS/2")
     in_groups = [key for g in state["groups"] for key in g["columns"]]
-    assert sorted(in_groups) == sorted(c["key"] for c in state["columns"])
+    assert sorted(in_groups) == sorted(c["key"] for c in state["columns"] if c["table"])
     kinds = {g["id"]: g["kind"] for g in state["groups"]}
     assert kinds == {
         "classes": "columns",
@@ -78,6 +78,48 @@ def test_the_legacy_fsselection_flags_are_not_shown(fonts_folder: Path) -> None:
     group = next(g for g in state["groups"] if g["id"] == "fsselection")
     letters = [c["letter"] for c in state["columns"] if c["key"] in group["columns"]]
     assert letters == ["I", "B", "R", "O", "W", "T"]
+
+
+def test_the_bits_panel_has_every_style_bit_and_the_fields(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    state = app.info_state("OS/2")
+    panel = {c["key"]: c for c in state["columns"] if not c["table"]}
+    assert set(panel) == {
+        "os2.underscore",
+        "os2.negative",
+        "os2.outlined",
+        "os2.strikeout",
+        "os2.fs-selection-bits",
+        "os2.fs-type-bits",
+    }
+    assert all(panel[k]["editable"] for k in ("os2.underscore", "os2.outlined"))
+    assert not panel["os2.fs-selection-bits"]["editable"]
+    row = _rows(state)[PLEX_BOLD]
+    fs = int(TTFont(fonts_folder / "IBMPlexSans-Bold.ttf")["OS/2"].fsSelection)
+    assert row["values"]["os2.fs-selection-bits"] == fs
+    # A legacy bit set from the panel: the field after writing has it, the rest stays.
+    after = _rows(app.info_edit("OS/2", [PLEX_BOLD], "os2.strikeout", True))[PLEX_BOLD]["after"]
+    assert after["os2.fs-selection-bits"] == fs | 1 << 4
+    head = _rows(app.info_state("head"))[PLEX_BOLD]["values"]
+    assert head["head.mac-style-bits"] == int(
+        TTFont(fonts_folder / "IBMPlexSans-Bold.ttf")["head"].macStyle
+    )
+    assert head["head.flags-bits"] == int(
+        TTFont(fonts_folder / "IBMPlexSans-Bold.ttf")["head"].flags
+    )
+
+
+def test_underline_in_the_head_tab_sets_both_fields(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    state = app.info_state("head")
+    panel = {c["key"] for c in state["columns"] if not c["table"]}
+    assert panel == {"head.underscore", "head.outline", "head.mac-style-bits", "head.flags-bits"}
+    app.info_edit("head", [PLEX_BOLD], "head.underscore", True)
+    app.info_write("head")
+    _wait(app, "head")
+    font = TTFont(fonts_folder / "IBMPlexSans-Bold.ttf")
+    assert font["head"].macStyle & 1 << 2
+    assert font["OS/2"].fsSelection & 1 << 1
 
 
 def test_the_modified_date_is_updated_on_request(fonts_folder: Path) -> None:

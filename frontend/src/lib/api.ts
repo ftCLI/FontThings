@@ -75,7 +75,7 @@ export type InfoColumn = {
   /** A flag shown as a letter. */
   letter: string
   /** ``text``: a short code (the vendor ID); ``string``: a name, in a wider column. */
-  kind: "int" | "float" | "text" | "string" | "flag" | "choice"
+  kind: "int" | "float" | "text" | "string" | "flag" | "choice" | "bits"
   /** The width of the column in pixels; 0: by its kind. */
   width: number
   /** False for a value that is only recalculated, or only shown. */
