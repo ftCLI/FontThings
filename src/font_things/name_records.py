@@ -1,6 +1,6 @@
 """
-The names of a font in the Fonts tool: the records of the ``name`` table of a font, and the ``ftcli name``
-commands of its toolbar.
+The names of a font in the Fonts tool: the records of the ``name`` table of a font, and the
+``ftcli name`` commands of its menus.
 
 The records of a font are read as a mapping from a key (platform, encoding, language and name
 ID) to the string, so that they go through the same caches and previews as the values of the

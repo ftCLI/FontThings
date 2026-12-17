@@ -83,8 +83,8 @@ class Api:
         self._fix_report: Json | None = None
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
-        # The values of the Fonts tool: the edits waiting to be written (by font id); the values of each font
-        # now and after its edits, by font id and tab, with the stamp of the file they were read
+        # The values of the Fonts tool: the edits waiting to be written (by font id); the values
+        # of each font now and after its edits, by font id and tab, with the stamp of the file they were read
         # from; the running job (recalculate or write) and the report of the last write.
         self._info_edits: dict[int, FontEdits] = {}
         self._info_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
