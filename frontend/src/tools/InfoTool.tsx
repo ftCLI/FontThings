@@ -5,6 +5,7 @@ import { Replace } from "lucide-react" // Octicons have no replace icon
 import { Button } from "@/components/ui/button"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
+import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -429,8 +430,11 @@ export function InfoTool(props: {
 const nowOf = (row: InfoRow, key: string) => row.values[key] ?? null
 const afterOf = (row: InfoRow, key: string) => (row.after ? (row.after[key] ?? null) : nowOf(row, key))
 
-/** A group of columns as the table shows it, with the widths of its grid columns. */
-type Segment = { group: InfoGroup; columns: InfoColumn[]; widths: string[] }
+/**
+ * A group of columns as the table shows it, with its grid columns: one per column, or one for the
+ * whole group (flags, menu). Their ids are the keys of their widths.
+ */
+type Segment = { group: InfoGroup; columns: InfoColumn[]; cells: { id: string; width: number; min: number }[] }
 const CHIP = 24
 
 /** The width of a column: by the kind of its values, wide enough for its title. */
@@ -451,14 +455,16 @@ function segmentsOf(state: InfoState, hidden: Set<string>): Segment[] {
     .filter((g) => !hidden.has(g.id))
     .map((group): Segment => {
       const columns = group.columns.map((k) => byKey.get(k)).filter((c): c is InfoColumn => Boolean(c))
-      const widths =
+      const chips = columns.length * CHIP + (columns.length - 1) * 4 + 24
+      const cells =
         group.kind === "menu"
-          ? ["212px"]
+          ? [{ id: group.id, width: 212, min: 96 }]
           : group.kind === "flags"
-            ? // Wide enough for the title too (two letters are narrower than "Style (macStyle)").
-              [`${Math.max(columns.length * CHIP + (columns.length - 1) * 4 + 24, Math.ceil(group.title.length * 7.2) + 28)}px`]
-            : columns.map((c) => `${columnWidth(c)}px`)
-      return { group, columns, widths }
+            ? // Wide enough for the title too (two letters are narrower than "Style (macStyle)"),
+              // never narrower than the letters.
+              [{ id: group.id, width: Math.max(chips, Math.ceil(group.title.length * 7.2) + 28), min: chips }]
+            : columns.map((c) => ({ id: c.key, width: columnWidth(c), min: 48 }))
+      return { group, columns, cells }
     })
     .filter((s) => s.columns.length > 0)
 }
@@ -482,48 +488,69 @@ function Table(props: {
 }) {
   const { state, rows, selected } = props
   const segments = segmentsOf(state, props.hidden)
-  const template = `minmax(240px,1fr) ${segments.flatMap((s) => s.widths).join(" ")}`
+  const cells = segments.flatMap((s) => s.cells)
+  const widths = useColumnWidths("fontthings.info.widths", { file: 240, ...Object.fromEntries(cells.map((c) => [c.id, c.width])) })
+  const resize = (id: string) => widths.resize(id, cells.find((c) => c.id === id)?.min ?? 160)
+  const template = gridColumns(["file", ...cells.map((c) => c.id)].map(widths.width))
+  const lastId = cells.at(-1)?.id
+  // The lines of the groups are on the left of their first cells: the titles' lines too.
+  const line = (id: string) => (id === lastId ? "both" : "left")
   const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id))
   const cellClass = (c: InfoColumn, first: boolean) =>
     cn("flex h-full min-w-0 items-center px-3", numeric(c) ? "justify-end" : c.kind === "flag" ? "justify-center" : "justify-start", first && "border-l")
   return (
     <div className="min-h-0 flex-1 overflow-auto">
-      <div className="sticky top-0 z-20 min-w-fit border-b bg-background">
+      <div className="sticky top-0 z-20 min-w-fit bg-muted">
         <div className="grid h-7 min-w-fit" style={{ gridTemplateColumns: template }}>
-          <div className="sticky left-0 z-10 bg-background" />
+          <div className="sticky left-0 z-10 bg-muted" />
           {segments.map((s) => (
-            <div key={s.group.id} style={{ gridColumn: `span ${s.widths.length}` }} className="flex min-w-0 items-end border-l px-3 pb-0.5 text-xs font-semibold">
+            <div
+              key={s.group.id}
+              style={{ gridColumn: `span ${s.cells.length}` }}
+              className={cn("flex min-w-0 items-end border-l px-3 pb-0.5 text-xs font-semibold", s.cells.at(-1)?.id === lastId && "border-r")}
+            >
               <span className="truncate">{s.group.title}</span>
             </div>
           ))}
         </div>
-        <div className="grid h-8 min-w-fit font-medium text-muted-foreground" style={{ gridTemplateColumns: template }}>
-          <div className="sticky left-0 z-10 flex items-center gap-3 bg-background px-3">
-            <Checkbox checked={allOn} onCheckedChange={(v) => props.onSetMany(rows.map((r) => r.id), v === true)} aria-label="Select all" />
-            File
-          </div>
+        <div role="row" className={cn("grid min-w-fit", headerRowClass)} style={{ gridTemplateColumns: template }}>
+          <HeaderCell className="sticky left-0 z-10 gap-3 bg-muted" line="none" resize={resize("file")}>
+            <span className="flex items-center gap-3">
+              <Checkbox checked={allOn} onCheckedChange={(v) => props.onSetMany(rows.map((r) => r.id), v === true)} aria-label="Select all" />
+              File
+            </span>
+          </HeaderCell>
           {segments.map((s) =>
             s.group.kind === "flags" ? (
-              <div key={s.group.id} className="flex items-center gap-1 border-l px-3">
-                {s.columns.map((c) => (
-                  <span key={c.key} className="w-6 text-center font-mono text-xs" title={`${c.name} (${c.field})`}>
-                    {c.letter}
-                  </span>
-                ))}
-              </div>
+              <HeaderCell key={s.group.id} line={line(s.group.id)} resize={resize(s.group.id)}>
+                <span className="flex items-center gap-1">
+                  {s.columns.map((c) => (
+                    <span key={c.key} className="w-6 text-center font-mono text-xs" title={`${c.name} (${c.field})`}>
+                      {c.letter}
+                    </span>
+                  ))}
+                </span>
+              </HeaderCell>
             ) : s.group.kind === "menu" ? (
-              <div
+              <HeaderCell
                 key={s.group.id}
-                className="flex min-w-0 items-center border-l px-3"
+                line={line(s.group.id)}
+                resize={resize(s.group.id)}
                 title={s.columns.map((c) => `${c.letter || c.name}: ${c.name} (${c.field})`).join("\n")}
               >
-                <span className="truncate">{[s.columns[0].name, ...s.columns.slice(1).map((c) => c.letter)].join(" · ")}</span>
-              </div>
+                {[s.columns[0].name, ...s.columns.slice(1).map((c) => c.letter)].join(" · ")}
+              </HeaderCell>
             ) : (
-              s.columns.map((c, i) => (
-                <div key={c.key} className={cellClass(c, i === 0)} title={`${c.field}${c.help ? ` — ${c.help}` : ""}`}>
-                  <span className="truncate">{c.name}</span>
-                </div>
+              s.columns.map((c) => (
+                <HeaderCell
+                  key={c.key}
+                  align={numeric(c) ? "end" : c.kind === "flag" ? "center" : undefined}
+                  line={line(c.key)}
+                  resize={resize(c.key)}
+                  title={`${c.field}${c.help ? ` — ${c.help}` : ""}`}
+                >
+                  {c.name}
+                </HeaderCell>
               ))
             ),
           )}

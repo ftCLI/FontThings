@@ -2,11 +2,13 @@ import { Fragment, useEffect, useRef, useState } from "react"
 import { AlertIcon, TrashIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
+import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 import type { InfoRow, NameRecord } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-const RECORDS = "56px 168px 148px minmax(0,1fr) 40px"
+/** The widths the columns of the records have at first; the string takes the rest. */
+const WIDTHS: Record<string, number> = { id: 56, name: 168, platform: 148 }
 
 /**
  * The name tab: the fonts on the left (check them to give a command to several), the records of
@@ -30,10 +32,12 @@ export function NamesView(props: {
   const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id))
   // An edit goes to the checked fonts when the font in focus is one of them.
   const many = props.focus !== null && selected.has(props.focus) && selected.size > 1 ? selected.size : 0
+  const widths = useColumnWidths("fontthings.names.widths", WIDTHS)
+  const template = gridColumns([widths.width("id"), widths.width("name"), widths.width("platform"), { width: 200, fill: true }, 40])
   return (
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-72 shrink-0 flex-col border-r" aria-label="Fonts">
-        <div className="flex h-8 shrink-0 items-center gap-3 border-b px-3 font-medium text-muted-foreground">
+        <div className="flex h-8 shrink-0 items-center gap-3 border-b bg-muted px-3 font-semibold text-muted-foreground">
           <Checkbox checked={allOn} onCheckedChange={(v) => props.onSetMany(rows.map((r) => r.id), v === true)} aria-label="Select all" />
           File
         </div>
@@ -107,17 +111,19 @@ export function NamesView(props: {
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-auto">
-          <div className="sticky top-0 z-10 grid h-8 border-b bg-background font-medium text-muted-foreground" style={{ gridTemplateColumns: RECORDS }}>
-            <span className="flex items-center justify-end px-3">ID</span>
-            <span className="flex items-center px-3">Name</span>
-            <span className="flex items-center px-3">Platform</span>
-            <span className="flex items-center px-3">String</span>
+          <div role="row" className={cn("sticky top-0 z-10 grid", headerRowClass)} style={{ gridTemplateColumns: template }}>
+            <HeaderCell align="end" resize={widths.resize("id", 40)}>
+              ID
+            </HeaderCell>
+            <HeaderCell resize={widths.resize("name", 64)}>Name</HeaderCell>
+            <HeaderCell resize={widths.resize("platform", 64)}>Platform</HeaderCell>
+            <HeaderCell line="none">String</HeaderCell>
             <span />
           </div>
           {props.records === null && <div className="px-4 py-6 text-muted-foreground">{focused ? "Reading the names…" : "Click a font on the left to see its names."}</div>}
           {props.records?.length === 0 && <div className="px-4 py-6 text-muted-foreground">This font has no name table.</div>}
           {props.records?.map((rec) => (
-            <Record key={rec.key} record={rec} disabled={props.disabled} many={many} onSet={(v) => props.onSet(rec, v)} onDelete={() => props.onDelete(rec)} />
+            <Record key={rec.key} template={template} record={rec} disabled={props.disabled} many={many} onSet={(v) => props.onSet(rec, v)} onDelete={() => props.onDelete(rec)} />
           ))}
         </div>
       </section>
@@ -125,13 +131,13 @@ export function NamesView(props: {
   )
 }
 
-function Record(props: { record: NameRecord; disabled: boolean; many: number; onSet: (value: string) => void; onDelete: () => void }) {
+function Record(props: { template: string; record: NameRecord; disabled: boolean; many: number; onSet: (value: string) => void; onDelete: () => void }) {
   const { record: r } = props
   const [editing, setEditing] = useState(false)
   const editable = r.set !== null && r.status !== "deleted" && !props.disabled
   const where = props.many ? ` in the ${plural(props.many, "checked font")}` : ""
   return (
-    <div data-key={r.key} className={cn("group grid min-h-9 border-b", r.status ? "bg-primary/[0.04]" : "hover:bg-accent")} style={{ gridTemplateColumns: RECORDS }}>
+    <div data-key={r.key} className={cn("group grid min-h-9 border-b", r.status ? "bg-primary/[0.04]" : "hover:bg-accent")} style={{ gridTemplateColumns: props.template }}>
       <span className="flex items-center justify-end px-3 font-mono text-xs tabular-nums">{r.name_id}</span>
       <span className="flex min-w-0 items-center px-3 text-muted-foreground">
         <span className="truncate">{r.name}</span>

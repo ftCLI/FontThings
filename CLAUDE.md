@@ -45,6 +45,11 @@ and copy its sizes, colors and states. Don't invent new styles.
     semibold text and a 4 px blue bar; section titles 12 px semibold.
   - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the tool tabs
     in the header: 32 px tabs, 14 px text, grey fill on hover.
+  - `data-table.tsx` = DataTable's header (grey, semibold, muted
+    titles, sorted column in the default color, arrow on hover), with
+    a line between the titles that drags the width, as in GitHub
+    Projects' table view (double click resets; widths remembered).
+    Every table header uses HeaderCell, useColumnWidths, gridColumns.
   - Selected rows: their commands take the place of the column titles
     in the table header, as in GitHub's issue list. No floating bars.
   - The log panel = a Primer box: grey header with the title in
