@@ -69,7 +69,6 @@ const TOPICS: Topic[] = [
       { key: "post.italic-angle" },
       { key: "hhea.rise", label: "Caret slope rise" },
       { key: "hhea.run", label: "Caret slope run" },
-      { key: "hhea.angle", label: "Caret angle" },
       { key: "hhea.offset", label: "Caret offset" },
       { key: "post.fixed-pitch", label: "Monospaced" },
     ],
@@ -140,6 +139,7 @@ const TOPICS: Topic[] = [
       { key: "head.lowest-ppem", label: "Smallest readable size (ppem)" },
       { key: "head.direction", label: "Font direction hint" },
       { key: "post.format", label: "post table format" },
+      { key: "hhea.angle", label: "Caret angle (from slope rise and run)" },
     ],
   },
 ]
