@@ -1,0 +1,76 @@
+name: Build
+
+# The app as a program to download: a folder with the .exe (Windows) and an .app (macOS),
+# zipped as workflow artifacts. Unsigned. No release yet: nothing is published.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Bundle (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+          - os: macos-latest
+            name: macos-arm64
+          - os: macos-15-intel
+            name: macos-x64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the interface
+        working-directory: frontend
+        run: npm ci && npm run build
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --no-default-groups --group build
+      - name: Smoke test (same exclusions and data as the app)
+        env:
+          FT_BUNDLE_SMOKE: "1"
+        run: |
+          uv run --no-sync pyinstaller -y --log-level WARN --distpath build/smoke-dist \
+            --workpath build/smoke-work packaging/font_things.spec
+          build/smoke-dist/smoke/smoke tests/fixtures/fonts
+      - name: Build the app
+        run: uv run --no-sync pyinstaller -y --log-level WARN packaging/font_things.spec
+      - name: Zip
+        id: zip
+        run: |
+          version=$(uv run --no-sync python -c "import font_things as m; print(m.__version__)")
+          zip_name="FontThings-$version-${{ matrix.name }}.zip"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            ditto -c -k --keepParent "dist/FontThings.app" "$zip_name"
+            app="dist/FontThings.app"
+          else
+            (cd dist && 7z a -tzip -mx=9 -bso0 "../$zip_name" "FontThings")
+            app="dist/FontThings"
+          fi
+          echo "zip_name=$zip_name" >> "$GITHUB_OUTPUT"
+          echo "${{ matrix.name }}: app $(du -sh "$app" | cut -f1), zip $(du -sh "$zip_name" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.zip.outputs.zip_name }}
+          path: ${{ steps.zip.outputs.zip_name }}
+          retention-days: 14
+

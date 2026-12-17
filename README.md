@@ -35,4 +35,13 @@ uv run pytest
 
 Each pull request's CI builds a wheel with the interface already built (artifact `font-things-wheel`): `pip install font_things-*.whl`, then `font-things`.
 
+The Build workflow makes the app as a program, unsigned, for Windows x64, macOS arm64 and macOS x64 (artifacts `FontThings-<version>-<platform>.zip`). Locally:
+
+```sh
+uv sync --group build
+uv run pyinstaller packaging/font_things.spec     # dist/FontThings (Windows) or dist/FontThings.app (macOS)
+```
+
+The icons are in `packaging/icon/` (`build_icons.py` makes `app.ico` and `app.icns` from the PNGs).
+
 The layout of the code is in [docs/architecture.md](docs/architecture.md).
