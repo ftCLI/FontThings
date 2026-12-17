@@ -513,10 +513,10 @@ def _bits(value: int) -> str:
 
 def _mac_style(name: str, param: str, bit: int, fs_bit: int, letter: str) -> Column:
     """
-    Bold or Italic in ``head.macStyle``: set with the fsSelection flag of OS/2, as the OS/2 tab
-    does (``os2.fsselection`` keeps the two fields and the Regular bit consistent). The other
-    bits (underline, outline, shadow, condensed, extended) are not shown: no command sets them,
-    and the applications of today ignore them.
+    A style bit of ``head.macStyle`` (Bold, Italic, Underline, Outline): set with the fsSelection
+    flag of OS/2, as the OS/2 tab does (``os2.fsselection`` keeps the two fields and the Regular
+    bit consistent). Shadow, Condensed and Extended are only shown in the Bits panel: no command
+    sets them, and the applications of today ignore them.
     """
     return Column(
         f"head.{param}",
@@ -534,7 +534,7 @@ def _head_int(key: str, name: str, attr: str) -> Column:
     return Column(f"head.{key}", name, attr, "int", _head(lambda h: int(getattr(h, attr))))
 
 
-#: ``head``: ftcli has no command for it. Bold and Italic are set as in OS/2, in both tables;
+#: ``head``: ftcli has no command for it. Bold, Italic, Underline and Outline are set as in OS/2, in both tables;
 #: the rest is only shown.
 HEAD_GROUPS = (
     Group(
@@ -585,6 +585,9 @@ HEAD_GROUPS = (
         (
             _mac_style("Bold", "bold", 0, 5, "B"),
             _mac_style("Italic", "italic", 1, 0, "I"),
+            # Underline and Outline: legacy styles, only in the Bits panel.
+            replace(_mac_style("Underline", "underscore", 2, 1, "U"), table=False),
+            replace(_mac_style("Outline", "outline", 3, 3, "L"), table=False),
             _bit_field("head.mac-style", "macStyle", lambda f: f.ttfont["head"].macStyle),
         ),
     ),

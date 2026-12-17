@@ -28,16 +28,8 @@ const FS_SELECTION: Bit[] = [
 const MAC_STYLE: Bit[] = [
   { bit: 0, name: "Bold", key: "head.bold" },
   { bit: 1, name: "Italic", key: "head.italic" },
-  {
-    bit: 2,
-    name: "Underline",
-    why: "Not set here: it follows Underscore (OS/2 fsSelection bit 1) from foundrytools-cli 3.4.5",
-  },
-  {
-    bit: 3,
-    name: "Outline",
-    why: "Not set here: it follows Outlined (OS/2 fsSelection bit 3) from foundrytools-cli 3.4.5",
-  },
+  { bit: 2, name: "Underline", key: "head.underscore" },
+  { bit: 3, name: "Outline", key: "head.outline" },
   { bit: 4, name: "Shadow", why: "No command sets it" },
   { bit: 5, name: "Condensed", why: "No command sets it" },
   { bit: 6, name: "Extended", why: "No command sets it" },
@@ -274,7 +266,7 @@ export function BitsPanel(props: {
                 field="OS/2.fsSelection"
                 now={num(row.values["os2.fs-selection-bits"])}
                 after={num(afterOf(row, "os2.fs-selection-bits"))}
-                note="Bits 10-15 are reserved: they are kept as they are. Italic, Bold and Regular set head.macStyle too. Underscore to Strikeout are legacy styles that today's applications ignore."
+                note="Bits 10-15 are reserved: they are kept as they are. Italic, Bold, Regular, Underscore and Outlined set head.macStyle too. Underscore to Strikeout are legacy styles that today's applications ignore."
               >
                 {bits("os2.fs-selection-bits", FS_SELECTION)}
               </Box>
@@ -319,7 +311,7 @@ export function BitsPanel(props: {
                 field="head.macStyle"
                 now={num(row.values["head.mac-style-bits"])}
                 after={num(afterOf(row, "head.mac-style-bits"))}
-                note="Bold and Italic set OS/2.fsSelection too. Bits 7-15 are reserved: they are kept as they are."
+                note="Bold, Italic, Underline and Outline set OS/2.fsSelection too. Bits 7-15 are reserved: they are kept as they are."
               >
                 {bits("head.mac-style-bits", MAC_STYLE)}
               </Box>

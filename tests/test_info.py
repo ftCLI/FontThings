@@ -109,6 +109,19 @@ def test_the_bits_panel_has_every_style_bit_and_the_fields(fonts_folder: Path) -
     )
 
 
+def test_underline_in_the_head_tab_sets_both_fields(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    state = app.info_state("head")
+    panel = {c["key"] for c in state["columns"] if not c["table"]}
+    assert panel == {"head.underscore", "head.outline", "head.mac-style-bits", "head.flags-bits"}
+    app.info_edit("head", [PLEX_BOLD], "head.underscore", True)
+    app.info_write("head")
+    _wait(app, "head")
+    font = TTFont(fonts_folder / "IBMPlexSans-Bold.ttf")
+    assert font["head"].macStyle & 1 << 2
+    assert font["OS/2"].fsSelection & 1 << 1
+
+
 def test_the_modified_date_is_updated_on_request(fonts_folder: Path) -> None:
     def modified(name: str) -> int:
         return int(TTFont(fonts_folder / name)["head"].modified)

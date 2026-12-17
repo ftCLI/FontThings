@@ -54,7 +54,10 @@ def test_head_is_shown_with_the_changes_of_the_other_tabs(fonts_folder: Path) ->
     assert (italic["head.revision"], italic["head.upm"]) == ("3.052", 1000)
     assert (italic["head.italic"], italic["head.bold"]) == (True, False)
     assert italic["head.created"].startswith("2023-")
-    assert {c["key"] for c in state["columns"] if c["editable"]} == {"head.bold", "head.italic"}
+    assert {c["key"] for c in state["columns"] if c["editable"] and c["table"]} == {
+        "head.bold",
+        "head.italic",
+    }
     with pytest.raises(ValueError, match="only shown"):
         app.info_edit("head", [SOURCE_IT], "head.upm", 2048)
 
