@@ -13,8 +13,9 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table"
-import { ArrowDownIcon, ArrowUpIcon, SearchIcon, SidebarCollapseIcon, SyncIcon } from "@primer/octicons-react"
+import { SearchIcon, SidebarCollapseIcon, SyncIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
+import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Input } from "@/components/ui/input"
 import { api, type Details, type FontFile, type Folder } from "@/lib/api"
@@ -53,6 +54,8 @@ const COLUMNS: { id: keyof FontFile; title: string; numeric?: boolean }[] = [
   { id: "glyphs", title: "Glyphs", numeric: true },
   { id: "hinting", title: "Hinting" },
 ]
+/** The widths the columns have at first. */
+const WIDTHS: Record<string, number> = { family: 180, file: 240, style: 120, format: 84, weight: 84, width: 76, version: 88, glyphs: 80, hinting: 104 }
 
 const stored = (key: string) => localStorage.getItem(`fontthings.fonts.${key}`)
 const store = (key: string, value: boolean) => localStorage.setItem(`fontthings.fonts.${key}`, value ? "1" : "0")
@@ -101,22 +104,21 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
   }
 
+  const widths = useColumnWidths("fontthings.fonts.widths", WIDTHS)
+  const ids = [...(grouped ? [] : ["family"]), "file", ...COLUMNS.map((c) => c.id)]
+  const template = { gridTemplateColumns: gridColumns(ids.map(widths.width)) }
   const sortHeader = (id: string, title: string, numeric = false) => (
-    <button
+    <HeaderCell
       key={id}
-      onClick={() => setSortBy((s) => ({ id, desc: s.id === id ? !s.desc : false }))}
-      className={cn("flex items-center gap-1 truncate px-3 text-left outline-none hover:text-foreground", numeric && "justify-end")}
+      align={numeric ? "end" : undefined}
+      sorted={sortBy.id === id && (sortBy.desc ? "desc" : "asc")}
+      onSort={() => setSortBy((s) => ({ id, desc: s.id === id ? !s.desc : false }))}
+      resize={widths.resize(id)}
     >
       {title}
-      {sortBy.id === id && (sortBy.desc ? <ArrowDownIcon className="size-3.5 shrink-0" /> : <ArrowUpIcon className="size-3.5 shrink-0" />)}
-    </button>
+    </HeaderCell>
   )
-  const grid = cn(
-    "grid items-center",
-    grouped
-      ? "grid-cols-[minmax(200px,2fr)_minmax(100px,1.2fr)_84px_70px_60px_76px_70px_104px]"
-      : "grid-cols-[minmax(120px,1fr)_minmax(180px,1.6fr)_minmax(90px,1fr)_84px_70px_60px_76px_70px_104px]",
-  )
+  const grid = "grid items-center"
   const shownFamilies = new Set(visible.map((f) => f.family)).size
 
   return (
@@ -150,7 +152,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             }
           }}
         >
-          <div className={cn(grid, "sticky top-0 z-10 h-9 min-w-fit border-b bg-background font-medium text-muted-foreground")}>
+          <div role="row" className={cn(grid, headerRowClass, "sticky top-0 z-10 min-w-fit")} style={template}>
             {!grouped && sortHeader("family", "Family")}
             {sortHeader("file", "File")}
             {COLUMNS.map((c) => sortHeader(c.id, c.title, c.numeric))}
@@ -170,6 +172,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                 data-font={f.id}
                 onClick={() => setFocusId(f.id)}
                 className={cn(grid, "h-9 min-w-fit border-b hover:bg-accent", focused?.id === f.id && "bg-selection hover:bg-selection")}
+                style={template}
               >
                 {!grouped && <span className="truncate px-3">{f.family}</span>}
                 <span className="truncate px-3" title={f.file}>

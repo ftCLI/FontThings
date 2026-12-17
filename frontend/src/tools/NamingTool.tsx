@@ -14,7 +14,7 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table"
-import { AlertIcon, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, HistoryIcon, SearchIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, HistoryIcon, SearchIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import type { SaveChoices } from "@/components/save-options"
 import type { Folder } from "@/lib/api"
 import {
@@ -69,6 +69,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 
 // TanStack Table: sorting and the text filter. Ties sort by file name.
 const features = tableFeatures({
@@ -103,6 +104,8 @@ const FIELDS: { id: Field; title: string; text: keyof FontRow }[] = [
   { id: "optical", title: "Optical size", text: "opticalText" },
 ]
 const EMPTY: FontRow[] = []
+/** The widths the columns have at first. */
+const WIDTHS: Record<string, number> = { file: 200, family: 180, width: 160, weight: 200, slope: 120, optical: 150 }
 
 type Page = "fonts" | "styles" | "options"
 /** "File name" → "file name" after "From", but "PostScript name" and "CFF FullName" stay as they are. */
@@ -151,6 +154,7 @@ export function NamingTool(props: {
   useEffect(() => {
     localStorage.setItem("fontthings.naming.details", detailsOpen ? "1" : "0")
   }, [detailsOpen])
+  const widths = useColumnWidths("fontthings.naming.widths", WIDTHS)
   /** The font shown in the details: the last one clicked. */
   const [focusId, setFocusId] = useState<number | null>(null)
   /** The write that runs, and how far it is; ``started`` once the first font is being written. */
@@ -323,17 +327,11 @@ export function NamingTool(props: {
   const selSkipped = selectedRows.length > 0 && selectedRows.every((r) => !r.checked)
   const familyRows = familyIds ? snap.rows.filter((r) => familyIds.includes(r.id)) : EMPTY
   const fields = FIELDS.filter((f) => f.id !== "optical" || snap.uses_optical)
-  // Grouped, the family is in the header rows; otherwise it is the first column.
-  const grid = cn(
-    "grid items-center",
-    grouped
-      ? snap.uses_optical
-        ? "grid-cols-[40px_minmax(170px,1.2fr)_160px_200px_120px_150px_minmax(300px,2.4fr)]"
-        : "grid-cols-[40px_minmax(170px,1.2fr)_160px_200px_120px_minmax(300px,2.6fr)]"
-      : snap.uses_optical
-        ? "grid-cols-[40px_minmax(170px,1.1fr)_minmax(150px,1fr)_160px_200px_120px_150px_minmax(300px,2.2fr)]"
-        : "grid-cols-[40px_minmax(170px,1.1fr)_minmax(150px,1fr)_160px_200px_120px_minmax(300px,2.4fr)]",
-  )
+  // Grouped, the family is in the header rows; otherwise it is the first column. The full name
+  // takes the rest of the width.
+  const columnIds = ["file", ...(grouped ? [] : ["family"]), ...fields.map((f) => f.id)]
+  const template = { gridTemplateColumns: gridColumns([40, ...columnIds.map(widths.width), { width: 300, fill: true }]) }
+  const grid = "grid items-center"
   const common = (field: Field) => {
     const text = FIELDS.find((f) => f.id === field)!.text
     return selectedRows.length && selectedRows.every((r) => r[text] === selectedRows[0][text])
@@ -351,6 +349,7 @@ export function NamingTool(props: {
         <div
           key={`g-${family}`}
           className={cn(grid, "group/family h-11 items-end border-b border-b-foreground/25 pb-1.5", body.length > 0 && "mt-3")}
+          style={template}
         >
           <div className="grid place-items-center">
             <Checkbox
@@ -398,6 +397,7 @@ export function NamingTool(props: {
           "group h-9 border-b border-l-2 border-l-transparent hover:bg-muted/60",
           isSel && "border-l-primary bg-selection hover:bg-selection",
         )}
+        style={template}
       >
         <div className="grid place-items-center">
           <Checkbox
@@ -613,8 +613,8 @@ export function NamingTool(props: {
             <ContextMenu>
               <ContextMenuTrigger asChild>
                 <main className="min-h-0 min-w-0 flex-1 overflow-auto border-y">
-                  <div className="min-w-[960px]">
-                    <div className={cn(grid, "sticky top-0 z-20 h-9 border-b bg-muted font-semibold text-muted-foreground")}>
+                  <div className="min-w-fit">
+                    <div role="row" className={cn(grid, headerRowClass, "sticky top-0 z-20")} style={template}>
                       <div className="grid place-items-center">
                         <Checkbox
                           checked={triSel(visible)}
@@ -633,24 +633,20 @@ export function NamingTool(props: {
                         <div className="col-[2/-1] flex min-w-0 items-center gap-1 pr-2 font-normal text-foreground">
                           {selectionCommands}
                         </div>
-                      ) : ["file", ...(grouped ? [] : ["family"]), ...fields.map((f) => f.id), "new"].map((id) => {
-                        const active = sortBy.id === id
-                        const Arrow = sortBy.desc ? ArrowDownIcon : ArrowUpIcon
-                        return (
-                          <button
+                      ) : (
+                        [...columnIds, "new"].map((id) => (
+                          <HeaderCell
                             key={id}
-                            className={cn(
-                              "flex items-center gap-1 text-left hover:text-foreground",
-                              id !== "file" && id !== "new" && "pl-2",
-                              active && "text-foreground",
-                            )}
-                            onClick={() => setSortBy({ id, desc: active ? !sortBy.desc : false })}
+                            className={id === "file" ? "pr-2 pl-0" : "px-2"}
+                            sorted={sortBy.id === id && (sortBy.desc ? "desc" : "asc")}
+                            onSort={() => setSortBy({ id, desc: sortBy.id === id ? !sortBy.desc : false })}
+                            resize={id === "new" ? undefined : widths.resize(id, 64)}
+                            line={id === "new" ? "none" : "right"}
                           >
                             {String(table.getColumn(id)!.columnDef.header)}
-                            {active && <Arrow className="size-3" />}
-                          </button>
-                        )
-                      })}
+                          </HeaderCell>
+                        ))
+                      )}
                     </div>
                     {body}
                     {!visible.length && <div className="p-10 text-center text-muted-foreground">No font matches the filter.</div>}
@@ -913,7 +909,7 @@ function NameCell({ row: r }: { row: FontRow }) {
     .filter(Boolean)
     .join("\n")
   return (
-    <div className={cn("flex min-w-0 items-center gap-2 pr-4 whitespace-nowrap", !r.checked && "opacity-60")} title={tip}>
+    <div className={cn("flex min-w-0 items-center gap-2 pr-4 pl-2 whitespace-nowrap", !r.checked && "opacity-60")} title={tip}>
       {r.changed && r.old !== r.new && (
         <>
           <s className="truncate text-muted-foreground decoration-muted-foreground/60">{r.old || "—"}</s>
