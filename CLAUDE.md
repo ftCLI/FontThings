@@ -65,8 +65,19 @@ and copy its sizes, colors and states. Don't invent new styles.
   weight changes: a hidden semibold copy (`data-text` + `::after`).
 - Icons: GitHub's Octicons (`@primer/octicons-react`, `XxxIcon`), 16 px;
   `size={24}` for a large one (start screen) so it uses the 24 px
-  drawing. Don't add lucide icons: the only one left is Replace (Find and
-  replace in Font info), which Octicons don't have.
+  drawing. Don't add lucide icons.
+
+## The Fonts tool
+
+Fonts shows and edits the values of the font tables (OS/2, hhea, post,
+head, CFF, name), as GitHub Projects' table view: a few base columns,
+more fields added with "+" (by topic, the same topics as the panel), a
+side panel with every value of the font clicked or of the selected fonts
+(values that differ show their range), and the commands in the row's
+context menu and in the header of the selected rows. Edits wait until
+Write; the backend is `info.py` and the `info_*` methods of `api.py`.
+Name the values with words (Caret slope rise), never with the field
+alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip.
 
 ## Same UI as Font Naming Assistant
 

@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { FixTool } from "@/tools/FixTool"
 import { FontsTool } from "@/tools/FontsTool"
-import { InfoTool } from "@/tools/InfoTool"
 import { NamingTool } from "@/tools/NamingTool"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
@@ -142,13 +141,11 @@ export default function App() {
             )}
             <div className="min-h-0 flex-1">
               {current.id === "fonts" ? (
-                <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} />
+                <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} onChanged={refresh} onShowLog={showLog} />
               ) : current.id === "fix" ? (
                 <FixTool folder={folder} onChanged={refresh} onError={showError} />
               ) : current.id === "naming" ? (
                 <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={showLog} />
-              ) : current.id === "info" ? (
-                <InfoTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={showLog} />
               ) : (
                 <ToolPage tool={current} folder={folder} />
               )}

@@ -83,7 +83,7 @@ class Api:
         self._fix_report: Json | None = None
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
-        # Font info tool: the edits waiting to be written (by font id); the values of each font
+        # The values of the Fonts tool: the edits waiting to be written (by font id); the values of each font
         # now and after its edits, by font id and tab, with the stamp of the file they were read
         # from; the running job (recalculate or write) and the report of the last write.
         self._info_edits: dict[int, FontEdits] = {}
@@ -435,11 +435,11 @@ class Api:
                 self._fix_fonts_changed(changed)
         return result
 
-    # Font info -------------------------------------------------------------------------------
+    # Font values -------------------------------------------------------------------------------
 
     def info_state(self, tab: str = "OS/2", focus: int | None = None) -> Json:
         """
-        The values of a tab of Font info for every font, now and after the edits waiting to be
+        The values of a table (a tab) for every font, now and after the edits waiting to be
         written, and the running job. The values are read from the files the first time, and
         again when a file changed.
 
@@ -611,6 +611,27 @@ class Api:
                 self._info_changed(i)
         return self.info_state(tab)
 
+    def info_name_ids(self, font_ids: list[int]) -> Json:
+        """
+        The name IDs from 256 on that the fonts have, now or after their edits (all the fonts
+        when ``font_ids`` is empty), for the dialogs that take name IDs: each with a string.
+        """
+        with self._lock:
+            ws = self._require()
+            ids = sorted(set(font_ids)) if font_ids else range(len(ws.fonts))
+            fonts = [(i, ws.fonts[i]) for i in ids if 0 <= i < len(ws.fonts)]
+            edits = {
+                i: copy.deepcopy(self._info_edits[i]) for i, _ in fonts if self._info_edits.get(i)
+            }
+        found: dict[int, str] = {}
+        for i, entry in fonts:
+            records = _info_read(entry.path, "name")["values"]
+            if i in edits:
+                records = _info_preview(entry.path, "name", edits[i])["values"] or records
+            for name_id, text in name_records.font_name_ids(records).items():
+                found.setdefault(name_id, text)
+        return {str(k): v for k, v in sorted(found.items())}
+
     def info_undo(self, tab: str) -> Json:
         """Take back the last name or CFF command, from all the fonts it was given to."""
         with self._lock:
@@ -684,7 +705,7 @@ class Api:
                 self._info_written(job, folder, not output_dir, skipped)
 
             self._info_report = None
-            self._add_log("info", f"Font info: writing {len(fonts)} font(s)")
+            self._add_log("info", f"Fonts: writing {len(fonts)} font(s)")
             self._info_job = Job("write", fonts, work, done).start()
         return self.info_state(tab)
 
@@ -697,7 +718,7 @@ class Api:
 
     def _check_info_idle(self) -> None:
         if self._info_job is not None and not self._info_job.finished:
-            raise RuntimeError("Wait for Font info to finish.")
+            raise RuntimeError("Wait for the fonts to be written or recalculated.")
 
     def _info_unchanged(self, font_id: int, path: Path) -> bool:
         """
@@ -770,7 +791,7 @@ class Api:
             for r in failed:
                 self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
             summary = (
-                f"Font info done: {len(saved)} saved, {self._info_report['unchanged']} unchanged, "
+                f"Fonts written: {len(saved)} saved, {self._info_report['unchanged']} unchanged, "
                 f"{len(failed)} failed" + (", stopped" if job.cancelled else "")
             )
             self._add_log("error" if failed else "info", summary)

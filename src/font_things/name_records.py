@@ -1,5 +1,5 @@
 """
-The name tab of Font info: the records of the ``name`` table of a font, and the ``ftcli name``
+The names of a font in the Fonts tool: the records of the ``name`` table of a font, and the ``ftcli name``
 commands of its toolbar.
 
 The records of a font are read as a mapping from a key (platform, encoding, language and name
@@ -98,6 +98,19 @@ def read_records(font: Font) -> dict[str, Any]:
         record_key(r.platformID, r.platEncID, r.langID, r.nameID): r.toUnicode()
         for r in font.ttfont["name"].names
     }
+
+
+def font_name_ids(records: dict[str, Any], first: int = 256) -> dict[int, str]:
+    """
+    The name IDs from ``first`` on that the records have (the font's own: 256 and up), each with
+    a string to tell it by: the Windows English one if there is one.
+    """
+    found: dict[int, str] = {}
+    for key in sorted(records, key=lambda k: _parse(k)[:3] != (3, 1, 0x409)):
+        name_id = _parse(key)[3]
+        if name_id >= first and name_id not in found and records[key] is not None:
+            found[name_id] = str(records[key])
+    return dict(sorted(found.items()))
 
 
 def changes(now: dict[str, Any], after: dict[str, Any] | None) -> int:

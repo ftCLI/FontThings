@@ -1,11 +1,11 @@
 """
-The Font info tool: the values of the font tables, one row per font, as ``ftcli os2 …`` sets
+The values of the font tables in the Fonts tool, one row per font, as ``ftcli os2 …`` sets
 them; the records of the ``name`` table (:mod:`font_things.name_records`); the names of the
 ``CFF`` table, set by the ``ftcli cff`` commands (:mod:`font_things.cff_names`); ``head``, only
 shown.
 
 An edit waits in memory as a call of a foundrytools-cli operation. What each font would get is
-computed on a copy of the font in memory, so the table shows each value now and after writing,
+computed on a copy of the font in memory, so Fonts shows each value now and after writing,
 with the side effects of the operations (setting Regular clears Italic and Bold, for example).
 Writing runs the operations on each font in a fixed order and saves it once.
 """
@@ -18,10 +18,9 @@ from typing import Any
 
 from foundrytools_cli.lib.batch import SaveOptions, save_font
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.operations import Level, Param
+from foundrytools_cli.lib.operations import Level, Operation, Param
 
-from font_things import cff_names, name_records
-from font_things.cff_names import operation
+from font_things import caret, cff_names, name_records
 
 Json = dict[str, Any]
 Value = int | float | str | bool | None
@@ -105,6 +104,26 @@ def _set(attr: str) -> Callable[[Font, Any], None]:
     return put
 
 
+def operation(op_id: str) -> Operation:
+    """An operation of the catalog, or one of Fonts' own: the ``cff`` commands and the caret."""
+    return caret.OPERATIONS.get(op_id) or cff_names.operation(op_id)
+
+
+def _caret(font: Font) -> list[int]:
+    hhea = font.t_hhea
+    return [hhea.caret_slope_rise, hhea.caret_slope_run, hhea.caret_offset]
+
+
+def _set_caret(font: Font, value: list[int]) -> None:
+    hhea = font.t_hhea
+    hhea.caret_slope_rise, hhea.caret_slope_run, hhea.caret_offset = value
+
+
+#: The italic angle, which the caret follows.
+ITALIC_ANGLE, ITALIC_ANGLE_PARAM = "post.italic-angle", "italic_angle"
+#: The recalculation of the caret, slope and offset.
+CARET = caret.RECALC_CARET.id
+
 #: The Recalculate menu, in order.
 RECALCS: dict[str, Recalc] = {
     "os2.recalc-x-height": Recalc(
@@ -129,12 +148,8 @@ RECALCS: dict[str, Recalc] = {
     "os2.recalc-max-context": Recalc(
         "Max context (usMaxContext)", lambda f: f.t_os_2.max_context, _set("max_context")
     ),
-    "hhea.recalc-caret-offset": Recalc(
-        "Caret offset (caretOffset)",
-        lambda f: f.t_hhea.caret_offset,
-        lambda f, v: setattr(f.t_hhea, "caret_offset", v),
-        again=True,
-    ),
+    # The slope and the offset together, from the italic angle: an edit of the angle adds it.
+    CARET: Recalc("Caret (slope and offset)", _caret, _set_caret, again=True),
 }
 
 
@@ -396,6 +411,7 @@ HHEA_GROUPS = (
                 _hhea("caret_slope_rise"),
                 "hhea.set-attrs",
                 "caret_slope_rise",
+                recalc=CARET,
             ),
             Column(
                 "hhea.run",
@@ -405,6 +421,7 @@ HHEA_GROUPS = (
                 _hhea("caret_slope_run"),
                 "hhea.set-attrs",
                 "caret_slope_run",
+                recalc=CARET,
             ),
             Column("hhea.angle", "Slope angle", "atan(run / rise), degrees", "float", _slope_angle),
             Column(
@@ -415,7 +432,7 @@ HHEA_GROUPS = (
                 _hhea("caret_offset"),
                 "hhea.set-attrs",
                 "caret_offset",
-                recalc="hhea.recalc-caret-offset",
+                recalc=CARET,
             ),
         ),
     ),
@@ -965,6 +982,12 @@ def set_value(edits: FontEdits, column: Column, value: Any, now: Value) -> None:
         params[column.param] = value
     if not params:
         del edits.params[column.op]
+    if column.key == ITALIC_ANGLE:
+        # The caret always follows the italic angle, slope and offset together.
+        if ITALIC_ANGLE_PARAM in edits.params.get(column.op, {}):
+            edits.set_recalc(CARET, None, {})
+        else:
+            edits.drop_recalc(CARET)
 
 
 def _open(path: Path) -> Font:

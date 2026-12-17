@@ -243,6 +243,7 @@ export const api = {
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   infoUndo: (tab: string) => call<InfoState>("info_undo", tab),
+  infoNameIds: (fontIds: number[]) => call<Record<string, string>>("info_name_ids", fontIds),
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),

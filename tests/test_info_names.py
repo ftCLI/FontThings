@@ -1,4 +1,4 @@
-"""The name tab of Font info: the records of each font, and the ftcli name commands as edits."""
+"""The names of the fonts: the records of each font, and the ftcli name commands as edits."""
 
 import time
 from pathlib import Path
@@ -176,3 +176,24 @@ def test_commands_that_change_nothing_are_not_counted_or_written(fonts_folder: P
     assert (state["edited"], state["pending"], state["undo"]) == (0, 0, False)
     assert (fonts_folder / "SourceSans3-It.otf").stat().st_mtime_ns == italic
     assert TTFont(fonts_folder / "SourceSans3-Regular.otf")["name"].getDebugName(19) == "Sauce"
+
+
+def test_the_name_ids_of_the_fonts_from_256_on_include_those_the_edits_add(
+    fonts_folder: Path,
+) -> None:
+    app = _open(fonts_folder)
+    own = {
+        r.nameID
+        for i, f in ((PLEX_BOLD, "IBMPlexSans-Bold.ttf"), (SOURCE_IT, "SourceSans3-It.otf"))
+        for r in TTFont(fonts_folder / f)["name"].names
+        if r.nameID >= 256
+    }
+    found = app.info_name_ids([PLEX_BOLD, SOURCE_IT])
+    assert {int(k) for k in found} == own
+    assert all(isinstance(v, str) for v in found.values())
+
+    app.info_command(
+        "name", [SOURCE_IT], "name.set-name", {"name_id": 300, "name_string": "Three hundred"}
+    )
+    assert app.info_name_ids([SOURCE_IT])["300"] == "Three hundred"
+    assert "300" not in app.info_name_ids([PLEX_BOLD])
