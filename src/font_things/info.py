@@ -534,8 +534,8 @@ def _head_int(key: str, name: str, attr: str) -> Column:
     return Column(f"head.{key}", name, attr, "int", _head(lambda h: int(getattr(h, attr))))
 
 
-#: ``head``: ftcli has no command for it. Bold, Italic, Underline and Outline are set as in OS/2, in both tables;
-#: the rest is only shown.
+#: ``head``: ftcli has no command for it. Bold, Italic, Underline and Outline are set as in
+#: OS/2, in both tables; the rest is only shown.
 HEAD_GROUPS = (
     Group(
         "version",
