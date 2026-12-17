@@ -85,7 +85,8 @@ class Api:
         self._naming: NamingApi | None = None
         # The values of the Fonts tool: the edits waiting to be written (by font id); the values
         # of each font now and after its edits, by font id and tab, with the stamp of the file
-        # they were read from; the running job (recalculate or write) and the report of the last write.
+        # they were read from; the running job (recalculate or write) and the report of the last
+        # write.
         self._info_edits: dict[int, FontEdits] = {}
         self._info_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         self._info_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
