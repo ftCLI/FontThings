@@ -449,6 +449,48 @@ def test_reset_drops_the_edits(fonts_folder: Path) -> None:
     assert app.info_reset("OS/2")["edited"] == 0
 
 
+def test_one_value_goes_back_and_the_other_edits_stay(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_IT, SOURCE_REGULAR], "os2.weight", 300)
+    state = app.info_edit("OS/2", [SOURCE_IT], "os2.vendor", "TEST")
+    # The values that have an edit of their own are told, font by font.
+    assert _rows(state)[SOURCE_IT]["own"] == ["os2.weight", "os2.vendor"]
+    assert _rows(state)[PLEX_BOLD]["own"] == []
+    state = app.info_reset_value("OS/2", [SOURCE_IT], "os2.weight")
+    rows = _rows(state)
+    assert rows[SOURCE_IT]["own"] == ["os2.vendor"]
+    assert rows[SOURCE_IT]["after"]["os2.weight"] == rows[SOURCE_IT]["values"]["os2.weight"]
+    assert rows[SOURCE_IT]["after"]["os2.vendor"] == "TEST"
+    assert rows[SOURCE_REGULAR]["after"]["os2.weight"] == 300
+    # The last edit of a font: the font has none left.
+    assert app.info_reset_value("OS/2", [SOURCE_IT], "os2.vendor")["pending"] == 1
+
+    with pytest.raises(ValueError, match="Unknown value"):
+        app.info_reset_value("OS/2", [SOURCE_IT], "os2.nothing")
+    with pytest.raises(ValueError, match="another edit"):
+        app.info_reset_value("OS/2", [SOURCE_IT], "os2.width")
+
+
+def test_the_angle_goes_back_with_its_caret_and_a_recalculation_alone(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    # The caret follows the angle: it has no edit of its own to take back.
+    assert _rows(app.info_state("hhea"))[SOURCE_IT]["own"] == []
+    with pytest.raises(ValueError, match="another edit"):
+        app.info_reset_value("hhea", [SOURCE_IT], "hhea.run")
+    assert app.info_reset_value("post", [SOURCE_IT], "post.italic-angle")["pending"] == 0
+
+    # A value that is only recalculated: its recalculation goes back.
+    font = TTFont(fonts_folder / "SourceSans3-It.otf")
+    font["OS/2"].sxHeight += 10
+    font.save(fonts_folder / "SourceSans3-It.otf")
+    app = _open(fonts_folder)
+    app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-x-height")
+    state = _wait(app)
+    assert (state["pending"], _rows(state)[SOURCE_IT]["own"]) == (1, ["os2.x-height"])
+    assert app.info_reset_value("OS/2", [SOURCE_IT], "os2.x-height")["pending"] == 0
+
+
 def test_nothing_is_written_while_another_tool_writes(
     fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

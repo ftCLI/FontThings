@@ -152,6 +152,8 @@ export type InfoRow = {
   changes?: number
   /** Writing changes the font, in any table. */
   modified: boolean
+  /** The values with an edit of their own (set by hand or recalculated): they can be taken back one by one. */
+  own?: string[]
 }
 export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean }
 export type InfoState = {
@@ -250,6 +252,7 @@ export const api = {
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),
+  infoResetValue: (tab: string, fontIds: number[], key: string) => call<InfoState>("info_reset_value", tab, fontIds, key),
   infoWrite: (tab: string, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<InfoState>("info_write", tab, outputDir, reorderTables, stamp),
   infoCancel: (tab: string) => call<InfoState>("info_cancel", tab),

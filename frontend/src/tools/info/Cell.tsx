@@ -1,3 +1,4 @@
+import { PencilIcon, TriangleDownIcon } from "@primer/octicons-react"
 import { useRef, useState } from "react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { InfoColumn, InfoRow, InfoValue } from "@/lib/api"
@@ -16,11 +17,22 @@ export function show(column: InfoColumn, value: InfoValue, changed = false): str
   return String(value)
 }
 
+/** What says that a value of the panel is edited with a click: a pencil when the pointer is on it, or the arrow of a menu. */
+export function EditMark(props: { choice?: boolean }) {
+  return props.choice ? (
+    <TriangleDownIcon size={12} className="ml-auto shrink-0 text-muted-foreground" />
+  ) : (
+    <PencilIcon size={12} className="ml-auto shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+  )
+}
+
 /** A value of a font: now, or now → after when an edit changes it; click to edit it. */
 export function Cell(props: {
   column: InfoColumn
   row: InfoRow
   className: string
+  /** In the panel: the values that are only shown are grey, the others have their mark (EditMark). */
+  panel?: boolean
   disabled: boolean
   editing: boolean
   onStartEdit: () => void
@@ -65,7 +77,7 @@ export function Cell(props: {
 
   if (!editable)
     return (
-      <div data-key={column.key} className={cn(props.className, "cursor-default")} title={title}>
+      <div data-key={column.key} className={cn(props.className, "cursor-default", props.panel && "text-muted-foreground")} title={title}>
         {content}
       </div>
     )
@@ -95,6 +107,7 @@ export function Cell(props: {
             title={changed ? `${show(column, now)} → ${show(column, after)}` : undefined}
           >
             {content}
+            {props.panel && <EditMark choice />}
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
@@ -117,12 +130,13 @@ export function Cell(props: {
   return (
     <button
       data-key={column.key}
-      className={cn(props.className, "outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
+      className={cn(props.className, "group outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
       // A name may not fit: the whole of it.
       title={column.kind === "string" ? (changed ? `${show(column, now)} → ${show(column, after)}` : show(column, now)) : column.help}
       onClick={props.onStartEdit}
     >
       {content}
+      {props.panel && <EditMark />}
     </button>
   )
 }

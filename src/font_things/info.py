@@ -998,6 +998,39 @@ def set_value(edits: FontEdits, column: Column, value: Any, now: Value) -> None:
             edits.drop_recalc(CARET)
 
 
+def own_edit(edits: FontEdits, column: Column) -> str | None:
+    """
+    The edit of a value that can be taken back alone: ``"set"`` for a value set by hand,
+    ``"recalc"`` for its recalculation. ``None`` when the value has neither: if it changes, it is
+    because of another edit (the caret that follows the italic angle, a flag that follows
+    another one).
+    """
+    if column.param in edits.params.get(column.op or "", {}):
+        return "set"
+    angle = COLUMNS[ITALIC_ANGLE]
+    follows = column.recalc == CARET and ITALIC_ANGLE_PARAM in edits.params.get(angle.op or "", {})
+    return "recalc" if column.recalc in edits.recalcs and not follows else None
+
+
+def reset_value(edits: FontEdits, column: Column) -> bool:
+    """
+    Drop the edit of a value (:func:`own_edit`); the other edits stay. ``False`` if the value
+    has none of its own.
+    """
+    own = own_edit(edits, column)
+    if own == "set":
+        params = edits.params[column.op or ""]
+        params.pop(column.param or "", None)
+        if not params:
+            del edits.params[column.op or ""]
+        # The caret that followed the italic angle goes back with it.
+        if column.key == ITALIC_ANGLE and edits.recalcs.get(CARET, 0) is None:
+            edits.drop_recalc(CARET)
+    elif own == "recalc" and column.recalc:
+        edits.drop_recalc(column.recalc)
+    return own is not None
+
+
 def _open(path: Path) -> Font:
     """A copy of the font in memory, read when needed: changed, never saved."""
     return Font(path, lazy=True)

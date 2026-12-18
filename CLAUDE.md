@@ -52,6 +52,8 @@ and copy its sizes, colors and states. Don't invent new styles.
     Every table header uses HeaderCell, useColumnWidths, gridColumns.
   - Selected rows: their commands take the place of the column titles
     in the table header, as in GitHub's issue list. No floating bars.
+    In Fonts they take the row of the views instead: its cells are
+    edited in place, so the column titles stay.
   - The log panel = a Primer box: grey header with the title in
     semibold and the X of the dialogs, lines in 12 px monospace.
 - Sizes: controls 32 px, radius 6, dialogs 12.
@@ -74,10 +76,23 @@ head, CFF, name), as GitHub Projects' table view: a few base columns,
 more fields added with "+" (by topic, the same topics as the panel), a
 side panel with every value of the font clicked or of the selected fonts
 (values that differ show their range), and the commands in the row's
-context menu and in the header of the selected rows. Edits wait until
-Write; the backend is `info.py` and the `info_*` methods of `api.py`.
-Name the values with words (Caret slope rise), never with the field
-alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip.
+context menu and in the row of the views when fonts are selected. Edits
+wait until Write; the backend is `info.py` and the `info_*` methods of
+`api.py`.
+
+- Views (the tabs over the table): Base, with the base columns and the
+  fields added with "+", then one per topic with its fields as columns.
+- The row of a family sums up each column: the value its fonts share, or
+  "N values"; a value set there goes to all the fonts of the family.
+- Name the values with words (Caret slope rise), never with the field
+  alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip.
+- In the panel, what is edited with a click shows it (EditMark: a pencil
+  under the pointer, the arrow of a menu) and what is only shown is grey.
+  A changed value has its own "take back" button when the edit is its
+  own (`own` in the rows), not when it follows another edit.
+- With several fonts, the panel types only the names they share (Family,
+  Typographic family); the others change with the Names commands.
+- A command stays only in the fonts it changes: no edits that do nothing.
 
 ## Same UI as Font Naming Assistant
 

@@ -470,6 +470,8 @@ class Api:
             row = {"id": font_id, "file": entry.file, "family": entry.family, **values[1]}
             font_edits = edits.get(font_id)
             row["after"], row["messages"], row["modified"] = None, [], bool(font_edits)
+            # The values with an edit of their own: the ones that can be taken back one by one.
+            row["own"] = [c.key for c in columns if font_edits and info.own_edit(font_edits, c)]
             if font_edits and (columns or records):
                 preview = after.get(key)
                 if preview is None or preview[0] != stamp:
@@ -589,10 +591,17 @@ class Api:
         Give an ``ftcli name`` or ``ftcli cff`` command to the fonts (all of them when
         ``font_ids`` is empty), with its options: an edit that waits to be written, after the
         ones given before. The ``cff`` commands go only to the static PostScript fonts.
+
+        A font that the command leaves as it is doesn't keep it: ``outcome`` says how many of
+        the fonts it changes.
         """
         if op_id not in info.COMMAND_OPS:
             raise ValueError(f"Unknown command: {op_id}")
         options = info.check_params(op_id, params or {})
+        op_tab = "CFF" if op_id in cff_names.OPERATIONS else "name"
+        # The fonts as they are after the edits so far (read now, if they were not yet), to
+        # tell what the command changes.
+        self.info_state(op_tab)
         with self._lock:
             ws = self._require()
             self._check_info_idle()
@@ -605,21 +614,48 @@ class Api:
                 ids = [i for i in ids if _has_cff_names(ws.fonts[i])]
                 if not ids:
                     raise ValueError("No font with CFF names: only static .otf fonts have them.")
-            # What the fonts are after the edits so far, to tell what the command changes.
-            op_tab = "CFF" if op_id in cff_names.OPERATIONS else "name"
             before = {i: self._info_values(i, op_tab) for i in ids}
             self._info_action += 1
+            action = self._info_action
             for i in ids:
                 edits = self._info_edits.setdefault(i, FontEdits())
-                edits.commands.append((self._info_action, op_id, options))
+                edits.commands.append((action, op_id, options))
                 self._info_changed(i)
-        state = self.info_state(op_tab)
+        self.info_state(op_tab)
         with self._lock:
             after = {i: self._info_values(i, op_tab) for i in ids}
-        if all(v is not None for v in (*before.values(), *after.values())):
-            changed = sum(1 for i in ids if before[i] != after[i])
-            state["outcome"] = {"changed": changed, "total": len(ids)}
-        return state if tab == op_tab else {**self.info_state(tab), "outcome": state.get("outcome")}
+            # Where it changes nothing (and that is sure: both were read) the command is dropped.
+            idle = [i for i in ids if before[i] is not None and before[i] == after[i]]
+            for i in idle:
+                if i in self._info_edits:
+                    queue = self._info_edits[i].commands
+                    queue[:] = [c for c in queue if c[0] != action]
+                    self._info_changed(i)
+        outcome = {"changed": len(ids) - len(idle), "total": len(ids)}
+        return {**self.info_state(tab), "outcome": outcome}
+
+    def info_reset_value(self, tab: str, font_ids: list[int], key: str) -> Json:
+        """
+        Drop the edit of one value in the fonts: the value set by hand, or else its
+        recalculation. The other edits of the fonts stay.
+        """
+        column = info.COLUMNS.get(key)
+        if column is None:
+            raise ValueError(f"Unknown value: {key}")
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            found = False
+            for i in font_ids:
+                edits = self._info_edits.get(i)
+                if edits is not None and info.reset_value(edits, column):
+                    found = True
+                    self._info_changed(i)
+            if not found:
+                raise ValueError(
+                    f"{column.name} changes because of another edit: take that one back."
+                )
+        return self.info_state(tab)
 
     def _info_values(self, font_id: int, tab: str) -> Json | None:
         """

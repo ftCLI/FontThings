@@ -108,7 +108,7 @@ def test_undo_takes_back_the_last_command_from_all_its_fonts(fonts_folder: Path)
     app = _open(fonts_folder)
     assert app.info_state("name")["undo"] is False
     app.info_command("name", [SOURCE_IT], "name.set-name", {"name_id": 19, "name_string": "One"})
-    app.info_command("name", [], "name.strip-names")
+    app.info_command("name", [], "name.find-replace", {"old_string": "Sans", "new_string": "Sauce"})
     app.info_command(
         "name", [SOURCE_IT, SOURCE_REGULAR], "name.set-name", {"name_id": 19, "name_string": "Two"}
     )
@@ -150,15 +150,33 @@ def test_the_names_are_built_after_the_values_of_the_other_tabs(fonts_folder: Pa
     assert ";TEST;" in unique
 
 
+def test_a_command_stays_only_in_the_fonts_it_changes(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    state = app.info_command("name", [], "name.strip-names")
+    assert state["outcome"] == {"changed": 0, "total": 3}
+    assert (state["edited"], state["pending"], state["undo"]) == (0, 0, False)
+    with pytest.raises(ValueError, match="No command"):
+        app.info_undo("name")
+
+    # Two of three fonts have the string: the third one keeps no edit.
+    state = app.info_command(
+        "name", [], "name.find-replace", {"old_string": "Source", "new_string": "Sauce"}
+    )
+    assert state["outcome"] == {"changed": 2, "total": 3}
+    assert (state["edited"], state["pending"], state["undo"]) == (2, 2, True)
+    assert app.info_undo("name")["pending"] == 0
+
+
 def test_commands_that_change_nothing_are_not_counted_or_written(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
+    # Each of the two changes the font, and together they leave it as it is.
     app.info_command(
         "name", [SOURCE_IT], "name.set-name", {"name_id": 19, "name_string": "Hamburgefonstiv"}
     )
     app.info_command("name", [SOURCE_IT], "name.del-names", {"name_ids": [19]})
     app.info_command("name", [], "name.strip-names")
     state = app.info_state("name", SOURCE_IT)
-    assert (state["edited"], state["pending"]) == (0, 3)
+    assert (state["edited"], state["pending"]) == (0, 1)
     assert not any(r["modified"] for r in state["rows"])
     with pytest.raises(ValueError, match="the edits change no font"):
         app.info_write("name")
@@ -168,11 +186,11 @@ def test_commands_that_change_nothing_are_not_counted_or_written(fonts_folder: P
         "name", [SOURCE_REGULAR], "name.set-name", {"name_id": 19, "name_string": "Sauce"}
     )
     state = app.info_state("name")
-    assert (state["edited"], state["pending"]) == (1, 3)
+    assert (state["edited"], state["pending"]) == (1, 2)
     italic = (fonts_folder / "SourceSans3-It.otf").stat().st_mtime_ns
     state = _write(app)
     assert state["job"]["total"] == 1
-    assert (state["report"]["saved"], state["report"]["unchanged"]) == (1, 2)
+    assert (state["report"]["saved"], state["report"]["unchanged"]) == (1, 1)
     assert (state["edited"], state["pending"], state["undo"]) == (0, 0, False)
     assert (fonts_folder / "SourceSans3-It.otf").stat().st_mtime_ns == italic
     assert TTFont(fonts_folder / "SourceSans3-Regular.otf")["name"].getDebugName(19) == "Sauce"
