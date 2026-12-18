@@ -122,7 +122,7 @@ export function Cell(props: {
 }
 
 /** A number or a text typed in the cell: Enter sets it, Escape leaves it. */
-function EditBox(props: { column: InfoColumn; value: InfoValue; className: string; onCancel: () => void; onSet: (value: InfoValue) => void }) {
+export function EditBox(props: { column: InfoColumn; value: InfoValue; className: string; onCancel: () => void; onSet: (value: InfoValue) => void }) {
   const [text, setText] = useState(String(props.value ?? ""))
   const done = useRef(false)
   const commit = () => {

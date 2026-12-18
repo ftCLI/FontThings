@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { api, type Details, type Folder, type FontFile, type InfoColumn, type InfoJob, type InfoOp, type InfoRow, type InfoState, type InfoValue, type NameRecord } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { Cell, numeric, show } from "@/tools/info/Cell"
+import { Cell, EditBox, numeric, show } from "@/tools/info/Cell"
 import { WriteDialog } from "@/tools/info/WriteDialog"
 import { BitsPanel } from "@/tools/info/BitsPanel"
 import { actionOf, OpDialog } from "@/tools/info/OpDialog"
@@ -229,7 +229,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       .catch(() => {})
   }, [dialog])
 
-  const [writable, setWritable] = useState(0)
+  // The fonts that writing changes, and those whose names (or CFF names) it changes.
+  const [modified, setModified] = useState<{ all: Set<number>; names: Set<number> }>({ all: new Set(), names: new Set() })
+  const writable = modified.all.size
+  const [onlyChanged, setOnlyChanged] = useState(false)
   const [job, setJob] = useState<InfoJob | null>(null)
   const [writeOpen, setWriteOpen] = useState(false)
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
@@ -239,7 +242,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     const states = await Promise.all([...TABS, "name"].map((t) => api.infoState(t)))
     setData(merge(Object.fromEntries(states.filter((s) => s.tab !== "name").map((s) => [s.tab, s]))))
     // The fonts that writing changes, whatever table their edits are in (names included).
-    setWritable(new Set(states.flatMap((s) => s.rows.filter((r) => r.modified).map((r) => r.id))).size)
+    const ids = (s: InfoState) => s.rows.filter((r) => r.modified).map((r) => r.id)
+    const nameState = states.find((s) => s.tab === "name")
+    setModified({ all: new Set(states.flatMap(ids)), names: new Set(nameState ? nameState.rows.filter((r) => r.changes).map((r) => r.id) : []) })
     setJob(states[0].job)
     setUndo(states.some((s) => s.undo))
   }, [])
@@ -262,7 +267,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   )
   const fonts = useMemo(() => {
     const q = filter.trim().toLowerCase()
-    const list = folder.fonts.filter((x) => !q || [x.file, x.family, x.style, x.format, x.hinting].some((v) => v.toLowerCase().includes(q)))
+    const list = folder.fonts.filter((x) => (!onlyChanged || modified.all.has(x.id)) && (!q || [x.file, x.family, x.style, x.format, x.hinting].some((v) => v.toLowerCase().includes(q))))
     const compare = (a: string | number, b: string | number) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true }))
     return [...list].sort(
       (a, b) =>
@@ -271,7 +276,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         (sortBy.desc ? -1 : 1) * compare(sortValue(a, sortBy.id), sortValue(b, sortBy.id)) ||
         a.file.localeCompare(b.file),
     )
-  }, [folder.fonts, filter, grouped, sortBy, sortValue])
+  }, [folder.fonts, filter, grouped, sortBy, sortValue, onlyChanged, modified])
   const focused = fonts.find((f) => f.id === focusId) ?? fonts[0] ?? null
 
   // Up and down move the focused font, as in a list.
@@ -509,6 +514,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         <ToggleSwitch className="ml-2" checked={grouped} onCheckedChange={setGrouped}>
           Group by family
         </ToggleSwitch>
+        <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
+          Only changed
+        </ToggleSwitch>
         <div className="flex-1" />
         <Button disabled={running || !undo} onClick={() => api.infoUndo("name").then(load).catch(fail)} title="Take back the last name or CFF command">
           <UndoIcon /> Undo
@@ -564,7 +572,12 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             const row = data?.rows.get(f.id)
             const isSel = selected.has(f.id)
             const m = menus(targets(f.id), "context")
-            const rowChanged = !!row?.after && valueColumns.some((c) => row.after![c.key] !== row.values[c.key])
+            const rowChanges = valueColumns.filter((c) => isChanged(row, c.key))
+            const rowChanged = modified.all.has(f.id)
+            const changeList = [
+              ...rowChanges.map((c) => `${labelOf(c.key)}: ${show(c, row!.values[c.key] ?? null, true)} → ${show(c, afterOf(row, c.key) as InfoValue, true)}`),
+              ...(modified.names.has(f.id) ? ["Names"] : []),
+            ]
             return (
               <Fragment key={f.id}>
                 {grouped && (i === 0 || fonts[i - 1].family !== f.family) && (
@@ -614,7 +627,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                       {!grouped && <span className="truncate pr-3">{f.family}</span>}
                       <span className={cn("flex min-w-0 items-center gap-2 pr-3", !grouped && "pl-3")} title={f.file}>
                         <span className="truncate">{f.file}</span>
-                        {rowChanged && <span className="size-2 shrink-0 rounded-full bg-primary" title="Changed: waits for Write" />}
+                        {rowChanged && <span className="size-2 shrink-0 rounded-full bg-primary" title={["Changed, waits for Write:", ...changeList].join("\n")} />}
                       </span>
                       {BASE.map((b) => (
                         <span key={b.id} className={cn("truncate px-3", b.numeric && "text-right tabular-nums", b.id === "hinting" && !f.hinting && "text-muted-foreground")}>
@@ -676,6 +689,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           <FontPanel
             key={focused.id}
             font={focused}
+            fileOf={(id) => folder.fonts.find((f) => f.id === id)?.file ?? String(id)}
             data={data}
             names={names?.focus === focused.id ? names : null}
             targets={targets(focused.id)}
@@ -763,6 +777,7 @@ function changesText(values: number, fonts: number, writable: number): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "No changes"
 }
 
+const isChanged = (row: InfoRow | undefined, key: string) => !!row?.after && row.after[key] !== row.values[key]
 const afterOf = (row: InfoRow | undefined, key: string) => (row ? (row.after ? row.after[key] : row.values[key]) : null)
 const fieldPath = (c: InfoColumn | undefined) => (c ? `${c.key.startsWith("os2.") ? "OS/2" : c.key.startsWith("cff.") ? "CFF" : c.key.split(".")[0]}.${c.field}` : "")
 
@@ -812,6 +827,7 @@ function FieldsMenu(props: { added: string[]; labelOf: (k: string) => string; pa
 /** The panel of the focused font: every value, by topic, editable. */
 function FontPanel(props: {
   font: Folder["fonts"][number]
+  fileOf: (id: number) => string
   data: Merged
   names: InfoState | null
   targets: number[]
@@ -822,7 +838,7 @@ function FontPanel(props: {
   onClose: () => void
   onOnlyThis: () => void
 }) {
-  const { font, data, targets } = props
+  const { font, data, targets, fileOf } = props
   const row = data.rows.get(font.id)
   // What the edits of the font say when ftcli tries them: an error, or a command that finds nothing to do.
   const nameRow = props.names?.rows.find((r) => r.id === font.id)
@@ -899,7 +915,19 @@ function FontPanel(props: {
       {open.has(id) && <div className="pb-2">{body}</div>}
     </section>
   )
-  const changedIn = (t: Topic) => t.fields.filter((f) => row.after && row.after[f.key] !== row.values[f.key]).length
+  /** The selected fonts whose value of the field the edits change. */
+  const changedFonts = (key: string) => targets.filter((id) => isChanged(data.rows.get(id), key))
+  const changedIn = (t: Topic) => t.fields.filter((f) => changedFonts(f.key).length > 0).length
+  /** What the edits do to a field, font by font: for the tooltip. */
+  const changesTitle = (key: string) => {
+    const c = data.columns.get(key)!
+    return changedFonts(key)
+      .map((id) => {
+        const r = data.rows.get(id)!
+        return `${fileOf(id)}: ${show(c, r.values[key] ?? null, true)} → ${show(c, afterOf(r, key) as InfoValue, true)}`
+      })
+      .join("\n")
+  }
 
   const records = props.names?.records ?? []
   const main = MAIN_NAMES.map((id) => records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
@@ -997,18 +1025,39 @@ function FontPanel(props: {
                       </span>
                       <div className="flex h-8 min-w-0 flex-1 items-center">
                         {c.kind === "flag" ? (
-                          <label className={cn("flex h-8 items-center gap-2 px-2", c.editable ? "cursor-pointer" : "cursor-default")}>
+                          <label className={cn("flex h-8 items-center gap-2 px-2", c.editable ? "cursor-pointer" : "cursor-default")} title={changesTitle(f.key) || undefined}>
                             <Checkbox
                               checked={mixed(f.key) ? "indeterminate" : !!afterOf(row, f.key)}
                               disabled={!c.editable || (c.set_only && !!afterOf(row, f.key))}
                               onCheckedChange={(v) => props.onEdit(targets, f.key, v === true)}
                             />
-                            {row.after && row.after[f.key] !== row.values[f.key] && <span className="text-xs font-semibold text-accent-text">changed</span>}
+                            {changedFonts(f.key).length > 0 && <ChangedNote count={changedFonts(f.key).length} of={targets.length} />}
                           </label>
-                        ) : mixed(f.key) ? (
-                          <span className="truncate rounded-md px-2 text-muted-foreground italic" title={spread(f.key).join(", ")}>
-                            {range(f.key)}
-                          </span>
+                        ) : others > 0 && (mixed(f.key) || changedFonts(f.key).length > 0) ? (
+                          editing === f.key ? (
+                            <EditBox
+                              column={c}
+                              value={null}
+                              className="flex h-8 w-full min-w-0 items-center"
+                              onCancel={() => setEditing(null)}
+                              onSet={(v) => {
+                                setEditing(null)
+                                props.onEdit(targets, f.key, v)
+                              }}
+                            />
+                          ) : (
+                            <button
+                              className={cn("flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", c.editable && "hover:bg-button-hover")}
+                              disabled={!c.editable || c.kind === "choice"}
+                              title={changesTitle(f.key) || spread(f.key).join(", ")}
+                              onClick={() => setEditing(f.key)}
+                            >
+                              <span className={cn("truncate", changedFonts(f.key).length ? "font-semibold text-accent-text" : "text-muted-foreground italic", numeric(c) && "font-mono text-xs")}>
+                                {mixed(f.key) ? range(f.key) : show(c, afterOf(row, f.key) as InfoValue)}
+                              </span>
+                              {changedFonts(f.key).length > 0 && <ChangedNote count={changedFonts(f.key).length} of={targets.length} />}
+                            </button>
+                          )
                         ) : (
                           <Cell
                             column={c}
@@ -1077,6 +1126,11 @@ function FontPanel(props: {
       </div>
     </aside>
   )
+}
+
+/** How many of the selected fonts an edit changes. */
+function ChangedNote(props: { count: number; of: number }) {
+  return <span className="shrink-0 text-xs text-muted-foreground">{props.count === props.of ? "changed" : `changed in ${props.count} of ${props.of}`}</span>
 }
 
 /** A line read from the file: shown only. */
