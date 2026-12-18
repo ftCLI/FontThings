@@ -178,6 +178,23 @@ def test_commands_that_change_nothing_are_not_counted_or_written(fonts_folder: P
     assert TTFont(fonts_folder / "SourceSans3-Regular.otf")["name"].getDebugName(19) == "Sauce"
 
 
+def test_a_command_says_how_many_fonts_it_changes(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_state("name")
+    state = app.info_command("name", [], "name.strip-names")
+    assert state["outcome"] == {"changed": 0, "total": 3}
+
+    state = app.info_command(
+        "name", [SOURCE_IT, SOURCE_REGULAR], "name.set-name", {"name_id": 19, "name_string": "A"}
+    )
+    assert state["outcome"] == {"changed": 2, "total": 2}
+    # The same again changes nothing more, in fonts that already have edits.
+    state = app.info_command(
+        "name", [SOURCE_IT, PLEX_BOLD], "name.set-name", {"name_id": 19, "name_string": "A"}
+    )
+    assert state["outcome"] == {"changed": 1, "total": 2}
+
+
 def test_the_name_ids_of_the_fonts_from_256_on_include_those_the_edits_add(
     fonts_folder: Path,
 ) -> None:

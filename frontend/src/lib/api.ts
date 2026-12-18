@@ -173,7 +173,10 @@ export type InfoState = {
   /** How many fonts have edits, also those that change nothing (Reset drops them). */
   pending: number
   job: InfoJob | null
-  report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | null
+  /** How the last job went: a write, or a recalculation (how many of its fonts it changes). */
+  report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | { title: string; changed: number; total: number; failed: number } | null
+  /** After a name or CFF command: how many of the fonts it was given to it changes. */
+  outcome?: { changed: number; total: number } | null
 }
 export type Details = {
   file: string

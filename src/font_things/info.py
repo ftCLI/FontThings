@@ -967,26 +967,34 @@ def check_value(column: Column, value: Any) -> Any:
 def set_value(edits: FontEdits, column: Column, value: Any, now: Value) -> None:
     """
     Add an edit: the operation of the column with the value. A value equal to the one the font
-    has now removes the edit; a value set by hand replaces its recalculation.
+    has now removes the edit; a value set by hand replaces its recalculation (of the caret, only
+    that value: the other two stay recalculated).
     """
     if column.op is None or column.param is None:
         raise ValueError(f"{column.name} can't be set.")
-    if column.recalc:
+    # The caret is three values: one of them set by hand leaves the other two recalculated.
+    if column.recalc and column.recalc != CARET:
         edits.drop_recalc(column.recalc)
     params = edits.params.setdefault(column.op, {})
     for other in CONFLICTS.get((column.op, column.param), ()):
         params.pop(other, None)
-    if value == now or (column.op == "os2.upgrade" and now is not None and value <= now):
+    # Under a recalculated caret, the value the font has now is an edit like any other.
+    kept = column.recalc == CARET and CARET in edits.recalcs
+    if (value == now and not kept) or (
+        column.op == "os2.upgrade" and now is not None and value <= now
+    ):
         params.pop(column.param, None)
     else:
         params[column.param] = value
     if not params:
         del edits.params[column.op]
     if column.key == ITALIC_ANGLE:
-        # The caret always follows the italic angle, slope and offset together.
+        # The caret always follows the italic angle, slope and offset together. A recalculation
+        # that the user asked for (it has its values) stays, whatever becomes of the angle.
         if ITALIC_ANGLE_PARAM in edits.params.get(column.op, {}):
-            edits.set_recalc(CARET, None, {})
-        else:
+            if CARET not in edits.recalcs:
+                edits.set_recalc(CARET, None, {})
+        elif edits.recalcs.get(CARET) is None:
             edits.drop_recalc(CARET)
 
 

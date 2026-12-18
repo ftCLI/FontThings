@@ -333,6 +333,40 @@ def test_an_upright_angle_makes_the_caret_vertical_and_putting_it_back_drops_the
     assert state["pending"] == 0
 
 
+def test_a_caret_value_set_by_hand_leaves_the_other_two_recalculated(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    recalculated = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+    font = TTFont(fonts_folder / "SourceSans3-It.otf")
+
+    app.info_edit("hhea", [SOURCE_IT], "hhea.run", 300)
+    after = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+    assert after["hhea.run"] == 300
+    assert after["hhea.rise"] == recalculated["hhea.rise"]
+    assert after["hhea.offset"] == recalculated["hhea.offset"]
+
+    # The run the font has now is an edit too: it is not the recalculated one.
+    app.info_edit("hhea", [SOURCE_IT], "hhea.run", font["hhea"].caretSlopeRun)
+    after = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+    assert after["hhea.run"] == font["hhea"].caretSlopeRun != recalculated["hhea.run"]
+    assert after["hhea.offset"] == recalculated["hhea.offset"]
+
+
+def test_a_caret_recalculation_asked_for_stays_when_the_angle_goes_back(
+    fonts_folder: Path,
+) -> None:
+    app = _open(fonts_folder)
+    angle = TTFont(fonts_folder / "SourceSans3-It.otf")["post"].italicAngle
+    app.info_edit("hhea", [SOURCE_IT], "hhea.run", 0)
+    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret")
+    _wait(app, "hhea")
+    asked = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", round(angle, 2))
+    assert _rows(app.info_state("hhea"))[SOURCE_IT]["after"] == asked
+
+
 def test_the_caret_recalculation_sets_slope_and_offset_from_the_angle(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
     assert "hhea.recalc-caret" in [r["id"] for r in app.info_state("hhea")["recalcs"]]
@@ -346,6 +380,9 @@ def test_the_caret_recalculation_sets_slope_and_offset_from_the_angle(fonts_fold
     upm, angle = font["head"].unitsPerEm, font["post"].italicAngle
     assert after["hhea.rise"] == upm
     assert after["hhea.run"] == round(math.tan(math.radians(-angle)) * upm)
+    # How it went: the font has the right caret already, the recalculation changes nothing.
+    report = app.info_state("hhea")["report"]
+    assert (report["changed"], report["total"], report["failed"]) == (0, 1, 0)
 
 
 def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folder: Path) -> None:

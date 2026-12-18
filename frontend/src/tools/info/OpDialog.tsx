@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Radio } from "@/components/ui/radio"
 import type { InfoOp, InfoParam } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -18,14 +19,15 @@ function integers(text: string): number[] | null {
 }
 
 /**
- * The options of an ftcli command (``-p``, ``-gn``, ``-n``…), asked before running it: the labels,
- * the defaults and the checks come from the operation of the catalog.
+ * The options of an ftcli command, asked before running it: the labels, the defaults and the checks
+ * come from the operation of the catalog. The flags of the command line (``-n``, ``-p``) are not
+ * shown: the command itself is named once, under the title.
  */
 /** The help of an option in the words of the dialog: the catalog's is written for the command line
  * ("-n 1 -n 2"). By option, or by operation and option. */
 const HELP: Record<string, string> = {
   name_ids: "The names to change. None checked: all of them.",
-  "name.del-names:name_ids": "The names to delete. None checked: all of them.",
+  "name.del-names:name_ids": "The names to delete: check at least one.",
   skip_name_ids: "These names stay as they are.",
   platform_id: "Which records: those of Windows, of Macintosh, or both.",
   "name.set-name:platform_id": "Default: Windows, and Macintosh too if the font already has Macintosh names.",
@@ -177,32 +179,18 @@ export function OpDialog(props: {
                 <label className="flex items-center gap-2">
                   <Checkbox checked={values[p.name] === true} onCheckedChange={(v) => set(p.name, v === true)} />
                   <span className="font-medium">{p.label}</span>
-                  <code className="font-mono text-xs text-muted-foreground">{p.flag}</code>
                 </label>
               ) : (
-                <span className="flex items-baseline gap-2">
-                  <span className="font-medium">{p.label}</span>
-                  <code className="font-mono text-xs text-muted-foreground">{p.flag}</code>
-                </span>
+                <span className="font-medium">{p.label}</span>
               )}
               {p.kind === "choice" ? (
                 <div className="grid gap-1" role="radiogroup" aria-label={p.label}>
                   {[[null, p.empty || "Default"] as [number | null, string], ...p.choices].map(([value, label]) => {
-                    const on = values[p.name] === value
                     return (
-                      <button
-                        key={String(value)}
-                        role="radio"
-                        aria-checked={on}
-                        className="flex items-center gap-2 rounded-sm px-1 py-0.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => set(p.name, value)}
-                      >
-                        <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border", on && "border-primary")}>
-                          {on && <span className="size-2 rounded-full bg-primary" />}
-                        </span>
+                      <label key={String(value)} className="flex h-7 w-fit cursor-pointer items-center gap-2">
+                        <Radio name={p.name} checked={values[p.name] === value} onChange={() => set(p.name, value)} />
                         {label}
-                        {value !== null && <span className="font-mono text-xs text-muted-foreground">{value}</span>}
-                      </button>
+                      </label>
                     )
                   })}
                 </div>

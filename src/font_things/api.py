@@ -605,12 +605,34 @@ class Api:
                 ids = [i for i in ids if _has_cff_names(ws.fonts[i])]
                 if not ids:
                     raise ValueError("No font with CFF names: only static .otf fonts have them.")
+            # What the fonts are after the edits so far, to tell what the command changes.
+            op_tab = "CFF" if op_id in cff_names.OPERATIONS else "name"
+            before = {i: self._info_values(i, op_tab) for i in ids}
             self._info_action += 1
             for i in ids:
                 edits = self._info_edits.setdefault(i, FontEdits())
                 edits.commands.append((self._info_action, op_id, options))
                 self._info_changed(i)
-        return self.info_state(tab)
+        state = self.info_state(op_tab)
+        with self._lock:
+            after = {i: self._info_values(i, op_tab) for i in ids}
+        if all(v is not None for v in (*before.values(), *after.values())):
+            changed = sum(1 for i in ids if before[i] != after[i])
+            state["outcome"] = {"changed": changed, "total": len(ids)}
+        return state if tab == op_tab else {**self.info_state(tab), "outcome": state.get("outcome")}
+
+    def _info_values(self, font_id: int, tab: str) -> Json | None:
+        """
+        The values of a table of a font with its edits, if they were read already (``None`` if
+        not, or if the file changed since). Called with the lock held.
+        """
+        ws = self._require()
+        cache = self._info_after if self._info_edits.get(font_id) else self._info_now
+        cached = cache.get((font_id, tab))
+        if cached is None or cached[0] != _stamp(ws.fonts[font_id].path):
+            return None
+        values: Json | None = cached[1]["values"]
+        return values
 
     def info_name_ids(self, font_ids: list[int]) -> Json:
         """
@@ -770,6 +792,12 @@ class Api:
             self._add_log(
                 "info", f"Recalculated {title}: changes in {changed} of {len(job.results)} fonts"
             )
+            self._info_report = {
+                "title": info.RECALCS[op_id].title,
+                "changed": changed,
+                "total": len(job.results),
+                "failed": sum(1 for r in job.results if "error" in r),
+            }
 
     def _info_written(self, job: Job, folder: Path, overwrite: bool, skipped: list[int]) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]

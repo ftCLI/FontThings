@@ -34,7 +34,9 @@ export function Cell(props: {
   const mono = column.kind === "text" || numeric(column)
   // A name is too long for "old → new": the new one alone (the old one in the tooltip), or the
   // old one struck when it is deleted.
-  const content = changed && column.kind === "string" ? (
+  // The same for a choice in words (the embedding), which doesn't fit twice in a column.
+  const newOnly = column.kind === "string" || (column.kind === "choice" && !numeric(column))
+  const content = changed && newOnly ? (
     after === null ? (
       <span className="truncate text-primary line-through">{show(column, now)}</span>
     ) : (
@@ -87,7 +89,11 @@ export function Cell(props: {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button data-key={column.key} className={cn(props.className, "outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}>
+          <button
+            data-key={column.key}
+            className={cn(props.className, "outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
+            title={changed ? `${show(column, now)} → ${show(column, after)}` : undefined}
+          >
             {content}
           </button>
         </DropdownMenuTrigger>
