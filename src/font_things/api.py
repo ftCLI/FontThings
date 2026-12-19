@@ -9,7 +9,8 @@ The page keeps no state of the folder: after each change it gets a new :meth:`Ap
 import copy
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -17,7 +18,7 @@ from typing import Any, Literal
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
 
-from font_things import __version__, cff_names, info, name_records
+from font_things import __version__, cff_names, info, name_records, problems
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.info import FontEdits
@@ -753,6 +754,25 @@ class Api:
         outcome = {"changed": len(ids) - len(idle), "total": len(ids)}
         return {**self.info_state(tab), "outcome": outcome}
 
+    @contextmanager
+    def _info_one_step(self, what: Json) -> Iterator[dict[int, FontEdits]]:
+        """
+        The edits made inside are one step of Undo, ``what``, with the number of the fonts they
+        change: the steps of each one are taken away. Gives the edits as they were before.
+        """
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            before = copy.deepcopy(self._info_edits)
+            last = self._info_undo[-1] if self._info_undo else None
+        yield before
+        with self._lock:
+            while self._info_undo and self._info_undo[-1] is not last:
+                self._info_undo.pop()
+            fonts = before.keys() | self._info_edits.keys()
+            changed = sum(before.get(i) != self._info_edits.get(i) for i in fonts)
+            self._info_step({**what, "fonts": changed}, before)
+
     def info_style(
         self, tab: str, font_ids: list[int], style: str, record: Json | None = None
     ) -> Json:
@@ -766,12 +786,20 @@ class Api:
             raise ValueError(f"Style: one of {', '.join(info.LINKED_STYLES)}.")
         if not font_ids:
             raise ValueError("No font to edit.")
-        with self._lock:
-            self._require()
-            self._check_info_idle()
-            before = copy.deepcopy(self._info_edits)
-            last = self._info_undo[-1] if self._info_undo else None
         options = {**(record or {}), "name_id": 2, "name_string": style}
+        title = info.command_title("name.set-name", options)
+        with self._info_one_step({"kind": "command", "title": title}) as before:
+            self._info_set_style(font_ids, style, options)
+
+        def flags(edits: dict[int, FontEdits], i: int) -> Json:
+            return edits[i].params.get("os2.fsselection", {}) if i in edits else {}
+
+        with self._lock:
+            followed = [i for i in set(font_ids) if flags(before, i) != flags(self._info_edits, i)]
+        return {**self.info_state(tab), "flags": len(followed)}
+
+    def _info_set_style(self, font_ids: list[int], style: str, options: Json) -> None:
+        """The Style name and the flags of a linked style, as edits of their own."""
         self.info_command("name", font_ids, "name.set-name", options)
         bold, italic = info.LINKED_STYLES[style]
         if bold or italic:
@@ -780,19 +808,71 @@ class Api:
         else:
             self.info_edit("OS/2", font_ids, "os2.regular", True)
 
-        def flags(edits: dict[int, FontEdits], i: int) -> Json:
-            return edits[i].params.get("os2.fsselection", {}) if i in edits else {}
-
+    def _info_problems(self) -> dict[int, tuple[Json, list[problems.Problem]]]:
+        """The values the checks read, and what they find, for each font that could be read."""
+        for tab in problems.TABS:
+            self.info_state(tab)
+        found: dict[int, tuple[Json, list[problems.Problem]]] = {}
         with self._lock:
-            # The name and the flags are one edit: their steps become one.
-            while self._info_undo and self._info_undo[-1] is not last:
-                self._info_undo.pop()
-            ids = set(font_ids)
-            changed = [i for i in ids if before.get(i) != self._info_edits.get(i)]
-            followed = [i for i in ids if flags(before, i) != flags(self._info_edits, i)]
-            title = info.command_title("name.set-name", options)
-            self._info_step({"kind": "command", "title": title, "fonts": len(changed)}, before)
-        return {**self.info_state(tab), "flags": len(followed)}
+            ws = self._require()
+            for font_id in range(len(ws.fonts)):
+                values: Json = {}
+                for tab in problems.TABS:
+                    read = self._info_values(font_id, tab)
+                    if read is None:
+                        continue
+                    if tab == "name":
+                        names = name_records.main_names(read, None)
+                        values.update({f"name.{i}": n["string"] for i, n in names.items()})
+                    else:
+                        values.update(read)
+                found[font_id] = (values, problems.find(values))
+        return found
+
+    def info_problems(self) -> Json:
+        """
+        What looks wrong in the fonts, by font id, told from their values as they are after the
+        edits that wait (:mod:`font_things.problems`): each problem with the ``keys`` of the
+        values it is about and the ``fixes`` of a click (:meth:`info_fix`). Only the fonts
+        that have some.
+        """
+        return {
+            str(font_id): [p.json() for p in found]
+            for font_id, (_, found) in self._info_problems().items()
+            if found
+        }
+
+    def info_fix(self, tab: str, font_ids: list[int], fix_id: str) -> Json:
+        """
+        Fix a problem (a fix of :meth:`info_problems`) in the fonts that have it, all of them
+        when ``font_ids`` is empty: edits that wait to be written, one step of Undo. The fix of
+        the style flags is a recalculation, and runs as one.
+        """
+        if fix_id not in problems.FIXES:
+            raise ValueError(f"Unknown fix: {fix_id}")
+        found = self._info_problems()
+        ids = [
+            i
+            for i in (sorted(set(font_ids)) if font_ids else found)
+            if any(fix_id in p.fixes for p in found.get(i, ({}, []))[1])
+        ]
+        if not ids:
+            raise ValueError("No font with this problem.")
+        if fix_id in problems.RECALC_FIXES:
+            return self.info_recalc(tab, ids, problems.RECALC_FIXES[fix_id])
+        with self._info_one_step({"kind": "command", "title": problems.FIXES[fix_id]}):
+            for i in ids:
+                values = found[i][0]
+                if fix_id == "cff-name":
+                    self.info_command("CFF", [i], "cff.set-names", {"font_name": values["name.6"]})
+                    continue
+                style = (
+                    values["name.2"]
+                    if fix_id == "flags-from-style"
+                    else problems.style_of(bool(values["os2.bold"]), bool(values["os2.italic"]))
+                )
+                self._info_set_style([i], style, {"name_id": 2, "name_string": style})
+        return self.info_state(tab)
 
     def info_reset_value(self, tab: str, font_ids: list[int], key: str) -> Json:
         """

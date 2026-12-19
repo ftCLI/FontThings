@@ -51,7 +51,9 @@ def test_the_values_of_each_font_are_read(fonts_folder: Path) -> None:
     assert rows[SOURCE_REGULAR]["values"]["os2.vendor"] == "ADBO"
     assert all(r["after"] is None for r in rows.values())
     assert state["edited"] == 0
-    assert {r["id"] for r in state["recalcs"]} == {k for k in info.RECALCS if k.startswith("os2.")}
+    assert {r["id"] for r in state["recalcs"]} == {
+        k for k in info.RECALCS if k.startswith("os2.") or k == info.STYLE_FLAGS
+    }
 
 
 def test_each_column_is_in_one_group(fonts_folder: Path) -> None:

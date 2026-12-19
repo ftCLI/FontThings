@@ -115,6 +115,16 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - Changes, opened from the count in the footer in the place of Details,
   lists the edits that wait (`info.changes`), by change or by font, each
   taken back from all its fonts or from one (`info_drop_change`).
+- A font whose values contradict each other shows it (`problems.py`,
+  `info_problems`): an attention icon in its row and next to the values
+  in the panel, where a box says what is wrong and fixes it with a click
+  when the right value can be told (`info_fix`: edits that wait, one step
+  of Undo). The count in the footer shows only those fonts. The checks
+  only compare values Fonts has read, as they are after the edits that
+  wait; what needs the glyphs stays in Fix. A new check is a function of
+  `problems.find` with its title in `TITLES`.
+- The fix of the style flags is `ftcli fix fs-selection` as a
+  recalculation (`info.STYLE_FLAGS`): it is also in the Recalculate menu.
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.

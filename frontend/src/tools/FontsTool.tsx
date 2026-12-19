@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  AlertIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -55,6 +56,7 @@ import {
   type InfoColumn,
   type InfoJob,
   type InfoOp,
+  type InfoProblem,
   type InfoRow,
   type InfoState,
   type InfoStep,
@@ -68,7 +70,7 @@ import { BitsPanel } from "@/tools/info/BitsPanel"
 import { actionOf, OpDialog } from "@/tools/info/OpDialog"
 
 const TABS = ["OS/2", "hhea", "post", "head", "CFF"]
-const tabOf = (key: string) => (key.startsWith("os2.") ? "OS/2" : key.startsWith("cff.") ? "CFF" : key.split(".")[0])
+const tabOf = (key: string) => (key.startsWith("os2.") || key.startsWith("fix.") ? "OS/2" : key.startsWith("cff.") ? "CFF" : key.split(".")[0])
 
 /** The topics of the fields: the same order in the "+" menu and in the panel. */
 type Field = { key: string; label?: string }
@@ -234,7 +236,8 @@ function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
   const recalcs: InfoOp[] = []
   for (const s of Object.values(states)) {
     s.columns.forEach((c) => columns.set(c.key, c))
-    recalcs.push(...s.recalcs)
+    // The one of the style flags is of two tables: once.
+    recalcs.push(...s.recalcs.filter((r) => !recalcs.some((x) => x.id === r.id)))
     for (const r of s.rows) {
       const m = rows.get(r.id) ?? { ...r, values: {}, after: null, messages: [], modified: false, own: [] }
       Object.assign(m.values, r.values)
@@ -328,6 +331,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const [modified, setModified] = useState<{ all: Set<number>; names: Set<number> }>({ all: new Set(), names: new Set() })
   const writable = modified.all.size
   const [onlyChanged, setOnlyChanged] = useState(false)
+  // What looks wrong in the fonts, by font, as they are after the edits that wait; the footer shows only those fonts.
+  const [problems, setProblems] = useState<Map<number, InfoProblem[]>>(new Map())
+  const [onlyProblems, setOnlyProblems] = useState(false)
   const [job, setJob] = useState<InfoJob | null>(null)
   const [writeOpen, setWriteOpen] = useState(false)
   const [toast, setToast] = useState<{ text: string; error: boolean; undo?: boolean } | null>(null)
@@ -363,6 +369,11 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     setHistory({ undo: states[0].undo, redo: states[0].redo })
     setPending(states[0].pending)
     setLastWrite(states[0].last_write)
+    // After the values, which the checks read: a failure here leaves the marks as they were.
+    await api
+      .infoProblems()
+      .then((found) => setProblems(new Map(Object.entries(found).map(([id, list]) => [Number(id), list]))))
+      .catch(() => {})
     return states[0]
   }, [])
   useEffect(() => {
@@ -384,7 +395,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   )
   const fonts = useMemo(() => {
     const q = filter.trim().toLowerCase()
-    const list = folder.fonts.filter((x) => (!onlyChanged || modified.all.has(x.id)) && (!q || [x.file, x.family, x.style, x.format, x.hinting].some((v) => v.toLowerCase().includes(q))))
+    const list = folder.fonts.filter((x) => (!onlyChanged || modified.all.has(x.id)) && (!onlyProblems || problems.has(x.id)) && (!q || [x.file, x.family, x.style, x.format, x.hinting].some((v) => v.toLowerCase().includes(q))))
     const compare = (a: string | number, b: string | number) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true }))
     return [...list].sort(
       (a, b) =>
@@ -393,7 +404,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         (sortBy.desc ? -1 : 1) * compare(sortValue(a, sortBy.id), sortValue(b, sortBy.id)) ||
         a.file.localeCompare(b.file),
     )
-  }, [folder.fonts, filter, grouped, sortBy, sortValue, onlyChanged, modified])
+  }, [folder.fonts, filter, grouped, sortBy, sortValue, onlyChanged, modified, onlyProblems, problems])
   // The font of the panel: the one clicked; if the filter hides it, a selected one still shown, or else the first.
   const focused = fonts.find((f) => f.id === focusId) ?? fonts.find((f) => selected.has(f.id)) ?? fonts[0] ?? null
 
@@ -585,6 +596,19 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     }
   }, [changesOpen, writeOpen, data])
   /** Take back the edit of one value, where it has one of its own. */
+  /** Fix a problem in the fonts that have it: edits that wait, or (the style flags) a recalculation, which says how it went. */
+  const fix = (ids: number[], f: InfoProblem["fixes"][number]) => {
+    learned()
+    api
+      .infoFix("OS/2", ids, f.id)
+      .then(async () => {
+        const now = await done()
+        if (f.recalc) {
+          if (!now.job?.running) report(now)
+        } else setToast({ text: `${f.label}: done, it waits for Write`, error: false, undo: true })
+      })
+      .catch(fail)
+  }
   const resetValue = (ids: number[], key: string) =>
     api
       .infoResetValue(tabOf(key), ids, key)
@@ -770,6 +794,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             onClick={() => {
               setFilter("")
               setOnlyChanged(false)
+              setOnlyProblems(false)
             }}
           >
             {hidden} not shown
@@ -892,7 +917,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
 
           {fonts.length === 0 && (
             <div className="sticky left-0 w-fit px-4 py-6 text-muted-foreground">
-              {!folder.fonts.length ? "No fonts in this folder." : !onlyChanged ? "No font matches the filter." : filter.trim() ? "No changed font matches the filter." : "No changed fonts: nothing waits for Write."}
+              {!folder.fonts.length ? "No fonts in this folder." : onlyProblems && !problems.size ? "No font with problems." : !onlyChanged ? "No font matches the filter." : filter.trim() ? "No changed font matches the filter." : "No changed fonts: nothing waits for Write."}
             </div>
           )}
           {fonts.map((f, i) => {
@@ -908,7 +933,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             ]
             return (
               <Fragment key={f.id}>
-                {grouped && (i === 0 || fonts[i - 1].family !== f.family) && <FamilyRow family={f.family} ids={fonts.filter((g) => g.family === f.family).map((g) => g.id)} selected={selected} onSelect={select} template={template} blanks={base.length} columns={shown.map((k) => columnOf(k))} rows={data?.rows} onEdit={edit} />}
+                {grouped && (i === 0 || fonts[i - 1].family !== f.family) && <FamilyRow family={f.family} ids={fonts.filter((g) => g.family === f.family).map((g) => g.id)} selected={selected} onSelect={select} template={template} blanks={base.length} columns={shown.map((k) => columnOf(k))} rows={data?.rows} problems={fonts.filter((g) => g.family === f.family && problems.has(g.id)).length} onEdit={edit} />}
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
                     <div
@@ -928,6 +953,20 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                       <span className={cn(stickyCell(isSel), "left-10 flex min-w-0 items-center gap-2 pr-3", scrolledX && "border-r")} title={f.file}>
                         <span className="truncate">{f.file}</span>
                         {rowChanged && <span className="size-2 shrink-0 rounded-full bg-primary" title={["Changed, waits for Write:", ...changeList].join("\n")} />}
+                        {problems.has(f.id) && (
+                          // What looks wrong in the font: the panel says it in full, with the fixes.
+                          <button
+                            className="grid shrink-0 place-items-center rounded-sm text-attention outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-label={plural(problems.get(f.id)!.length, "problem")}
+                            title={[`${plural(problems.get(f.id)!.length, "problem")}:`, ...problems.get(f.id)!.map((p) => `• ${p.text}`)].join("\n")}
+                            onClick={() => {
+                              setChangesOpen(false)
+                              setPanelOpen(true)
+                            }}
+                          >
+                            <AlertIcon />
+                          </button>
+                        )}
                       </span>
                       {!grouped && <span className="truncate px-3">{f.family}</span>}
                       {base.map((b) => (
@@ -1019,6 +1058,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
               if (!fonts.some((f) => f.id === id)) {
                 setFilter("")
                 setOnlyChanged(false)
+                setOnlyProblems(false)
               }
               setFocusId(id)
               requestAnimationFrame(() => list.current?.querySelector(`[data-font="${id}"]`)?.scrollIntoView({ block: "nearest" }))
@@ -1037,6 +1077,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             targets={targets(focused.id)}
             labelOf={labelOf}
             hint={!hinted}
+            problems={problems}
+            onFix={fix}
             onEdit={edit}
             onResetValue={resetValue}
             onName={(rec, value) => setName(targets(focused.id), rec.name_id, value)}
@@ -1068,6 +1110,18 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           </>
         ) : (
           <>
+            {(problems.size > 0 || onlyProblems) && (
+              // As the counts over GitHub's issue list: a click shows only these fonts.
+              <Button
+                variant={onlyProblems ? "selected" : "invisible"}
+                aria-pressed={onlyProblems}
+                className="-mx-2 shrink-0"
+                title={onlyProblems ? "Show all the fonts again" : "Values that contradict each other, or that a font can't have. Click to show only these fonts"}
+                onClick={() => setOnlyProblems(!onlyProblems)}
+              >
+                <AlertIcon className="text-attention" /> {problems.size} with problems
+              </Button>
+            )}
             {pending || changesOpen ? (
               // The edits that wait, one by one: their list takes the place of Details.
               <Button variant={changesOpen ? "selected" : "invisible"} aria-pressed={changesOpen} className="-ml-2" title="See the changes that wait for Write, and take them back one by one" onClick={() => setChangesOpen(!changesOpen)}>
@@ -1201,6 +1255,8 @@ function FamilyRow(props: {
   blanks: number
   columns: (InfoColumn | undefined)[]
   rows: Map<number, InfoRow> | undefined
+  /** How many of its fonts have problems. */
+  problems: number
   onEdit: (ids: number[], key: string, value: InfoValue) => void
 }) {
   const on = props.ids.filter((id) => props.selected.has(id)).length
@@ -1213,6 +1269,11 @@ function FamilyRow(props: {
       <div className="sticky left-10 z-[1] flex h-full min-w-0 items-center gap-2 bg-muted pr-3">
         <span className="truncate font-semibold">{props.family || "No family name"}</span>
         <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{plural(props.ids.length, "font")}</span>
+        {props.problems > 0 && (
+          <span className="flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-attention tabular-nums" title={`${plural(props.problems, "font")} of the family with problems`}>
+            <AlertIcon size={12} /> {props.problems}
+          </span>
+        )}
       </div>
       {Array.from({ length: props.blanks }, (_, i) => (
         <span key={i} />
@@ -1391,6 +1452,8 @@ function FontPanel(props: {
   labelOf: (k: string) => string
   /** Nothing edited yet: say how. */
   hint: boolean
+  problems: Map<number, InfoProblem[]>
+  onFix: (ids: number[], fix: InfoProblem["fixes"][number]) => void
   onEdit: (ids: number[], key: string, value: InfoValue) => void
   onResetValue: (ids: number[], key: string) => void
   onName: (record: NameRecord, value: string) => void
@@ -1505,6 +1568,26 @@ function FontPanel(props: {
       .join("\n")
   }
 
+  // What looks wrong in the font, or in the selected fonts: each problem once, with the fonts that have it.
+  const found: { problem: InfoProblem; ids: number[] }[] = []
+  for (const id of targets)
+    for (const problem of props.problems.get(id) ?? []) {
+      const same = found.find((x) => x.problem.id === problem.id)
+      if (same) same.ids.push(id)
+      else found.push({ problem, ids: [id] })
+    }
+  /** The mark next to a value that a problem is about, with what is wrong. */
+  const problemMark = (key: string) => {
+    const about = found.filter((x) => x.problem.keys.includes(key))
+    if (!about.length) return null
+    const text = about.map((x) => (targets.length > 1 ? `${x.problem.title} (${plural(x.ids.length, "font")})` : x.problem.text)).join("\n")
+    return (
+      <span className="shrink-0 text-attention" title={text} role="img" aria-label={text}>
+        <AlertIcon size={12} />
+      </span>
+    )
+  }
+
   const records = namesState?.records ?? []
   // The record a name is read from, as in the table: the Windows English one, else a Windows one, else the first.
   const main = MAIN_NAMES.map((id) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
@@ -1549,6 +1632,29 @@ function FontPanel(props: {
           ))}
         </div>
       )}
+      {found.length > 0 && (
+        <div className="mx-4 mt-3 shrink-0 rounded-md border border-attention-border bg-attention-muted px-3 py-1 text-xs" role="group" aria-label="Problems">
+          {found.map(({ problem, ids }) => (
+            <div key={problem.id} className="flex items-start gap-2 py-1">
+              <AlertIcon className="mt-px shrink-0 text-attention" />
+              <div className="min-w-0 flex-1">
+                <p className="break-words select-text" title={targets.length > 1 ? ids.map((id) => fileOf(id)).join("\n") : undefined}>
+                  {targets.length > 1 ? `${ids.length} of ${targets.length} fonts: ${problem.title}` : problem.text}
+                </p>
+                {problem.fixes.length > 0 && (
+                  <div className="mt-1.5 mb-1 flex flex-wrap gap-2">
+                    {problem.fixes.map((f) => (
+                      <Button key={f.id} size="sm" onClick={() => props.onFix(ids, f)}>
+                        {f.label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {section(
           "names",
@@ -1568,6 +1674,7 @@ function FontPanel(props: {
                 // One string for all the fonts is right for the family names only.
                 locked={others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
                 choices={r.name_id === 2 ? LINKED_STYLES : undefined}
+                mark={problemMark(nameKey(r.name_id))}
                 onSet={(v) => props.onName(r, v)}
               />
             ))}
@@ -1613,8 +1720,11 @@ function FontPanel(props: {
                   const own = targets.filter((id) => data.rows.get(id)?.own?.includes(f.key))
                   return (
                     <div key={`${font.id}:${f.key}`} className="flex min-h-8 items-center gap-3 px-4">
-                      <span className="w-[46%] shrink-0 truncate text-muted-foreground" title={fieldPath(c)}>
-                        {props.labelOf(f.key)}
+                      <span className="flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+                        <span className="truncate" title={fieldPath(c)}>
+                          {props.labelOf(f.key)}
+                        </span>
+                        {problemMark(f.key)}
                       </span>
                       <div className="flex h-8 min-w-0 flex-1 items-center">
                         {c.kind === "flag" ? (
@@ -2064,7 +2174,7 @@ function DetailLine(props: { label: string; value: string; mono?: boolean }) {
 }
 
 /** A main name: the string, click to edit (Windows English record, the others follow with Build). */
-function NameLine(props: { label: string; record: NameRecord; locked?: string; choices?: string[]; onSet: (value: string) => void }) {
+function NameLine(props: { label: string; record: NameRecord; locked?: string; choices?: string[]; mark?: React.ReactNode; onSet: (value: string) => void }) {
   const [edit, setEdit] = useState(false)
   const [text, setText] = useState("")
   const r = props.record
@@ -2074,8 +2184,11 @@ function NameLine(props: { label: string; record: NameRecord; locked?: string; c
   if (props.choices && can)
     return (
       <div className="flex min-h-8 items-center gap-3 px-4">
-        <span className="w-[46%] shrink-0 truncate text-muted-foreground" title={`name ID ${r.name_id}`}>
-          {props.label}
+        <span className="flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+          <span className="truncate" title={`name ID ${r.name_id}`}>
+            {props.label}
+          </span>
+          {props.mark}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -2100,8 +2213,11 @@ function NameLine(props: { label: string; record: NameRecord; locked?: string; c
     )
   return (
     <div className="flex min-h-8 items-center gap-3 px-4">
-      <span className="w-[46%] shrink-0 truncate text-muted-foreground" title={`name ID ${r.name_id}`}>
-        {props.label}
+      <span className="flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+        <span className="truncate" title={`name ID ${r.name_id}`}>
+          {props.label}
+        </span>
+        {props.mark}
       </span>
       {edit ? (
         <input
