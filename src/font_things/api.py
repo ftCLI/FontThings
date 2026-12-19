@@ -712,8 +712,24 @@ class Api:
                 ids = [i for i in ids if _has_cff_names(ws.fonts[i])]
                 if not ids:
                     raise ValueError("No font with CFF names: only static .otf fonts have them.")
-            before = {i: self._info_values(i, op_tab) for i in ids}
             edits_before = copy.deepcopy(self._info_edits)
+            # A name set again takes the place of the one set before, as a value typed
+            # twice is one edit: its fonts are read again without it.
+            again = []
+            for i in ids:
+                queue = self._info_edits[i].commands if i in self._info_edits else []
+                at = info.name_set_before(queue, op_id, options)
+                if at is not None:
+                    del queue[at]
+                    self._info_changed(i)
+                    again.append(i)
+        if again:
+            self.info_state(op_tab)
+        with self._lock:
+            if self._require() is not ws:
+                raise ValueError("The folder changed: give the command again.")
+            self._check_info_idle()
+            before = {i: self._info_values(i, op_tab) for i in ids}
             self._info_action += 1
             action = self._info_action
             for i in ids:

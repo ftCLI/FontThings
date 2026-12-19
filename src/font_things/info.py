@@ -1031,6 +1031,33 @@ def reset_value(edits: FontEdits, column: Column) -> bool:
     return own is not None
 
 
+#: The commands that write or delete a record without reading the other names.
+_PLAIN_NAME_OPS = ("name.set-name", "name.del-names")
+
+
+def name_set_before(
+    commands: list[tuple[int, str, dict[str, Any]]], op_id: str, options: dict[str, Any]
+) -> int | None:
+    """
+    Where, in the ``commands`` of a font, is the ``set-name`` that this one takes the place
+    of: the one that set the same records to another string, if no command after it may have
+    read the name (only names set or deleted since). ``None`` if there is none.
+    """
+    if op_id != "name.set-name":
+        return None
+    records = {k: v for k, v in options.items() if k != "name_string"}
+    for at in range(len(commands) - 1, -1, -1):
+        _, before_id, before = commands[at]
+        if before_id not in _PLAIN_NAME_OPS:
+            return None
+        if (
+            before_id == op_id
+            and {k: v for k, v in before.items() if k != "name_string"} == records
+        ):
+            return None if before == options else at
+    return None
+
+
 def command_title(op_id: str, options: dict[str, Any]) -> str:
     """A name or CFF command in words, with what tells it from another one of its kind."""
     if op_id == "cff.del-names":

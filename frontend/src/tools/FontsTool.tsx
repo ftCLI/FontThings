@@ -171,16 +171,19 @@ const NAME_LABEL: Record<number, string> = { 1: "Family", 2: "Style", 4: "Full n
 /** The main names as columns: their values are in the rows of the name table (`names`), and an edit is a set-name command. */
 const nameKey = (id: number) => `name.${id}`
 const nameIdOf = (key: string) => (key.startsWith("name.") ? Number(key.slice(5)) : null)
+/** The style of the four linked fonts of a family: the only values name ID 2 should have, so it is chosen, not typed. */
+const LINKED_STYLES = ["Regular", "Italic", "Bold", "Bold Italic"]
 const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
   key: nameKey(id),
   name: NAME_LABEL[id],
   field: `ID ${id}`,
   letter: "",
-  kind: "string",
+  kind: id === 2 ? "choice" : "string",
   width: 0,
   editable: true,
   set_only: false,
-  choices: [],
+  // The values of a choice are numbers everywhere else; here they are the strings themselves.
+  choices: id === 2 ? (LINKED_STYLES.map((v) => [v, v]) as unknown as InfoColumn["choices"]) : [],
   min: null,
   max: null,
   help: "",
@@ -479,6 +482,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         .then(done)
         .catch(fail)
     }
+    // What a PostScript name can't have: a font with one of these is refused by printers and by some apps.
+    if (nameId === 6 && !/^[\x21-\x7e]{1,63}$/.test(value)) return fail(new Error(`PostScript name: only unaccented letters, digits and marks, no spaces, 63 characters at most. “${value}” is not written.`))
+    if (nameId === 6 && /[[\](){}<>/%]/.test(value)) return fail(new Error(`PostScript name: it can't have [ ] ( ) { } < > / or %. “${value}” is not written.`))
     const own = ids.length === 1 ? data?.rows.get(ids[0])?.names?.[nameId]?.set : null
     api
       .infoCommand("name", ids, "name.set-name", { ...(own ?? { name_id: nameId }), name_string: value })
@@ -1551,6 +1557,7 @@ function FontPanel(props: {
                 record={r}
                 // One string for all the fonts is right for the family names only.
                 locked={others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
+                choices={r.name_id === 2 ? LINKED_STYLES : undefined}
                 onSet={(v) => props.onName(r, v)}
               />
             ))}
@@ -2047,12 +2054,40 @@ function DetailLine(props: { label: string; value: string; mono?: boolean }) {
 }
 
 /** A main name: the string, click to edit (Windows English record, the others follow with Build). */
-function NameLine(props: { label: string; record: NameRecord; locked?: string; onSet: (value: string) => void }) {
+function NameLine(props: { label: string; record: NameRecord; locked?: string; choices?: string[]; onSet: (value: string) => void }) {
   const [edit, setEdit] = useState(false)
   const [text, setText] = useState("")
   const r = props.record
   const value = r.after ?? r.string ?? ""
   const can = r.set !== null && !props.locked
+  // A name with a few right values (the style) is chosen from a menu, as in the table.
+  if (props.choices && can)
+    return (
+      <div className="flex min-h-8 items-center gap-3 px-4">
+        <span className="w-[46%] shrink-0 truncate text-muted-foreground" title={`name ID ${r.name_id}`}>
+          {props.label}
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              className={cn("group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", r.status && "font-semibold text-accent-text")}
+              title={r.status === "changed" ? `${r.string} → ${r.after}` : value}
+            >
+              <span className="truncate">{value || show({ kind: "string" } as InfoColumn, null)}</span>
+              <EditMark choice />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {props.choices.map((c) => (
+              <DropdownMenuItem key={c} onSelect={() => c !== value && props.onSet(c)}>
+                <span className={cn(c === value && "font-semibold")}>{c}</span>
+                {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    )
   return (
     <div className="flex min-h-8 items-center gap-3 px-4">
       <span className="w-[46%] shrink-0 truncate text-muted-foreground" title={`name ID ${r.name_id}`}>

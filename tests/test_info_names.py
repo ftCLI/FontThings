@@ -289,3 +289,39 @@ def test_a_main_name_is_set_on_the_platforms_the_font_has(fonts_folder: Path) ->
         "Macintosh": "S",
         "Windows": "S",
     }
+
+
+def test_a_name_set_again_is_one_edit(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    style = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["2"]
+    assert style["string"] == "Italic"
+
+    def set_style(value: str) -> None:
+        app.info_command(
+            "name", [SOURCE_IT], "name.set-name", {**style["set"], "name_string": value}
+        )
+
+    set_style("Bold")
+    set_style("Bold Italic")
+    # The second one takes the place of the first: one line in the changes.
+    assert [c["title"] for c in app.info_changes()] == ["Style: “Bold Italic”"]
+    assert app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["2"]["after"] == (
+        "Bold Italic"
+    )
+    # Back to what the font has: nothing waits, and Undo still goes back one step.
+    set_style("Italic")
+    assert app.info_changes() == []
+    assert app.info_state("name")["edited"] == 0
+    app.info_undo("name")
+    assert [c["title"] for c in app.info_changes()] == ["Style: “Bold Italic”"]
+    # Another name set between the two doesn't keep the first.
+    family = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["1"]
+    app.info_command("name", [SOURCE_IT], "name.set-name", {**family["set"], "name_string": "S"})
+    set_style("Bold")
+    assert [c["title"] for c in app.info_changes()] == ["Family: “S”", "Style: “Bold”"]
+    # A command that reads the names does: the first may have fed it.
+    app.info_command("name", [SOURCE_IT], "name.build-full-name", {})
+    set_style("Regular")
+    titles = [c["title"] for c in app.info_changes()]
+    assert titles[1] == "Style: “Bold”" and titles[-1] == "Style: “Regular”"
+    assert len(titles) == 4
