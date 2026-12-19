@@ -45,7 +45,7 @@ export type FixParam = {
 export type Fix = { id: string; name: string; title: string; summary: string; description: string[]; scope: string[]; params: FixParam[] }
 export type FixStatus = "needed" | "ok" | "n/a" | "error"
 export type FixResult = { status: FixStatus; reason?: string; messages: string[] }
-export type Job = { kind: "check" | "apply"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean }
+export type Job = { kind: "check" | "apply"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string }
 export type FixReport = {
   saved: number
   unchanged: number
@@ -259,7 +259,7 @@ export type ConvertState = {
   options: Record<string, Record<string, unknown>>
   /** The ftcli options that the options set differ from the defaults with. */
   flags: Record<string, string[]>
-  job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean } | null
+  job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: ConvertReport | null
 }
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }

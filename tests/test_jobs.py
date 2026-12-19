@@ -1,5 +1,6 @@
 import threading
 
+from font_things import jobs
 from font_things.jobs import Job
 
 
@@ -16,6 +17,8 @@ def test_job_runs_every_item() -> None:
         "running": False,
         "cancelled": False,
         "paused": False,
+        "current": "",
+        "step": "",
     }
 
 
@@ -72,3 +75,26 @@ def test_cancel_a_paused_job() -> None:
     job.cancel()
     job.wait(5)
     assert job.finished and job.results == []
+
+
+def test_progress_names_the_item_and_its_step() -> None:
+    seen: list[dict[str, object]] = []
+    holder: list[Job] = []
+
+    def work(item: str) -> dict[str, object]:
+        jobs.step(f"Working on {item}…")
+        seen.append(holder[0].progress())
+        return {}
+
+    job = Job("test", ["a.ttf", "b.otf"], work, name=lambda item: item.upper())
+    holder.append(job)
+    job.start().wait(5)
+    assert [(p["current"], p["step"]) for p in seen] == [
+        ("A.TTF", "Working on a.ttf…"),
+        ("B.OTF", "Working on b.otf…"),
+    ]
+    assert job.progress()["current"] == job.progress()["step"] == ""
+
+
+def test_step_outside_a_job_does_nothing() -> None:
+    jobs.step("Nothing…")

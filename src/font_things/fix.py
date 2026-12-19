@@ -16,6 +16,8 @@ from foundrytools_cli.lib.batch import SaveOptions, save_font
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, all_operations
 
+from font_things import jobs
+
 Json = dict[str, Any]
 #: Parameter values of the fixes, by operation id.
 Params = dict[str, dict[str, Any]]
@@ -41,6 +43,11 @@ TITLES = {
     "fix.integer-ppem-if-hinted": "Integer ppem of hinted fonts",
     "fix.unhinted-gasp": "gasp of unhinted fonts",
 }
+
+
+def title(op: Operation) -> str:
+    """The name of a fix as the UI shows it ("Style flags")."""
+    return TITLES.get(op.id, op.name.replace("-", " ").capitalize())
 
 
 def fix_operations() -> list[Operation]:
@@ -124,7 +131,7 @@ def fix_catalog() -> list[Json]:
         {
             "id": op.id,
             "name": op.name,
-            "title": TITLES.get(op.id, op.name.replace("-", " ").capitalize()),
+            "title": title(op),
             "summary": _summary(op),
             "description": _paragraphs(op.description),
             "scope": _scope(op),
@@ -213,6 +220,7 @@ def apply_fixes(
             op = ops[op_id]
             if op.not_applicable_reason(font) is not None:
                 continue
+            jobs.step(f"{title(op)}…")
             try:
                 result = op.run(font, **params[op_id])
             except Exception as e:  # noqa: BLE001
@@ -224,6 +232,7 @@ def apply_fixes(
             changed = changed or result.modified
         if not changed:
             return {"status": "unchanged", "messages": messages, "out_file": ""}
+        jobs.step("Saving…")
         out_file = save_font(font, options)
         return {"status": "saved", "messages": messages, "out_file": str(out_file)}
     except Exception as e:  # noqa: BLE001 - the save itself

@@ -21,6 +21,9 @@ export type JobProgress = {
   total: number;
   running: boolean;
   paused: boolean;
+  /** The file of the font being worked on, and what the work on it is doing now. */
+  current?: string;
+  step?: string;
 };
 
 /**
@@ -50,9 +53,23 @@ export function JobBar(props: {
   const left = job.total - job.done;
   return (
     <div className="flex h-9 shrink-0 items-center gap-3 border-b px-4">
-      <span className="shrink-0">
-        {job.paused ? "Paused" : `${props.doing}…`}
-      </span>
+      {job.paused || !job.current ? (
+        <span className="shrink-0">
+          {job.paused ? "Paused" : `${props.doing}…`}
+        </span>
+      ) : (
+        <span
+          className="min-w-0 max-w-1/2 truncate"
+          title={[`${props.doing} ${job.current}`, job.step]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          {props.doing} <span className="font-semibold">{job.current}</span>
+          {job.step && (
+            <span className="text-muted-foreground"> · {job.step}</span>
+          )}
+        </span>
+      )}
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
         <div
           className={

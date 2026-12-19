@@ -17,6 +17,7 @@ from fontTools.misc.cliTools import makeOutputFileName
 from foundrytools_cli.lib import convert
 from foundrytools_cli.lib.core.font import Font
 
+from font_things import jobs
 from font_things.workspace import FontFile
 
 Json = dict[str, Any]
@@ -421,6 +422,9 @@ def convert_font(
         return {"status": "skipped", "messages": [reason], "out_file": ""}
 
     def on_log(level: str, message: str) -> None:
+        # The steps the lib announces ("Subroutinizing...") show in the progress of the job.
+        if level == "INFO" and message.endswith("..."):
+            jobs.step(message.removesuffix("...") + "…")
         # The lib says where it saved nothing: the file is saved here, and said once.
         if level == "WARNING":
             messages.append(f"Warning: {message}")
@@ -487,6 +491,7 @@ def _convert(
                 autohint=options["autohint"],
                 on_log=on_log,
             )
+        jobs.step("Saving…")
         out_file.parent.mkdir(parents=True, exist_ok=True)
         font.save(out_file, reorder_tables=order)
         return {"status": "converted", "messages": messages, "out_file": str(out_file)}

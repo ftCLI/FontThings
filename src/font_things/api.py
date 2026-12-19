@@ -343,7 +343,7 @@ class Api:
             self._fix_report = None
             names = ", ".join(f.removeprefix("fix.") for f in fixes)
             self._add_log("info", f"Fix {names} on {len(fonts)} font(s)")
-            self._fix_job = Job("apply", fonts, work, done).start()
+            self._fix_job = Job("apply", fonts, work, done, name=_file_of).start()
             return self._fix_state()
 
     def fix_pause(self, paused: bool = True) -> Json:
@@ -391,7 +391,7 @@ class Api:
                 else:
                     self._fix_unchecked = set()
 
-        self._fix_job = Job("check", fonts, work, done).start()
+        self._fix_job = Job("check", fonts, work, done, name=_file_of).start()
 
     def _log_fixed(self, r: Json) -> None:
         if r["status"] == "saved":
@@ -571,7 +571,7 @@ class Api:
             title = converter.TARGETS[target_id].title
             self._convert_report = None
             self._add_log("info", f"Convert {len(fonts)} font(s) to {title}")
-            self._convert_job = Job("convert", fonts, work, done).start()
+            self._convert_job = Job("convert", fonts, work, done, name=_file_of).start()
             return self._convert_state()
 
     def convert_pause(self, paused: bool = True) -> Json:
@@ -1534,6 +1534,12 @@ class Api:
             {"time": datetime.now().strftime("%H:%M:%S"), "level": level, "text": text}
         )
         del self._log[:-LOG_LIMIT]
+
+
+def _file_of(item: tuple[Any, ...]) -> str:
+    """How the progress of a job names its item, ``(font_id, entry, ...)``: the font's file."""
+    entry: FontFile = item[1]
+    return Path(entry.file).name
 
 
 def _stamp(path: Path) -> Stamp:

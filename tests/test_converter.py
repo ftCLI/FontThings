@@ -7,7 +7,7 @@ from fontTools.ttLib import TTFont
 from foundrytools_cli.lib import convert
 from foundrytools_cli.lib.core.font import Font
 
-from font_things import converter
+from font_things import converter, jobs
 from font_things.api import Api
 from font_things.workspace import open_workspace
 
@@ -274,3 +274,15 @@ def test_naming_gets_the_converted_fonts(fonts_folder: Path) -> None:
     api.open(str(fonts_folder))
     files = [r["file"] for r in api.naming("snapshot")["rows"]]
     assert len(files) == 6 and any(f.endswith("Copy-Bold.ttf") for f in files)
+
+
+def test_convert_font_says_its_steps(
+    fonts_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps: list[str] = []
+    monkeypatch.setattr(jobs, "step", steps.append)
+    ws = open_workspace(fonts_folder)
+    bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
+    converter.convert_font(bold, "otf", converter.bind_options("otf", {}), tmp_path)
+    assert steps[0] == "Converting to OTF…" and steps[-1] == "Saving…"
+    assert "Subroutinizing…" in steps

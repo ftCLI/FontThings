@@ -9,6 +9,19 @@ from typing import Any
 
 Json = dict[str, Any]
 
+#: The job whose thread this is: :func:`step` tells it what the work is doing.
+_local = threading.local()
+
+
+def step(text: str) -> None:
+    """
+    Say what the work on the current item is doing now ("Subroutinizing…"), for the progress of
+    the job that runs it; outside a job it does nothing.
+    """
+    job = getattr(_local, "job", None)
+    if job is not None:
+        job.step = text
+
 
 class Job:
     """
@@ -25,6 +38,7 @@ class Job:
         items: list[Any],
         work: Callable[[Any], Json],
         on_done: Callable[["Job"], None] | None = None,
+        name: Callable[[Any], str] | None = None,
     ) -> None:
         self.kind = kind
         self.items = items
@@ -37,6 +51,11 @@ class Job:
         self._go.set()
         self._thread = threading.Thread(target=self._run, name=f"job-{kind}", daemon=True)
         self.finished = False
+        #: ``name(item)``: how the progress names the item being worked on (a font's file).
+        self._name = name
+        #: The item being worked on, and what the work on it is doing (see :func:`step`).
+        self.current = ""
+        self.step = ""
 
     def start(self) -> "Job":
         self._thread.start()
@@ -66,13 +85,18 @@ class Job:
         self._thread.join(timeout)
 
     def _run(self) -> None:
+        _local.job = self
         try:
             for item in self.items:
                 self._go.wait()
                 if self._cancel.is_set():
                     break
+                self.current = self._name(item) if self._name is not None else ""
+                self.step = ""
                 self.results.append(self._work(item))
         finally:
+            self.current = self.step = ""
+            _local.job = None
             try:
                 if self._on_done is not None:
                     self._on_done(self)
@@ -87,4 +111,6 @@ class Job:
             "running": not self.finished,
             "cancelled": self.cancelled,
             "paused": self.paused,
+            "current": "" if self.paused else self.current,
+            "step": "" if self.paused else self.step,
         }
