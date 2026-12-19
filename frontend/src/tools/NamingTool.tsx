@@ -127,7 +127,8 @@ const outcome = (ids: number[], what: string) => (before: Snapshot | null, after
   const old = new Map(before?.rows.map((r) => [r.id, JSON.stringify(r)]))
   const changed = (after?.rows ?? []).filter((r) => ids.includes(r.id) && old.get(r.id) !== JSON.stringify(r)).length
   if (!changed) return `${what}: nothing to change in ${ids.length === 1 ? "the font" : `the ${ids.length} fonts`}`
-  return `${what}: ${changed === ids.length && ids.length > 1 ? `all ${ids.length} fonts` : `${changed} of ${plural(ids.length, "font")}`} changed`
+  if (ids.length === 1) return `${what}: 1 font changed`
+  return `${what}: ${changed === ids.length ? `all ${ids.length} fonts` : `${changed} of ${ids.length} fonts`} changed`
 }
 
 export function NamingTool(props: {
