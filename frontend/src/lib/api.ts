@@ -88,6 +88,8 @@ export type InfoColumn = {
   help: string
   /** The recalculation that computes the value, if any. */
   recalc: string | null
+  /** The value can be removed from the font (a name of CFF, its unique ID): emptied, it is deleted. */
+  deletable: boolean
 }
 /** Columns shown together; ``flags``: the flags as letters; ``menu``: a value and the flags after it, in one cell. */
 export type InfoGroup = { id: string; title: string; button: string; kind: "columns" | "flags" | "menu"; columns: string[] }

@@ -102,6 +102,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   of Undo (`info_style`). A PostScript name that a
   font can't have (spaces, accents, brackets, over 63 characters) is
   refused with the reason, the same rule as the CFF names.
+- A value a font can be without (the names of CFF but the PostScript name,
+  its Unique ID) is deleted when its field is emptied (`delete` of the
+  column, `deletable` in its json, `info_delete`): the field says so. The
+  names of CFF are ASCII, as ftcli wants them.
 - The row of a family sums up each column: the value its fonts share, or
   "N values"; a value set there goes to all the fonts of the family.
 - Name the values with words (Caret slope rise), never with the field

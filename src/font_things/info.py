@@ -56,6 +56,9 @@ class Column:
     #: Shown in the table; ``False``: only in the Bits panel (the legacy style bits, and the
     #: fields as numbers, kind ``bits``).
     table: bool = True
+    #: The operation that deletes the value, and its flag: for a value that can be removed
+    #: from the font (the names of CFF and its unique ID). Emptied, such a value is deleted.
+    delete: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -661,6 +664,8 @@ def _cff(key: str, option: str, field_: str, width: int) -> Column:
         "cff.set-names",
         option,
         width=width,
+        # The PostScript name is the only one a CFF font can't be without.
+        delete=("cff.del-names", option) if option in cff_names.DELETE_MENU else None,
     )
 
 
@@ -702,6 +707,10 @@ CFF_GROUPS = (
                 "UniqueID",
                 "int",
                 lambda f: cff_names.value(f, "unique_id"),
+                "cff.set-names",
+                "unique_id",
+                # A value of the Type 1 fonts, that fonts no longer need.
+                delete=("cff.del-names", "unique_id"),
             ),
         ),
     ),
@@ -831,6 +840,8 @@ def column_json(column: Column) -> Json:
         "help": " ".join((param.help if param else "").replace("``", "").split()),
         "recalc": column.recalc,
         "table": column.table,
+        # A command deletes the value (``info_delete``): emptied, or with the bin.
+        "deletable": column.delete is not None,
     }
 
 
@@ -970,7 +981,7 @@ def check_value(column: Column, value: Any) -> Any:
     if column.set_only and value is not True:
         raise ValueError(f"{column.name} can only be set: set Italic or Bold to clear it.")
     if column.kind == "string" and not str(value).strip():
-        raise ValueError(f"{column.name} can't be empty: use Delete to remove it.")
+        raise ValueError(f"{column.name} can't be empty: the font needs it.")
     try:
         return operation(column.op).bind(**{column.param: value})[column.param]
     except Exception as e:

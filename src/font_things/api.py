@@ -626,6 +626,9 @@ class Api:
         column = next((c for c in _info_columns(tab) if c.key == key), None)
         if column is None:
             raise ValueError(f"No column {key} in {tab}.")
+        if column.delete and (value is None or not str(value).strip()):
+            # A value that can be deleted, emptied: deleted.
+            return self.info_delete(tab, font_ids, key)
         value = info.check_value(column, value)
         if column.op in info.COMMAND_OPS:
             # A name of CFF: a command, after the ones given before.
@@ -647,6 +650,20 @@ class Api:
                 self._info_changed(i)
             self._info_step({"kind": "set", "key": key, "fonts": len(fonts)}, before)
         return self.info_state(tab)
+
+    def info_delete(self, tab: str, font_ids: list[int], key: str) -> Json:
+        """
+        Delete a value from the fonts that have it, where a command does it (the names of CFF
+        and its unique ID): a command that waits to be written.
+        """
+        column = next((c for c in _info_columns(tab) if c.key == key), None)
+        if column is None:
+            raise ValueError(f"No column {key} in {tab}.")
+        if column.delete is None:
+            raise ValueError(f"{column.name} can't be deleted.")
+        if not font_ids:
+            raise ValueError("No font to edit.")
+        return self.info_command(tab, font_ids, column.delete[0], {column.delete[1]: True})
 
     def info_recalc(
         self, tab: str, font_ids: list[int], op_id: str, params: Json | None = None

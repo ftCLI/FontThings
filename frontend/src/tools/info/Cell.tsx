@@ -69,10 +69,11 @@ export function Cell(props: {
   ) : (
     <span className={cn("truncate", mono && "font-mono text-xs", now === null && "text-muted-foreground")}>{show(column, now)}</span>
   )
-  // A name of CFF can be set where the font has none (the full name); the fonts without the
+  // A name of CFF, or its unique ID, can be set where the font has none; the fonts without the
   // table have no value at all.
-  const hasTable = Object.values(row.values).some((v) => v !== null)
-  const editable = column.editable && (now !== null || (column.kind === "string" && hasTable)) && !props.disabled
+  const table = column.key.split(".")[0]
+  const hasTable = Object.entries(row.values).some(([k, v]) => v !== null && k.split(".")[0] === table)
+  const editable = column.editable && (now !== null || ((column.kind === "string" || column.deletable) && hasTable)) && !props.disabled
   const title = !column.editable
     ? column.recalc
       ? "Recalculated only: use Recalculate"
@@ -147,14 +148,16 @@ export function Cell(props: {
   )
 }
 
-/** What a typed value can be, from the limits ftcli knows: said under the field before anything is wrong. */
-export function limits(column: InfoColumn): string | null {
+/** What a typed value can be, from the limits ftcli knows: said under the field before anything is wrong. `range`: the limits alone. */
+export function limits(column: InfoColumn, range = false): string | null {
   if (column.kind === "text") return "1 to 4 letters, digits or marks, without accents"
   if (column.kind !== "int" && column.kind !== "float") return null
   const what = column.kind === "int" ? "A whole number" : "A number"
-  if (column.min !== null && column.max !== null) return `${what} from ${column.min} to ${column.max}`
-  if (column.min !== null) return `${what}, ${column.min} or more`
-  if (column.max !== null) return `${what}, ${column.max} at most`
+  // A value the font can be without: emptied, it is deleted.
+  const empty = column.deletable && !range ? "; empty to delete it" : ""
+  if (column.min !== null && column.max !== null) return `${what} from ${column.min} to ${column.max}${empty}`
+  if (column.min !== null) return `${what}, ${column.min} or more${empty}`
+  if (column.max !== null) return `${what}, ${column.max} at most${empty}`
   return null
 }
 
@@ -164,9 +167,11 @@ export function limits(column: InfoColumn): string | null {
  * waits for Enter.
  */
 export function typedProblem(column: InfoColumn, text: string): { reason: string; sure: boolean } | null {
-  const can = limits(column)
+  // The limits alone: what an empty field does is not a reason.
+  const can = limits(column, true)
   if (column.kind === "text") return /^[\x20-\x7e]{1,4}$/.test(text) ? null : { reason: can ?? "", sure: text !== "" }
   if (column.kind !== "int" && column.kind !== "float") return null
+  if (column.deletable && text === "") return null
   // A decimal comma is read as a point.
   const t = text.replace(",", ".")
   const whole = column.kind === "int"
@@ -274,7 +279,8 @@ export function EditBox(props: {
     }
     if (problem) return setTried(true)
     done.current = true
-    const result = props.onSet(number ? Number(t.replace(",", ".")) : t)
+    // A number emptied is no number: the value is deleted.
+    const result = props.onSet(number ? (t === "" ? null : Number(t.replace(",", "."))) : t)
     if (!(result instanceof Promise)) return
     setBusy(true)
     void result.then((reason: unknown) => {

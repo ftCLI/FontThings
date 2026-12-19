@@ -110,11 +110,71 @@ def test_an_edit_is_a_set_names_command(fonts_folder: Path) -> None:
     assert state["undo"] == {"kind": "command", "title": "Set Full name (CFF)", "fonts": 1}
     with pytest.raises(ValueError, match="PostScript name has 1 to 63"):
         app.info_edit("CFF", [SOURCE_IT], "cff.font-name", "Source Sans")
-    with pytest.raises(ValueError, match="use Delete"):
-        app.info_edit("CFF", [SOURCE_IT], "cff.weight", " ")
-    with pytest.raises(ValueError, match="only shown"):
-        app.info_edit("CFF", [SOURCE_IT], "cff.unique-id", 1)
+    with pytest.raises(ValueError, match="can't be empty: the font needs it"):
+        app.info_edit("CFF", [SOURCE_IT], "cff.font-name", " ")
     assert app.info_undo("CFF")["edited"] == 0
+
+
+def test_a_name_emptied_is_deleted(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    state = app.info_edit("CFF", [SOURCE_REGULAR], "cff.weight", " ")
+    assert _after(state, SOURCE_REGULAR, "cff.weight") is None
+    assert state["undo"] == {"kind": "command", "title": "Delete Weight (CFF)", "fonts": 1}
+    columns = {c["key"]: c["deletable"] for c in state["columns"]}
+    assert columns == {
+        "cff.font-name": False,
+        "cff.full-name": True,
+        "cff.family-name": True,
+        "cff.weight": True,
+        "cff.version": True,
+        "cff.notice": True,
+        "cff.copyright": True,
+        "cff.unique-id": True,
+    }
+
+
+def test_the_unique_id_is_set_and_deleted(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    font = TTFont(path)
+    font["CFF "].cff.topDictIndex[0].UniqueID = 4012345
+    font.save(path)
+    app = _open(fonts_folder)
+    state = app.info_state("CFF")
+    assert state["rows"][SOURCE_REGULAR]["values"]["cff.unique-id"] == 4012345
+    column = next(c for c in state["columns"] if c["key"] == "cff.unique-id")
+    assert (column["editable"], column["min"], column["max"]) == (True, 0, 16777215)
+    state = app.info_delete("CFF", [SOURCE_REGULAR, SOURCE_IT], "cff.unique-id")
+    assert _after(state, SOURCE_REGULAR, "cff.unique-id") is None
+    # Only the font that has one changes.
+    assert state["edited"] == 1
+    assert state["undo"]["title"] == "Delete Unique ID (CFF)"
+    with pytest.raises(ValueError, match="can't be deleted"):
+        app.info_delete("CFF", [SOURCE_REGULAR], "cff.font-name")
+    assert TTFont(path)["CFF "].cff.topDictIndex[0].rawDict.get("UniqueID") == 4012345
+    app.info_undo("CFF")
+
+    # Typed: a number, also in a font that has none; emptied, it is deleted.
+    state = app.info_edit("CFF", [SOURCE_REGULAR, SOURCE_IT], "cff.unique-id", 123)
+    assert _after(state, SOURCE_REGULAR, "cff.unique-id") == 123
+    assert _after(state, SOURCE_IT, "cff.unique-id") == 123
+    assert state["undo"]["title"] == "Set Unique ID (CFF)"
+    for wrong in (-1, 16777216, "abc", 1.5):
+        with pytest.raises(ValueError):
+            app.info_edit("CFF", [SOURCE_IT], "cff.unique-id", wrong)
+    app.info_undo("CFF")
+    for empty in (None, "", " "):
+        state = app.info_edit("CFF", [SOURCE_REGULAR], "cff.unique-id", empty)
+        assert _after(state, SOURCE_REGULAR, "cff.unique-id") is None
+        assert state["undo"]["title"] == "Delete Unique ID (CFF)"
+        app.info_undo("CFF")
+
+    # Written: a number in the font that had none, none in the one that had it.
+    app.info_edit("CFF", [SOURCE_IT], "cff.unique-id", 123)
+    app.info_edit("CFF", [SOURCE_REGULAR], "cff.unique-id", None)
+    _write(app, "CFF")
+    it = TTFont(fonts_folder / "SourceSans3-It.otf")["CFF "].cff.topDictIndex[0]
+    assert it.rawDict.get("UniqueID") == 123
+    assert "UniqueID" not in TTFont(path)["CFF "].cff.topDictIndex[0].rawDict
 
 
 def test_find_replace_and_delete_go_to_the_postscript_fonts(fonts_folder: Path) -> None:

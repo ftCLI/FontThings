@@ -56,8 +56,9 @@ def test_check_font(variable_folder: Path) -> None:
         "reason": "static fonts only",
         "messages": [],
     }
-    # No "H": the italic angle can't be measured.
-    assert report["fix.italic-angle"]["status"] == "error"
+    # No "H": the italic angle can't be measured, and the font is left as it is, with the reason.
+    assert report["fix.italic-angle"]["status"] == "ok"
+    assert "no glyph for 'H'" in report["fix.italic-angle"]["messages"][0]
     plex = check_font(variable_folder / "IBMPlexSans-Bold.ttf", params)
     assert plex["fix.fs-selection"]["status"] == "ok"
     assert check_font(variable_folder / "missing.ttf", params)["fix.fs-selection"]["status"] == (
@@ -104,7 +105,9 @@ def test_apply_fixes_updates_the_modified_date_on_request(variable_folder: Path)
 def test_apply_failures(variable_folder: Path) -> None:
     params = bind_params({})
     font = variable_folder / "TestVF.ttf"
-    failed = apply_fixes(font, ["fix.italic-angle"], params, SaveOptions(overwrite=True))
-    assert failed["status"] == "failed" and "FixItalicAngleError" in failed["messages"][-1]
+    # No "H": nothing to fix, said in the messages; not a failure.
+    skipped = apply_fixes(font, ["fix.italic-angle"], params, SaveOptions(overwrite=True))
+    assert skipped["status"] == "unchanged"
+    assert any("no glyph for 'H'" in m for m in skipped["messages"])
     missing = apply_fixes(variable_folder / "nope.ttf", ["fix.fs-selection"], params, SaveOptions())
     assert missing["status"] == "failed"
