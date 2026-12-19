@@ -602,6 +602,9 @@ class Api:
                 for m in r["messages"]:
                     if m.startswith("Warning: "):
                         self._add_log("warning", f"{r['file']}: {m.removeprefix('Warning: ')}")
+                    elif m.startswith("Check outlines: "):
+                        # What checkoutlinesufo found, as it printed it.
+                        self._add_log("info", f"{r['file']}: {m}")
             for r in failed:
                 self._add_log(
                     "error", f"Not converted {r['file']}: {'; '.join(r['messages'][-1:])}"

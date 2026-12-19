@@ -219,3 +219,30 @@ def test_api_convert_elsewhere(fonts_folder: Path, tmp_path: Path) -> None:
     # Closing the folder forgets the report.
     api.close()
     assert api.convert_state()["report"] is None
+
+
+def test_check_outlines_output_is_in_the_messages(fonts_folder: Path, tmp_path: Path) -> None:
+    api = Api()
+    api.open(str(fonts_folder))
+    api.convert_set_option("otf", "check_outlines", True)
+    api.convert_run("otf", [0], str(tmp_path))
+    state = _wait(api)
+    messages = state["report"]["fonts"][0]["messages"]
+    at = messages.index("Checking outlines...")
+    # What checkoutlinesufo printed comes after its step, not in the console.
+    assert messages[at + 1].startswith("Check outlines: no contours in ")
+    assert "uni00AD" in messages[at + 1]
+    assert not any("Done with font" in m for m in messages)
+    log = [e["text"] for e in api.snapshot()["log"]]
+    assert any(t.startswith("IBMPlexSans-Bold.ttf: Check outlines: no contours") for t in log)
+
+
+def test_tool_lines() -> None:
+    text = (
+        "Converting to temp UFO font...\n.null has no contours\nFixed glyph a\n\n"
+        "uni00AD has no contours\nDone with font\n"
+    )
+    assert converter.tool_lines(text) == [
+        "Check outlines: no contours in .null, uni00AD",
+        "Check outlines: Fixed glyph a",
+    ]
