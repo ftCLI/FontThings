@@ -184,6 +184,7 @@ const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
   kind: id === 2 ? "choice" : "string",
   width: 0,
   editable: true,
+  deletable: false,
   set_only: false,
   // The values of a choice are numbers everywhere else; here they are the strings themselves.
   choices: id === 2 ? (LINKED_STYLES.map((v) => [v, v]) as unknown as InfoColumn["choices"]) : [],
@@ -205,13 +206,22 @@ const nameProblem = (nameId: number, value: string): string | null => {
 }
 /** The name whose rules a typed value follows: a main name, or the name of CFF, which is a PostScript name too. */
 const ruleOf = (key: string) => (key === "cff.font-name" ? 6 : nameIdOf(key))
+/** The names of CFF that are typed: all but the unique ID, a number. A font can be without them, the PostScript name apart. */
+const cffName = (key: string) => key.startsWith("cff.") && key !== "cff.unique-id"
+/** Why a name of CFF can't be this: its names are ASCII, and ftcli refuses the others. */
+const cffProblem = (value: string) => {
+  const wrong = [...new Set([...value].filter((ch) => ch < " " || ch > "~"))]
+  return wrong.length ? `Only letters without accents, digits and marks: not ${wrong.join(" ")}` : null
+}
 /** The check of a typed value that its column doesn't have (the numbers have their limits): the rules of the names. */
 const checkOf = (key: string) => {
   const id = ruleOf(key)
-  return id === null ? undefined : (text: string) => nameProblem(id, text)
+  if (id !== null) return (text: string) => nameProblem(id, text)
+  return cffName(key) ? cffProblem : undefined
 }
 /** What a typed value can be, when it has rules the column doesn't say. */
-const hintOf = (key: string) => (ruleOf(key) === 6 ? "Letters, digits and marks, without spaces or accents, 63 at most" : undefined)
+const hintOf = (key: string) =>
+  ruleOf(key) === 6 ? "Letters, digits and marks, without spaces or accents, 63 at most" : cffName(key) ? "Without accents; empty to delete it" : undefined
 /** The values that are typed (the others are a click: a flag, a menu): a wrong one is said in its field. */
 const typedKind = (c: InfoColumn) => c.kind === "int" || c.kind === "float" || c.kind === "text" || c.kind === "string"
 /** With several fonts, only the family names are typed for all of them. */

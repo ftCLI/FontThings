@@ -9,6 +9,7 @@ the catalog: only the Fonts tool knows them.
 
 from typing import Any
 
+from foundrytools_cli.lib.constants import MAX_UNIQUE_ID
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationResult, Param, get_operation
 
@@ -55,9 +56,12 @@ def _warn_mismatch(font: Font, result: OperationResult) -> None:
         )
 
 
-def _set_names(font: Font, font_name: str | None = None, **names: str | None) -> OperationResult:
+def _set_names(
+    font: Font, font_name: str | None = None, unique_id: int | None = None, **names: str | None
+) -> OperationResult:
     """Sets the ``cff.fontNames[0]`` and/or ``topDictIndex[0]`` values."""
-    values = {TOP_DICT[k]: v for k, v in names.items()}
+    values: dict[str, str | int | None] = {TOP_DICT[k]: v for k, v in names.items()}
+    values["UniqueID"] = unique_id
     result = OperationResult(modified=font.t_cff_.set_names(fontNames=font_name, **values))
     _warn_mismatch(font, result)
     return result
@@ -104,6 +108,14 @@ SET_NAMES = Operation(
             validate=postscript_name_error,
         ),
         *_top_dict_params(str, "Sets"),
+        Param(
+            "unique_id",
+            int,
+            min=0,
+            max=MAX_UNIQUE_ID,
+            help="Sets the ``UniqueID`` value. Fonts no longer need one.",
+            flags=("--unique-id",),
+        ),
     ),
     cff_only=True,
     # Variable PostScript fonts have a CFF2 table, which has no names.
