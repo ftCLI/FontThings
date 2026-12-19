@@ -530,8 +530,8 @@ class Api:
         written, and the running job. The values are read from the files the first time, and
         again when a file changed.
 
-        In the name tab, a row has no values but the number of records its edits change, and
-        ``records`` are those of the font ``focus``.
+        In the name tab, a row has no values but its main names (``names``, by name ID) and the
+        number of records its edits change, and ``records`` are those of the font ``focus``.
         """
         columns = _info_columns(tab)
         records = tab in info.RECORD_TABS
@@ -576,6 +576,8 @@ class Api:
                 if row["id"] == focus:
                     focused = name_records.records_json(row["values"], row["after"])
                 row["changes"] = name_records.changes(row["values"], row["after"])
+                # The names the table shows for every font; the other records only for ``focus``.
+                row["names"] = name_records.main_names(row["values"], row["after"])
                 row["values"], row["after"] = {}, None
         with self._lock:
             if self._workspace is ws:

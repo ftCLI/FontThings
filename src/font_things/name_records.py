@@ -113,6 +113,56 @@ def font_name_ids(records: dict[str, Any], first: int = 256) -> dict[int, str]:
     return dict(sorted(found.items()))
 
 
+#: The names a font is told by: shown for every font, the others only font by font. Their
+#: titles are the ones of the table of Fonts.
+MAIN_NAMES = {
+    1: "Family",
+    2: "Style",
+    4: "Full name",
+    6: "PostScript name",
+    16: "Typographic family",
+    17: "Typographic style",
+}
+MAIN_IDS = tuple(MAIN_NAMES)
+_WINDOWS_ENGLISH = (3, 1, 0x409)
+
+
+def main_names(now: dict[str, Any], after: dict[str, Any] | None) -> dict[str, Json]:
+    """
+    The main names of a font, by name ID: the string now and after the edits, and the
+    parameters of ``set-name`` that write it. A name is read from its Windows English record,
+    else from the first Windows one, else from the first of any platform.
+
+    A name read from the Windows English record, or that the font doesn't have, is set without
+    a platform: ftcli then writes it to the Windows records, and to the Macintosh ones of the
+    fonts that have them, so the platforms don't end up with different names.
+    """
+    after = now if after is None else after
+    names: dict[str, Json] = {}
+    for name_id in MAIN_IDS:
+        keys = sorted(
+            (k for k in now.keys() | after.keys() if _parse(k)[3] == name_id),
+            key=lambda k: (_parse(k)[:3] != _WINDOWS_ENGLISH, _parse(k)[0] != 3, _parse(k)),
+        )
+        if not keys:
+            names[str(name_id)] = {"string": None, "after": None, "set": {"name_id": name_id}}
+            continue
+        platform_id, enc_id, lang_id, _ = _parse(keys[0])
+        code = language_code(platform_id, lang_id)
+        setter: Json | None = None
+        if (platform_id, enc_id, lang_id) == _WINDOWS_ENGLISH:
+            setter = {"name_id": name_id}
+        elif code and platform_id in (1, 3):
+            # set-name writes only Macintosh and Windows records, in a known language.
+            setter = {"name_id": name_id, "platform_id": platform_id, "language_string": code}
+        names[str(name_id)] = {
+            "string": now.get(keys[0]),
+            "after": after.get(keys[0]),
+            "set": setter,
+        }
+    return names
+
+
 def changes(now: dict[str, Any], after: dict[str, Any] | None) -> int:
     """How many records the edits add, change or delete."""
     if after is None:

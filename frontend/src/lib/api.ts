@@ -156,7 +156,7 @@ export type InfoChange = {
   /** The value set by hand, and what it is set to (null: not the same in every font). */
   key?: string
   value?: InfoValue
-  /** The values that a recalculation computes. */
+  /** The values that a recalculation computes, or the main names that a command sets or deletes. */
   keys?: string[]
   fonts: number[]
 }
@@ -172,11 +172,15 @@ export type InfoRow = {
   error: string
   /** In the name tab: how many records the edits add, change or delete. */
   changes?: number
+  /** In the name tab: the main names of the font, by name ID. */
+  names?: Record<string, InfoName>
   /** Writing changes the font, in any table. */
   modified: boolean
   /** The values with an edit of their own (set by hand or recalculated): they can be taken back one by one. */
   own?: string[]
 }
+/** A main name of a font: its string now and after the edits, and the options of set-name that write it (null: it can't be set). */
+export type InfoName = { string: string | null; after: string | null; set: Record<string, unknown> | null }
 export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean }
 export type InfoState = {
   tab: string

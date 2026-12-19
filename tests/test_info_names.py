@@ -245,3 +245,47 @@ def test_the_name_ids_of_the_fonts_from_256_on_include_those_the_edits_add(
     )
     assert app.info_name_ids([SOURCE_IT])["300"] == "Three hundred"
     assert "300" not in app.info_name_ids([PLEX_BOLD])
+
+
+def test_the_main_names_of_every_font_are_in_the_rows(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    names = {r["id"]: r["names"] for r in app.info_state("name")["rows"]}
+    assert set(names[SOURCE_IT]) == {"1", "2", "4", "6", "16", "17"}
+    family = names[SOURCE_IT]["1"]
+    assert family == {"string": "Source Sans 3", "after": "Source Sans 3", "set": {"name_id": 1}}
+    assert names[SOURCE_IT]["2"]["string"] == "Italic"
+    # A name the font doesn't have is empty, and can be set.
+    assert names[SOURCE_IT]["16"] == {"string": None, "after": None, "set": {"name_id": 16}}
+
+    app.info_command(
+        "name", [SOURCE_IT, SOURCE_REGULAR], "name.set-name", {**family["set"], "name_string": "S"}
+    )
+    assert app.info_state("name")["undo"]["title"] == "Family: “S”"
+    # The line of the change says which value of the table it is.
+    assert [(c["title"], c.get("keys")) for c in app.info_changes()] == [
+        ("Family: “S”", ["name.1"])
+    ]
+    app.info_command("name", [SOURCE_IT], "name.del-names", {"name_ids": [4]})
+    names = {r["id"]: r["names"] for r in app.info_state("name")["rows"]}
+    assert (names[SOURCE_IT]["1"]["string"], names[SOURCE_IT]["1"]["after"]) == (
+        "Source Sans 3",
+        "S",
+    )
+    assert names[SOURCE_REGULAR]["1"]["after"] == "S"
+    assert names[PLEX_BOLD]["1"]["after"] == names[PLEX_BOLD]["1"]["string"]
+    assert names[SOURCE_IT]["4"]["string"] and names[SOURCE_IT]["4"]["after"] is None
+
+
+def test_a_main_name_is_set_on_the_platforms_the_font_has(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-It.otf"
+    font = TTFont(path)
+    font["name"].setName("Source Sans 3", 1, 1, 0, 0)
+    font.save(path)
+    app = _open(fonts_folder)
+    family = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["1"]
+    app.info_command("name", [SOURCE_IT], "name.set-name", {**family["set"], "name_string": "S"})
+    records = app.info_state("name", SOURCE_IT)["records"]
+    assert {r["platform"]: r["after"] for r in records if r["name_id"] == 1} == {
+        "Macintosh": "S",
+        "Windows": "S",
+    }

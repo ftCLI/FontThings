@@ -1044,7 +1044,10 @@ def command_title(op_id: str, options: dict[str, Any]) -> str:
     if op_id == "name.find-replace":
         return f"Replace “{options.get('old_string')}” with “{options.get('new_string')}”"
     if op_id == "name.set-name":
-        return f"Name ID {options.get('name_id')}: “{options.get('name_string')}”"
+        # A main name by its title (Family), the others by their number.
+        name_id = options.get("name_id")
+        name = name_records.MAIN_NAMES.get(name_id) if isinstance(name_id, int) else None
+        return f"{name or f'Name ID {name_id}'}: “{options.get('name_string')}”"
     title = name_records.TITLES.get(op_id, op_id)
     if op_id == "name.del-names":
         ids = ", ".join(str(i) for i in options.get("name_ids") or ())
@@ -1061,8 +1064,8 @@ def changes(all_edits: dict[int, FontEdits]) -> list[Json]:
     The edits of the fonts, one line for each with the fonts that have it, in the order they
     are written: the values set by hand (``set``, with the ``value`` when the fonts get the
     same one), the recalculations (``recalc``, with the ``keys`` of the values they compute)
-    and the commands (``command``). A caret that follows the italic angle is not an edit of
-    its own.
+    and the commands (``command``, with the ``keys`` of the main names when it sets or deletes
+    them). A caret that follows the italic angle is not an edit of its own.
     """
     setters: dict[tuple[str, str], Column] = {}
     for column in COLUMNS.values():
@@ -1109,6 +1112,17 @@ def changes(all_edits: dict[int, FontEdits]) -> list[Json]:
                 action, {"kind": "command", "title": command_title(op_id, options), "fonts": []}
             )
             line["fonts"].append(font_id)
+            # A main name set or deleted: the value of the table it changes.
+            name_ids = (
+                [options.get("name_id")]
+                if op_id == "name.set-name"
+                else (options.get("name_ids") or [])
+                if op_id == "name.del-names"
+                else []
+            )
+            keys = [f"name.{i}" for i in name_ids if i in name_records.MAIN_NAMES]
+            if keys:
+                line["keys"] = keys
     lines.update({f"command:{action}": line for action, line in sorted(commands.items())})
     return [{"id": line_id, **line} for line_id, line in lines.items()]
 
