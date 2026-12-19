@@ -396,6 +396,8 @@ def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folde
         time.sleep(0.05)
     assert app.fix_state()["results"] is not None
 
+    assert app.info_state()["last_write"] is None
+    started = time.time()
     app.info_write("OS/2")
     state = _wait(app)
     assert state["report"] == {"saved": 2, "unchanged": 0, "failed": 0, "cancelled": False}
@@ -420,6 +422,13 @@ def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folde
     assert fix["unchecked"] == [] and set(fix["results"]) == {str(i) for i in (0, 1, 2)}
     log = [e["text"] for e in app.snapshot()["log"]]
     assert log[-1] == "Fonts written: 2 saved, 0 unchanged, 0 failed"
+    # How the write went stays after the next job, until the folder changes.
+    app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-avg-width")
+    after = _wait(app)
+    assert "saved" not in after["report"]
+    last = after["last_write"]
+    assert (last["saved"], last["failed"], last["copies"]) == (2, 0, None)
+    assert started <= last["at"] <= time.time()
 
 
 def test_writing_copies_keeps_the_fonts_and_the_edits(fonts_folder: Path, tmp_path: Path) -> None:
@@ -428,6 +437,7 @@ def test_writing_copies_keeps_the_fonts_and_the_edits(fonts_folder: Path, tmp_pa
     app.info_write("OS/2", str(tmp_path / "out"))
     state = _wait(app)
     assert state["report"]["saved"] == 1
+    assert state["last_write"]["copies"] == str(tmp_path / "out")
     assert TTFont(tmp_path / "out" / "SourceSans3-It.otf")["OS/2"].usWeightClass == 300
     assert TTFont(fonts_folder / "SourceSans3-It.otf")["OS/2"].usWeightClass == 400
     assert state["edited"] == 1

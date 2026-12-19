@@ -200,9 +200,12 @@ export type InfoState = {
   job: InfoJob | null
   /** How the last job went: a write, or a recalculation (how many of its fonts it changes). */
   report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | { title: string; changed: number; total: number; failed: number } | null
+  /** The last write of this folder: its numbers, when it ended (seconds since 1970) and the folder of the copies, if it wrote copies. */
+  last_write: InfoLastWrite | null
   /** After a name or CFF command: how many of the fonts it was given to it changes. */
   outcome?: { changed: number; total: number } | null
 }
+export type InfoLastWrite = { saved: number; unchanged: number; failed: number; cancelled: boolean; at: number; copies: string | null }
 export type Details = {
   file: string
   error?: string

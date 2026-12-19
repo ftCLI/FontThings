@@ -101,6 +101,9 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - Changes, opened from the count in the footer in the place of Details,
   lists the edits that wait (`info.changes`), by change or by font, each
   taken back from all its fonts or from one (`info_drop_change`).
+- The dialog of Write says what changes, font by font (WriteReview), and
+  the footer keeps how the last write went and when (`last_write` of
+  `info_state`), with the log a click away.
 
 ## Work that waits
 
