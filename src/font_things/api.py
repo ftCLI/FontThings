@@ -547,15 +547,15 @@ class Api:
             if self._unsaved()["writing"]:
                 raise RuntimeError("Wait for the fonts to be written.")
             converter.target(target_id)
+            options = dict(self._convert_options[target_id])
             ids = sorted({i for i in font_ids if 0 <= i < len(ws.fonts)})
             fonts = [
                 (i, ws.fonts[i])
                 for i in ids
-                if converter.not_applicable(ws.fonts[i], target_id) is None
+                if converter.not_applicable(ws.fonts[i], target_id, options) is None
             ]
             if not fonts:
                 raise ValueError("None of these fonts can be converted to that format.")
-            options = dict(self._convert_options[target_id])
             problem = converter.problem(target_id, options)
             if problem is not None:
                 raise ValueError(problem)

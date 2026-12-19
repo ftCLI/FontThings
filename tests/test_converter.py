@@ -167,7 +167,7 @@ def test_api_convert_adds_the_new_fonts(fonts_folder: Path) -> None:
     api.open(str(fonts_folder))
     state = api.convert_state()
     assert [t["id"] for t in state["targets"]] == ["otf", "ttf", "web", "desktop"]
-    assert state["flags"] == {"otf": [], "ttf": [], "web": [], "desktop": []}
+    assert state["flags"] == {"otf": [], "ttf": [], "web": [], "desktop": ["-f woff2"]}
     state = api.convert_set_option("ttf", "tolerance", 0.5)
     assert state["options"]["ttf"]["tolerance"] == 0.5 and state["flags"]["ttf"] == [
         "--tolerance 0.5"
@@ -363,3 +363,20 @@ def test_otf_to_ttf_without_correcting_contours(
     assert converter.changed_flags("ttf", off) == ["--no-correct-contours"]
     assert converter.convert_font(otf, "ttf", off, tmp_path / "off")["status"] == "converted"
     assert "Correcting contours…" not in steps
+
+
+def test_desktop_from_one_kind_of_web_font(fonts_folder: Path, tmp_path: Path) -> None:
+    ws = open_workspace(fonts_folder)
+    bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
+    web = converter.bind_options("web", {})
+    files = converter.convert_font(bold, "web", web, tmp_path)["out_files"]
+    woff2, woff = (read_font_file(Path(f), tmp_path) for f in files)
+    from_woff2 = converter.bind_options("desktop", {})
+    from_woff = converter.bind_options("desktop", {"source": "woff"})
+    assert converter.not_applicable(woff2, "desktop", from_woff2) is None
+    assert converter.not_applicable(woff, "desktop", from_woff2) == (
+        "A WOFF font: choose WOFF in From"
+    )
+    assert converter.not_applicable(woff, "desktop", from_woff) is None
+    assert converter.changed_flags("desktop", from_woff) == ["-f woff"]
+    assert converter.plan_font(woff, "desktop", None, True, from_woff2)["status"] == "n/a"

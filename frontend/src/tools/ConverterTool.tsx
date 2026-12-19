@@ -786,13 +786,14 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
     </>
   )
   if (o.segmented) {
-    const values = Array.from({ length: (o.max ?? 0) - (o.min ?? 0) + 1 }, (_, i) => (o.min ?? 0) + i)
+    // A few whole numbers, or the choices of a "choice".
+    const values: (number | string)[] = o.type === "choice" ? Object.keys(o.choices) : Array.from({ length: (o.max ?? 0) - (o.min ?? 0) + 1 }, (_, i) => (o.min ?? 0) + i)
     return (
       <div className="grid gap-1" title={o.flag}>
         {title}
         <div className="segmented w-fit" role="radiogroup" aria-label={o.label}>
           {values.map((v) => {
-            const label = o.labels[String(v)] ?? String(v)
+            const label = o.type === "choice" ? o.choices[String(v)] : (o.labels[String(v)] ?? String(v))
             return (
               <button key={v} role="radio" aria-checked={props.value === v} data-on={props.value === v} disabled={props.disabled} onClick={() => props.value !== v && props.onChange(v)}>
                 <span>

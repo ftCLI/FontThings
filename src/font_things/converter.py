@@ -390,8 +390,20 @@ TARGETS: dict[str, Target] = {
             title="Desktop",
             command="ftcli converter wf2ft",
             extension="",
-            summary="WOFF2 and WOFF web fonts to TTF or OTF, as their outlines are.",
-            options=(),
+            summary="WOFF2 or WOFF web fonts to TTF or OTF, as their outlines are.",
+            options=(
+                Option(
+                    "source",
+                    "From",
+                    "choice",
+                    "woff2",
+                    "-f",
+                    "The kind of web fonts converted: a WOFF2 and a WOFF of the same font would "
+                    "become the same file.",
+                    choices={"woff2": "WOFF2", "woff": "WOFF"},
+                    segmented=True,
+                ),
+            ),
         ),
     )
 }
@@ -433,6 +445,9 @@ def changed_flags(target_id: str, options: Options) -> list[str]:
         formats = [f for f in WEB_FORMATS if options.get(f, True)]
         if len(formats) == 1:
             flags.append(f"-f {formats[0]}")
+    if target_id == "desktop":
+        # wf2ft converts both kinds, or the one of --format: here always one.
+        return [f"-f {options.get('source', 'woff2')}"]
     for o in t.options:
         if target_id == "web" and o.name in WEB_FORMATS:
             continue
@@ -451,8 +466,8 @@ def _counts(option: Option, options: Options) -> bool:
     return all(options.get(k) in values for k, values in option.only.items())
 
 
-def not_applicable(entry: FontFile, target_id: str) -> str | None:
-    """Why a font can't be converted to the target; ``None`` when it can."""
+def not_applicable(entry: FontFile, target_id: str, options: Options | None = None) -> str | None:
+    """Why a font can't be converted to the target with the options; ``None`` when it can."""
     if target_id == "otf":
         if entry.outlines == "PostScript":
             return "Already PostScript"
@@ -469,6 +484,9 @@ def not_applicable(entry: FontFile, target_id: str) -> str | None:
     elif target_id == "desktop":
         if not entry.flavor:
             return "Already a desktop font"
+        source = (options or {}).get("source", "woff2")
+        if entry.flavor != source:
+            return f"A {entry.flavor.upper()} font: choose {entry.flavor.upper()} in From"
     else:
         raise ValueError(f"Unknown conversion: {target_id}")
     return None
@@ -595,10 +613,10 @@ def plan_font(
     the first one as ``out_file``), those that are there already (``taken``) and, for the web with
     ``css_kit``, the CSS file written next to them.
     """
-    reason = not_applicable(entry, target_id)
+    options = bind_options(target_id, {}) if options is None else options
+    reason = not_applicable(entry, target_id, options)
     if reason is not None:
         return {"status": "n/a", "reason": reason}
-    options = bind_options(target_id, {}) if options is None else options
     files = output_files(entry, target_id, options, output_dir, overwrite)
     taken = [str(f) for f in files if f.exists()]
     plan: Json = {
@@ -636,7 +654,7 @@ def convert_font(
     ``head.modified`` (``ftcli -rts``).
     """
     messages: list[str] = []
-    reason = not_applicable(entry, target_id)
+    reason = not_applicable(entry, target_id, options)
     if reason is not None:
         return {"status": "skipped", "messages": [reason], "out_file": ""}
 
