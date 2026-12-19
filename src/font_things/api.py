@@ -83,9 +83,10 @@ class Api:
         self._fix_report: Json | None = None
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
-        # Font info tool: the edits waiting to be written (by font id); the values of each font
-        # now and after its edits, by font id and tab, with the stamp of the file they were read
-        # from; the running job (recalculate or write) and the report of the last write.
+        # The values of the Fonts tool: the edits waiting to be written (by font id); the values
+        # of each font now and after its edits, by font id and tab, with the stamp of the file
+        # they were read from; the running job (recalculate or write) and the report of the last
+        # write.
         self._info_edits: dict[int, FontEdits] = {}
         self._info_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         self._info_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
@@ -435,11 +436,11 @@ class Api:
                 self._fix_fonts_changed(changed)
         return result
 
-    # Font info -------------------------------------------------------------------------------
+    # Font values -------------------------------------------------------------------------------
 
     def info_state(self, tab: str = "OS/2", focus: int | None = None) -> Json:
         """
-        The values of a tab of Font info for every font, now and after the edits waiting to be
+        The values of a table (a tab) for every font, now and after the edits waiting to be
         written, and the running job. The values are read from the files the first time, and
         again when a file changed.
 
@@ -469,6 +470,8 @@ class Api:
             row = {"id": font_id, "file": entry.file, "family": entry.family, **values[1]}
             font_edits = edits.get(font_id)
             row["after"], row["messages"], row["modified"] = None, [], bool(font_edits)
+            # The values with an edit of their own: the ones that can be taken back one by one.
+            row["own"] = [c.key for c in columns if font_edits and info.own_edit(font_edits, c)]
             if font_edits and (columns or records):
                 preview = after.get(key)
                 if preview is None or preview[0] != stamp:
@@ -588,10 +591,17 @@ class Api:
         Give an ``ftcli name`` or ``ftcli cff`` command to the fonts (all of them when
         ``font_ids`` is empty), with its options: an edit that waits to be written, after the
         ones given before. The ``cff`` commands go only to the static PostScript fonts.
+
+        A font that the command leaves as it is doesn't keep it: ``outcome`` says how many of
+        the fonts it changes.
         """
         if op_id not in info.COMMAND_OPS:
             raise ValueError(f"Unknown command: {op_id}")
         options = info.check_params(op_id, params or {})
+        op_tab = "CFF" if op_id in cff_names.OPERATIONS else "name"
+        # The fonts as they are after the edits so far (read now, if they were not yet), to
+        # tell what the command changes.
+        self.info_state(op_tab)
         with self._lock:
             ws = self._require()
             self._check_info_idle()
@@ -604,12 +614,82 @@ class Api:
                 ids = [i for i in ids if _has_cff_names(ws.fonts[i])]
                 if not ids:
                     raise ValueError("No font with CFF names: only static .otf fonts have them.")
+            before = {i: self._info_values(i, op_tab) for i in ids}
             self._info_action += 1
+            action = self._info_action
             for i in ids:
                 edits = self._info_edits.setdefault(i, FontEdits())
-                edits.commands.append((self._info_action, op_id, options))
+                edits.commands.append((action, op_id, options))
                 self._info_changed(i)
+        self.info_state(op_tab)
+        with self._lock:
+            after = {i: self._info_values(i, op_tab) for i in ids}
+            # Where it changes nothing (and that is sure: both were read) the command is dropped.
+            idle = [i for i in ids if before[i] is not None and before[i] == after[i]]
+            for i in idle:
+                if i in self._info_edits:
+                    queue = self._info_edits[i].commands
+                    queue[:] = [c for c in queue if c[0] != action]
+                    self._info_changed(i)
+        outcome = {"changed": len(ids) - len(idle), "total": len(ids)}
+        return {**self.info_state(tab), "outcome": outcome}
+
+    def info_reset_value(self, tab: str, font_ids: list[int], key: str) -> Json:
+        """
+        Drop the edit of one value in the fonts: the value set by hand, or else its
+        recalculation. The other edits of the fonts stay.
+        """
+        column = info.COLUMNS.get(key)
+        if column is None:
+            raise ValueError(f"Unknown value: {key}")
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            found = False
+            for i in font_ids:
+                edits = self._info_edits.get(i)
+                if edits is not None and info.reset_value(edits, column):
+                    found = True
+                    self._info_changed(i)
+            if not found:
+                raise ValueError(
+                    f"{column.name} changes because of another edit: take that one back."
+                )
         return self.info_state(tab)
+
+    def _info_values(self, font_id: int, tab: str) -> Json | None:
+        """
+        The values of a table of a font with its edits, if they were read already (``None`` if
+        not, or if the file changed since). Called with the lock held.
+        """
+        ws = self._require()
+        cache = self._info_after if self._info_edits.get(font_id) else self._info_now
+        cached = cache.get((font_id, tab))
+        if cached is None or cached[0] != _stamp(ws.fonts[font_id].path):
+            return None
+        values: Json | None = cached[1]["values"]
+        return values
+
+    def info_name_ids(self, font_ids: list[int]) -> Json:
+        """
+        The name IDs from 256 on that the fonts have, now or after their edits (all the fonts
+        when ``font_ids`` is empty), for the dialogs that take name IDs: each with a string.
+        """
+        with self._lock:
+            ws = self._require()
+            ids = sorted(set(font_ids)) if font_ids else range(len(ws.fonts))
+            fonts = [(i, ws.fonts[i]) for i in ids if 0 <= i < len(ws.fonts)]
+            edits = {
+                i: copy.deepcopy(self._info_edits[i]) for i, _ in fonts if self._info_edits.get(i)
+            }
+        found: dict[int, str] = {}
+        for i, entry in fonts:
+            records = _info_read(entry.path, "name")["values"]
+            if i in edits:
+                records = _info_preview(entry.path, "name", edits[i])["values"] or records
+            for name_id, text in name_records.font_name_ids(records).items():
+                found.setdefault(name_id, text)
+        return {str(k): v for k, v in sorted(found.items())}
 
     def info_undo(self, tab: str) -> Json:
         """Take back the last name or CFF command, from all the fonts it was given to."""
@@ -684,7 +764,7 @@ class Api:
                 self._info_written(job, folder, not output_dir, skipped)
 
             self._info_report = None
-            self._add_log("info", f"Font info: writing {len(fonts)} font(s)")
+            self._add_log("info", f"Fonts: writing {len(fonts)} font(s)")
             self._info_job = Job("write", fonts, work, done).start()
         return self.info_state(tab)
 
@@ -697,7 +777,7 @@ class Api:
 
     def _check_info_idle(self) -> None:
         if self._info_job is not None and not self._info_job.finished:
-            raise RuntimeError("Wait for Font info to finish.")
+            raise RuntimeError("Wait for the fonts to be written or recalculated.")
 
     def _info_unchanged(self, font_id: int, path: Path) -> bool:
         """
@@ -748,6 +828,12 @@ class Api:
             self._add_log(
                 "info", f"Recalculated {title}: changes in {changed} of {len(job.results)} fonts"
             )
+            self._info_report = {
+                "title": info.RECALCS[op_id].title,
+                "changed": changed,
+                "total": len(job.results),
+                "failed": sum(1 for r in job.results if "error" in r),
+            }
 
     def _info_written(self, job: Job, folder: Path, overwrite: bool, skipped: list[int]) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
@@ -770,7 +856,7 @@ class Api:
             for r in failed:
                 self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
             summary = (
-                f"Font info done: {len(saved)} saved, {self._info_report['unchanged']} unchanged, "
+                f"Fonts written: {len(saved)} saved, {self._info_report['unchanged']} unchanged, "
                 f"{len(failed)} failed" + (", stopped" if job.cancelled else "")
             )
             self._add_log("error" if failed else "info", summary)

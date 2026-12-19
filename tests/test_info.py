@@ -1,3 +1,4 @@
+import math
 import time
 from io import BytesIO
 from pathlib import Path
@@ -298,38 +299,90 @@ def test_a_value_that_ftcli_does_not_set_is_only_shown(fonts_folder: Path) -> No
             app.info_edit("hhea" if key.startswith("hhea") else "post", [SOURCE_IT], key, 1)
 
 
-def test_the_caret_offset_follows_the_italic_angle_being_edited(fonts_folder: Path) -> None:
+def test_editing_the_italic_angle_recalculates_the_whole_caret(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
-    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret-offset")
-    row = _rows(_wait(app, "hhea"))[SOURCE_IT]
-    with_old_angle = (row["after"] or row["values"])["hhea.offset"]
-
-    app.info_reset("hhea")
     state = app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
     assert _rows(state)[SOURCE_IT]["after"]["post.italic-angle"] == -20.0
-    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret-offset")
-    with_new_angle = _rows(_wait(app, "hhea"))[SOURCE_IT]["after"]["hhea.offset"]
-    assert with_new_angle != with_old_angle
+    after = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+    upm = TTFont(fonts_folder / "SourceSans3-It.otf")["head"].unitsPerEm
+    assert after["hhea.rise"] == upm
+    assert after["hhea.run"] == round(math.tan(math.radians(20)) * upm)
+    assert after["hhea.angle"] == pytest.approx(-20, abs=0.1)
 
     app.info_write("post")
     _wait(app)
     font = TTFont(fonts_folder / "SourceSans3-It.otf")
     assert font["post"].italicAngle == -20.0
-    assert font["hhea"].caretOffset == with_new_angle
+    assert (font["hhea"].caretSlopeRise, font["hhea"].caretSlopeRun) == (
+        after["hhea.rise"],
+        after["hhea.run"],
+    )
+    assert font["hhea"].caretOffset == after["hhea.offset"]
 
 
-def test_a_caret_offset_recalculated_before_editing_the_angle_follows_it(
+def test_an_upright_angle_makes_the_caret_vertical_and_putting_it_back_drops_the_caret(
     fonts_folder: Path,
 ) -> None:
     app = _open(fonts_folder)
-    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret-offset")
-    _wait(app, "hhea")
-    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
-    offset = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]["hhea.offset"]
+    angle = TTFont(fonts_folder / "SourceSans3-It.otf")["post"].italicAngle
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", 0)
+    after = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+    assert (after["hhea.rise"], after["hhea.run"], after["hhea.offset"]) == (1, 0, 0)
 
-    app.info_write("hhea")
-    _wait(app)
-    assert TTFont(fonts_folder / "SourceSans3-It.otf")["hhea"].caretOffset == offset
+    state = app.info_edit("post", [SOURCE_IT], "post.italic-angle", round(angle, 2))
+    assert state["pending"] == 0
+
+
+def test_a_caret_value_set_by_hand_leaves_the_other_two_recalculated(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    recalculated = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+    font = TTFont(fonts_folder / "SourceSans3-It.otf")
+
+    app.info_edit("hhea", [SOURCE_IT], "hhea.run", 300)
+    after = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+    assert after["hhea.run"] == 300
+    assert after["hhea.rise"] == recalculated["hhea.rise"]
+    assert after["hhea.offset"] == recalculated["hhea.offset"]
+
+    # The run the font has now is an edit too: it is not the recalculated one.
+    app.info_edit("hhea", [SOURCE_IT], "hhea.run", font["hhea"].caretSlopeRun)
+    after = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+    assert after["hhea.run"] == font["hhea"].caretSlopeRun != recalculated["hhea.run"]
+    assert after["hhea.offset"] == recalculated["hhea.offset"]
+
+
+def test_a_caret_recalculation_asked_for_stays_when_the_angle_goes_back(
+    fonts_folder: Path,
+) -> None:
+    app = _open(fonts_folder)
+    angle = TTFont(fonts_folder / "SourceSans3-It.otf")["post"].italicAngle
+    app.info_edit("hhea", [SOURCE_IT], "hhea.run", 0)
+    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret")
+    _wait(app, "hhea")
+    asked = _rows(app.info_state("hhea"))[SOURCE_IT]["after"]
+
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", round(angle, 2))
+    assert _rows(app.info_state("hhea"))[SOURCE_IT]["after"] == asked
+
+
+def test_the_caret_recalculation_sets_slope_and_offset_from_the_angle(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    assert "hhea.recalc-caret" in [r["id"] for r in app.info_state("hhea")["recalcs"]]
+    app.info_edit("hhea", [SOURCE_IT], "hhea.rise", 1)
+    app.info_edit("hhea", [SOURCE_IT], "hhea.run", 0)
+    app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret")
+    # The values set by hand give way to the recalculation.
+    row = _rows(_wait(app, "hhea"))[SOURCE_IT]
+    after = row["after"] or row["values"]
+    font = TTFont(fonts_folder / "SourceSans3-It.otf")
+    upm, angle = font["head"].unitsPerEm, font["post"].italicAngle
+    assert after["hhea.rise"] == upm
+    assert after["hhea.run"] == round(math.tan(math.radians(-angle)) * upm)
+    # How it went: the font has the right caret already, the recalculation changes nothing.
+    report = app.info_state("hhea")["report"]
+    assert (report["changed"], report["total"], report["failed"]) == (0, 1, 0)
 
 
 def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folder: Path) -> None:
@@ -366,7 +419,7 @@ def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folde
     fix = app.fix_state()
     assert fix["unchecked"] == [] and set(fix["results"]) == {str(i) for i in (0, 1, 2)}
     log = [e["text"] for e in app.snapshot()["log"]]
-    assert log[-1] == "Font info done: 2 saved, 0 unchanged, 0 failed"
+    assert log[-1] == "Fonts written: 2 saved, 0 unchanged, 0 failed"
 
 
 def test_writing_copies_keeps_the_fonts_and_the_edits(fonts_folder: Path, tmp_path: Path) -> None:
@@ -396,6 +449,48 @@ def test_reset_drops_the_edits(fonts_folder: Path) -> None:
     assert app.info_reset("OS/2")["edited"] == 0
 
 
+def test_one_value_goes_back_and_the_other_edits_stay(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_IT, SOURCE_REGULAR], "os2.weight", 300)
+    state = app.info_edit("OS/2", [SOURCE_IT], "os2.vendor", "TEST")
+    # The values that have an edit of their own are told, font by font.
+    assert _rows(state)[SOURCE_IT]["own"] == ["os2.weight", "os2.vendor"]
+    assert _rows(state)[PLEX_BOLD]["own"] == []
+    state = app.info_reset_value("OS/2", [SOURCE_IT], "os2.weight")
+    rows = _rows(state)
+    assert rows[SOURCE_IT]["own"] == ["os2.vendor"]
+    assert rows[SOURCE_IT]["after"]["os2.weight"] == rows[SOURCE_IT]["values"]["os2.weight"]
+    assert rows[SOURCE_IT]["after"]["os2.vendor"] == "TEST"
+    assert rows[SOURCE_REGULAR]["after"]["os2.weight"] == 300
+    # The last edit of a font: the font has none left.
+    assert app.info_reset_value("OS/2", [SOURCE_IT], "os2.vendor")["pending"] == 1
+
+    with pytest.raises(ValueError, match="Unknown value"):
+        app.info_reset_value("OS/2", [SOURCE_IT], "os2.nothing")
+    with pytest.raises(ValueError, match="another edit"):
+        app.info_reset_value("OS/2", [SOURCE_IT], "os2.width")
+
+
+def test_the_angle_goes_back_with_its_caret_and_a_recalculation_alone(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    # The caret follows the angle: it has no edit of its own to take back.
+    assert _rows(app.info_state("hhea"))[SOURCE_IT]["own"] == []
+    with pytest.raises(ValueError, match="another edit"):
+        app.info_reset_value("hhea", [SOURCE_IT], "hhea.run")
+    assert app.info_reset_value("post", [SOURCE_IT], "post.italic-angle")["pending"] == 0
+
+    # A value that is only recalculated: its recalculation goes back.
+    font = TTFont(fonts_folder / "SourceSans3-It.otf")
+    font["OS/2"].sxHeight += 10
+    font.save(fonts_folder / "SourceSans3-It.otf")
+    app = _open(fonts_folder)
+    app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-x-height")
+    state = _wait(app)
+    assert (state["pending"], _rows(state)[SOURCE_IT]["own"]) == (1, ["os2.x-height"])
+    assert app.info_reset_value("OS/2", [SOURCE_IT], "os2.x-height")["pending"] == 0
+
+
 def test_nothing_is_written_while_another_tool_writes(
     fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -407,11 +502,11 @@ def test_nothing_is_written_while_another_tool_writes(
     with pytest.raises(RuntimeError, match="Wait for the running check"):
         app.info_write("OS/2")
     monkeypatch.setattr(app, "_fix_job", None)
-    # And the other tools wait for Font info.
+    # And the other tools wait for the write.
     monkeypatch.setattr(app, "_info_job", SimpleNamespace(finished=False))
-    with pytest.raises(RuntimeError, match="Wait for Font info"):
+    with pytest.raises(RuntimeError, match="Wait for the fonts"):
         app.fix_apply(["fix.monospace"], [SOURCE_IT])
-    with pytest.raises(RuntimeError, match="Wait for Font info"):
+    with pytest.raises(RuntimeError, match="Wait for the fonts"):
         app.naming("write", [None, [SOURCE_IT]])
 
 

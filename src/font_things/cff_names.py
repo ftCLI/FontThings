@@ -4,7 +4,7 @@ The ``ftcli cff`` commands as operations: ``set-names``, ``del-names`` and ``fin
 The foundrytools-cli catalog has no ``cff`` group: these operations call the methods of its
 ``CFF`` table (``font.t_cff_``) as the commands do, with the same options, and warn as they do
 when the PostScript name (``name`` ID 6) and the CFF ``FontName`` differ. They are not added to
-the catalog: only Font info knows them.
+the catalog: only the Fonts tool knows them.
 """
 
 from typing import Any

@@ -152,6 +152,8 @@ export type InfoRow = {
   changes?: number
   /** Writing changes the font, in any table. */
   modified: boolean
+  /** The values with an edit of their own (set by hand or recalculated): they can be taken back one by one. */
+  own?: string[]
 }
 export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean }
 export type InfoState = {
@@ -173,7 +175,10 @@ export type InfoState = {
   /** How many fonts have edits, also those that change nothing (Reset drops them). */
   pending: number
   job: InfoJob | null
-  report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | null
+  /** How the last job went: a write, or a recalculation (how many of its fonts it changes). */
+  report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | { title: string; changed: number; total: number; failed: number } | null
+  /** After a name or CFF command: how many of the fonts it was given to it changes. */
+  outcome?: { changed: number; total: number } | null
 }
 export type Details = {
   file: string
@@ -243,9 +248,11 @@ export const api = {
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   infoUndo: (tab: string) => call<InfoState>("info_undo", tab),
+  infoNameIds: (fontIds: number[]) => call<Record<string, string>>("info_name_ids", fontIds),
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),
+  infoResetValue: (tab: string, fontIds: number[], key: string) => call<InfoState>("info_reset_value", tab, fontIds, key),
   infoWrite: (tab: string, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<InfoState>("info_write", tab, outputDir, reorderTables, stamp),
   infoCancel: (tab: string) => call<InfoState>("info_cancel", tab),

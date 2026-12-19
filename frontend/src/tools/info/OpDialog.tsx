@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Radio } from "@/components/ui/radio"
 import type { InfoOp, InfoParam } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -18,9 +19,90 @@ function integers(text: string): number[] | null {
 }
 
 /**
- * The options of an ftcli command (``-p``, ``-gn``, ``-n``…), asked before running it: the labels,
- * the defaults and the checks come from the operation of the catalog.
+ * The options of an ftcli command, asked before running it: the labels, the defaults and the checks
+ * come from the operation of the catalog. The flags of the command line (``-n``, ``-p``) are not
+ * shown: the command itself is named once, under the title.
  */
+/** The help of an option in the words of the dialog: the catalog's is written for the command line
+ * ("-n 1 -n 2"). By option, or by operation and option. */
+const HELP: Record<string, string> = {
+  name_ids: "The names to change. None checked: all of them.",
+  "name.del-names:name_ids": "The names to delete: check at least one.",
+  skip_name_ids: "These names stay as they are.",
+  platform_id: "Which records: those of Windows, of Macintosh, or both.",
+  "name.set-name:platform_id": "Default: Windows, and Macintosh too if the font already has Macintosh names.",
+  "name.build-full-name:platform_id": "Default: Windows, and Macintosh too if the font already has Macintosh names.",
+  "name.build-postscript-name:platform_id": "Default: Windows, and Macintosh too if the font already has Macintosh names.",
+  "name.build-unique-id:platform_id": "Default: Windows, and Macintosh too if the font already has Macintosh names.",
+  "name.build-version-string:platform_id": "Default: Windows, and Macintosh too if the font already has Macintosh names.",
+  language_string: "A language code, such as en, de or it. Empty: every language.",
+  "name.set-name:language_string": "A language code, such as en, de or it.",
+  name_id: "The ID of the name to set.",
+  name_string: "The new text of the name.",
+  old_string: "The text to look for.",
+  new_string: "The text to put in its place. Empty: the text found is removed.",
+  alternate: "From the family and style names, instead of the version, the vendor and the PostScript name.",
+}
+const helpOf = (op: InfoOp, p: InfoParam) => HELP[`${op.id}:${p.name}`] ?? HELP[p.name] ?? p.help
+const ID_LISTS = ["name_ids", "skip_name_ids"]
+
+/** The name IDs as check boxes, in two columns: the standard ones, those the fonts have (256 and up
+ * with their text) and any other typed in the field below. The value stays the IDs as text ("1 259"). */
+function NameIdPicker(props: { value: string; nameIds: Record<string, string>; fontIds?: Record<string, string>; onChange: (value: string) => void }) {
+  const checked = new Set(integers(props.value) ?? [])
+  const [other, setOther] = useState("")
+  const [typed, setTyped] = useState<number[]>([])
+  const set = (next: Set<number>) => props.onChange([...next].sort((a, b) => a - b).join(" "))
+  const toggle = (id: number) => {
+    const next = new Set(checked)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    set(next)
+  }
+  const entries = new Map<number, string>(Object.entries(props.nameIds).map(([id, name]) => [Number(id), name]))
+  for (const [id, text] of Object.entries(props.fontIds ?? {})) if (!entries.has(Number(id))) entries.set(Number(id), text)
+  for (const id of [...typed, ...checked]) if (!entries.has(id)) entries.set(id, id >= 256 ? "Font-specific" : "")
+  const list = [...entries].sort(([a], [b]) => a - b)
+  const add = () => {
+    const n = Number(other.trim())
+    if (!Number.isInteger(n) || n < 0 || n > 32767) return
+    setTyped((t) => [...t, n])
+    set(new Set([...checked, n]))
+    setOther("")
+  }
+  return (
+    <div className="grid gap-1.5">
+      <div className="grid max-h-56 grid-cols-2 gap-x-4 overflow-y-auto rounded-md border px-2 py-1">
+        {list.map(([id, name]) => (
+          <label key={id} className="flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-sm px-1 hover:bg-accent" title={name}>
+            <Checkbox checked={checked.has(id)} onCheckedChange={() => toggle(id)} />
+            <span className="w-7 shrink-0 text-right font-mono text-xs text-muted-foreground">{id}</span>
+            <span className={cn("truncate", id >= 256 && "text-muted-foreground")}>{name}</span>
+          </label>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <Input
+          className="w-32 font-mono text-xs"
+          placeholder="Another ID"
+          inputMode="numeric"
+          value={other}
+          onChange={(e) => setOther(e.target.value.replace(/[^0-9]/g, ""))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault()
+              add()
+            }
+          }}
+        />
+        <Button size="sm" onClick={add} disabled={!other.trim()}>
+          Add
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 export function OpDialog(props: {
   op: InfoOp | null
   /** The title of the dialog, if not the title of the operation. */
@@ -32,12 +114,16 @@ export function OpDialog(props: {
   icon?: React.ReactNode
   /** The plain names of the name IDs, shown next to the IDs typed. */
   nameIds?: Record<string, string>
+  /** The name IDs that the fonts have outside the standard ones (256 and up), with a text of each. */
+  fontIds?: Record<string, string>
   onClose: () => void
   onRun: (params: Record<string, unknown>) => void
 }) {
   const [values, setValues] = useState<Values>({})
+  const [showSkip, setShowSkip] = useState(false)
   useEffect(() => {
     if (props.op) setValues(Object.fromEntries(props.op.params.map((p) => [p.name, initial(p)])))
+    setShowSkip(false)
   }, [props.op])
   const op = props.op
   const set = (name: string, value: Values[string]) => setValues((v) => ({ ...v, [name]: value }))
@@ -93,35 +179,27 @@ export function OpDialog(props: {
                 <label className="flex items-center gap-2">
                   <Checkbox checked={values[p.name] === true} onCheckedChange={(v) => set(p.name, v === true)} />
                   <span className="font-medium">{p.label}</span>
-                  <code className="font-mono text-xs text-muted-foreground">{p.flag}</code>
                 </label>
               ) : (
-                <span className="flex items-baseline gap-2">
-                  <span className="font-medium">{p.label}</span>
-                  <code className="font-mono text-xs text-muted-foreground">{p.flag}</code>
-                </span>
+                <span className="font-medium">{p.label}</span>
               )}
               {p.kind === "choice" ? (
                 <div className="grid gap-1" role="radiogroup" aria-label={p.label}>
                   {[[null, p.empty || "Default"] as [number | null, string], ...p.choices].map(([value, label]) => {
-                    const on = values[p.name] === value
                     return (
-                      <button
-                        key={String(value)}
-                        role="radio"
-                        aria-checked={on}
-                        className="flex items-center gap-2 rounded-sm px-1 py-0.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => set(p.name, value)}
-                      >
-                        <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border", on && "border-primary")}>
-                          {on && <span className="size-2 rounded-full bg-primary" />}
-                        </span>
+                      <label key={String(value)} className="flex h-7 w-fit cursor-pointer items-center gap-2">
+                        <Radio name={p.name} checked={values[p.name] === value} onChange={() => set(p.name, value)} />
                         {label}
-                        {value !== null && <span className="font-mono text-xs text-muted-foreground">{value}</span>}
-                      </button>
+                      </label>
                     )
                   })}
                 </div>
+              ) : p.name === "skip_name_ids" && props.nameIds && !showSkip && !String(values[p.name] ?? "").trim() ? (
+                <button className="w-fit text-left text-accent-text hover:underline" onClick={() => setShowSkip(true)}>
+                  Choose names to leave as they are…
+                </button>
+              ) : ID_LISTS.includes(p.name) && props.nameIds ? (
+                <NameIdPicker value={String(values[p.name] ?? "")} nameIds={props.nameIds} fontIds={props.fontIds} onChange={(v) => set(p.name, v)} />
               ) : p.kind !== "bool" ? (
                 <Input
                   autoFocus={i === 0}
@@ -137,12 +215,12 @@ export function OpDialog(props: {
               <span className="text-xs text-muted-foreground">
                 {problem(p) ? (
                   <span className="text-destructive">{problem(p)}</span>
-                ) : (p.name === "name_id" || p.name === "name_ids" || p.name === "skip_name_ids") && typeof values[p.name] === "string" && idNames(values[p.name] as string) ? (
+                ) : p.name === "name_id" && typeof values[p.name] === "string" && idNames(values[p.name] as string) ? (
                   idNames(values[p.name] as string)
-                ) : p.kind === "choice" ? null : (
+                ) : (
                   <>
-                    {p.help}
-                    {p.min !== null && p.max !== null && ` From ${p.min} to ${p.max}.`}
+                    {helpOf(op!, p)}
+                    {p.kind !== "choice" && p.min !== null && p.max !== null && ` From ${p.min} to ${p.max}.`}
                   </>
                 )}
               </span>
@@ -161,4 +239,14 @@ export function OpDialog(props: {
       </DialogContent>
     </Dialog>
   )
+}
+
+/** The label of the button that runs a command of a dialog. */
+export function actionOf(op: InfoOp | null): string {
+  if (!op) return ""
+  if (op.id.startsWith("name.build")) return "Build"
+  if (op.id.startsWith("name.del")) return "Delete"
+  if (op.id === "name.find-replace" || op.id === "cff.find-replace") return "Replace"
+  if (op.id === "name.set-name") return "Add"
+  return "Recalculate"
 }

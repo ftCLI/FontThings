@@ -1,4 +1,4 @@
-"""The head tab of Font info (only shown) and the CFF one (the ftcli cff commands as edits)."""
+"""The head values (only shown) and the CFF ones (the ftcli cff commands as edits)."""
 
 import time
 from pathlib import Path

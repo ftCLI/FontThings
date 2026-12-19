@@ -1,7 +1,7 @@
 import type { Icon } from "@primer/octicons-react"
-import { ArrowSwitchIcon, ChecklistIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, TableIcon, ToolsIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
+import { ArrowSwitchIcon, ChecklistIcon, FileMovedIcon, HashIcon, PencilIcon, TableIcon, ToolsIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
-export type ToolId = "fonts" | "converter" | "fix" | "metrics" | "naming" | "info" | "outlines" | "hinting" | "files" | "recipes"
+export type ToolId = "fonts" | "converter" | "fix" | "metrics" | "naming" | "outlines" | "hinting" | "files" | "recipes"
 
 export type Tool = {
   id: ToolId
@@ -21,7 +21,16 @@ export type Section = { title: string; tools: Tool[] }
 export const SECTIONS: Section[] = [
   {
     title: "Overview",
-    tools: [{ id: "fonts", title: "Fonts", summary: "All fonts at a glance", icon: TableIcon, commands: ["print font-info", "print font-names", "print instances"], ready: true }],
+    tools: [
+      {
+        id: "fonts",
+        title: "Fonts",
+        summary: "All fonts and their values",
+        icon: TableIcon,
+        commands: ["print font-info", "print font-names", "print instances", "name", "os2", "hhea", "post", "cff"],
+        ready: true,
+      },
+    ],
   },
   {
     title: "Convert",
@@ -47,7 +56,6 @@ export const SECTIONS: Section[] = [
     title: "Edit",
     tools: [
       { id: "naming", title: "Naming", summary: "Font Naming Assistant", icon: TypographyIcon, commands: ["assistant init", "assistant ui", "assistant commit"], ready: true },
-      { id: "info", title: "Font info", summary: "name, OS/2, hhea, post", icon: SlidersIcon, commands: ["name", "os2", "hhea", "post", "cff"], ready: true },
       { id: "outlines", title: "Outlines and glyphs", summary: "Contours, glyphs, cmap", icon: PencilIcon, commands: ["font", "cmap", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: false },
       { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },
     ],
