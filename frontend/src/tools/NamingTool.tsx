@@ -296,18 +296,69 @@ export function NamingTool(props: {
   const setMapping = (kind: MappingKind, entries: MappingEntry[]) => attempt(() => api.setMapping(kind, entries))
   const setOptions = (options: Options) => attempt(() => api.setOptions(options))
 
+  /** The rows shown from the one checked before to `id`, in the order of the table. */
+  const between = (from: number, id: number) => {
+    const ids = visible.map((r) => r.id)
+    const [a, b] = [ids.indexOf(from), ids.indexOf(id)].sort((x, y) => x - y)
+    return a < 0 ? [id] : ids.slice(a, b + 1)
+  }
+  /** Check or uncheck a row; with Shift, the rows from the one checked before to it. */
+  const checkRow = (id: number, on: boolean, range: boolean) => {
+    if (range && anchor.current !== null) toggleSel(between(anchor.current, id), on)
+    else {
+      anchor.current = id
+      toggleSel([id], on)
+    }
+  }
+  /** A click shows the font in Details, as in Fonts; Ctrl+click and Shift+click check, as on the check box. */
   const clickRow = (e: React.MouseEvent, id: number) => {
     setFocusId(id)
     if ((e.target as HTMLElement).closest("button,[role=checkbox],[role=menuitem]")) return
-    const ids = visible.map((r) => r.id)
-    if (e.shiftKey && anchor.current !== null && ids.includes(anchor.current)) {
-      const [a, b] = [ids.indexOf(anchor.current), ids.indexOf(id)].sort((x, y) => x - y)
-      setSelected(new Set(ids.slice(a, b + 1)))
-      return
+    if (e.shiftKey) checkRow(id, true, true)
+    else if (e.ctrlKey || e.metaKey) checkRow(id, !selected.has(id), false)
+  }
+  const ranged = useRef(false)
+  const list = useRef<HTMLElement>(null)
+  /** The font shown in Details: the one clicked, or the first one selected. */
+  const shownId = focusId !== null && visible.some((r) => r.id === focusId) ? focusId : (selectedIds[0] ?? null)
+  const move = (step: number, extend: boolean) => {
+    if (!visible.length) return
+    const at = visible.findIndex((r) => r.id === shownId)
+    const next = visible[Math.min(visible.length - 1, Math.max(0, at + step))].id
+    if (extend) {
+      anchor.current ??= shownId ?? next
+      setSelected(new Set(between(anchor.current, next)))
     }
-    // A click toggles the row, as its check box does.
-    anchor.current = id
-    toggleSel([id], !selected.has(id))
+    setFocusId(next)
+    list.current?.querySelector(`[data-font="${next}"]`)?.scrollIntoView({ block: "nearest" })
+  }
+  /** The keys of the table, as in Fonts: arrows, Home and End move (Shift checks a range), Space checks, Enter opens Details. */
+  const onListKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    const at = e.target as HTMLElement
+    if (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.closest('[role="menu"]')) return
+    const inList = at === e.currentTarget
+    const done = () => {
+      e.preventDefault()
+      // From a check box of a row, the keys go on from the table.
+      if (!inList) e.currentTarget.focus()
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      done()
+      if (!e.shiftKey) anchor.current = null
+      move(e.key === "ArrowDown" ? 1 : -1, e.shiftKey)
+    } else if (e.key === "Home" || e.key === "End") {
+      done()
+      if (!e.shiftKey) anchor.current = null
+      move(e.key === "Home" ? -visible.length : visible.length, e.shiftKey)
+    } else if (!inList || shownId === null) {
+      // Space and Enter on a button are its own.
+    } else if (e.key === " ") {
+      done()
+      checkRow(shownId, !selected.has(shownId), false)
+    } else if (e.key === "Enter") {
+      done()
+      setDetailsOpen(true)
+    }
   }
   /** The rows an action on a row applies to: the selection when the row is in it. */
   const targets = (id: number) => (selected.has(id) ? selectedIds : [id])
@@ -403,9 +454,13 @@ export function NamingTool(props: {
       )
     }
     const isSel = selected.has(r.id)
+    const shown = r.id === shownId
     body.push(
       <div
         key={r.id}
+        data-font={r.id}
+        // Shift+click checks a range: no text selected with it.
+        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
         onClick={(e) => clickRow(e, r.id)}
         onContextMenu={() => {
           setFocusId(r.id)
@@ -416,17 +471,27 @@ export function NamingTool(props: {
         }}
         className={cn(
           grid,
-          "group h-9 border-b border-l-2 border-l-transparent hover:bg-muted/60",
-          isSel && "border-l-primary bg-selection hover:bg-selection",
+          "group relative h-9 border-b hover:bg-accent",
+          isSel && "bg-selection hover:bg-selection",
+          // The font shown in Details, as in Fonts: a blue bar on the left; the outline while the table has the keyboard.
+          shown && detailsOpen && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
+          shown &&
+            "after:pointer-events-none after:absolute after:inset-0 after:z-[3] group-focus-visible/list:after:outline-2 group-focus-visible/list:after:-outline-offset-2 group-focus-visible/list:after:outline-ring group-focus-visible/list:after:outline-solid",
         )}
         style={template}
       >
-        <div className="grid place-items-center">
+        <div
+          className="grid place-items-center"
+          // With Shift, the rows from the one checked before to this one go with it.
+          onClickCapture={(e) => {
+            ranged.current = e.shiftKey
+          }}
+        >
           <Checkbox
             checked={isSel}
             onCheckedChange={(v) => {
-              anchor.current = r.id
-              toggleSel([r.id], v === true)
+              checkRow(r.id, v === true, ranged.current)
+              ranged.current = false
             }}
             aria-label="Select this font"
           />
@@ -628,7 +693,7 @@ export function NamingTool(props: {
           <div className="flex min-h-0 flex-1">
             <ContextMenu>
               <ContextMenuTrigger asChild>
-                <main className="min-h-0 min-w-0 flex-1 overflow-auto border-y">
+                <main ref={list} tabIndex={0} onKeyDown={onListKey} className="group/list min-h-0 min-w-0 flex-1 overflow-auto border-y outline-none">
                   <div className="min-w-fit">
                     <div role="row" className={cn(grid, headerRowClass, "sticky top-0 z-20")} style={template}>
                       <div className="grid place-items-center">
@@ -709,7 +774,7 @@ export function NamingTool(props: {
             {detailsOpen && (
               <DetailsPanel
                 snap={snap}
-                rowId={focusId !== null && snap.rows.some((r) => r.id === focusId) ? focusId : (selectedIds[0] ?? null)}
+                rowId={shownId}
                 onClose={() => setDetailsOpen(false)}
               />
             )}

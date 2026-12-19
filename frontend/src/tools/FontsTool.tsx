@@ -1221,7 +1221,18 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                   <ContextMenuTrigger asChild>
                     <div
                       data-font={f.id}
-                      onClick={() => setFocusId(f.id)}
+                      // Shift+click checks a range: no text selected with it.
+                      onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                      // A click shows the font; Ctrl+click and Shift+click check, as on the check box.
+                      onClick={(e) => {
+                        setFocusId(f.id)
+                        if ((e.target as HTMLElement).closest("button,input,textarea,[role=checkbox],[role=menuitem]")) return
+                        if (e.shiftKey && anchor.current !== null) select(between(anchor.current, f.id), true)
+                        else if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                          select([f.id], !selected.has(f.id))
+                          anchor.current = f.id
+                        }
+                      }}
                       // The menu is of this font: the panel shows it, as its "Show details" says.
                       onContextMenu={() => setFocusId(f.id)}
                       className={cn(
