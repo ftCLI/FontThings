@@ -18,7 +18,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Where the converted fonts go, and what is done with a name that is taken: remembered. */
-type Output = { elsewhere: boolean; folder: string; overwrite: boolean }
+type Output = { elsewhere: boolean; folder: string; overwrite: boolean; /** The folder is the one proposed, not one chosen: it follows the open folder. */ proposed?: boolean }
 const OUTPUT_KEY = "fontthings.converter.output"
 function readOutput(): Output {
   try {
@@ -36,6 +36,8 @@ const COLUMNS: { id: SortKey; title: string; width: number }[] = [
   { id: "style", title: "Style", width: 110 },
   { id: "becomes", title: "Becomes", width: 220 },
 ]
+
+const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
 
 /** The file name of a path, and the path relative to the open folder when it is in it. */
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
@@ -70,6 +72,13 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
       localStorage.setItem(OUTPUT_KEY, JSON.stringify(next))
       return next
     })
+
+  // The folder proposed for another open folder, or none: the one of this folder instead.
+  useEffect(() => {
+    const own = joinPath(folder.path, "converted")
+    if ((output.proposed && output.folder !== own) || (output.elsewhere && !output.folder.trim())) setOutput({ folder: own, proposed: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folder.path])
 
   const call = useCallback(async (fn: () => Promise<ConvertState>) => {
     try {
@@ -525,7 +534,7 @@ function ConverterPanel(props: {
   const browse = async () => {
     try {
       const picked = await api.pickOutputFolder()
-      if (picked) props.setOutput({ folder: picked, elsewhere: true })
+      if (picked) props.setOutput({ folder: picked, elsewhere: true, proposed: false })
     } catch (e) {
       props.onError(message(e))
     }
@@ -593,17 +602,24 @@ function ConverterPanel(props: {
               Next to the original fonts
             </label>
             <label className="flex items-center gap-2.5">
-              <Radio name="converter-where" checked={output.elsewhere} disabled={props.running} onChange={() => props.setOutput({ elsewhere: true })} />
+              <Radio
+                name="converter-where"
+                checked={output.elsewhere}
+                disabled={props.running}
+                // A folder is proposed at once, as Fix does with "fixed": Convert never waits for one.
+                onChange={() => props.setOutput(output.folder.trim() ? { elsewhere: true } : { elsewhere: true, folder: joinPath(props.folder.path, "converted"), proposed: true })}
+              />
               In a folder (the subfolders are kept)
             </label>
             <div className="ml-6.5 flex gap-2">
-              <Input className="min-w-0 font-mono text-xs" value={output.folder} placeholder="Folder" disabled={!output.elsewhere || props.running} onChange={(e) => props.setOutput({ folder: e.target.value })} />
+              <Input className="min-w-0 font-mono text-xs" value={output.folder} placeholder="Folder" disabled={!output.elsewhere || props.running} onChange={(e) => props.setOutput({ folder: e.target.value, proposed: false })} />
               {!isBrowserMode() && (
                 <Button disabled={props.running} onClick={browse}>
                   Browse…
                 </Button>
               )}
             </div>
+            {output.elsewhere && !output.folder.trim() && <span className="ml-6.5 text-xs text-destructive">Choose a folder to convert into</span>}
             <div className="mt-1 text-xs font-semibold text-muted-foreground">When a file with the same name is there</div>
             <label className="flex items-center gap-2.5">
               <Radio name="converter-taken" checked={output.overwrite} disabled={props.running} onChange={() => props.setOutput({ overwrite: true })} />
