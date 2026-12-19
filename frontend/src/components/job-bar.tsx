@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SquareCircleIcon } from "@primer/octicons-react";
+import { PauseIcon, PlayIcon, SquareCircleIcon } from "@primer/octicons-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -68,7 +68,7 @@ export function JobBar(props: {
       </span>
       <Button
         size="sm"
-        className="w-20"
+        className="w-24"
         onClick={() => props.onPause(!job.paused)}
         title={
           job.paused
@@ -76,7 +76,7 @@ export function JobBar(props: {
             : "Pause after the font being worked on"
         }
       >
-        {/* Octicons has no pause icon: the two buttons are words only. */}
+        {job.paused ? <PlayIcon /> : <PauseIcon />}
         {job.paused ? "Resume" : "Pause"}
       </Button>
       <Button
