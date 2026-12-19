@@ -17,8 +17,9 @@ from typing import Any, Literal
 
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
+from foundrytools_cli.lib.utils.css_builder import WebFontEntry
 
-from font_things import __version__, cff_names, converter, info, name_records, problems
+from font_things import __version__, cff_names, converter, info, jobs, name_records, problems
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.info import FontEdits
@@ -511,14 +512,18 @@ class Api:
         self, target_id: str, output_dir: str | None = None, overwrite: bool = True
     ) -> Json:
         """
-        For each font of the folder, by id: why it can't be converted to the target, or the file
-        it becomes (``out_file``, and whether that file is there already). Nothing is read.
+        For each font of the folder, by id: why it can't be converted to the target, or the files
+        it becomes with the options set (see :func:`converter.plan_font`). Nothing is read.
         """
         with self._lock:
             ws = self._require()
             fonts = list(enumerate(ws.fonts))
+            options = dict(self._convert_options[converter.target(target_id).id])
         out = Path(output_dir).expanduser().resolve() if output_dir else None
-        return {str(i): converter.plan_font(entry, target_id, out, overwrite) for i, entry in fonts}
+        return {
+            str(i): converter.plan_font(entry, target_id, out, overwrite, options)
+            for i, entry in fonts
+        }
 
     def convert_run(
         self,
@@ -551,12 +556,16 @@ class Api:
             if not fonts:
                 raise ValueError("None of these fonts can be converted to that format.")
             options = dict(self._convert_options[target_id])
+            problem = converter.problem(target_id, options)
+            if problem is not None:
+                raise ValueError(problem)
             out = Path(output_dir).expanduser().resolve() if output_dir else None
+            web_entries: list[WebFontEntry] = []
 
             def work(item: tuple[int, FontFile]) -> Json:
                 font_id, entry = item
                 result = converter.convert_font(
-                    entry, target_id, options, out, overwrite, reorder_tables, stamp
+                    entry, target_id, options, out, overwrite, reorder_tables, stamp, web_entries
                 )
                 report = {"id": font_id, "file": entry.file, **result}
                 # In the log at once, font by font, not at the end.
@@ -566,7 +575,15 @@ class Api:
                 return report
 
             def done(job: Job) -> None:
-                self._converted(job, ws, target_id)
+                css: list[str] = []
+                if options.get("css_kit") and web_entries:
+                    jobs.step("Writing the CSS…")
+                    try:
+                        css = [str(p) for p in converter.write_css(web_entries, overwrite)]
+                    except OSError as e:
+                        with self._lock:
+                            self._add_log("error", f"The CSS can't be written: {e}")
+                self._converted(job, ws, target_id, css)
 
             title = converter.TARGETS[target_id].title
             self._convert_report = None
@@ -601,20 +618,23 @@ class Api:
             "targets": [t.json() for t in converter.TARGETS.values()],
             "options": self._convert_options,
             "flags": {t: converter.changed_flags(t, o) for t, o in self._convert_options.items()},
+            "problems": {t: converter.problem(t, o) for t, o in self._convert_options.items()},
             "job": job.progress() if job is not None else None,
             "report": self._convert_report,
         }
 
     def _log_converted(self, r: Json) -> None:
         if r["status"] == "converted":
-            self._add_log("info", f"Converted {r['file']} to {r['out_file']}")
+            self._add_log("info", f"Converted {r['file']} to {', '.join(r['out_files'])}")
             for m in r["messages"]:
                 if m.startswith("Warning: "):
                     self._add_log("warning", f"{r['file']}: {m.removeprefix('Warning: ')}")
         elif r["status"] == "failed":
             self._add_log("error", f"Not converted {r['file']}: {'; '.join(r['messages'][-1:])}")
 
-    def _converted(self, job: Job, ws: Workspace, target_id: str) -> None:
+    def _converted(
+        self, job: Job, ws: Workspace, target_id: str, css: list[str] | None = None
+    ) -> None:
         """
         The report of a conversion, in the log too; then the new fonts that are in the open
         folder are read and added to it, and a font written over is read again.
@@ -631,7 +651,10 @@ class Api:
                 "total": len(job.items),
                 "cancelled": job.cancelled,
                 "fonts": job.results,
+                "css_files": css or [],
             }
+            for css_path in css or []:
+                self._add_log("info", f"CSS saved to {css_path}")
             stopped = " (stopped)" if job.cancelled else ""
             summary = f"Conversion done{stopped}: {len(converted)} of {len(job.items)} converted"
             self._add_log("error" if failed else "info", summary)
@@ -639,7 +662,7 @@ class Api:
                 return
             folder, recursive = ws.folder, ws.recursive
         # The new files that the folder lists, as opening it again would.
-        paths = [Path(r["out_file"]) for r in converted]
+        paths = [Path(p) for r in converted for p in r["out_files"]]
         inside = [p for p in paths if p.parent == folder or (recursive and folder in p.parents)]
         entries: dict[Path, FontFile] = {}
         unreadable: list[str] = []
