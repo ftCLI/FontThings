@@ -491,6 +491,110 @@ def test_the_angle_goes_back_with_its_caret_and_a_recalculation_alone(fonts_fold
     assert app.info_reset_value("OS/2", [SOURCE_IT], "os2.x-height")["pending"] == 0
 
 
+def test_undo_and_redo_go_through_every_kind_of_edit(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_IT, SOURCE_REGULAR], "os2.weight", 300)
+    app.info_edit("OS/2", [SOURCE_IT], "os2.vendor", "TEST")
+    app.info_command("name", [SOURCE_IT], "name.set-name", {"name_id": 19, "name_string": "A"})
+    state = app.info_reset("OS/2", [SOURCE_IT])
+    assert state["undo"] == {"kind": "reset", "fonts": 1}
+    assert _rows(state)[SOURCE_IT]["after"] is None
+
+    # Back, one step at a time: Reset, the command, the vendor, the weight.
+    state = app.info_undo("OS/2")
+    assert _rows(state)[SOURCE_IT]["after"]["os2.vendor"] == "TEST"
+    assert app.info_state("name")["rows"][SOURCE_IT]["changes"] == 1
+    assert state["undo"] == {"kind": "command", "title": "Name ID 19: “A”", "fonts": 1}
+    state = app.info_undo("OS/2")
+    assert app.info_state("name")["rows"][SOURCE_IT]["changes"] == 0
+    assert state["undo"] == {"kind": "set", "key": "os2.vendor", "fonts": 1}
+    state = app.info_undo("OS/2")
+    assert _rows(state)[SOURCE_IT]["after"]["os2.vendor"] != "TEST"
+    assert _rows(state)[SOURCE_IT]["after"]["os2.weight"] == 300
+    state = app.info_undo("OS/2")
+    assert (state["pending"], state["undo"]) == (0, None)
+    assert state["redo"] == {"kind": "set", "key": "os2.weight", "fonts": 2}
+
+    # Forward again, then a new edit: what was taken back after it is gone.
+    state = app.info_redo("OS/2")
+    assert _rows(state)[SOURCE_REGULAR]["after"]["os2.weight"] == 300
+    state = app.info_edit("OS/2", [SOURCE_IT], "os2.width", 4)
+    assert state["redo"] is None
+    # An edit that changes nothing is not a step.
+    state = app.info_edit("OS/2", [PLEX_BOLD], "os2.weight", 700)
+    assert state["undo"] == {"kind": "set", "key": "os2.width", "fonts": 1}
+
+
+def test_a_recalculation_is_one_step_of_undo(fonts_folder: Path) -> None:
+    font = TTFont(fonts_folder / "SourceSans3-It.otf")
+    font["OS/2"].sxHeight += 10
+    font.save(fonts_folder / "SourceSans3-It.otf")
+    app = _open(fonts_folder)
+    app.info_recalc("OS/2", [], "os2.recalc-x-height")
+    state = _wait(app)
+    assert state["undo"] == {"kind": "recalc", "title": "x-height (sxHeight)", "fonts": 1}
+    assert app.info_undo("OS/2")["pending"] == 0
+    assert app.info_redo("OS/2")["pending"] == 1
+
+
+def test_the_edits_that_wait_are_listed_and_taken_back_one_by_one(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    assert app.info_changes() == []
+    app.info_edit("OS/2", [SOURCE_IT, SOURCE_REGULAR], "os2.weight", 300)
+    app.info_edit("OS/2", [PLEX_BOLD], "os2.weight", 650)
+    app.info_edit("post", [SOURCE_IT], "post.italic-angle", -20)
+    app.info_command("name", [], "name.find-replace", {"old_string": "Sans", "new_string": "S"})
+    app.info_command("name", [SOURCE_IT], "name.set-name", {"name_id": 19, "name_string": "A"})
+    lines = app.info_changes()
+    assert [(c["id"], c["kind"], c["fonts"]) for c in lines] == [
+        ("set:os2.weight", "set", [PLEX_BOLD, SOURCE_IT, SOURCE_REGULAR]),
+        ("set:post.italic-angle", "set", [SOURCE_IT]),
+        # The caret that follows the angle has no line: the commands, in their order.
+        (lines[2]["id"], "command", [PLEX_BOLD, SOURCE_IT, SOURCE_REGULAR]),
+        (lines[3]["id"], "command", [SOURCE_IT]),
+    ]
+    # The fonts don't get the same weight; the angle is one value.
+    assert (lines[0]["title"], lines[0]["value"]) == (info.COLUMNS["os2.weight"].name, None)
+    assert lines[1]["value"] == -20.0
+    assert [c["title"] for c in lines[2:]] == ["Replace “Sans” with “S”", "Name ID 19: “A”"]
+
+    # One command goes, from one font: the one after it stays.
+    state = app.info_drop_change("name", lines[2]["id"], [SOURCE_IT])
+    assert state["undo"] == {
+        "kind": "drop",
+        "change": "command",
+        "title": "Replace “Sans” with “S”",
+        "fonts": 1,
+    }
+    assert app.info_changes()[2]["fonts"] == [PLEX_BOLD, SOURCE_REGULAR]
+    assert _records_after(app, SOURCE_IT, 19) == "A"
+    # A value goes from every font that has it; the angle takes its caret with it.
+    state = app.info_drop_change("OS/2", "set:os2.weight")
+    assert state["undo"] == {
+        "kind": "drop",
+        "change": "set",
+        "title": lines[0]["title"],
+        "key": "os2.weight",
+        "fonts": 3,
+    }
+    app.info_drop_change("post", "set:post.italic-angle")
+    assert [c["kind"] for c in app.info_changes()] == ["command", "command"]
+    assert _rows(app.info_state("hhea"))[SOURCE_IT]["after"] is not None
+    assert not _rows(app.info_state("hhea"))[SOURCE_IT]["own"]
+    with pytest.raises(ValueError, match="no longer there"):
+        app.info_drop_change("OS/2", "set:os2.weight")
+    # And Undo puts a dropped line back.
+    app.info_undo("OS/2")
+    assert app.info_changes()[0]["id"] == "set:post.italic-angle"
+
+
+def _records_after(app: Api, font_id: int, name_id: int) -> str | None:
+    records = app.info_state("name", font_id)["records"]
+    return next(
+        (r["after"] for r in records if r["name_id"] == name_id and r["status"] != "deleted"), None
+    )
+
+
 def test_nothing_is_written_while_another_tool_writes(
     fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

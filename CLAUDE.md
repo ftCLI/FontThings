@@ -93,6 +93,14 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - With several fonts, the panel types only the names they share (Family,
   Typographic family); the others change with the Names commands.
 - A command stays only in the fonts it changes: no edits that do nothing.
+- Every edit is one step of Undo and Redo (Ctrl+Z, Ctrl+Y): a value, a
+  recalculation, a command, a value taken back, Reset. The step keeps the
+  edits as they were before it (`Api._info_step`), and the tooltip says
+  what it takes back; a new kind of edit records its own step. The
+  message after a command or a recalculation offers Undo.
+- Changes, opened from the count in the footer in the place of Details,
+  lists the edits that wait (`info.changes`), by change or by font, each
+  taken back from all its fonts or from one (`info_drop_change`).
 
 ## Work that waits
 

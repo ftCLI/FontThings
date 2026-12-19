@@ -1031,6 +1031,108 @@ def reset_value(edits: FontEdits, column: Column) -> bool:
     return own is not None
 
 
+def command_title(op_id: str, options: dict[str, Any]) -> str:
+    """A name or CFF command in words, with what tells it from another one of its kind."""
+    if op_id == "cff.del-names":
+        names = ", ".join(cff_names.TITLES[k] for k, v in options.items() if v)
+        return f"Delete {names} (CFF)"
+    if op_id == "cff.set-names":
+        names = ", ".join(cff_names.TITLES.get(k, k) for k, v in options.items() if v is not None)
+        return f"Set {names} (CFF)"
+    if op_id == "cff.find-replace":
+        return f"Replace “{options.get('old_string')}” with “{options.get('new_string')}” (CFF)"
+    if op_id == "name.find-replace":
+        return f"Replace “{options.get('old_string')}” with “{options.get('new_string')}”"
+    if op_id == "name.set-name":
+        return f"Name ID {options.get('name_id')}: “{options.get('name_string')}”"
+    title = name_records.TITLES.get(op_id, op_id)
+    if op_id == "name.del-names":
+        ids = ", ".join(str(i) for i in options.get("name_ids") or ())
+        return f"Delete names by ID ({ids})" if ids else "Delete names by ID"
+    if ".del-" in op_id:
+        return f"Delete {title[0].lower()}{title[1:]}"
+    if op_id.startswith("name.build"):
+        return f"Build {title[0].lower()}{title[1:]}"
+    return title
+
+
+def changes(all_edits: dict[int, FontEdits]) -> list[Json]:
+    """
+    The edits of the fonts, one line for each with the fonts that have it, in the order they
+    are written: the values set by hand (``set``, with the ``value`` when the fonts get the
+    same one), the recalculations (``recalc``, with the ``keys`` of the values they compute)
+    and the commands (``command``). A caret that follows the italic angle is not an edit of
+    its own.
+    """
+    setters: dict[tuple[str, str], Column] = {}
+    for column in COLUMNS.values():
+        if column.op and column.param:
+            setters.setdefault((column.op, column.param), column)
+    lines: dict[str, Json] = {}
+    values: dict[str, list[Any]] = {}
+    for font_id, edits in sorted(all_edits.items()):
+        for op_id in ORDER:
+            if op_id in edits.recalcs:
+                if edits.recalcs[op_id] is None:
+                    continue
+                line = lines.setdefault(
+                    f"recalc:{op_id}",
+                    {
+                        "kind": "recalc",
+                        "title": RECALCS[op_id].title,
+                        "keys": [c.key for c in COLUMNS.values() if c.recalc == op_id],
+                        "fonts": [],
+                    },
+                )
+                line["fonts"].append(font_id)
+            for param, value in edits.params.get(op_id, {}).items():
+                setter = setters.get((op_id, param))
+                key = setter.key if setter else f"{op_id}:{param}"
+                line = lines.setdefault(
+                    f"set:{key}",
+                    {
+                        "kind": "set",
+                        "key": key,
+                        "title": setter.name if setter else param,
+                        "fonts": [],
+                    },
+                )
+                line["fonts"].append(font_id)
+                values.setdefault(f"set:{key}", []).append(value)
+    for line_id, given in values.items():
+        lines[line_id]["value"] = given[0] if all(v == given[0] for v in given) else None
+    # The commands come last, in the order they were given.
+    commands: dict[int, Json] = {}
+    for font_id, edits in sorted(all_edits.items()):
+        for action, op_id, options in edits.commands:
+            line = commands.setdefault(
+                action, {"kind": "command", "title": command_title(op_id, options), "fonts": []}
+            )
+            line["fonts"].append(font_id)
+    lines.update({f"command:{action}": line for action, line in sorted(commands.items())})
+    return [{"id": line_id, **line} for line_id, line in lines.items()]
+
+
+def drop_change(edits: FontEdits, change: str) -> None:
+    """Take an edit (the ``id`` of a line of :func:`changes`) back from a font."""
+    kind, _, what = change.partition(":")
+    if kind == "command":
+        edits.commands = [c for c in edits.commands if str(c[0]) != what]
+    elif kind == "recalc":
+        edits.drop_recalc(what)
+        # The caret still follows an italic angle that changes.
+        angle = COLUMNS[ITALIC_ANGLE]
+        if what == CARET and ITALIC_ANGLE_PARAM in edits.params.get(angle.op or "", {}):
+            edits.set_recalc(CARET, None, {})
+    elif what in COLUMNS:
+        reset_value(edits, COLUMNS[what])
+    else:
+        op_id, _, param = what.rpartition(":")
+        edits.params.get(op_id, {}).pop(param, None)
+        if not edits.params.get(op_id, True):
+            del edits.params[op_id]
+
+
 def _open(path: Path) -> Font:
     """A copy of the font in memory, read when needed: changed, never saved."""
     return Font(path, lazy=True)

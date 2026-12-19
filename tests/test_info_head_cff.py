@@ -106,7 +106,8 @@ def test_an_edit_is_a_set_names_command(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
     state = app.info_edit("CFF", [SOURCE_IT], "cff.full-name", "Source Sans 3 Italic")
     assert _after(state, SOURCE_IT, "cff.full-name") == "Source Sans 3 Italic"
-    assert (state["edited"], state["undo"]) == (1, True)
+    assert state["edited"] == 1
+    assert state["undo"] == {"kind": "command", "title": "Set Full name (CFF)", "fonts": 1}
     with pytest.raises(ValueError, match="PostScript name has 1 to 63"):
         app.info_edit("CFF", [SOURCE_IT], "cff.font-name", "Source Sans")
     with pytest.raises(ValueError, match="use Delete"):

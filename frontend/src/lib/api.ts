@@ -138,6 +138,28 @@ export type NameMenus = {
   /** The plain names of the name IDs. */
   name_ids: Record<string, string>
 }
+/** A step of Undo and Redo: the edit it takes back or makes again, and in how many fonts. */
+export type InfoStep = {
+  kind: "set" | "back" | "recalc" | "command" | "reset" | "drop"
+  /** The value, for set and back. */
+  key?: string
+  title?: string
+  /** For drop: the kind of the edit that was taken back. */
+  change?: InfoChange["kind"]
+  fonts: number
+}
+/** An edit that waits for Write, with the fonts that have it. */
+export type InfoChange = {
+  id: string
+  kind: "set" | "recalc" | "command"
+  title: string
+  /** The value set by hand, and what it is set to (null: not the same in every font). */
+  key?: string
+  value?: InfoValue
+  /** The values that a recalculation computes. */
+  keys?: string[]
+  fonts: number[]
+}
 export type InfoRow = {
   id: number
   file: string
@@ -168,8 +190,9 @@ export type InfoState = {
   records: NameRecord[] | null
   /** The commands of the toolbar: ftcli name in the name tab, ftcli cff in the CFF one. */
   menus: NameMenus | null
-  /** A name or CFF command can be taken back. */
-  undo: boolean
+  /** What Undo and Redo would do, or null when there is nothing to take back or to make again. */
+  undo: InfoStep | null
+  redo: InfoStep | null
   /** How many fonts writing changes. */
   edited: number
   /** How many fonts have edits, also those that change nothing (Reset drops them). */
@@ -255,6 +278,9 @@ export const api = {
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   infoUndo: (tab: string) => call<InfoState>("info_undo", tab),
+  infoRedo: (tab: string) => call<InfoState>("info_redo", tab),
+  infoChanges: () => call<InfoChange[]>("info_changes"),
+  infoDropChange: (tab: string, change: string, fontIds: number[] | null = null) => call<InfoState>("info_drop_change", tab, change, fontIds),
   infoNameIds: (fontIds: number[]) => call<Record<string, string>>("info_name_ids", fontIds),
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
