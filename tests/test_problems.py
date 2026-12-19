@@ -77,6 +77,8 @@ def test_a_font_where_the_values_agree_has_no_problems() -> None:
         ({"name.6": None}, ["no-postscript-name"]),
         ({"cff.font-name": "Family-Book"}, ["cff-name"]),
         ({"cff.font-name": None}, []),
+        ({"name.records": {"3/1/1033/1": "Family ", "1/0/0/1": "Family"}}, ["name-spaces"]),
+        ({"name.records": {"3/1/1033/1": "Family", "3/1/1033/5": None}}, []),
     ],
 )
 def test_what_is_found(values: dict[str, Any], found: list[str]) -> None:
@@ -98,6 +100,17 @@ def test_a_problem_says_what_is_wrong_and_how_to_fix_it() -> None:
     assert [f["id"] for f in problem.json()["fixes"]] == ["flags-from-style", "style-from-flags"]
     (problem,) = problems.find({**GOOD, "os2.bold": True, "os2.regular": False, "head.bold": True})
     assert problem.text == "Style is “Regular”, but Bold is on in the flags."
+
+
+def test_names_with_spaces_at_the_ends_are_named() -> None:
+    (problem,) = problems.find({"name.records": {"3/1/1033/1": "Family ", "1/0/0/1": " Family"}})
+    assert problem.text == "Family “ Family” starts or ends with a space."
+    assert problem.keys == ("name.1",)
+    assert [f["label"] for f in problem.json()["fixes"]] == ["Strip the spaces"]
+    records = {"3/1/1033/4": "Family Bold ", "3/1/1033/0": "\tCopyright", "3/1/1033/259": "Alt "}
+    (problem,) = problems.find({"name.records": records})
+    assert problem.text == ("3 names start or end with a space: Copyright, Full name, Name ID 259.")
+    assert problem.keys == ("name.4",)
 
 
 def _break_flags(path: Path) -> None:
@@ -179,3 +192,19 @@ def test_the_cff_name_follows_the_postscript_name(fonts_folder: Path) -> None:
     state = app.info_fix("CFF", [SOURCE_IT], "cff-name")
     assert state["rows"][SOURCE_IT]["after"]["cff.font-name"] == "SourceSans3-Italic"
     assert app.info_problems() == {}
+
+
+def test_spaces_at_the_ends_of_a_name_are_found_and_stripped(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    # Typed in a command: the name of one font ends with a space, on the platforms it has.
+    app.info_command(
+        "name", [SOURCE_IT], "name.set-name", {"name_id": 1, "name_string": "Source Sans 3 "}
+    )
+    assert _found(app, SOURCE_IT) == ["name-spaces"]
+    (problem,) = app.info_problems()[str(SOURCE_IT)]
+    assert problem["text"] == "Family “Source Sans 3 ” starts or ends with a space."
+    state = app.info_fix("name", [], "strip-names")
+    assert app.info_problems() == {}
+    assert state["undo"]["title"] == "Strip the spaces"
+    app.info_undo("name")
+    assert _found(app, SOURCE_IT) == ["name-spaces"]
