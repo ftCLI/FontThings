@@ -50,6 +50,7 @@ and copy its sizes, colors and states. Don't invent new styles.
     a line between the titles that drags the width, as in GitHub
     Projects' table view (double click resets; widths remembered).
     Every table header uses HeaderCell, useColumnWidths, gridColumns.
+    A title can carry a menu (`menu`, `onContextMenu`).
   - Selected rows: their commands take the place of the column titles
     in the table header, as in GitHub's issue list. No floating bars.
     In Fonts they take the row of the views instead: its cells are
@@ -80,6 +81,13 @@ context menu and in the row of the views when fonts are selected. Edits
 wait until Write; the backend is `info.py` and the `info_*` methods of
 `api.py`.
 
+- A column title has its menu, as in GitHub Projects (`ColumnMenu`, the
+  `menu` of HeaderCell): sort up or down, move left or right, default
+  width, hide. Its button shows with the pointer on the title, and a right
+  click opens the same menu. Each view remembers the order and the hidden
+  columns (`layouts`); the hidden ones come back from the menu at the end
+  of the header ("+" in Base, the columns of the view elsewhere). File
+  stays first and can't be hidden.
 - Views (the tabs over the table): Base, with the base columns and the
   fields added with "+", then Names and one per topic with its fields as
   columns. In a narrow window the row of the views scrolls.

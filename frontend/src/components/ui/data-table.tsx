@@ -1,4 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { ArrowDownIcon, ArrowUpIcon } from "@primer/octicons-react";
 import { cn } from "@/lib/utils";
 
@@ -6,7 +11,8 @@ import { cn } from "@/lib/utils";
  * The header of a table as Primer's DataTable: grey, semibold, muted titles, the sorted column in
  * the default color, its arrow shown on hover. As in GitHub Projects' table view, a line parts
  * the column titles, and dragging it changes the width of the column (a double click goes back to
- * the width it had at first).
+ * the width it had at first). A title can have a menu (sort, hide, move), opened by its button or
+ * by a right click.
  */
 
 /** The widths of the columns, by id, remembered under `storageKey`. */
@@ -95,6 +101,10 @@ export function HeaderCell(props: {
    * checkboxes), or on the left, where the lines of the rows are on the left of their cells.
    */
   line?: "right" | "left" | "both" | "none";
+  /** The button of the menu of the column: it lies over the end of the title, so put it there (`absolute`). */
+  menu?: ReactNode;
+  /** A right click on the title: for the same menu. */
+  onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
 }) {
   const Arrow = props.sorted === "desc" ? ArrowDownIcon : ArrowUpIcon;
   const align =
@@ -114,6 +124,7 @@ export function HeaderCell(props: {
             : undefined
       }
       title={props.title}
+      onContextMenu={props.onContextMenu}
       className={cn(
         "group/th relative flex h-full min-w-0 items-center px-3",
         lineClass[props.line ?? "right"],
@@ -141,6 +152,7 @@ export function HeaderCell(props: {
       ) : (
         <span className="min-w-0 truncate">{props.children}</span>
       )}
+      {props.menu}
       {props.resize && <ColumnResizer {...props.resize} />}
     </div>
   );

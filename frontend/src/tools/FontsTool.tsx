@@ -17,6 +17,12 @@ import {
   ArrowLeftIcon,
   TrashIcon,
   PencilIcon,
+  TriangleDownIcon,
+  ArrowUpIcon,
+  ArrowDownIcon,
+  ArrowRightIcon,
+  EyeClosedIcon,
+  ColumnsIcon,
 } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -314,6 +320,9 @@ const BASE: { id: keyof FontFile; title: string; width: number; numeric?: boolea
   { id: "glyphs", title: "Glyphs", width: 80, numeric: true },
   { id: "hinting", title: "Hinting", width: 104 },
 ]
+/** The columns of a view as the user left them: the order of the ones moved, and the ones hidden. */
+type Layout = { order: string[]; hidden: string[] }
+const NO_LAYOUT: Layout = { order: [], hidden: [] }
 /** A value of a base column as the table shows it. */
 const baseText = (f: FontFile, id: keyof FontFile) => (id === "hinting" ? f.hinting || "none" : String(f[id]))
 
@@ -345,6 +354,19 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     store("view", view)
   }, [view])
   const [sortBy, setSortBy] = useState<{ id: string; desc: boolean }>({ id: "file", desc: false })
+  // The columns of each view as the user left them: their order, and the ones hidden.
+  const [layouts, setLayouts] = useState<Record<string, Layout>>(() => {
+    try {
+      return JSON.parse(stored("columns") ?? "{}") as Record<string, Layout>
+    } catch {
+      return {}
+    }
+  })
+  useEffect(() => {
+    store("columns", JSON.stringify(layouts))
+  }, [layouts])
+  /** The column whose menu is open: its button and a right click on its title open the same one. */
+  const [columnMenu, setColumnMenu] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [focusId, setFocusId] = useState<number | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -754,8 +776,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
 
   // The columns of the view: Base has the base columns and the added ones, a topic its fields.
   const topicView = VIEW_TOPICS.find((t) => t.id === view)
-  const base = topicView ? [] : BASE
-  const shown = topicView ? topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k)) : added
   const widths = useColumnWidths("fontthings.fonts.widths", {
     family: 180,
     file: 240,
@@ -763,17 +783,60 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     ...Object.fromEntries([...added, ...TOPICS.flatMap((t) => t.fields.map((f) => f.key))].map((k) => [k, 124])),
     ...Object.fromEntries(NAME_COLUMNS.map((c) => [c.key, 200])),
   })
-  const columnIds = ["file", ...(grouped ? [] : ["family"]), ...base.map((b) => b.id), ...shown]
+  // All the columns the view can show after File, as they come at first; then the ones not
+  // hidden, in the order the user gave them.
+  const own: string[] = topicView ? topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k)) : [...(grouped ? [] : ["family"]), ...BASE.map((b) => b.id), ...added]
+  const layout = layouts[view] ?? NO_LAYOUT
+  const place = (id: string) => {
+    const at = layout.order.indexOf(id)
+    return at < 0 ? layout.order.length + own.indexOf(id) : at
+  }
+  const cols = own.filter((id) => !layout.hidden.includes(id)).sort((a, b) => place(a) - place(b))
+  const hiddenCols = own.filter((id) => layout.hidden.includes(id))
+  const setLayout = (change: (l: Layout) => Layout) => setLayouts((all) => ({ ...all, [view]: change(all[view] ?? NO_LAYOUT) }))
+  /** Hide a column: a field added with "+" leaves the view as from "+"; the others wait in the menu of the columns. */
+  const hideColumn = (id: string) => (!topicView && added.includes(id) ? setAdded((a) => a.filter((x) => x !== id)) : setLayout((l) => ({ ...l, hidden: [...l.hidden.filter((x) => x !== id), id] })))
+  const showColumn = (id: string) => setLayout((l) => ({ ...l, hidden: l.hidden.filter((x) => x !== id) }))
+  /** Move a column one place, among the ones shown. */
+  const moveColumn = (id: string, by: -1 | 1) => {
+    const at = cols.indexOf(id)
+    if (at < 0 || at + by < 0 || at + by >= cols.length) return
+    const order = [...cols]
+    order.splice(at, 1)
+    order.splice(at + by, 0, id)
+    setLayout((l) => ({ ...l, order }))
+  }
+  const baseOf = (id: string) => BASE.find((b) => b.id === id)
+  const columnIds = ["file", ...cols]
   const template = { gridTemplateColumns: gridColumns([40, ...columnIds.map(widths.width), 44, { width: 0, fill: true }]) }
-  const sortHeader = (id: string, title: React.ReactNode, align?: "end" | "center", extra?: { className?: string; title?: string }) => (
+  const sortHeader = (id: string, title: React.ReactNode, align?: "end" | "center", extra?: { className?: string; title?: string; name?: string }) => (
     <HeaderCell
       key={id}
       align={align}
-      className={extra?.className}
+      // Room for the button of the menu while it shows: the title is cut short, not covered.
+      className={cn(extra?.className, align === "end" ? "focus-within:pl-7 hover:pl-7 has-[[data-state=open]]:pl-7" : "focus-within:pr-8 hover:pr-8 has-[[data-state=open]]:pr-8")}
       title={extra?.title}
       sorted={sortBy.id === id && (sortBy.desc ? "desc" : "asc")}
       onSort={() => setSortBy((s) => ({ id, desc: s.id === id ? !s.desc : false }))}
       resize={widths.resize(id)}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        setColumnMenu(id)
+      }}
+      menu={
+        <ColumnMenu
+          name={extra?.name ?? (typeof title === "string" ? title : id)}
+          side={align === "end" ? "left" : "right"}
+          open={columnMenu === id}
+          onOpenChange={(on) => setColumnMenu(on ? id : null)}
+          sorted={sortBy.id === id && (sortBy.desc ? "desc" : "asc")}
+          onSort={(desc) => setSortBy({ id, desc })}
+          // File stays first and in view: the font is told by it.
+          move={id === "file" ? null : { left: cols.indexOf(id) > 0, right: cols.indexOf(id) < cols.length - 1, by: (n) => moveColumn(id, n) }}
+          onHide={id === "file" ? null : () => hideColumn(id)}
+          onResetWidth={widths.resize(id).onReset}
+        />
+      }
     >
       {title}
     </HeaderCell>
@@ -1058,14 +1121,26 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
               />
             </div>
             {sortHeader("file", "File", undefined, { className: "sticky left-10 z-[2] bg-muted pl-0" })}
-            {!grouped && sortHeader("family", "Family")}
-            {base.map((b) => sortHeader(b.id, b.title, b.numeric ? "end" : undefined))}
-            {shown.map((k) => {
+            {cols.map((k) => {
+              if (k === "family") return sortHeader("family", "Family")
+              const b = baseOf(k)
+              if (b) return sortHeader(b.id, b.title, b.numeric ? "end" : undefined)
               const c = columnOf(k)
-              return sortHeader(k, <span className="truncate">{labelOf(k)}</span>, c?.kind === "flag" ? "center" : c && numeric(c) ? "end" : undefined, { title: fieldPath(c) })
+              return sortHeader(k, <span className="truncate">{labelOf(k)}</span>, c?.kind === "flag" ? "center" : c && numeric(c) ? "end" : undefined, { title: fieldPath(c), name: labelOf(k) })
             })}
             {/* Fields are added to the Base view; a topic has its own. */}
-            {topicView ? <span className="sticky right-0 z-[2] h-full border-r bg-muted shadow-[-1px_0_0_var(--border)]" /> : <FieldsMenu added={added} labelOf={labelOf} pathOf={(k) => fieldPath(columnOf(k))} has={(k) => !!columnOf(k)} onToggle={(k) => setAdded((a) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]))} />}
+            {/* Fields are added to the Base view; a topic has its own, and both get back the columns hidden. */}
+            <FieldsMenu
+              fields={!topicView}
+              added={added}
+              labelOf={labelOf}
+              pathOf={(k) => fieldPath(columnOf(k))}
+              has={(k) => !!columnOf(k)}
+              onToggle={(k) => setAdded((a) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]))}
+              own={(topicView ? own : own.filter((id) => !added.includes(id))).map((id) => ({ id, label: id === "family" ? "Family" : (baseOf(id)?.title ?? labelOf(id)), on: !hiddenCols.includes(id) }))}
+              onOwn={(id) => (hiddenCols.includes(id) ? showColumn(id) : hideColumn(id))}
+              hidden={hiddenCols.length}
+            />
             <span />
           </div>
 
@@ -1087,7 +1162,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             ]
             return (
               <Fragment key={f.id}>
-                {grouped && (i === 0 || fonts[i - 1].family !== f.family) && <FamilyRow family={f.family} ids={fonts.filter((g) => g.family === f.family).map((g) => g.id)} selected={selected} onSelect={select} template={template} blanks={base.length} columns={shown.map((k) => columnOf(k))} rows={data?.rows} problems={fonts.filter((g) => g.family === f.family && problems.has(g.id)).length} onEdit={edit} />}
+                {grouped && (i === 0 || fonts[i - 1].family !== f.family) && <FamilyRow family={f.family} ids={fonts.filter((g) => g.family === f.family).map((g) => g.id)} selected={selected} onSelect={select} template={template} blanks={0} columns={cols.map((k) => (k === "family" || baseOf(k) ? undefined : columnOf(k)))} rows={data?.rows} problems={fonts.filter((g) => g.family === f.family && problems.has(g.id)).length} onEdit={edit} />}
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
                     <div
@@ -1140,13 +1215,20 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                           </button>
                         )}
                       </span>
-                      {!grouped && <span className="truncate px-3">{f.family}</span>}
-                      {base.map((b) => (
-                        <span key={b.id} className={cn("truncate px-3", b.numeric && "text-right tabular-nums", b.id === "hinting" && !f.hinting && "text-muted-foreground")}>
-                          {baseText(f, b.id)}
-                        </span>
-                      ))}
-                      {shown.map((k) => {
+                      {cols.map((k) => {
+                        if (k === "family")
+                          return (
+                            <span key={k} className="truncate px-3">
+                              {f.family}
+                            </span>
+                          )
+                        const b = baseOf(k)
+                        if (b)
+                          return (
+                            <span key={b.id} className={cn("truncate px-3", b.numeric && "text-right tabular-nums", b.id === "hinting" && !f.hinting && "text-muted-foreground")}>
+                              {baseText(f, b.id)}
+                            </span>
+                          )
                         const c = columnOf(k)
                         if (!c || !row) return <span key={k} />
                         // A name is typed for one font; for the selected fonts together, only the family names.
@@ -1540,47 +1622,167 @@ const fieldPath = (c: InfoColumn | undefined) =>
   c ? (c.key.startsWith("name.") ? `name ${c.field}` : `${c.key.startsWith("os2.") ? "OS/2" : c.key.startsWith("cff.") ? "CFF" : c.key.split(".")[0]}.${c.field}`) : ""
 
 /** The "+" at the end of the header: the fields, by topic, checked when they are columns. */
-function FieldsMenu(props: { added: string[]; labelOf: (k: string) => string; pathOf: (k: string) => string; has: (k: string) => boolean; onToggle: (k: string) => void }) {
+function FieldsMenu(props: {
+  /** The fields of the fonts by topic, added as columns: in the Base view. */
+  fields: boolean
+  added: string[]
+  labelOf: (k: string) => string
+  pathOf: (k: string) => string
+  has: (k: string) => boolean
+  onToggle: (k: string) => void
+  /** The columns the view has of its own, shown or hidden. */
+  own: { id: string; label: string; on: boolean }[]
+  onOwn: (id: string) => void
+  /** How many of them are hidden: said on the button. */
+  hidden: number
+}) {
+  const ownItems = props.own.map((c) => (
+    <DropdownMenuItem
+      key={c.id}
+      onSelect={(e) => {
+        e.preventDefault()
+        props.onOwn(c.id)
+      }}
+    >
+      <Checkbox checked={c.on} tabIndex={-1} className="pointer-events-none" />
+      <span className="truncate">{c.label}</span>
+    </DropdownMenuItem>
+  ))
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="sticky right-0 z-[2] grid h-full place-items-center border-r bg-muted text-muted-foreground shadow-[-1px_0_0_var(--border)] outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-          title="Add or remove columns"
+          className={cn(
+            "sticky right-0 z-[2] grid h-full place-items-center border-r bg-muted text-muted-foreground shadow-[-1px_0_0_var(--border)] outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            props.hidden > 0 && "text-primary",
+          )}
+          title={props.hidden ? `${plural(props.hidden, "column")} hidden: show or hide columns` : props.fields ? "Add or remove columns" : "Show or hide columns"}
           aria-label="Columns"
         >
-          <PlusIcon />
+          {props.fields ? <PlusIcon /> : <ColumnsIcon />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[70vh] w-72 overflow-y-auto">
-        <DropdownMenuLabel>Fields shown as columns</DropdownMenuLabel>
-        {VIEW_TOPICS.map((t) => (
-          <DropdownMenuSub key={t.id}>
-            <DropdownMenuSubTrigger>
-              {t.title}
-              {t.fields.some((f) => props.added.includes(f.key)) && <Counter className="ml-auto">{t.fields.filter((f) => props.added.includes(f.key)).length}</Counter>}
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-80">
-              {t.fields
-                .filter((f) => props.has(f.key))
-                .map((f) => (
-                  <DropdownMenuItem
-                    key={f.key}
-                    onSelect={(e) => {
-                      e.preventDefault()
-                      props.onToggle(f.key)
-                    }}
-                  >
-                    <Checkbox checked={props.added.includes(f.key)} tabIndex={-1} className="pointer-events-none" />
-                    <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                      <span className="truncate">{props.labelOf(f.key)}</span>
-                      <span className="shrink-0 font-mono text-xs text-muted-foreground">{props.pathOf(f.key)}</span>
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        ))}
+        {props.fields ? (
+          <>
+            <DropdownMenuLabel>Columns</DropdownMenuLabel>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                Base
+                <Counter className="ml-auto">{props.own.filter((c) => c.on).length}</Counter>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-56">{ownItems}</DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Fields shown as columns</DropdownMenuLabel>
+            {VIEW_TOPICS.map((t) => (
+              <DropdownMenuSub key={t.id}>
+                <DropdownMenuSubTrigger>
+                  {t.title}
+                  {t.fields.some((f) => props.added.includes(f.key)) && <Counter className="ml-auto">{t.fields.filter((f) => props.added.includes(f.key)).length}</Counter>}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-80">
+                  {t.fields
+                    .filter((f) => props.has(f.key))
+                    .map((f) => (
+                      <DropdownMenuItem
+                        key={f.key}
+                        onSelect={(e) => {
+                          e.preventDefault()
+                          props.onToggle(f.key)
+                        }}
+                      >
+                        <Checkbox checked={props.added.includes(f.key)} tabIndex={-1} className="pointer-events-none" />
+                        <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+                          <span className="truncate">{props.labelOf(f.key)}</span>
+                          <span className="shrink-0 font-mono text-xs text-muted-foreground">{props.pathOf(f.key)}</span>
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ))}
+          </>
+        ) : (
+          <>
+            <DropdownMenuLabel>Columns of this view</DropdownMenuLabel>
+            {ownItems}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * The menu of a column, as in GitHub Projects' table view: sort, move, width, hide. Its button
+ * lies over the end of the title and shows with the pointer on the title or with the keyboard;
+ * a right click on the title opens the same menu.
+ */
+function ColumnMenu(props: {
+  name: string
+  /** Where the button lies: on the left under a title on the right (the numbers). */
+  side: "left" | "right"
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  sorted: "asc" | "desc" | false
+  onSort: (desc: boolean) => void
+  /** Null for a column that stays where it is. */
+  move: { left: boolean; right: boolean; by: (n: -1 | 1) => void } | null
+  /** Null for a column that can't be hidden. */
+  onHide: (() => void) | null
+  onResetWidth: () => void
+}) {
+  return (
+    <DropdownMenu open={props.open} onOpenChange={props.onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <button
+          className={cn(
+            "absolute top-1/2 z-[1] grid size-6 -translate-y-1/2 place-items-center rounded-md bg-muted text-muted-foreground opacity-0 outline-none hover:bg-button-hover hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-hover/th:opacity-100 data-[state=open]:opacity-100",
+            props.side === "left" ? "left-1" : "right-1.5",
+          )}
+          title="Column options"
+          aria-label={`Options of the column ${props.name}`}
+        >
+          <TriangleDownIcon />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={props.side === "left" ? "start" : "end"} className="w-56">
+        <DropdownMenuLabel>{props.name}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => props.onSort(false)}>
+          <ArrowUpIcon />
+          Sort ascending
+          {props.sorted === "asc" && <CheckIcon className="ml-auto" />}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => props.onSort(true)}>
+          <ArrowDownIcon />
+          Sort descending
+          {props.sorted === "desc" && <CheckIcon className="ml-auto" />}
+        </DropdownMenuItem>
+        {props.move && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!props.move.left} onSelect={() => props.move?.by(-1)}>
+              <ArrowLeftIcon />
+              Move left
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!props.move.right} onSelect={() => props.move?.by(1)}>
+              <ArrowRightIcon />
+              Move right
+            </DropdownMenuItem>
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={props.onResetWidth}>
+          <ColumnsIcon />
+          Default width
+        </DropdownMenuItem>
+        {props.onHide && (
+          <DropdownMenuItem onSelect={props.onHide}>
+            <EyeClosedIcon />
+            Hide column
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
