@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -16,6 +16,8 @@ export function WriteDialog(props: {
   onOpenChange: (open: boolean) => void
   folder: Folder
   count: number
+  /** What writing changes, font by font: shown before the choices. */
+  review?: ReactNode
   onWrite: (outputDir: string | null, save: SaveChoices) => void
   onError: (message: string) => void
 }) {
@@ -44,6 +46,7 @@ export function WriteDialog(props: {
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
+          {props.review}
           <label className="flex items-center gap-2.5">
             <Radio name="target" checked={!copies} onChange={() => setCopies(false)} />
             Overwrite the fonts

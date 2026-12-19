@@ -102,6 +102,8 @@ class Api:
         self._info_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         self._info_job: Job | None = None
         self._info_report: Json | None = None
+        # How the last write went, and when: it stays until the folder changes.
+        self._info_last_write: Json | None = None
         # The number of the last name command: each command of a font has the number of the
         # action that gave it (one for all its fonts).
         self._info_action = 0
@@ -404,6 +406,7 @@ class Api:
         self._info_now = {}
         self._info_after = {}
         self._info_report = None
+        self._info_last_write = None
         self._info_undo, self._info_redo = [], []
         if self._fix_job is not None:
             self._fix_job.cancel()
@@ -541,6 +544,7 @@ class Api:
             # are read still shows as running, so its results are never missed.
             job = self._info_job.progress() if self._info_job is not None else None
             report = self._info_report
+            last_write = self._info_last_write
             undo = self._info_undo[-1][0] if self._info_undo else None
             redo = self._info_redo[-1][0] if self._info_redo else None
         # Read outside the lock: the other tools are not kept waiting.
@@ -606,6 +610,9 @@ class Api:
             "pending": sum(1 for e in edits.values() if e),
             "job": job,
             "report": report,
+            # The last write of this folder (``report`` goes with the next job): its numbers,
+            # the time it ended and the folder of the copies, or ``None``.
+            "last_write": last_write,
         }
 
     def info_edit(self, tab: str, font_ids: list[int], key: str, value: Any) -> Json:
@@ -921,7 +928,7 @@ class Api:
                 }
 
             def done(job: Job) -> None:
-                self._info_written(job, folder, not output_dir, skipped)
+                self._info_written(job, folder, output_dir or None, skipped)
 
             self._info_report = None
             self._add_log("info", f"Fonts: writing {len(fonts)} font(s)")
@@ -997,7 +1004,10 @@ class Api:
                 "failed": sum(1 for r in job.results if "error" in r),
             }
 
-    def _info_written(self, job: Job, folder: Path, overwrite: bool, skipped: list[int]) -> None:
+    def _info_written(
+        self, job: Job, folder: Path, output_dir: str | None, skipped: list[int]
+    ) -> None:
+        overwrite = output_dir is None
         saved = [r for r in job.results if r["status"] == "saved"]
         failed = [r for r in job.results if r["status"] == "failed"]
         unchanged = [r["id"] for r in job.results if r["status"] == "unchanged"]
@@ -1013,6 +1023,7 @@ class Api:
                 "failed": len(failed),
                 "cancelled": job.cancelled,
             }
+            self._info_last_write = {**self._info_report, "at": time.time(), "copies": output_dir}
             for r in saved:
                 self._add_log("info", f"Saved {r['out_file']}")
             for r in failed:

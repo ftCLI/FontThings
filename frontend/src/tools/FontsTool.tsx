@@ -51,6 +51,7 @@ import {
   type Folder,
   type FontFile,
   type InfoChange,
+  type InfoLastWrite,
   type InfoColumn,
   type InfoJob,
   type InfoOp,
@@ -306,6 +307,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   // What Undo and Redo would do; how many fonts have edits; the list of the edits (Changes).
   const [history, setHistory] = useState<{ undo: InfoStep | null; redo: InfoStep | null }>({ undo: null, redo: null })
   const [pending, setPending] = useState(0)
+  const [lastWrite, setLastWrite] = useState<InfoLastWrite | null>(null)
   const [changesOpen, setChangesOpen] = useState(false)
   const [changes, setChanges] = useState<InfoChange[] | null>(null)
   const load = useCallback(async () => {
@@ -318,6 +320,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     setJob(states[0].job)
     setHistory({ undo: states[0].undo, redo: states[0].redo })
     setPending(states[0].pending)
+    setLastWrite(states[0].last_write)
     return states[0]
   }, [])
   useEffect(() => {
@@ -492,9 +495,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (s.kind === "drop") return `${changeTitle({ kind: s.change ?? "command", title: s.title ?? "", key: s.key }, labelOf)} taken back in ${n}`
     return s.kind === "reset" ? `Reset of ${n}` : `${s.title} in ${n}`
   }
-  // The edits that wait, read again after each one while their list is open.
+  // The edits that wait, read again after each one while their list or the dialog of Write is open.
   useEffect(() => {
-    if (!changesOpen) return
+    if (!changesOpen && !writeOpen) return
     let current = true
     api
       .infoChanges()
@@ -503,7 +506,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     return () => {
       current = false
     }
-  }, [changesOpen, data])
+  }, [changesOpen, writeOpen, data])
   /** Take back the edit of one value, where it has one of its own. */
   const resetValue = (ids: number[], key: string) =>
     api
@@ -949,7 +952,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       </div>
 
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        <span className="text-muted-foreground tabular-nums">
+        <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
           {fonts.length === folder.fonts.length ? plural(fonts.length, "font") : `${fonts.length} of ${plural(folder.fonts.length, "font")}`} ·{" "}
           {plural(new Set(fonts.map((f) => f.family)).size, "family", "families")}
         </span>
@@ -978,6 +981,16 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
               <span className="text-muted-foreground">No changes</span>
             )}
             <div className="flex-1" />
+            {lastWrite && (
+              // How the last write went stays here: its message goes away after a few seconds.
+              <button
+                className={cn("min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", lastWrite.failed ? "text-destructive" : "text-muted-foreground")}
+                title={`${lastWriteTitle(lastWrite)}\nSee the log`}
+                onClick={props.onShowLog}
+              >
+                {lastWriteText(lastWrite)}
+              </button>
+            )}
           </>
         )}
         <Button variant="primary" disabled={!writable || running} title={!writable ? "Nothing to write." : undefined} onClick={() => setWriteOpen(true)}>
@@ -985,7 +998,15 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         </Button>
       </footer>
 
-      <WriteDialog open={writeOpen} onOpenChange={setWriteOpen} folder={folder} count={writable} onWrite={write} onError={(m) => setToast({ text: m, error: true })} />
+      <WriteDialog
+        open={writeOpen}
+        onOpenChange={setWriteOpen}
+        folder={folder}
+        count={writable}
+        review={data && <WriteReview fonts={folder.fonts.filter((f) => modified.all.has(f.id))} data={data} changes={changes} labelOf={labelOf} />}
+        onWrite={write}
+        onError={(m) => setToast({ text: m, error: true })}
+      />
       {toast && (
         <div
           role="status"
@@ -1626,6 +1647,88 @@ function BeforeAfter(props: { column: InfoColumn; row: InfoRow }) {
       <span className="text-muted-foreground">→</span>
       <span className={cn("truncate font-semibold text-primary", mono)}>{show(column, afterOf(row, column.key) as InfoValue, true)}</span>
     </span>
+  )
+}
+
+/** The last write in a few words, for the footer. */
+function lastWriteText(w: InfoLastWrite): string {
+  const parts = [`${w.saved} saved`, w.failed ? `${w.failed} failed` : "", w.cancelled ? "stopped" : ""].filter(Boolean)
+  const at = new Date(w.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  // The time first: in a narrow window the end is cut.
+  return `Last write ${at}: ${parts.join(", ")}`
+}
+const lastWriteTitle = (w: InfoLastWrite) => `${w.saved} saved, ${w.unchanged} unchanged, ${w.failed} failed${w.cancelled ? ", stopped" : ""}${w.copies ? `\nCopies in ${w.copies}` : ""}`
+
+/**
+ * What Write changes, font by font, in its dialog: the values before and after, and the commands
+ * that wait. Only to read: an edit is taken back in Changes.
+ */
+function WriteReview(props: { fonts: Folder["fonts"]; data: Merged; changes: InfoChange[] | null; labelOf: (k: string) => string }) {
+  const { data } = props
+  const fonts = [...props.fonts].sort((a, b) => a.file.localeCompare(b.file))
+  // A few fonts are shown open; more, closed with what changes in a line.
+  const [open, setOpen] = useState<Set<number>>(() => new Set(fonts.length <= 3 ? fonts.map((f) => f.id) : []))
+  const toggle = (id: number) =>
+    setOpen((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const valueColumns = [...data.columns.values()].filter((c) => c.kind !== "bits")
+  const all = fonts.length > 0 && fonts.every((f) => open.has(f.id))
+  return (
+    <div className="grid gap-2 border-b pb-4">
+      <div className="flex items-center">
+        <h3 className="flex-1 text-xs font-semibold">What changes</h3>
+        {fonts.length > 1 && (
+          <button className="rounded-sm text-xs text-muted-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setOpen(new Set(all ? [] : fonts.map((f) => f.id)))}>
+            {all ? "Close all" : "Open all"}
+          </button>
+        )}
+      </div>
+      <div className="max-h-64 overflow-y-auto rounded-md border">
+        {fonts.map((f) => {
+          const row = data.rows.get(f.id)
+          const values = valueColumns.filter((c) => isChanged(row, c.key))
+          const commands = (props.changes ?? []).filter((c) => c.kind === "command" && c.fonts.includes(f.id))
+          const isOpen = open.has(f.id)
+          return (
+            <div key={f.id} className="border-b last:border-b-0">
+              <button className="flex min-h-10 w-full items-center gap-1.5 px-2 py-1 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid" aria-expanded={isOpen} onClick={() => toggle(f.id)}>
+                {isOpen ? <ChevronDownIcon className="shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="shrink-0 text-muted-foreground" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{f.file}</span>
+                  {!isOpen && <span className="block truncate text-xs text-muted-foreground">{[...values.map((c) => props.labelOf(c.key)), ...commands.map((c) => c.title)].join(", ")}</span>}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">{plural(values.length + commands.length, "change")}</span>
+              </button>
+              {isOpen && (
+                <div className="pb-2">
+                  {row &&
+                    values.map((c) => (
+                      <div key={c.key} className="flex min-h-7 items-center gap-3 pr-3 pl-8">
+                        <span className="w-[42%] shrink-0 truncate text-muted-foreground" title={fieldPath(c)}>
+                          {props.labelOf(c.key)}
+                        </span>
+                        <BeforeAfter column={c} row={row} />
+                      </div>
+                    ))}
+                  {commands.map((c) => (
+                    <div key={c.id} className="flex min-h-7 items-center gap-3 pr-3 pl-8">
+                      <span className="w-[42%] shrink-0 truncate text-muted-foreground">Command</span>
+                      <span className="min-w-0 truncate font-semibold text-primary" title={c.title}>
+                        {c.title}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
