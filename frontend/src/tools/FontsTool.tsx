@@ -24,6 +24,7 @@ import {
   EyeClosedIcon,
   EyeIcon,
   ArrowBothIcon,
+  TableIcon,
 } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -173,6 +174,17 @@ const TOPICS: Topic[] = [
     ],
   },
 ]
+/** The words of the trade that a label can't avoid, said in a line under the value. */
+const ABOUT: Record<string, string> = {
+  "os2.wws": "On when weight, width and slope alone tell the fonts of the family apart (WWS): then the font needs no WWS names (IDs 21 and 22).",
+  "os2.typo-metrics": "On: apps take the line height from the typographic ascender, descender and line gap of OS/2, not from the Windows ones.",
+}
+/** What "Bits" opens, by topic: the fields whose flags are shown one by one. */
+const BITS: Record<string, { tab: "OS/2" | "head"; about: string }> = {
+  style: { tab: "OS/2", about: "The style flags one by one, as the font stores them: the bits of fsSelection (OS/2) and macStyle (head)" },
+  embedding: { tab: "OS/2", about: "The embedding permissions one by one, as the font stores them: the bits of fsType (OS/2)" },
+  technical: { tab: "head", about: "The flags of the head table one by one, as the font stores them: the bits of macStyle and flags" },
+}
 /** The name IDs shown first in Names; the others under "All names". */
 const MAIN_NAMES = [1, 2, 4, 6, 16, 17]
 /** The names that the fonts of a family share: the only ones typed for several fonts at once. */
@@ -351,6 +363,18 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     store("fields", added.join(","))
   }, [added])
   const [view, setView] = useState(() => stored("view") ?? "base")
+  // The column to bring in sight, once it is drawn (showAsColumn).
+  const [reveal, setReveal] = useState<{ key: string } | null>(null)
+  useEffect(() => {
+    if (!reveal) return
+    // Its title is told by the field it shows, which every title of a field has as its tooltip.
+    const path = fieldPath(data?.columns.get(reveal.key))
+    const title = path ? [...document.querySelectorAll("[role=columnheader]")].find((h) => h.getAttribute("title") === path) : undefined
+    title?.scrollIntoView({ block: "nearest", inline: "center" })
+    // A moment of the hover fill tells which one it is.
+    title?.classList.add("bg-accent")
+    window.setTimeout(() => title?.classList.remove("bg-accent"), 1200)
+  }, [reveal]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     store("view", view)
   }, [view])
@@ -798,6 +822,19 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   /** Hide a column: a field added with "+" leaves the view as from "+"; the others wait in the menu of the columns. */
   const hideColumn = (id: string) => (!topicView && added.includes(id) ? setAdded((a) => a.filter((x) => x !== id)) : setLayout((l) => ({ ...l, hidden: [...l.hidden.filter((x) => x !== id), id] })))
   const showColumn = (id: string) => setLayout((l) => ({ ...l, hidden: l.hidden.filter((x) => x !== id) }))
+  /**
+   * Show a value of the panel as a column and bring it in sight: in the view that is open when the
+   * column is one of its own, else in Base, where any field can be added.
+   */
+  const showAsColumn = (key: string) => {
+    if (own.includes(key)) showColumn(key)
+    else {
+      setView("base")
+      setAdded((a) => (a.includes(key) ? a : [...a, key]))
+      setLayouts((all) => ({ ...all, base: { ...(all.base ?? NO_LAYOUT), hidden: (all.base ?? NO_LAYOUT).hidden.filter((x) => x !== key) } }))
+    }
+    setReveal({ key })
+  }
   /** Move a column one place, among the ones shown. */
   const moveColumn = (id: string, by: -1 | 1) => {
     const at = cols.indexOf(id)
@@ -1344,6 +1381,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             names={names?.focus === focused.id ? names : null}
             targets={targets(focused.id)}
             labelOf={labelOf}
+            columns={cols}
+            onColumn={showAsColumn}
             hint={!hinted}
             problems={problems}
             onFix={fix}
@@ -1838,6 +1877,9 @@ function FontPanel(props: {
   names: InfoState | null
   targets: number[]
   labelOf: (k: string) => string
+  /** The columns the table shows now, and the command that makes a value one of them. */
+  columns: string[]
+  onColumn: (key: string) => void
   /** Nothing edited yet: say how. */
   hint: boolean
   problems: Map<number, InfoProblem[]>
@@ -1866,6 +1908,10 @@ function FontPanel(props: {
   const [editing, setEditing] = useState<string | null>(null)
   const [bits, setBits] = useState<"OS/2" | "head" | null>(null)
   const [allNames, setAllNames] = useState(false)
+  // The words typed in the field of the panel: only the values whose name or field has them all are shown.
+  const [query, setQuery] = useState("")
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const hit = (...texts: (string | undefined)[]) => words.every((w) => texts.some((t) => t?.toLowerCase().includes(w)))
   useEffect(() => {
     setEditing(null)
     setBits(null)
@@ -1934,14 +1980,20 @@ function FontPanel(props: {
   const section = (id: string, title: string, count: number | null, body: React.ReactNode, action?: React.ReactNode) => (
     <section className="border-b">
       <div className="flex h-10 items-center gap-1 pr-2 pl-2">
-        <button className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left font-semibold hover:bg-accent" onClick={() => toggle(id)} aria-expanded={open.has(id)}>
-          {open.has(id) ? <ChevronDownIcon className="text-muted-foreground" /> : <ChevronRightIcon className="text-muted-foreground" />}
+        <button
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left font-semibold hover:bg-accent disabled:hover:bg-transparent"
+          onClick={() => toggle(id)}
+          aria-expanded={open.has(id) || words.length > 0}
+          // What is found is shown: nothing to open or close.
+          disabled={words.length > 0}
+        >
+          {open.has(id) || words.length > 0 ? <ChevronDownIcon className="text-muted-foreground" /> : <ChevronRightIcon className="text-muted-foreground" />}
           {title}
           {count !== null && count > 0 && <Counter className="ml-1">{count}</Counter>}
         </button>
         {action}
       </div>
-      {open.has(id) && <div className="pb-2">{body}</div>}
+      {(open.has(id) || words.length > 0) && <div className="pb-2">{body}</div>}
     </section>
   )
   /** The selected fonts whose value of the field the edits change. */
@@ -1983,6 +2035,35 @@ function FontPanel(props: {
   const main = MAIN_NAMES.map((id) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
   // The record of the Style of the main names: in All names too it is chosen from the menu.
   const style = main.find((r) => r.name_id === 2)
+  // What the search finds: the main names, the records of All names, the values of each topic, the lines read from the file.
+  const mainFound = main.filter((r) => hit(NAME_LABEL[r.name_id], `name ID ${r.name_id}`, `nameID ${r.name_id}`, "Names"))
+  const recordsFound = words.length ? records.filter((r) => hit(r.name, `name ID ${r.name_id}`, `nameID ${r.name_id}`)) : records
+  const topics = TOPICS.map((t) => ({
+    topic: t,
+    fields:
+      t.id === "cff" && t.fields.every((f) => row.values[f.key] === null)
+        ? []
+        : t.fields.filter((f) => data.columns.has(f.key) && (row.values[f.key] !== null || data.columns.get(f.key)!.kind === "string") && hit(props.labelOf(f.key), fieldPath(data.columns.get(f.key)), t.title, ABOUT[f.key])),
+  })).filter((x) => x.fields.length > 0)
+  const fileLines = details?.file === font.file ? (details.sections?.find((x) => x.title === "File")?.lines ?? []).filter(([label]) => hit(label, "File")) : []
+  const fileExtra = { tables: !!details?.tables && hit("Tables", "File"), features: !!details?.features && hit("Features", "File") }
+  const fileShown = details?.file === font.file && (!words.length || fileLines.length > 0 || fileExtra.tables || fileExtra.features)
+  const otherSections = details?.file === font.file ? (details.sections ?? []).filter((x) => x.title.startsWith("Axes") || x.title === "Named instances").map((x) => ({ title: x.title, lines: x.lines.filter(([label]) => hit(label, x.title)) })).filter((x) => x.lines.length > 0) : []
+  const nothing = words.length > 0 && !mainFound.length && !recordsFound.length && !topics.length && !fileShown && !otherSections.length
+  /** The button that shows a value as a column of the table: under the pointer, at the end of the label. */
+  const asColumn = (key: string) => (
+    <button
+      className={cn(
+        "absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-background opacity-0 outline-none group-hover/value:opacity-100 hover:bg-button-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
+        props.columns.includes(key) && "text-accent-text",
+      )}
+      title={props.columns.includes(key) ? "A column of the table: show where" : "Show as column"}
+      aria-label={`Show ${props.labelOf(key)} as column`}
+      onClick={() => props.onColumn(key)}
+    >
+      <TableIcon size={14} />
+    </button>
+  )
 
   return (
     <aside {...frame} aria-label="Font details">
@@ -2013,6 +2094,27 @@ function FontPanel(props: {
         <button className="-mr-1 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={props.onClose} aria-label="Close">
           <XIcon />
         </button>
+      </div>
+      <div className="relative shrink-0 border-b px-4 py-2">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-6.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query) {
+              e.stopPropagation()
+              setQuery("")
+            }
+          }}
+          placeholder="Find a value by name or field"
+          aria-label="Find a value by name or field"
+          className="px-8"
+        />
+        {query && (
+          <button className="absolute top-1/2 right-5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setQuery("")} aria-label="Clear" title="Clear">
+            <XIcon />
+          </button>
+        )}
       </div>
       {props.hint && <p className="shrink-0 border-b bg-muted px-4 py-2 text-xs text-muted-foreground">Click a value to change it; the grey ones are only shown. The changes wait until Write.</p>}
       {notes.length > 0 && (
@@ -2048,7 +2150,15 @@ function FontPanel(props: {
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {section(
+        {nothing && (
+          <p className="px-4 py-6 text-center text-muted-foreground">
+            No value has "{query.trim()}" in its name or field.{" "}
+            <button className="text-accent-text hover:underline" onClick={() => setQuery("")}>
+              Show all
+            </button>
+          </p>
+        )}
+        {(mainFound.length > 0 || recordsFound.length > 0) && section(
           "names",
           "Names",
           records.filter((r) => r.status).length,
@@ -2058,7 +2168,7 @@ function FontPanel(props: {
                 The names of {font.file}. A family name typed here goes to all {targets.length} fonts; the other names differ from font to font: change them with the Names menu.
               </p>
             )}
-            {main.map((r) => (
+            {mainFound.map((r) => (
               <NameLine
                 key={`${font.id}:${r.key}`}
                 label={NAME_LABEL[r.name_id]}
@@ -2067,15 +2177,16 @@ function FontPanel(props: {
                 locked={others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
                 choices={r.name_id === 2 ? LINKED_STYLES : undefined}
                 mark={problemMark(nameKey(r.name_id))}
+                column={asColumn(nameKey(r.name_id))}
                 onSet={(v, typed) => props.onName(r, v, typed)}
               />
             ))}
             <button className="mx-4 mt-1 flex items-center gap-1 text-accent-text hover:underline" onClick={() => setAllNames(!allNames)}>
-              {allNames ? <ChevronDownIcon /> : <ChevronRightIcon />} All names <Counter>{records.length}</Counter>
+              {allNames ? <ChevronDownIcon /> : <ChevronRightIcon />} All names <Counter>{recordsFound.length}</Counter>
             </button>
-            {allNames && (
+            {allNames && recordsFound.length > 0 && (
               <div className="mx-4 mt-2 overflow-hidden rounded-md border">
-                {records.map((r) => {
+                {recordsFound.map((r) => {
                   // One font, a record ftcli can set, not one that the edits delete: a click on the text changes it.
                   const can = others === 0 && r.set !== null && r.status !== "deleted"
                   const text = r.after ?? r.string ?? ""
@@ -2144,9 +2255,7 @@ function FontPanel(props: {
             )}
           </div>,
         )}
-        {TOPICS.map((t) => {
-          const fields = t.fields.filter((f) => data.columns.has(f.key) && (row.values[f.key] !== null || data.columns.get(f.key)!.kind === "string"))
-          if (!fields.length || (t.id === "cff" && fields.every((f) => row.values[f.key] === null))) return null
+        {topics.map(({ topic: t, fields }) => {
           return (
             <Fragment key={t.id}>
               {section(
@@ -2158,12 +2267,14 @@ function FontPanel(props: {
                   // The fonts where the value has an edit of its own: it can be taken back alone.
                   const own = targets.filter((id) => data.rows.get(id)?.own?.includes(f.key))
                   return (
-                    <div key={`${font.id}:${f.key}`} className="flex min-h-8 items-center gap-3 px-4">
-                      <span className="flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+                    <Fragment key={`${font.id}:${f.key}`}>
+                    <div className="group/value flex min-h-8 items-center gap-3 px-4">
+                      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
                         <span className="truncate" title={fieldPath(c)}>
                           {props.labelOf(f.key)}
                         </span>
                         {problemMark(f.key)}
+                        {asColumn(f.key)}
                       </span>
                       <div className="flex h-8 min-w-0 flex-1 items-center">
                         {c.kind === "flag" ? (
@@ -2233,18 +2344,12 @@ function FontPanel(props: {
                         </button>
                       )}
                     </div>
+                    {ABOUT[f.key] && <p className="px-4 pb-1.5 text-xs text-muted-foreground">{ABOUT[f.key]}</p>}
+                    </Fragment>
                   )
                 }),
-                t.id === "style" ? (
-                  <Button size="sm" variant="invisible" onClick={() => setBits("OS/2")} title="fsSelection and macStyle bit by bit">
-                    Bits
-                  </Button>
-                ) : t.id === "embedding" ? (
-                  <Button size="sm" variant="invisible" onClick={() => setBits("OS/2")} title="fsType bit by bit">
-                    Bits
-                  </Button>
-                ) : t.id === "technical" ? (
-                  <Button size="sm" variant="invisible" onClick={() => setBits("head")} title="macStyle and the head flags bit by bit">
+                BITS[t.id] ? (
+                  <Button size="sm" variant="invisible" onClick={() => setBits(BITS[t.id].tab)} title={BITS[t.id].about}>
                     Bits
                   </Button>
                 ) : undefined,
@@ -2254,22 +2359,20 @@ function FontPanel(props: {
         })}
         {details?.file === font.file && (
           <>
-            {section(
+            {fileShown && section(
               "file",
               others > 0 ? `File of ${font.file}` : "File",
               null,
               <>
                 {details.error && <p className="px-4 text-destructive select-text">{details.error}</p>}
-                {details.sections
-                  ?.find((x) => x.title === "File")
-                  ?.lines.map(([label, value]) => <DetailLine key={label} label={label} value={value} />)}
-                {details.tables && <DetailLine label="Tables" value={details.tables.join(" ")} mono />}
-                {details.features && <DetailLine label="Features" value={details.features.length ? details.features.join(" ") : "none"} mono />}
+                {fileLines.map(([label, value]) => (
+                  <DetailLine key={label} label={label} value={value} />
+                ))}
+                {details.tables && fileExtra.tables && <DetailLine label="Tables" value={details.tables.join(" ")} mono />}
+                {details.features && fileExtra.features && <DetailLine label="Features" value={details.features.length ? details.features.join(" ") : "none"} mono />}
               </>,
             )}
-            {details.sections
-              ?.filter((x) => x.title.startsWith("Axes") || x.title === "Named instances")
-              .map((x) => (
+            {otherSections.map((x) => (
                 <Fragment key={x.title}>
                   {section(
                     x.title,
@@ -2617,6 +2720,8 @@ function NameLine(props: {
   locked?: string
   choices?: string[]
   mark?: React.ReactNode
+  /** The button that shows the name as a column. */
+  column?: React.ReactNode
   /** Set the name. `typed`: it comes from the field, which shows why a name is refused (the promise says it). */
   onSet: (value: string, typed: boolean) => Promise<string | null>
 }) {
@@ -2627,12 +2732,13 @@ function NameLine(props: {
   // A name with a few right values (the style) is chosen from a menu, as in the table.
   if (props.choices && can)
     return (
-      <div className="flex min-h-8 items-center gap-3 px-4">
-        <span className="flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+      <div className="group/value flex min-h-8 items-center gap-3 px-4">
+        <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
           <span className="truncate" title={`name ID ${r.name_id}`}>
             {props.label}
           </span>
           {props.mark}
+          {props.column}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -2656,12 +2762,13 @@ function NameLine(props: {
       </div>
     )
   return (
-    <div className="flex min-h-8 items-center gap-3 px-4">
-      <span className="flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+    <div className="group/value flex min-h-8 items-center gap-3 px-4">
+      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
         <span className="truncate" title={`name ID ${r.name_id}`}>
           {props.label}
         </span>
         {props.mark}
+        {props.column}
       </span>
       {edit ? (
         // The field of the table: it says what the name can be and, in red, why it can't be the one typed.
