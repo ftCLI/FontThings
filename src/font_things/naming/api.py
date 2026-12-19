@@ -12,7 +12,12 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from foundrytools_cli.lib.assistant.fonts_data import SOURCE_FILE_NAME, SOURCES, FontRow
+from foundrytools_cli.lib.assistant.fonts_data import (
+    SOURCE_FILE_NAME,
+    SOURCES,
+    FontRow,
+    row_from_font,
+)
 from foundrytools_cli.lib.assistant.naming import (
     NAME_IDS,
     SHORTEN_OPTICAL_IDS,
@@ -24,6 +29,7 @@ from foundrytools_cli.lib.assistant.naming import (
 from foundrytools_cli.lib.assistant.session import options_from_dict, options_to_dict
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping, StyleWords
 from foundrytools_cli.lib.batch import FontStatus, SaveOptions
+from foundrytools_cli.lib.core.font import Font
 
 from font_things.naming import edits, family_names
 from font_things.naming.apply import CollisionError, apply_rows
@@ -38,6 +44,7 @@ from font_things.naming.state import (
     open_project,
     preview_lines,
 )
+from font_things.workspace import FONT_SUFFIXES
 
 Json = dict[str, Any]
 
@@ -216,6 +223,49 @@ class NamingApi:
             file: file.read_bytes() if file.is_file() else None
             for file in self._project_files(self._state)
         }
+        # Saved rows don't know the fonts added to the folder since (a conversion, a copy):
+        # they get their rows, as scanning would give them. The project is saved on the next change.
+        if self._state.source != Source.SCANNED:
+            self._add_rows(self._folder_fonts())
+
+    def _add_rows(self, paths: list[Path]) -> int:
+        """
+        A row for each static font of ``paths`` that has none yet, at the end (the ids of the
+        other rows stay), also in the steps of Undo and Redo, so that going back keeps them.
+        Returns how many rows were added.
+        """
+        state = self._require()
+        listed = {state.project.font_file(row).resolve() for row in state.rows}
+        added: list[FontRow] = []
+        for path in sorted(paths):
+            if path.resolve() in listed:
+                continue
+            try:
+                with Font(path) as font:
+                    if font.is_variable:
+                        continue
+                    added.append(row_from_font(font, state.mapping, state.project.root))
+            except Exception as e:  # noqa: BLE001 - a font that can't be read is reported
+                state.errors.append(f"{path}: {e}")
+        for step in [*self._undo, *self._redo]:
+            step.rows.extend(copy.deepcopy(added))
+        state.rows.extend(added)
+        return len(added)
+
+    def _folder_fonts(self) -> list[Path]:
+        folder, recursive = self._opened
+        found = folder.rglob("*") if recursive else folder.glob("*")
+        return [p for p in found if p.is_file() and p.suffix.lower() in FONT_SUFFIXES]
+
+    def fonts_added(self, paths: list[Path]) -> None:
+        """Another tool added fonts to the folder (the Converter): they get their rows."""
+        with self._lock:
+            if self._add_rows(paths):
+                self._names.clear()
+                try:
+                    self._save()
+                except OSError as e:
+                    self._save_error = f"The project could not be saved: {e}"
 
     def fonts_changed(self) -> None:
         """Another tool wrote fonts of the folder: their current names are read again."""

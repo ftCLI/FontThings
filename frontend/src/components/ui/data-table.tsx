@@ -1,5 +1,7 @@
 import {
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -33,13 +35,19 @@ export function useColumnWidths(
   useEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(widths));
   }, [storageKey, widths]);
-  const width = (id: string) => widths[id] ?? defaults[id];
+  // The width each title needs to be read whole, with its sort arrow and its menu: told by
+  // HeaderCell once it is drawn. A column is never narrower than its title.
+  const [fits, setFits] = useState<Record<string, number>>({});
+  const width = (id: string) =>
+    Math.max(widths[id] ?? defaults[id], fits[id] ?? 0);
   return {
     width,
     /** What HeaderCell's `resize` needs for the column `id`. */
     resize: (id: string, min = 48): Resize => ({
       width: width(id),
-      min,
+      min: Math.max(min, fits[id] ?? 0),
+      onFit: (w: number) =>
+        setFits((s) => (s[id] === w ? s : { ...s, [id]: w })),
       onResize: (w: number) => setWidths((s) => ({ ...s, [id]: w })),
       onReset: () =>
         setWidths((s) => {
@@ -76,6 +84,8 @@ const lineClass = {
 type Resize = {
   width: number;
   min: number;
+  /** Receives the width the title needs, sort arrow and menu button included. */
+  onFit?: (width: number) => void;
   onResize: (width: number) => void;
   onReset: () => void;
 };
@@ -107,6 +117,27 @@ export function HeaderCell(props: {
   onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
 }) {
   const Arrow = props.sorted === "desc" ? ArrowDownIcon : ArrowUpIcon;
+  // The room the whole title takes: its text, the padding, the arrow (shown when sorted and on
+  // hover) and the button of the menu (shown on hover), so that sorting or pointing at a column
+  // never cuts its title short.
+  const text = useRef<HTMLSpanElement>(null);
+  const onFit = props.resize?.onFit;
+  const sortable = Boolean(props.onSort);
+  const hasMenu = Boolean(props.menu);
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (!text.current || !onFit) return;
+      const need =
+        Math.ceil(text.current.scrollWidth) +
+        // The padding (12 + 12), the line (1) and a little air, as rounding differs.
+        28 +
+        (sortable ? 18 : 0) +
+        (hasMenu ? 32 : 0);
+      onFit(need);
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+  }, [onFit, sortable, hasMenu, props.children]);
   const align =
     props.align === "end"
       ? "justify-end text-right"
@@ -133,15 +164,20 @@ export function HeaderCell(props: {
       )}
     >
       {props.onSort ? (
+        // The whole cell sorts, as in Primer's DataTable: the button fills it (its padding
+        // takes the place of the cell's).
         <button
           onClick={props.onSort}
           className={cn(
-            "flex min-w-0 items-center gap-1 rounded-sm outline-offset-2 hover:text-foreground",
+            "-mx-3 flex h-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 -outline-offset-2 hover:text-foreground",
             props.align === "end" && "flex-row-reverse",
+            props.align === "center" && "justify-center",
             props.sorted && "text-foreground",
           )}
         >
-          <span className="truncate">{props.children}</span>
+          <span ref={text} className="truncate">
+            {props.children}
+          </span>
           <Arrow
             className={cn(
               "size-3.5 shrink-0",
@@ -150,7 +186,9 @@ export function HeaderCell(props: {
           />
         </button>
       ) : (
-        <span className="min-w-0 truncate">{props.children}</span>
+        <span ref={text} className="min-w-0 truncate">
+          {props.children}
+        </span>
       )}
       {props.menu}
       {props.resize && <ColumnResizer {...props.resize} />}

@@ -37,15 +37,15 @@ export function useSaveChoices(): [SaveChoices, (patch: Partial<SaveChoices>) =>
 }
 
 /** The check boxes of the write dialogs for {@link useSaveChoices}. */
-export function SaveChoicesFields(props: { value: SaveChoices; onChange: (patch: Partial<SaveChoices>) => void; className?: string }) {
+export function SaveChoicesFields(props: { value: SaveChoices; onChange: (patch: Partial<SaveChoices>) => void; className?: string; disabled?: boolean }) {
   return (
     <div className={cn("grid gap-3", props.className)}>
-      <label className="flex items-center gap-2.5">
-        <Checkbox checked={props.value.reorderTables} onCheckedChange={(v) => props.onChange({ reorderTables: v === true })} />
+      <label className={cn("flex items-center gap-2.5", props.disabled && "text-muted-foreground")}>
+        <Checkbox checked={props.value.reorderTables} disabled={props.disabled} onCheckedChange={(v) => props.onChange({ reorderTables: v === true })} />
         Order the tables as the OpenType specification recommends
       </label>
-      <label className="flex items-center gap-2.5">
-        <Checkbox checked={props.value.stamp} onCheckedChange={(v) => props.onChange({ stamp: v === true })} />
+      <label className={cn("flex items-center gap-2.5", props.disabled && "text-muted-foreground")}>
+        <Checkbox checked={props.value.stamp} disabled={props.disabled} onCheckedChange={(v) => props.onChange({ stamp: v === true })} />
         Update the modified date of the fonts written
         <span className="text-muted-foreground">head.modified</span>
       </label>

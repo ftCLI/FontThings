@@ -45,7 +45,7 @@ export type FixParam = {
 export type Fix = { id: string; name: string; title: string; summary: string; description: string[]; scope: string[]; params: FixParam[] }
 export type FixStatus = "needed" | "ok" | "n/a" | "error"
 export type FixResult = { status: FixStatus; reason?: string; messages: string[] }
-export type Job = { kind: "check" | "apply"; done: number; total: number; running: boolean; cancelled: boolean }
+export type Job = { kind: "check" | "apply"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string }
 export type FixReport = {
   saved: number
   unchanged: number
@@ -223,6 +223,45 @@ export type Details = {
   tables?: string[]
   features?: string[]
 }
+export type ConvertOption = {
+  name: string
+  label: string
+  type: "bool" | "float" | "int" | "choice"
+  default: unknown
+  flag: string
+  help: string
+  min: number | null
+  max: number | null
+  /** An int that can be left empty: as the font. */
+  optional: boolean
+  choices: Record<string, string>
+  /** The option counts only when the others have one of these values. */
+  only: Record<string, unknown[]>
+  /** The usual values of a number: the arrow keys go from one to the next; another is out of the standard. */
+  steps: number[]
+  /** What the arrow keys add or take away, for a number without usual values. */
+  increment: number | null
+  /** In thousandths of the em: the panel says how many units it is in the font shown. */
+  per_em: boolean
+  /** A multiple of this other option. */
+  multiple_of: string
+  /** A few whole numbers, chosen from a segmented control; `labels` names some of them. */
+  segmented: boolean
+  labels: Record<string, string>
+  experimental: boolean
+}
+export type ConvertTarget = { id: string; title: string; command: string; summary: string; options: ConvertOption[] }
+export type ConvertPlan = { status: "ok"; out_file: string; exists: boolean } | { status: "n/a"; reason: string }
+export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string }
+export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[] }
+export type ConvertState = {
+  targets: ConvertTarget[]
+  options: Record<string, Record<string, unknown>>
+  /** The ftcli options that the options set differ from the defaults with. */
+  flags: Record<string, string[]>
+  job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
+  report: ConvertReport | null
+}
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
 export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[] }
 /** What closing the folder loses or stops: the fonts with edits that wait for Write, and a write that runs. */
@@ -287,7 +326,17 @@ export const api = {
   fixCheck: () => call<FixState>("fix_check"),
   fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
+  fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
+  convertState: () => call<ConvertState>("convert_state"),
+  convertSetOption: (target: string, name: string, value: unknown) => call<ConvertState>("convert_set_option", target, name, value),
+  convertResetOptions: (target: string) => call<ConvertState>("convert_reset_options", target),
+  /** For each font, by id: why it can't be converted, or the file it becomes. */
+  convertPlan: (target: string, outputDir: string | null, overwrite: boolean) => call<Record<string, ConvertPlan>>("convert_plan", target, outputDir, overwrite),
+  convertRun: (target: string, fontIds: number[], outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean) =>
+    call<ConvertState>("convert_run", target, fontIds, outputDir, overwrite, reorderTables, stamp),
+  convertPause: (paused: boolean) => call<ConvertState>("convert_pause", paused),
+  convertCancel: () => call<ConvertState>("convert_cancel"),
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   infoUndo: (tab: string) => call<InfoState>("info_undo", tab),
@@ -309,5 +358,6 @@ export const api = {
   infoWrite: (tab: string, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<InfoState>("info_write", tab, outputDir, reorderTables, stamp),
   infoCancel: (tab: string) => call<InfoState>("info_cancel", tab),
+  log: () => call<LogEntry[]>("log"),
   clearLog: () => call<Snapshot>("clear_log"),
 }

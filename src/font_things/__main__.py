@@ -8,6 +8,7 @@ from pathlib import Path
 
 from font_things import __version__
 from font_things.api import Api
+from font_things.console import hide_console_windows
 from font_things.server import WEB, serve
 
 APP_NAME = "FontThings"
@@ -54,6 +55,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return fail(f"Not a folder: {args.folder}", 2)
     if not (WEB / "index.html").is_file():
         return fail("The interface is not built: run `npm ci && npm run build` in frontend/.", 1)
+    # tx, sfntedit and ttfautohint would flash a console window on Windows.
+    hide_console_windows()
     api = Api(str(args.folder) if args.folder else None, args.recursive)
     if args.browser:
         serve(api, args.port)
