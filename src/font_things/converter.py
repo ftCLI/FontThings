@@ -44,6 +44,9 @@ class Option:
     choices: dict[str, str] = field(default_factory=dict)
     #: The option counts only when another option has one of these values.
     only: dict[str, tuple[Any, ...]] = field(default_factory=dict)
+    #: The usual values of a number: the arrow keys go from one to the next, and another value
+    #: is shown as out of the standard (but taken).
+    steps: tuple[int, ...] = ()
 
     def json(self) -> Json:
         return {
@@ -58,6 +61,7 @@ class Option:
             "optional": self.optional,
             "choices": self.choices,
             "only": {k: list(v) for k, v in self.only.items()},
+            "steps": list(self.steps),
         }
 
     def check(self, value: Any) -> Any:
@@ -95,6 +99,25 @@ _TOLERANCE_HELP = (
     "tolerance adds few points but may change them."
 )
 _UPM_HELP = "Units per em of the converted font; empty keeps the font's own."
+#: The usual units per em (powers of 2 and round thousands), as in Fontvertx.
+UPM_STEPS = (
+    16,
+    32,
+    64,
+    128,
+    256,
+    512,
+    1000,
+    1024,
+    2000,
+    2048,
+    4000,
+    4096,
+    8000,
+    8192,
+    16000,
+    16384,
+)
 
 
 @dataclass(frozen=True)
@@ -175,6 +198,7 @@ TARGETS: dict[str, Target] = {
                     min=16,
                     max=16384,
                     optional=True,
+                    steps=UPM_STEPS,
                 ),
                 Option(
                     "correct_contours",
@@ -238,6 +262,7 @@ TARGETS: dict[str, Target] = {
                     min=16,
                     max=16384,
                     optional=True,
+                    steps=UPM_STEPS,
                 ),
                 Option(
                     "autohint",

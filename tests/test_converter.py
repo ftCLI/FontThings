@@ -219,3 +219,11 @@ def test_api_convert_elsewhere(fonts_folder: Path, tmp_path: Path) -> None:
     # Closing the folder forgets the report.
     api.close()
     assert api.convert_state()["report"] is None
+
+
+def test_upm_steps() -> None:
+    upm = next(o for o in converter.TARGETS["otf"].options if o.name == "target_upm")
+    assert upm.json()["steps"] == list(converter.UPM_STEPS)
+    assert 1000 in upm.steps and 2048 in upm.steps and 1200 not in upm.steps
+    # A value out of the standard is still taken.
+    assert converter.bind_options("ttf", {"target_upm": 1200})["target_upm"] == 1200

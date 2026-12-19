@@ -663,6 +663,7 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
           <span className="ml-2 text-xs font-normal text-muted-foreground">
             {o.optional ? "empty, or " : ""}
             {o.min} to {o.max}
+            {o.steps.length > 0 && " · ↑ ↓ for the usual values"}
           </span>
         )}
       </span>
@@ -680,6 +681,13 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
       <span className="text-xs text-muted-foreground">{o.help}</span>
     </label>
   )
+}
+
+/** The usual values closest to `n`, below and above it ("1000 or 1024"). */
+function nearest(steps: number[], n: number) {
+  const below = [...steps].reverse().find((v) => v < n)
+  const above = steps.find((v) => v > n)
+  return [below, above].filter((v) => v !== undefined).join(" or ")
 }
 
 /** A number, sent on Enter or when the field loses focus; a wrong one says why under the field and keeps the old value. */
@@ -721,6 +729,17 @@ function NumberField(props: { option: ConvertOption; value: number | null; disab
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
+          // Up and down go to the next usual value (units per em: 1000, 1024, 2000, 2048…).
+          if ((e.key === "ArrowUp" || e.key === "ArrowDown") && o.steps.length) {
+            e.preventDefault()
+            const now = Number(text.trim()) || (e.key === "ArrowUp" ? 0 : Infinity)
+            const next = e.key === "ArrowUp" ? o.steps.find((v) => v > now) : [...o.steps].reverse().find((v) => v < now)
+            if (next !== undefined) {
+              setWrong(null)
+              setText(show(next))
+              props.onChange(next)
+            }
+          }
           if (e.key === "Enter") commit()
           if (e.key === "Escape") {
             setWrong(null)
@@ -728,7 +747,17 @@ function NumberField(props: { option: ConvertOption; value: number | null; disab
           }
         }}
       />
-      {wrong && <span className="text-xs text-destructive">{wrong}</span>}
+      {wrong ? (
+        <span className="text-xs text-destructive">{wrong}</span>
+      ) : (
+        props.value !== null &&
+        o.steps.length > 0 &&
+        !o.steps.includes(props.value) && (
+          <span className="flex items-center gap-1 text-xs text-attention" title={`The usual values: ${o.steps.join(", ")}`}>
+            <AlertIcon className="size-3.5" /> Not a standard value: usually {nearest(o.steps, props.value)}
+          </span>
+        )
+      )}
     </>
   )
 }

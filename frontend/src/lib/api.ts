@@ -237,6 +237,8 @@ export type ConvertOption = {
   choices: Record<string, string>
   /** The option counts only when the others have one of these values. */
   only: Record<string, unknown[]>
+  /** The usual values of a number: the arrow keys go from one to the next; another is out of the standard. */
+  steps: number[]
 }
 export type ConvertTarget = { id: string; title: string; command: string; summary: string; options: ConvertOption[] }
 export type ConvertPlan = { status: "ok"; out_file: string; exists: boolean } | { status: "n/a"; reason: string }
