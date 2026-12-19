@@ -17,7 +17,6 @@ from fontTools.misc.cliTools import makeOutputFileName
 from foundrytools_cli.lib import convert
 from foundrytools_cli.lib.core.font import Font
 
-from font_things.console import captured_output
 from font_things.workspace import FontFile
 
 Json = dict[str, Any]
@@ -369,48 +368,17 @@ def convert_font(
     if reason is not None:
         return {"status": "skipped", "messages": [reason], "out_file": ""}
 
-    with captured_output() as printed:
-        done = 0
+    def on_log(level: str, message: str) -> None:
+        # The lib says where it saved nothing: the file is saved here, and said once.
+        if level == "WARNING":
+            messages.append(f"Warning: {message}")
+        elif level != "SUCCESS":
+            messages.append(message)
 
-        def take_printed() -> None:
-            # What checkoutlinesufo printed since the last step, in its place among the steps.
-            nonlocal done
-            text = printed.getvalue()
-            messages.extend(tool_lines(text[done:]))
-            done = len(text)
-
-        def on_log(level: str, message: str) -> None:
-            take_printed()
-            # The lib says where it saved nothing: the file is saved here, and said once.
-            if level == "WARNING":
-                messages.append(f"Warning: {message}")
-            elif level != "SUCCESS":
-                messages.append(message)
-
-        result = _convert(
-            entry, target_id, options, output_dir, overwrite, reorder_tables, stamp, on_log
-        )
-        take_printed()
+    result = _convert(
+        entry, target_id, options, output_dir, overwrite, reorder_tables, stamp, on_log
+    )
     return {**result, "messages": messages + result["messages"]}
-
-
-#: What checkoutlinesufo prints around its work: not worth a line.
-_TOOL_NOISE = ("Converting to temp UFO font...", "Done with font")
-_NO_CONTOURS = " has no contours"
-
-
-def tool_lines(text: str) -> list[str]:
-    """
-    The lines a tool printed, as messages: without the empty ones and those that only frame its
-    work; the glyphs without contours (spaces, controls) in one line.
-    """
-    lines = [line.strip() for line in text.splitlines()]
-    lines = [line for line in lines if line and line not in _TOOL_NOISE]
-    empty = [line.removesuffix(_NO_CONTOURS) for line in lines if line.endswith(_NO_CONTOURS)]
-    out = [f"Check outlines: {line}" for line in lines if not line.endswith(_NO_CONTOURS)]
-    if empty:
-        out.insert(0, f"Check outlines: no contours in {', '.join(empty)}")
-    return out
 
 
 def _convert(
