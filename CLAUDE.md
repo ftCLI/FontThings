@@ -122,6 +122,13 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   under the pointer, the arrow of a menu) and what is only shown is grey.
   A changed value has its own "take back" button when the edit is its
   own (`own` in the rows), not when it follows another edit.
+- The panel has a field that finds a value by its name or its field
+  (`query`: "typo", "fsSelection", "name ID 4"): only what has every word
+  typed is shown, with its section open. A value shows itself as a column
+  with the button at the end of its label (`showAsColumn`: in the view
+  that is open when the column is its own, else in Base). A word of the
+  trade a label can't avoid has a line under its value (`ABOUT`), and
+  "Bits" says what it opens (`BITS`).
 - With several fonts, the panel, the cells of the selected rows and the
   row of a family type only the names they share (Family, Typographic
   family); the others change with the Names commands.
