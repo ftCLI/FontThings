@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, SquareCircleIcon, SyncIcon, ToolsIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, SyncIcon, ToolsIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { JobBar } from "@/components/job-bar"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -152,11 +153,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
                 ? `${plural(unchecked, "font was", "fonts were")} written by another tool after the last check: check ${unchecked === 1 ? "it" : "them"} again.`
                 : "Checked on copies of the fonts in memory: nothing is written until you apply."}
         </span>
-        {running ? (
-          <Button onClick={() => call(api.fixCancel)}>
-            <SquareCircleIcon /> Stop
-          </Button>
-        ) : !state.results ? (
+        {running ? null : !state.results ? (
           <Button variant="primary" disabled={!folder.fonts.length} onClick={() => call(api.fixCheck)}>
             <ChecklistIcon /> Check {plural(folder.fonts.length, "font")}
           </Button>
@@ -171,15 +168,17 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         )}
       </div>
       {state.job?.running && (
-        <div className="flex h-9 shrink-0 items-center gap-3 border-b px-4">
-          <span className="shrink-0">{state.job.kind === "check" ? "Checking" : "Fixing"}…</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-primary transition-[width]" style={{ width: `${(100 * state.job.done) / Math.max(1, state.job.total)}%` }} />
-          </div>
-          <span className="shrink-0 text-muted-foreground tabular-nums">
-            {state.job.done} of {plural(state.job.total, "font")}
-          </span>
-        </div>
+        <JobBar
+          doing={state.job.kind === "check" ? "Checking" : "Fixing"}
+          job={state.job}
+          stop={
+            state.job.kind === "check"
+              ? { title: "Stop the check?", kept: "The fonts checked so far are not kept: the next check starts again from the first.", current: "", left: "", button: "Stop" }
+              : { title: "Stop the fix?", kept: "The fonts already saved stay.", current: "The one being fixed is finished first.", left: "{n} are not fixed.", button: "Stop" }
+          }
+          onPause={(paused) => call(() => api.fixPause(paused))}
+          onStop={() => call(api.fixCancel)}
+        />
       )}
       {state.report && !running && <ReportBar report={state.report} />}
 

@@ -1,6 +1,6 @@
 """
 Work that takes a while (checking or fixing every font of a folder) runs in a thread, one font at a
-time; the page asks for its progress and its results while it runs, and can cancel it.
+time; the page asks for its progress and its results while it runs, and can pause or cancel it.
 """
 
 import threading
@@ -32,6 +32,9 @@ class Job:
         self._work = work
         self._on_done = on_done
         self._cancel = threading.Event()
+        # Set while the job may go on to the next item: cleared by pause.
+        self._go = threading.Event()
+        self._go.set()
         self._thread = threading.Thread(target=self._run, name=f"job-{kind}", daemon=True)
         self.finished = False
 
@@ -41,6 +44,19 @@ class Job:
 
     def cancel(self) -> None:
         self._cancel.set()
+        # A paused job ends at once: it waits for nothing.
+        self._go.set()
+
+    def pause(self, paused: bool = True) -> None:
+        """Stop after the item being worked on, until resumed (``paused=False``)."""
+        if paused:
+            self._go.clear()
+        else:
+            self._go.set()
+
+    @property
+    def paused(self) -> bool:
+        return not self._go.is_set() and not self.finished
 
     @property
     def cancelled(self) -> bool:
@@ -52,6 +68,7 @@ class Job:
     def _run(self) -> None:
         try:
             for item in self.items:
+                self._go.wait()
                 if self._cancel.is_set():
                     break
                 self.results.append(self._work(item))
@@ -69,4 +86,5 @@ class Job:
             "total": len(self.items),
             "running": not self.finished,
             "cancelled": self.cancelled,
+            "paused": self.paused,
         }

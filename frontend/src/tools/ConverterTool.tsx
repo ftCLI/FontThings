@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SquareCircleIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
@@ -9,6 +9,7 @@ import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { JobBar } from "@/components/job-bar"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -257,18 +258,19 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
         </div>
       )}
       {state.job?.running && (
-        <div className="flex h-9 shrink-0 items-center gap-3 border-b px-4">
-          <span className="shrink-0">Converting…</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-primary transition-[width]" style={{ width: `${(100 * state.job.done) / Math.max(1, state.job.total)}%` }} />
-          </div>
-          <span className="shrink-0 text-muted-foreground tabular-nums">
-            {state.job.done} of {plural(state.job.total, "font")}
-          </span>
-          <Button size="sm" onClick={() => call(api.convertCancel)} title="Stop after the font that is being converted">
-            <SquareCircleIcon /> Stop
-          </Button>
-        </div>
+        <JobBar
+          doing="Converting"
+          job={state.job}
+          stop={{
+            title: "Stop the conversion?",
+            kept: "The fonts already converted stay.",
+            current: "The one being converted is finished first.",
+            left: "{n} are not converted.",
+            button: "Stop",
+          }}
+          onPause={(paused) => call(() => api.convertPause(paused))}
+          onStop={() => call(api.convertCancel)}
+        />
       )}
 
       <div className="flex min-h-0 flex-1">

@@ -15,6 +15,7 @@ def test_job_runs_every_item() -> None:
         "total": 3,
         "running": False,
         "cancelled": False,
+        "paused": False,
     }
 
 
@@ -37,3 +38,37 @@ def test_running_until_on_done_returns() -> None:
     job = Job("test", [1], lambda n: {}, lambda j: states.append(j.finished)).start()
     job.wait(5)
     assert states == [False] and job.finished
+
+
+def test_job_pause_and_resume() -> None:
+    gate = threading.Event()
+    started = threading.Event()
+
+    def work(n: int) -> dict:
+        started.set()
+        gate.wait(5)
+        return {"n": n}
+
+    job = Job("test", [1, 2, 3], work).start()
+    started.wait(5)
+    job.pause()
+    gate.set()
+    # The item being worked on is finished; the next one waits.
+    for _ in range(100):
+        if job.results:
+            break
+        threading.Event().wait(0.01)
+    threading.Event().wait(0.1)
+    assert len(job.results) == 1 and job.paused and job.progress()["running"]
+    job.pause(False)
+    job.wait(5)
+    assert job.finished and len(job.results) == 3 and not job.paused
+
+
+def test_cancel_a_paused_job() -> None:
+    job = Job("test", [1, 2], lambda n: {"n": n})
+    job.pause()
+    job.start()
+    job.cancel()
+    job.wait(5)
+    assert job.finished and job.results == []

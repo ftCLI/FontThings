@@ -45,7 +45,7 @@ export type FixParam = {
 export type Fix = { id: string; name: string; title: string; summary: string; description: string[]; scope: string[]; params: FixParam[] }
 export type FixStatus = "needed" | "ok" | "n/a" | "error"
 export type FixResult = { status: FixStatus; reason?: string; messages: string[] }
-export type Job = { kind: "check" | "apply"; done: number; total: number; running: boolean; cancelled: boolean }
+export type Job = { kind: "check" | "apply"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean }
 export type FixReport = {
   saved: number
   unchanged: number
@@ -247,7 +247,7 @@ export type ConvertState = {
   options: Record<string, Record<string, unknown>>
   /** The ftcli options that the options set differ from the defaults with. */
   flags: Record<string, string[]>
-  job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean } | null
+  job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean } | null
   report: ConvertReport | null
 }
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
@@ -314,6 +314,7 @@ export const api = {
   fixCheck: () => call<FixState>("fix_check"),
   fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
+  fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
   convertState: () => call<ConvertState>("convert_state"),
   convertSetOption: (target: string, name: string, value: unknown) => call<ConvertState>("convert_set_option", target, name, value),
@@ -322,6 +323,7 @@ export const api = {
   convertPlan: (target: string, outputDir: string | null, overwrite: boolean) => call<Record<string, ConvertPlan>>("convert_plan", target, outputDir, overwrite),
   convertRun: (target: string, fontIds: number[], outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean) =>
     call<ConvertState>("convert_run", target, fontIds, outputDir, overwrite, reorderTables, stamp),
+  convertPause: (paused: boolean) => call<ConvertState>("convert_pause", paused),
   convertCancel: () => call<ConvertState>("convert_cancel"),
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),

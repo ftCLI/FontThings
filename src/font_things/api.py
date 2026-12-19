@@ -341,6 +341,13 @@ class Api:
             self._fix_job = Job("apply", fonts, work, done).start()
             return self._fix_state()
 
+    def fix_pause(self, paused: bool = True) -> Json:
+        """Pause the running check or fix after the font it is working on, or resume it."""
+        with self._lock:
+            if self._fix_job is not None:
+                self._fix_job.pause(paused)
+            return self._fix_state()
+
     def fix_cancel(self) -> Json:
         """Stop the running check or fix after the font it is working on."""
         with self._lock:
@@ -553,6 +560,13 @@ class Api:
             self._convert_report = None
             self._add_log("info", f"Convert {len(fonts)} font(s) to {title}")
             self._convert_job = Job("convert", fonts, work, done).start()
+            return self._convert_state()
+
+    def convert_pause(self, paused: bool = True) -> Json:
+        """Pause the running conversion after the font it is working on, or resume it."""
+        with self._lock:
+            if self._convert_job is not None:
+                self._convert_job.pause(paused)
             return self._convert_state()
 
     def convert_cancel(self) -> Json:
