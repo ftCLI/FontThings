@@ -194,8 +194,12 @@ def test_api_convert_adds_the_new_fonts(fonts_folder: Path) -> None:
         "SourceSans3-It.ttf",
         "SourceSans3-Regular.ttf",
     ]
-    log = [e["text"] for e in api.snapshot()["log"]]
+    log = [e["text"] for e in api.log()]
     assert "Conversion done: 2 of 2 converted" in log
+    # Each font is in the log as it is done, before the summary.
+    done = log.index("Conversion done: 2 of 2 converted")
+    assert all(i < done for i, t in enumerate(log) if t.startswith("Converted "))
+    assert sum(t.startswith("Converted ") for t in log) == 2
     assert "Added to the folder: 2 new font(s)" in log
 
     # Again, overwriting: the fonts are read again, not added twice.

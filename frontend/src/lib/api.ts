@@ -358,5 +358,6 @@ export const api = {
   infoWrite: (tab: string, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<InfoState>("info_write", tab, outputDir, reorderTables, stamp),
   infoCancel: (tab: string) => call<InfoState>("info_cancel", tab),
+  log: () => call<LogEntry[]>("log"),
   clearLog: () => call<Snapshot>("clear_log"),
 }

@@ -330,7 +330,12 @@ class Api:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
                 report = apply_fixes(entry.path, fixes, params, options, stamp)
-                return {"id": font_id, "file": entry.file, **report}
+                result = {"id": font_id, "file": entry.file, **report}
+                # In the log at once, font by font, not at the end.
+                with self._lock:
+                    if self._workspace is ws:
+                        self._log_fixed(result)
+                return result
 
             def done(job: Job) -> None:
                 self._fix_applied(job, folder, overwrite=not output_dir)
@@ -388,6 +393,12 @@ class Api:
 
         self._fix_job = Job("check", fonts, work, done).start()
 
+    def _log_fixed(self, r: Json) -> None:
+        if r["status"] == "saved":
+            self._add_log("info", f"Saved {r['out_file']}")
+        elif r["status"] == "failed":
+            self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
+
     def _fix_applied(self, job: Job, folder: Path, overwrite: bool) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
         failed = [r for r in job.results if r["status"] == "failed"]
@@ -401,10 +412,6 @@ class Api:
                 "cancelled": job.cancelled,
                 "fonts": job.results,
             }
-            for r in saved:
-                self._add_log("info", f"Saved {r['out_file']}")
-            for r in failed:
-                self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
             summary = f"Fix done: {len(saved)} saved, {len(failed)} failed"
             self._add_log("error" if failed else "info", summary)
             ws = self._workspace
@@ -551,7 +558,12 @@ class Api:
                 result = converter.convert_font(
                     entry, target_id, options, out, overwrite, reorder_tables, stamp
                 )
-                return {"id": font_id, "file": entry.file, **result}
+                report = {"id": font_id, "file": entry.file, **result}
+                # In the log at once, font by font, not at the end.
+                with self._lock:
+                    if self._workspace is ws:
+                        self._log_converted(report)
+                return report
 
             def done(job: Job) -> None:
                 self._converted(job, ws, target_id)
@@ -593,6 +605,15 @@ class Api:
             "report": self._convert_report,
         }
 
+    def _log_converted(self, r: Json) -> None:
+        if r["status"] == "converted":
+            self._add_log("info", f"Converted {r['file']} to {r['out_file']}")
+            for m in r["messages"]:
+                if m.startswith("Warning: "):
+                    self._add_log("warning", f"{r['file']}: {m.removeprefix('Warning: ')}")
+        elif r["status"] == "failed":
+            self._add_log("error", f"Not converted {r['file']}: {'; '.join(r['messages'][-1:])}")
+
     def _converted(self, job: Job, ws: Workspace, target_id: str) -> None:
         """
         The report of a conversion, in the log too; then the new fonts that are in the open
@@ -611,15 +632,6 @@ class Api:
                 "cancelled": job.cancelled,
                 "fonts": job.results,
             }
-            for r in converted:
-                self._add_log("info", f"Converted {r['file']} to {r['out_file']}")
-                for m in r["messages"]:
-                    if m.startswith("Warning: "):
-                        self._add_log("warning", f"{r['file']}: {m.removeprefix('Warning: ')}")
-            for r in failed:
-                self._add_log(
-                    "error", f"Not converted {r['file']}: {'; '.join(r['messages'][-1:])}"
-                )
             stopped = " (stopped)" if job.cancelled else ""
             summary = f"Conversion done{stopped}: {len(converted)} of {len(job.items)} converted"
             self._add_log("error" if failed else "info", summary)
@@ -1447,6 +1459,11 @@ class Api:
                     self._naming.fonts_changed()
 
     # Log -------------------------------------------------------------------------------------
+
+    def log(self) -> list[Json]:
+        """The log alone: the page reads it while a job runs, so that it grows font by font."""
+        with self._lock:
+            return list(self._log)
 
     def clear_log(self) -> Json:
         with self._lock:
