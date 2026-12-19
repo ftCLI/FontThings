@@ -22,7 +22,8 @@ import {
   ArrowDownIcon,
   ArrowRightIcon,
   EyeClosedIcon,
-  ColumnsIcon,
+  EyeIcon,
+  ArrowBothIcon,
 } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -1659,7 +1660,7 @@ function FieldsMenu(props: {
           title={props.hidden ? `${plural(props.hidden, "column")} hidden: show or hide columns` : props.fields ? "Add or remove columns" : "Show or hide columns"}
           aria-label="Columns"
         >
-          {props.fields ? <PlusIcon /> : <ColumnsIcon />}
+          {props.fields ? <PlusIcon /> : <EyeIcon />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[70vh] w-72 overflow-y-auto">
@@ -1774,7 +1775,7 @@ function ColumnMenu(props: {
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={props.onResetWidth}>
-          <ColumnsIcon />
+          <ArrowBothIcon />
           Default width
         </DropdownMenuItem>
         {props.onHide && (
