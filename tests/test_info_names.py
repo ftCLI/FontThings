@@ -245,3 +245,119 @@ def test_the_name_ids_of_the_fonts_from_256_on_include_those_the_edits_add(
     )
     assert app.info_name_ids([SOURCE_IT])["300"] == "Three hundred"
     assert "300" not in app.info_name_ids([PLEX_BOLD])
+
+
+def test_the_main_names_of_every_font_are_in_the_rows(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    names = {r["id"]: r["names"] for r in app.info_state("name")["rows"]}
+    assert set(names[SOURCE_IT]) == {"1", "2", "4", "6", "16", "17"}
+    family = names[SOURCE_IT]["1"]
+    assert family == {"string": "Source Sans 3", "after": "Source Sans 3", "set": {"name_id": 1}}
+    assert names[SOURCE_IT]["2"]["string"] == "Italic"
+    # A name the font doesn't have is empty, and can be set.
+    assert names[SOURCE_IT]["16"] == {"string": None, "after": None, "set": {"name_id": 16}}
+
+    app.info_command(
+        "name", [SOURCE_IT, SOURCE_REGULAR], "name.set-name", {**family["set"], "name_string": "S"}
+    )
+    assert app.info_state("name")["undo"]["title"] == "Family: “S”"
+    # The line of the change says which value of the table it is.
+    assert [(c["title"], c.get("keys")) for c in app.info_changes()] == [
+        ("Family: “S”", ["name.1"])
+    ]
+    app.info_command("name", [SOURCE_IT], "name.del-names", {"name_ids": [4]})
+    names = {r["id"]: r["names"] for r in app.info_state("name")["rows"]}
+    assert (names[SOURCE_IT]["1"]["string"], names[SOURCE_IT]["1"]["after"]) == (
+        "Source Sans 3",
+        "S",
+    )
+    assert names[SOURCE_REGULAR]["1"]["after"] == "S"
+    assert names[PLEX_BOLD]["1"]["after"] == names[PLEX_BOLD]["1"]["string"]
+    assert names[SOURCE_IT]["4"]["string"] and names[SOURCE_IT]["4"]["after"] is None
+
+
+def test_a_main_name_is_set_on_the_platforms_the_font_has(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-It.otf"
+    font = TTFont(path)
+    font["name"].setName("Source Sans 3", 1, 1, 0, 0)
+    font.save(path)
+    app = _open(fonts_folder)
+    family = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["1"]
+    app.info_command("name", [SOURCE_IT], "name.set-name", {**family["set"], "name_string": "S"})
+    records = app.info_state("name", SOURCE_IT)["records"]
+    assert {r["platform"]: r["after"] for r in records if r["name_id"] == 1} == {
+        "Macintosh": "S",
+        "Windows": "S",
+    }
+
+
+def test_a_name_set_again_is_one_edit(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    style = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["2"]
+    assert style["string"] == "Italic"
+
+    def set_style(value: str) -> None:
+        app.info_command(
+            "name", [SOURCE_IT], "name.set-name", {**style["set"], "name_string": value}
+        )
+
+    set_style("Bold")
+    set_style("Bold Italic")
+    # The second one takes the place of the first: one line in the changes.
+    assert [c["title"] for c in app.info_changes()] == ["Style: “Bold Italic”"]
+    assert app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["2"]["after"] == (
+        "Bold Italic"
+    )
+    # Back to what the font has: nothing waits, and Undo still goes back one step.
+    set_style("Italic")
+    assert app.info_changes() == []
+    assert app.info_state("name")["edited"] == 0
+    app.info_undo("name")
+    assert [c["title"] for c in app.info_changes()] == ["Style: “Bold Italic”"]
+    # Another name set between the two doesn't keep the first.
+    family = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["1"]
+    app.info_command("name", [SOURCE_IT], "name.set-name", {**family["set"], "name_string": "S"})
+    set_style("Bold")
+    assert [c["title"] for c in app.info_changes()] == ["Family: “S”", "Style: “Bold”"]
+    # A command that reads the names does: the first may have fed it.
+    app.info_command("name", [SOURCE_IT], "name.build-full-name", {})
+    set_style("Regular")
+    titles = [c["title"] for c in app.info_changes()]
+    assert titles[1] == "Style: “Bold”" and titles[-1] == "Style: “Regular”"
+    assert len(titles) == 4
+
+
+def test_a_style_sets_the_name_and_the_flags_in_one_step(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+
+    def style(font: int) -> tuple[str | None, dict[str, bool]]:
+        name = app.info_state("name", font)["rows"][font]["names"]["2"]
+        row = app.info_state("OS/2", font)["rows"][font]
+        values = {**row["values"], **(row["after"] or {})}
+        return name["after"] or name["string"], {
+            k: bool(values[f"os2.{k}"]) for k in ("bold", "italic", "regular")
+        }
+
+    assert style(SOURCE_IT) == ("Italic", {"bold": False, "italic": True, "regular": False})
+    record = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["2"]["set"]
+    state = app.info_style("name", [SOURCE_IT], "Bold", record)
+    assert state["flags"] == 1
+    assert style(SOURCE_IT) == ("Bold", {"bold": True, "italic": False, "regular": False})
+    assert state["undo"]["title"] == "Style: “Bold”"
+    # Regular clears the other two flags.
+    app.info_style("name", [SOURCE_IT], "Regular", record)
+    assert style(SOURCE_IT) == ("Regular", {"bold": False, "italic": False, "regular": True})
+    # One step each: Undo goes back to Bold with its flags, then to the font as it is.
+    app.info_undo("name")
+    assert style(SOURCE_IT) == ("Bold", {"bold": True, "italic": False, "regular": False})
+    app.info_undo("name")
+    assert style(SOURCE_IT) == ("Italic", {"bold": False, "italic": True, "regular": False})
+    assert app.info_state("name")["undo"] is None
+    # The style the font has, name and flags: nothing waits.
+    state = app.info_style("name", [SOURCE_IT], "Italic", record)
+    assert state["flags"] == 0 and state["edited"] == 0 and app.info_changes() == []
+    # Flags that already agree are left alone.
+    state = app.info_style("name", [SOURCE_REGULAR], "Regular")
+    assert state["flags"] == 0 and state["edited"] == 0
+    with pytest.raises(ValueError, match="Style"):
+        app.info_style("name", [SOURCE_IT], "Regulares")

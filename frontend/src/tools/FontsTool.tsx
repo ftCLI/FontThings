@@ -163,15 +163,40 @@ const TOPICS: Topic[] = [
     ],
   },
 ]
-/** The views of the table: Base (the base columns and those added with "+"), then one per topic with its fields as columns. */
-const VIEW_TITLES: Record<string, string> = { style: "Style", metrics: "Metrics", version: "Version", embedding: "Embedding", legal: "Vendor and legal", coverage: "Coverage", cff: "CFF names", technical: "Technical" }
-const VIEWS = [{ id: "base", title: "Base" }, ...TOPICS.map((t) => ({ id: t.id, title: VIEW_TITLES[t.id] ?? t.title }))]
-
 /** The name IDs shown first in Names; the others under "All names". */
 const MAIN_NAMES = [1, 2, 4, 6, 16, 17]
 /** The names that the fonts of a family share: the only ones typed for several fonts at once. */
 const SHARED_NAMES = [1, 16]
 const NAME_LABEL: Record<number, string> = { 1: "Family", 2: "Style", 4: "Full name", 6: "PostScript name", 16: "Typographic family", 17: "Typographic style" }
+/** The main names as columns: their values are in the rows of the name table (`names`), and an edit is a set-name command. */
+const nameKey = (id: number) => `name.${id}`
+const nameIdOf = (key: string) => (key.startsWith("name.") ? Number(key.slice(5)) : null)
+/** The style of the four linked fonts of a family: the only values name ID 2 should have, so it is chosen, not typed. */
+const LINKED_STYLES = ["Regular", "Italic", "Bold", "Bold Italic"]
+const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
+  key: nameKey(id),
+  name: NAME_LABEL[id],
+  field: `ID ${id}`,
+  letter: "",
+  kind: id === 2 ? "choice" : "string",
+  width: 0,
+  editable: true,
+  set_only: false,
+  // The values of a choice are numbers everywhere else; here they are the strings themselves.
+  choices: id === 2 ? (LINKED_STYLES.map((v) => [v, v]) as unknown as InfoColumn["choices"]) : [],
+  min: null,
+  max: null,
+  help: "",
+  recalc: null,
+}))
+/** With several fonts, only the family names are typed for all of them. */
+const sharedName = (key: string) => SHARED_NAMES.includes(nameIdOf(key) ?? -1)
+const NAMES_TOPIC: Topic = { id: "names", title: "Names", fields: MAIN_NAMES.map((id) => ({ key: nameKey(id), label: NAME_LABEL[id] })) }
+/** The topics of the views and of the "+" menu: the names first, as in the panel (which has its own Names section). */
+const VIEW_TOPICS = [NAMES_TOPIC, ...TOPICS]
+/** The views of the table: Base (the base columns and those added with "+"), then one per topic with its fields as columns. */
+const VIEW_TITLES: Record<string, string> = { style: "Style", metrics: "Metrics", version: "Version", embedding: "Embedding", legal: "Vendor and legal", coverage: "Coverage", cff: "CFF names", technical: "Technical" }
+const VIEWS = [{ id: "base", title: "Base" }, ...VIEW_TOPICS.map((t) => ({ id: t.id, title: VIEW_TITLES[t.id] ?? t.title }))]
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const stored = (key: string) => localStorage.getItem(`fontthings.fonts.${key}`)
@@ -203,7 +228,7 @@ function changeTitle(c: Pick<InfoChange, "kind" | "title" | "key">, labelOf: (k:
 /** Every table's row of a font, merged: the values now and after writing, by column key. */
 type Merged = { rows: Map<number, InfoRow>; columns: Map<string, InfoColumn>; recalcs: InfoOp[]; states: Record<string, InfoState> }
 
-function merge(states: Record<string, InfoState>): Merged {
+function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
   const rows = new Map<number, InfoRow>()
   const columns = new Map<string, InfoColumn>()
   const recalcs: InfoOp[] = []
@@ -219,6 +244,23 @@ function merge(states: Record<string, InfoState>): Merged {
       m.messages = [...new Set([...m.messages, ...r.messages])]
       m.error ||= r.error
       rows.set(r.id, m)
+    }
+  }
+  // The main names, as values like the others: read from the rows of the name table.
+  if (names) {
+    NAME_COLUMNS.forEach((c) => columns.set(c.key, c))
+    for (const r of names.rows) {
+      const m = rows.get(r.id)
+      if (!m || !r.names) continue
+      m.names = r.names
+      const after: Record<string, InfoValue> = {}
+      for (const [id, n] of Object.entries(r.names)) {
+        m.values[`name.${id}`] = n.string
+        after[`name.${id}`] = n.after
+      }
+      if (m.after || Object.entries(r.names).some(([, n]) => n.after !== n.string)) m.after = { ...(m.after ?? {}), ...after }
+      m.messages = [...new Set([...m.messages, ...r.messages])]
+      m.error ||= r.error
     }
   }
   // A font with edits in one table: the others are the same after writing.
@@ -312,10 +354,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const [changes, setChanges] = useState<InfoChange[] | null>(null)
   const load = useCallback(async () => {
     const states = await Promise.all([...TABS, "name"].map((t) => api.infoState(t)))
-    setData(merge(Object.fromEntries(states.filter((s) => s.tab !== "name").map((s) => [s.tab, s]))))
+    const nameState = states.find((s) => s.tab === "name")
+    setData(merge(Object.fromEntries(states.filter((s) => s.tab !== "name").map((s) => [s.tab, s])), nameState))
     // The fonts that writing changes, whatever table their edits are in (names included).
     const ids = (s: InfoState) => s.rows.filter((r) => r.modified).map((r) => r.id)
-    const nameState = states.find((s) => s.tab === "name")
     setModified({ all: new Set(states.flatMap(ids)), names: new Set(nameState ? nameState.rows.filter((r) => r.changes).map((r) => r.id) : []) })
     setJob(states[0].job)
     setHistory({ undo: states[0].undo, redo: states[0].redo })
@@ -426,7 +468,42 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     setToast((t) => (t?.error ? null : t))
     return load()
   }
+  /**
+   * Set a main name: in the records its row says (the platforms the font has), or, for several
+   * fonts, in those ftcli chooses. Emptied, a typographic name is deleted; the others are needed.
+   */
+  const setName = (ids: number[], nameId: number, value: string) => {
+    setEditing(null)
+    learned()
+    if (!value) {
+      if (nameId !== 16 && nameId !== 17) return fail(new Error(`${NAME_LABEL[nameId] ?? `Name ID ${nameId}`}: a font needs this name, it can't be empty.`))
+      return void api
+        .infoCommand("name", ids, "name.del-names", { name_ids: [nameId] })
+        .then(done)
+        .catch(fail)
+    }
+    // What a PostScript name can't have: a font with one of these is refused by printers and by some apps.
+    if (nameId === 6 && !/^[\x21-\x7e]{1,63}$/.test(value)) return fail(new Error(`PostScript name: only unaccented letters, digits and marks, no spaces, 63 characters at most. “${value}” is not written.`))
+    if (nameId === 6 && /[[\](){}<>/%]/.test(value)) return fail(new Error(`PostScript name: it can't have [ ] ( ) { } < > / or %. “${value}” is not written.`))
+    const own = ids.length === 1 ? data?.rows.get(ids[0])?.names?.[nameId]?.set : null
+    // A linked style is the name and its flags: Bold, Italic and Regular of OS/2 and head follow it.
+    if (nameId === 2 && LINKED_STYLES.includes(value))
+      return void api
+        .infoStyle("name", ids, value, own ?? null)
+        .then((s) => {
+          if (s.flags) setToast({ text: `Style “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
+          else setToast((t) => (t?.error ? null : t))
+          return load()
+        })
+        .catch(fail)
+    api
+      .infoCommand("name", ids, "name.set-name", { ...(own ?? { name_id: nameId }), name_string: value })
+      .then(done)
+      .catch(fail)
+  }
   const edit = (ids: number[], key: string, value: InfoValue) => {
+    const nameId = nameIdOf(key)
+    if (nameId !== null) return setName(ids, nameId, String(value ?? ""))
     setEditing(null)
     learned()
     api
@@ -528,7 +605,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   }
 
   // The columns of the view: Base has the base columns and the added ones, a topic its fields.
-  const topicView = TOPICS.find((t) => t.id === view)
+  const topicView = VIEW_TOPICS.find((t) => t.id === view)
   const base = topicView ? [] : BASE
   const shown = topicView ? topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k)) : added
   const widths = useColumnWidths("fontthings.fonts.widths", {
@@ -536,6 +613,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     file: 240,
     ...Object.fromEntries(BASE.map((b) => [b.id, b.width])),
     ...Object.fromEntries([...added, ...TOPICS.flatMap((t) => t.fields.map((f) => f.key))].map((k) => [k, 124])),
+    ...Object.fromEntries(NAME_COLUMNS.map((c) => [c.key, 200])),
   })
   const columnIds = ["file", ...(grouped ? [] : ["family"]), ...base.map((b) => b.id), ...shown]
   const template = { gridTemplateColumns: gridColumns([40, ...columnIds.map(widths.width), 44, { width: 0, fill: true }]) }
@@ -553,7 +631,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     </HeaderCell>
   )
   const columnOf = (key: string) => data?.columns.get(key)
-  const labelOf = (key: string) => TOPICS.flatMap((t) => t.fields).find((f) => f.key === key)?.label ?? columnOf(key)?.name ?? key
+  const labelOf = (key: string) => VIEW_TOPICS.flatMap((t) => t.fields).find((f) => f.key === key)?.label ?? columnOf(key)?.name ?? key
 
   const valueColumns = data ? [...data.columns.values()].filter((c) => c.kind !== "bits") : []
   const changed = data ? [...data.rows.values()].filter((r) => r.after && valueColumns.some((c) => r.after![c.key] !== r.values[c.key])) : []
@@ -750,11 +828,21 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         {selected.size > 0 ? (
           selectionCommands()
         ) : (
-          <UnderlineNav className="items-stretch self-stretch">
+          // In a narrow window the views don't fit: their row scrolls (the line of the current one stays inside it).
+          <UnderlineNav className="-mb-px min-w-0 shrink items-stretch self-stretch overflow-x-auto pb-px [scrollbar-width:none]">
             {VIEWS.map((v) => {
-              const n = TOPICS.find((t) => t.id === v.id)?.fields.filter((f) => changed.some((r) => isChanged(r, f.key))).length
+              const n = VIEW_TOPICS.find((t) => t.id === v.id)?.fields.filter((f) => changed.some((r) => isChanged(r, f.key))).length
               return (
-                <UnderlineNavItem key={v.id} current={view === v.id} onClick={() => setView(v.id)} counter={n ? <Counter>{n}</Counter> : undefined}>
+                <UnderlineNavItem
+                  key={v.id}
+                  className="shrink-0"
+                  current={view === v.id}
+                  onClick={(e) => {
+                    setView(v.id)
+                    e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })
+                  }}
+                  counter={n ? <Counter>{n}</Counter> : undefined}
+                >
                   {v.title}
                 </UnderlineNavItem>
               )
@@ -815,7 +903,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             const rowChanged = modified.all.has(f.id)
             const changeList = [
               ...rowChanges.map((c) => `${labelOf(c.key)}: ${show(c, row!.values[c.key] ?? null, true)} → ${show(c, afterOf(row, c.key) as InfoValue, true)}`),
-              ...(modified.names.has(f.id) ? ["Names"] : []),
+              // The main names are among the values; "Names" stands for the other records.
+              ...(modified.names.has(f.id) && !rowChanges.some((c) => nameIdOf(c.key) !== null) ? ["Names"] : []),
             ]
             return (
               <Fragment key={f.id}>
@@ -849,14 +938,24 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                       {shown.map((k) => {
                         const c = columnOf(k)
                         if (!c || !row) return <span key={k} />
+                        // A name is typed for one font; for the selected fonts together, only the family names.
+                        const nameId = nameIdOf(k)
+                        const locked =
+                          nameId === null
+                            ? undefined
+                            : isSel && selected.size > 1 && !sharedName(k)
+                              ? `With ${selected.size} fonts selected, only the family names are typed for all of them: this one differs from font to font. Use the Names menu (Find and replace, Build)`
+                              : row.names?.[nameId]?.set === null
+                                ? "Only shown: ftcli doesn't set a name in this language"
+                                : undefined
                         return (
                           // A click on a value edits it and, as anywhere in the row, shows the font in the panel.
-                          <div key={k} className="h-full min-w-0">
+                          <div key={k} className="h-full min-w-0" title={locked}>
                             <Cell
                               column={c}
                               row={row}
                               className={cn("flex h-full w-full min-w-0 items-center px-3", c.kind === "flag" ? "justify-center" : ["int", "float"].includes(c.kind) ? "justify-end" : "justify-start")}
-                              disabled={false}
+                              disabled={!!locked}
                               editing={editing === `${f.id}:${k}`}
                               onStartEdit={() => setEditing(`${f.id}:${k}`)}
                               onCancel={() => setEditing(null)}
@@ -940,10 +1039,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             hint={!hinted}
             onEdit={edit}
             onResetValue={resetValue}
-            onName={(rec, value) => {
-              learned()
-              api.infoCommand("name", targets(focused.id), "name.set-name", { ...rec.set, name_string: value }).then(done).catch(fail)
-            }}
+            onName={(rec, value) => setName(targets(focused.id), rec.name_id, value)}
             onDeleteName={(rec) => api.infoCommand("name", targets(focused.id), "name.del-names", rec.remove ?? {}).then(done).catch(fail)}
             onClose={() => setPanelOpen(false)}
             onOnlyThis={() => setSelected(new Set())}
@@ -1132,13 +1228,16 @@ function FamilyRow(props: {
         const align = c.kind === "flag" ? "justify-center" : numeric(c) ? "justify-end" : "justify-start"
         if (!all.length) return <span key={c.key} />
         const mixed = distinct.length > 1
-        const title = mixed ? distinct.map((v) => `${show(c, v, true)} (${all.filter((x) => x === v).length})`).join(", ") : c.editable ? "Click to set it in all the fonts of the family" : undefined
+        // Of the names, the fonts of a family share only the family names: the others are only summed up.
+        const editable = c.editable && (nameIdOf(c.key) === null || sharedName(c.key))
+        const title = mixed ? distinct.map((v) => `${show(c, v, true)} (${all.filter((x) => x === v).length})`).join(", ") : editable ? "Click to set it in all the fonts of the family" : undefined
         const text = (
-          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? "font-semibold text-attention" : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
+          // A style or a full name differs from font to font by its nature: no mark for that.
+          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (nameIdOf(c.key) !== null && !sharedName(c.key) ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
             {mixed ? `${distinct.length} values` : show(c, distinct[0], true)}
           </span>
         )
-        if (!c.editable)
+        if (!editable)
           return (
             <div key={c.key} className={cn("flex h-full min-w-0 items-center px-3", align)} title={title}>
               {text}
@@ -1191,7 +1290,8 @@ function FamilyRow(props: {
 
 const isChanged = (row: InfoRow | undefined, key: string) => !!row?.after && row.after[key] !== row.values[key]
 const afterOf = (row: InfoRow | undefined, key: string) => (row ? (row.after ? row.after[key] : row.values[key]) : null)
-const fieldPath = (c: InfoColumn | undefined) => (c ? `${c.key.startsWith("os2.") ? "OS/2" : c.key.startsWith("cff.") ? "CFF" : c.key.split(".")[0]}.${c.field}` : "")
+const fieldPath = (c: InfoColumn | undefined) =>
+  c ? (c.key.startsWith("name.") ? `name ${c.field}` : `${c.key.startsWith("os2.") ? "OS/2" : c.key.startsWith("cff.") ? "CFF" : c.key.split(".")[0]}.${c.field}`) : ""
 
 /** The "+" at the end of the header: the fields, by topic, checked when they are columns. */
 function FieldsMenu(props: { added: string[]; labelOf: (k: string) => string; pathOf: (k: string) => string; has: (k: string) => boolean; onToggle: (k: string) => void }) {
@@ -1208,7 +1308,7 @@ function FieldsMenu(props: { added: string[]; labelOf: (k: string) => string; pa
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[70vh] w-72 overflow-y-auto">
         <DropdownMenuLabel>Fields shown as columns</DropdownMenuLabel>
-        {TOPICS.map((t) => (
+        {VIEW_TOPICS.map((t) => (
           <DropdownMenuSub key={t.id}>
             <DropdownMenuSubTrigger>
               {t.title}
@@ -1406,7 +1506,8 @@ function FontPanel(props: {
   }
 
   const records = namesState?.records ?? []
-  const main = MAIN_NAMES.map((id) => records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
+  // The record a name is read from, as in the table: the Windows English one, else a Windows one, else the first.
+  const main = MAIN_NAMES.map((id) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
 
   return (
     <aside {...frame} aria-label="Font details">
@@ -1466,6 +1567,7 @@ function FontPanel(props: {
                 record={r}
                 // One string for all the fonts is right for the family names only.
                 locked={others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
+                choices={r.name_id === 2 ? LINKED_STYLES : undefined}
                 onSet={(v) => props.onName(r, v)}
               />
             ))}
@@ -1691,7 +1793,8 @@ function WriteReview(props: { fonts: Folder["fonts"]; data: Merged; changes: Inf
         {fonts.map((f) => {
           const row = data.rows.get(f.id)
           const values = valueColumns.filter((c) => isChanged(row, c.key))
-          const commands = (props.changes ?? []).filter((c) => c.kind === "command" && c.fonts.includes(f.id))
+          // A command that sets a name is said by the name it changes.
+          const commands = (props.changes ?? []).filter((c) => c.kind === "command" && c.fonts.includes(f.id) && !(c.keys?.length && c.keys.every((k) => values.some((col) => col.key === k))))
           const isOpen = open.has(f.id)
           return (
             <div key={f.id} className="border-b last:border-b-0">
@@ -1880,9 +1983,10 @@ function ChangesPanel(props: {
               const row = data.rows.get(f.id)
               const shown = valueColumns.filter((c) => isChanged(row, c.key))
               const own = changes.filter((c) => c.fonts.includes(f.id))
-              // The edit a value comes from: the one that sets it, or the recalculation that computes it.
-              const source = (key: string) => own.find((c) => (c.kind === "set" ? c.key === key : c.kind === "recalc" && c.keys?.includes(key)))
-              const commands = own.filter((c) => c.kind === "command")
+              // The edit a value comes from: the one that sets it, the recalculation that computes it, or the last command that sets the name.
+              const source = (key: string) => [...own].reverse().find((c) => (c.kind === "set" ? c.key === key : c.keys?.includes(key)))
+              // A command that sets a name is taken back from the line of the name.
+              const commands = own.filter((c) => c.kind === "command" && !(c.keys?.length && c.keys.every((k) => shown.some((col) => col.key === k) && source(k) === c)))
               return (
                 <div key={f.id} className="border-b pb-2">
                   <div className="flex h-10 items-center gap-1 pr-2 pl-4">
@@ -1893,8 +1997,9 @@ function ChangesPanel(props: {
                     shown.map((c) => {
                       const from = source(c.key)
                       return (
-                        <div key={c.key} className="flex min-h-8 items-center gap-3 pr-2 pl-4">
-                          <span className="w-[42%] shrink-0 truncate text-muted-foreground" title={fieldPath(c)}>
+                        // A name is long: its title goes over it, and the two strings have the whole line.
+                        <div key={c.key} className="flex min-h-8 flex-wrap items-center gap-x-3 pr-2 pl-4">
+                          <span className={cn("truncate text-muted-foreground", c.kind === "string" ? "w-full pt-1 text-xs" : "w-[42%] shrink-0")} title={fieldPath(c)}>
                             {props.labelOf(c.key)}
                           </span>
                           <span className="flex min-w-0 flex-1">
@@ -1959,12 +2064,40 @@ function DetailLine(props: { label: string; value: string; mono?: boolean }) {
 }
 
 /** A main name: the string, click to edit (Windows English record, the others follow with Build). */
-function NameLine(props: { label: string; record: NameRecord; locked?: string; onSet: (value: string) => void }) {
+function NameLine(props: { label: string; record: NameRecord; locked?: string; choices?: string[]; onSet: (value: string) => void }) {
   const [edit, setEdit] = useState(false)
   const [text, setText] = useState("")
   const r = props.record
   const value = r.after ?? r.string ?? ""
   const can = r.set !== null && !props.locked
+  // A name with a few right values (the style) is chosen from a menu, as in the table.
+  if (props.choices && can)
+    return (
+      <div className="flex min-h-8 items-center gap-3 px-4">
+        <span className="w-[46%] shrink-0 truncate text-muted-foreground" title={`name ID ${r.name_id}`}>
+          {props.label}
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              className={cn("group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", r.status && "font-semibold text-accent-text")}
+              title={r.status === "changed" ? `${r.string} → ${r.after}` : value}
+            >
+              <span className="truncate">{value || show({ kind: "string" } as InfoColumn, null)}</span>
+              <EditMark choice />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {props.choices.map((c) => (
+              <DropdownMenuItem key={c} onSelect={() => c !== value && props.onSet(c)}>
+                <span className={cn(c === value && "font-semibold")}>{c}</span>
+                {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    )
   return (
     <div className="flex min-h-8 items-center gap-3 px-4">
       <span className="w-[46%] shrink-0 truncate text-muted-foreground" title={`name ID ${r.name_id}`}>

@@ -81,7 +81,20 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 `api.py`.
 
 - Views (the tabs over the table): Base, with the base columns and the
-  fields added with "+", then one per topic with its fields as columns.
+  fields added with "+", then Names and one per topic with its fields as
+  columns. In a narrow window the row of the views scrolls.
+- The main names (Family, Style, Full name, PostScript name, Typographic
+  family and style) are values like the others: the rows of the name
+  table carry them (`names`), and typing one, in the table or in the
+  panel, is a set-name command on the platforms the font has. Emptied, a
+  typographic name is deleted; the others can't be empty. Set again,
+  a name takes the place of the one set before: one edit.
+- A name with a few right values is chosen, not typed: Style is a menu
+  of the four linked styles (`LINKED_STYLES`), and the Bold, Italic and
+  Regular flags of OS/2 and head follow the one chosen, in the same step
+  of Undo (`info_style`). A PostScript name that a
+  font can't have (spaces, accents, brackets, over 63 characters) is
+  refused with the reason, the same rule as the CFF names.
 - The row of a family sums up each column: the value its fonts share, or
   "N values"; a value set there goes to all the fonts of the family.
 - Name the values with words (Caret slope rise), never with the field
@@ -90,8 +103,9 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   under the pointer, the arrow of a menu) and what is only shown is grey.
   A changed value has its own "take back" button when the edit is its
   own (`own` in the rows), not when it follows another edit.
-- With several fonts, the panel types only the names they share (Family,
-  Typographic family); the others change with the Names commands.
+- With several fonts, the panel, the cells of the selected rows and the
+  row of a family type only the names they share (Family, Typographic
+  family); the others change with the Names commands.
 - A command stays only in the fonts it changes: no edits that do nothing.
 - Every edit is one step of Undo and Redo (Ctrl+Z, Ctrl+Y): a value, a
   recalculation, a command, a value taken back, Reset. The step keeps the

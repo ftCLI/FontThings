@@ -530,8 +530,8 @@ class Api:
         written, and the running job. The values are read from the files the first time, and
         again when a file changed.
 
-        In the name tab, a row has no values but the number of records its edits change, and
-        ``records`` are those of the font ``focus``.
+        In the name tab, a row has no values but its main names (``names``, by name ID) and the
+        number of records its edits change, and ``records`` are those of the font ``focus``.
         """
         columns = _info_columns(tab)
         records = tab in info.RECORD_TABS
@@ -576,6 +576,8 @@ class Api:
                 if row["id"] == focus:
                     focused = name_records.records_json(row["values"], row["after"])
                 row["changes"] = name_records.changes(row["values"], row["after"])
+                # The names the table shows for every font; the other records only for ``focus``.
+                row["names"] = name_records.main_names(row["values"], row["after"])
                 row["values"], row["after"] = {}, None
         with self._lock:
             if self._workspace is ws:
@@ -710,8 +712,24 @@ class Api:
                 ids = [i for i in ids if _has_cff_names(ws.fonts[i])]
                 if not ids:
                     raise ValueError("No font with CFF names: only static .otf fonts have them.")
-            before = {i: self._info_values(i, op_tab) for i in ids}
             edits_before = copy.deepcopy(self._info_edits)
+            # A name set again takes the place of the one set before, as a value typed
+            # twice is one edit: its fonts are read again without it.
+            again = []
+            for i in ids:
+                queue = self._info_edits[i].commands if i in self._info_edits else []
+                at = info.name_set_before(queue, op_id, options)
+                if at is not None:
+                    del queue[at]
+                    self._info_changed(i)
+                    again.append(i)
+        if again:
+            self.info_state(op_tab)
+        with self._lock:
+            if self._require() is not ws:
+                raise ValueError("The folder changed: give the command again.")
+            self._check_info_idle()
+            before = {i: self._info_values(i, op_tab) for i in ids}
             self._info_action += 1
             action = self._info_action
             for i in ids:
@@ -734,6 +752,47 @@ class Api:
             )
         outcome = {"changed": len(ids) - len(idle), "total": len(ids)}
         return {**self.info_state(tab), "outcome": outcome}
+
+    def info_style(
+        self, tab: str, font_ids: list[int], style: str, record: Json | None = None
+    ) -> Json:
+        """
+        Give the fonts one of the four linked styles: the Style name (name ID 2, in the
+        ``record`` given or else where ftcli writes it) and, with it, the Bold, Italic and
+        Regular flags of OS/2 and head, where they differ. One step of Undo; ``flags`` says in
+        how many fonts the flags change too.
+        """
+        if style not in info.LINKED_STYLES:
+            raise ValueError(f"Style: one of {', '.join(info.LINKED_STYLES)}.")
+        if not font_ids:
+            raise ValueError("No font to edit.")
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            before = copy.deepcopy(self._info_edits)
+            last = self._info_undo[-1] if self._info_undo else None
+        options = {**(record or {}), "name_id": 2, "name_string": style}
+        self.info_command("name", font_ids, "name.set-name", options)
+        bold, italic = info.LINKED_STYLES[style]
+        if bold or italic:
+            self.info_edit("OS/2", font_ids, "os2.italic", italic)
+            self.info_edit("OS/2", font_ids, "os2.bold", bold)
+        else:
+            self.info_edit("OS/2", font_ids, "os2.regular", True)
+
+        def flags(edits: dict[int, FontEdits], i: int) -> Json:
+            return edits[i].params.get("os2.fsselection", {}) if i in edits else {}
+
+        with self._lock:
+            # The name and the flags are one edit: their steps become one.
+            while self._info_undo and self._info_undo[-1] is not last:
+                self._info_undo.pop()
+            ids = set(font_ids)
+            changed = [i for i in ids if before.get(i) != self._info_edits.get(i)]
+            followed = [i for i in ids if flags(before, i) != flags(self._info_edits, i)]
+            title = info.command_title("name.set-name", options)
+            self._info_step({"kind": "command", "title": title, "fonts": len(changed)}, before)
+        return {**self.info_state(tab), "flags": len(followed)}
 
     def info_reset_value(self, tab: str, font_ids: list[int], key: str) -> Json:
         """
