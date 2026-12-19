@@ -120,6 +120,16 @@ const tri = (rows: FontRow[]): Tri => {
  * Font Naming Assistant as a tool, on the open folder: the same pages (Fonts, Styles, Naming
  * options), the same project in ftCLI_files. Its pages are tabs in the header of the window.
  */
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** How a command went: how many of its fonts it changed, or that it found nothing to change. */
+const outcome = (ids: number[], what: string) => (before: Snapshot | null, after: Snapshot | null) => {
+  const old = new Map(before?.rows.map((r) => [r.id, JSON.stringify(r)]))
+  const changed = (after?.rows ?? []).filter((r) => ids.includes(r.id) && old.get(r.id) !== JSON.stringify(r)).length
+  if (!changed) return `${what}: nothing to change in ${ids.length === 1 ? "the font" : `the ${ids.length} fonts`}`
+  return `${what}: ${changed === ids.length && ids.length > 1 ? `all ${ids.length} fonts` : `${changed} of ${plural(ids.length, "font")}`} changed`
+}
+
 export function NamingTool(props: {
   folder: Folder
   /** Where the tabs of the pages go: the header of the window. */
@@ -175,12 +185,17 @@ export function NamingTool(props: {
     return () => clearInterval(timer)
   }, [isWriting])
 
-  const run = useCallback(async (call: () => Promise<Snapshot | null>, done?: string) => {
+  const snapRef = useRef<Snapshot | null>(null)
+  snapRef.current = snap
+  /** Runs a call that gives the project back; `done` says how it went, from the rows before and after. */
+  const run = useCallback(async (call: () => Promise<Snapshot | null>, done?: string | ((before: Snapshot | null, after: Snapshot | null) => string)) => {
     setBusy(true)
+    const before = snapRef.current
     try {
       const s = await call()
       if (s) setSnap(s)
-      if (done) setMessage({ text: done })
+      const text = typeof done === "function" ? done(before, s) : done
+      if (text) setMessage({ text })
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
     } finally {
@@ -194,7 +209,7 @@ export function NamingTool(props: {
   }, [run, props.folder.path, props.folder.recursive])
   useEffect(() => {
     if (!message || message.error) return
-    const t = setTimeout(() => setMessage(null), 2500)
+    const t = setTimeout(() => setMessage(null), 5000)
     return () => clearTimeout(t)
   }, [message])
 
@@ -219,9 +234,15 @@ export function NamingTool(props: {
   const selectedIds = visible.filter((r) => selected.has(r.id)).map((r) => r.id)
   const selectedRows = snap ? snap.rows.filter((r) => selectedIds.includes(r.id)) : EMPTY
 
-  const edit = (ids: number[], field: Field | "family", value: string | number) => run(() => api.edit(ids, field, value))
-  const recalc = (ids: number[], source: number) => run(() => api.recalc(ids, source), "Recalculated")
-  const setChecked = (ids: number[], value: boolean) => run(() => api.setChecked(ids, value))
+  // A value set in one cell shows itself; a command on several fonts says how many it changed.
+  const edit = (ids: number[], field: Field | "family", value: string | number) =>
+    run(() => api.edit(ids, field, value), ids.length > 1 || field === "family" ? outcome(ids, field === "family" ? "Family" : FIELDS.find((f) => f.id === field)!.title) : undefined)
+  const recalc = (ids: number[], source: number) => run(() => api.recalc(ids, source), outcome(ids, "Recalculated"))
+  const setChecked = (ids: number[], value: boolean) =>
+    run(
+      () => api.setChecked(ids, value),
+      value ? `${plural(ids.length, "font")} will be written` : `${plural(ids.length, "font")} won't be written`,
+    )
   const triSel = (rows: FontRow[]): Tri => {
     const n = rows.filter((r) => selected.has(r.id)).length
     return n === 0 ? false : n === rows.length ? true : "indeterminate"
@@ -440,7 +461,11 @@ export function NamingTool(props: {
   /** The commands for the selected rows, shown in the table header. */
   const selectionCommands = (
     <>
-      <span className="pr-2 font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
+      <span className="font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
+      {/* Next to the count, so that it stays in sight when Details leaves little room for the commands. */}
+      <Button variant="invisible" size="sm" className="mr-1 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
+        <XIcon />
+      </Button>
       <Button variant="invisible" onClick={() => setFamilyIds(selectedIds)}>
         Family…
       </Button>
@@ -477,16 +502,6 @@ export function NamingTool(props: {
       </DropdownMenu>
       <Button variant="invisible" onClick={() => setChecked(selectedIds, selSkipped)}>
         {selSkipped ? "Write again" : "Don't write"}
-      </Button>
-      <Button
-        variant="invisible"
-        className="text-muted-foreground"
-        onClick={() => setSelected(new Set())}
-        title="Clear selection"
-        aria-label="Clear selection"
-      >
-        <XIcon />
-        {!detailsOpen && " Clear selection"}
       </Button>
     </>
   )

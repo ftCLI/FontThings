@@ -74,6 +74,7 @@ import {
   type NameRecord,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
 import { WriteDialog } from "@/tools/info/WriteDialog"
 import { BitsPanel } from "@/tools/info/BitsPanel"
@@ -259,7 +260,6 @@ const store = (key: string, value: string) => localStorage.setItem(`fontthings.f
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** The width of the panel: dragged at its left edge, remembered. */
-const PANEL = { width: 400, min: 300, max: 720 }
 
 /** A title in the middle of a sentence: lower case, but for the names that keep their capital. */
 const lower = (title: string) => (/^(Unicode|PostScript|Macintosh|OS\/2|CFF|ID)\b/.test(title) ? title : title.charAt(0).toLowerCase() + title.slice(1))
@@ -439,10 +439,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     setHinted(true)
     store("hinted", "1")
   }
-  const [panelWidth, setPanelWidth] = useState(() => Number(stored("panel")) || PANEL.width)
-  useEffect(() => {
-    store("panel", String(panelWidth))
-  }, [panelWidth])
+  const [panelWidth, setPanelWidth] = usePanelWidth("fontthings.fonts.panel")
   // The table is scrolled sideways: the file column, which stays, gets a line on its right.
   const [scrolledX, setScrolledX] = useState(false)
 
@@ -1913,45 +1910,6 @@ function ColumnMenu(props: {
         )}
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** The left edge of the panel: dragged to change its width; double click puts it back. */
-function PanelResizer(props: { width: number; onResize: (width: number) => void }) {
-  const [dragging, setDragging] = useState(false)
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-valuenow={props.width}
-      title="Drag to change the width · double-click to reset it"
-      className={cn(
-        "absolute inset-y-0 -left-[3px] z-20 w-[5px] cursor-col-resize touch-none after:absolute after:inset-y-0 after:left-[1px] after:w-[3px] hover:after:bg-primary",
-        dragging && "after:bg-primary",
-      )}
-      onDoubleClick={() => props.onResize(PANEL.width)}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return
-        e.preventDefault()
-        const handle = e.currentTarget
-        const start = e.clientX
-        const from = handle.parentElement!.getBoundingClientRect().width
-        handle.setPointerCapture(e.pointerId)
-        setDragging(true)
-        document.body.style.cursor = "col-resize"
-        const move = (ev: PointerEvent) => props.onResize(Math.min(PANEL.max, Math.max(PANEL.min, Math.round(from + start - ev.clientX))))
-        const end = () => {
-          handle.removeEventListener("pointermove", move)
-          handle.removeEventListener("pointerup", end)
-          handle.removeEventListener("pointercancel", end)
-          setDragging(false)
-          document.body.style.cursor = ""
-        }
-        handle.addEventListener("pointermove", move)
-        handle.addEventListener("pointerup", end)
-        handle.addEventListener("pointercancel", end)
-      }}
-    />
   )
 }
 
