@@ -1,5 +1,6 @@
-import { PencilIcon, TriangleDownIcon } from "@primer/octicons-react"
-import { useRef, useState } from "react"
+import { AlertFillIcon, PencilIcon, TriangleDownIcon } from "@primer/octicons-react"
+import { useEffect, useId, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { InfoColumn, InfoRow, InfoValue } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -36,8 +37,13 @@ export function Cell(props: {
   disabled: boolean
   editing: boolean
   onStartEdit: () => void
+  /** Why a typed text can't be the value, or null (EditBox). */
+  check?: (text: string) => string | null
+  /** What the value can be, said under the field while it is typed (EditBox). */
+  hint?: string
   onCancel: () => void
-  onSet: (value: InfoValue) => void
+  /** Set the value. For a typed one, a promise says how it went: why it was refused, or null (EditBox). */
+  onSet: (value: InfoValue) => unknown
 }) {
   const { column, row } = props
   const now = row.values[column.key] ?? null
@@ -126,7 +132,7 @@ export function Cell(props: {
       </DropdownMenu>
     )
 
-  if (props.editing) return <EditBox column={column} value={after} className={props.className} onCancel={props.onCancel} onSet={props.onSet} />
+  if (props.editing) return <EditBox column={column} value={after} className={props.className} check={props.check} hint={props.hint} onCancel={props.onCancel} onSet={props.onSet} />
   return (
     <button
       data-key={column.key}
@@ -141,32 +147,163 @@ export function Cell(props: {
   )
 }
 
-/** A number or a text typed in the cell: Enter sets it, Escape leaves it. */
-export function EditBox(props: { column: InfoColumn; value: InfoValue; className: string; onCancel: () => void; onSet: (value: InfoValue) => void }) {
+/** What a typed value can be, from the limits ftcli knows: said under the field before anything is wrong. */
+export function limits(column: InfoColumn): string | null {
+  if (column.kind === "text") return "1 to 4 letters, digits or marks, without accents"
+  if (column.kind !== "int" && column.kind !== "float") return null
+  const what = column.kind === "int" ? "A whole number" : "A number"
+  if (column.min !== null && column.max !== null) return `${what} from ${column.min} to ${column.max}`
+  if (column.min !== null) return `${what}, ${column.min} or more`
+  if (column.max !== null) return `${what}, ${column.max} at most`
+  return null
+}
+
+/**
+ * Why a text can't be the value of a column of numbers or of the vendor ID, or null. `sure`:
+ * more typing won't make it right, so it is said at once; the rest (a number not yet finished)
+ * waits for Enter.
+ */
+export function typedProblem(column: InfoColumn, text: string): { reason: string; sure: boolean } | null {
+  const can = limits(column)
+  if (column.kind === "text") return /^[\x20-\x7e]{1,4}$/.test(text) ? null : { reason: can ?? "", sure: text !== "" }
+  if (column.kind !== "int" && column.kind !== "float") return null
+  // A decimal comma is read as a point.
+  const t = text.replace(",", ".")
+  const whole = column.kind === "int"
+  const what = can ? can[0].toLowerCase() + can.slice(1) : whole ? "a whole number" : "a number, as -12.5"
+  if (!/\d/.test(t) && /^[-+]?\.?$/.test(t)) return { reason: can ?? (whole ? "Type a whole number" : "Type a number"), sure: false }
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return { reason: `Only digits: ${what}`, sure: true }
+  const n = Number(t)
+  if (whole && !Number.isInteger(n)) return { reason: `No decimals: ${what}`, sure: true }
+  if (column.max !== null && n > column.max) return { reason: `Too high: ${what}`, sure: n > 0 }
+  if (column.min !== null && n < column.min) return { reason: `Too low: ${what}`, sure: n < 0 }
+  return null
+}
+
+/**
+ * What is said under a field while it is typed: what the value can be, or, in red, why it can't
+ * be this one. It floats over the page (the cells of the table have no room under them), on the
+ * side of the field that has room.
+ */
+function FieldNote(props: { id: string; anchor: HTMLElement | null; error: boolean; children: React.ReactNode }) {
+  const [at, setAt] = useState<{ left: number; top?: number; bottom?: number } | null>(null)
+  const { anchor } = props
+  useEffect(() => {
+    if (!anchor) return
+    const place = () => {
+      const r = anchor.getBoundingClientRect()
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - 328))
+      setAt(r.bottom + 36 > window.innerHeight ? { left, bottom: window.innerHeight - r.top + 4 } : { left, top: r.bottom + 4 })
+    }
+    place()
+    // The table and the panel scroll by themselves: any scroll moves the field.
+    window.addEventListener("scroll", place, true)
+    window.addEventListener("resize", place)
+    return () => {
+      window.removeEventListener("scroll", place, true)
+      window.removeEventListener("resize", place)
+    }
+  }, [anchor])
+  if (!at) return null
+  return createPortal(
+    <div
+      id={props.id}
+      role={props.error ? "alert" : "status"}
+      style={at}
+      className={cn(
+        "pointer-events-none fixed z-50 flex max-w-80 items-start gap-1.5 rounded-md bg-popover px-2 py-1 text-xs shadow-[var(--floating-shadow)]",
+        props.error ? "font-semibold text-destructive" : "text-muted-foreground",
+      )}
+    >
+      {props.error && <AlertFillIcon size={12} className="mt-0.5 shrink-0" />}
+      <span>{props.children}</span>
+    </div>,
+    document.body,
+  )
+}
+
+/**
+ * A number or a text typed in the cell: Enter sets it, Escape leaves it. The field says what the
+ * value can be and, when it can't be the one typed, why: it stays open, in red, until the value
+ * is right or Escape leaves the old one.
+ */
+export function EditBox(props: {
+  column: InfoColumn
+  value: InfoValue
+  className: string
+  /** Why a text can't be the value, or null: asked at each key (the numbers are checked here, by their limits). */
+  check?: (text: string) => string | null
+  /** What the value can be, when the column has no limits of its own to say. */
+  hint?: string
+  onCancel: () => void
+  /** Set the value. A promise says how it went: why it was refused (the field stays open), or null. */
+  onSet: (value: InfoValue) => unknown
+}) {
   const [text, setText] = useState(String(props.value ?? ""))
+  // Enter or a click elsewhere asked for the value: from then on, also what more typing could fix is said.
+  const [tried, setTried] = useState(false)
+  // Why ftcli refused the value, until it is typed again.
+  const [refused, setRefused] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [input, setInput] = useState<HTMLInputElement | null>(null)
   const done = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  const note = useId()
+  const number = props.column.kind === "int" || props.column.kind === "float"
+  const t = text.trim()
+  const unchanged = t === String(props.value ?? "")
+  const own = props.check?.(t) ?? null
+  // An empty field is not wrong yet: who empties it is about to type.
+  const problem = unchanged ? null : own !== null ? { reason: own, sure: t !== "" } : typedProblem(props.column, t)
+  const wrong = refused ?? (problem && (problem.sure || tried) ? problem.reason : null)
+  const hint = props.hint ?? limits(props.column)
   const commit = () => {
     if (done.current) return
-    done.current = true
-    const t = text.trim()
-    if (t === String(props.value ?? "")) return props.onCancel()
-    if (props.column.kind === "int" || props.column.kind === "float") {
-      // A decimal comma is read as a point.
-      const n = Number(t.replace(",", "."))
-      if (!t || !Number.isFinite(n) || (props.column.kind === "int" && !Number.isInteger(n))) return props.onCancel()
-      return props.onSet(n)
+    if (unchanged) {
+      done.current = true
+      return props.onCancel()
     }
-    props.onSet(t)
+    if (problem) return setTried(true)
+    done.current = true
+    const result = props.onSet(number ? Number(t.replace(",", ".")) : t)
+    if (!(result instanceof Promise)) return
+    setBusy(true)
+    void result.then((reason: unknown) => {
+      // The field may be gone: a click on another value closed it while this one was checked.
+      if (!alive.current) return
+      setBusy(false)
+      if (typeof reason !== "string") return props.onCancel()
+      done.current = false
+      // As ftcli says it, from the capital letter.
+      setRefused(reason.charAt(0).toUpperCase() + reason.slice(1))
+    })
   }
   return (
     <div data-key={props.column.key} className={cn(props.className, "px-1")}>
       <input
+        ref={setInput}
         autoFocus
-        className={cn("h-7 w-full rounded-sm border border-ring bg-background px-2 outline-none", props.column.kind === "string" ? "text-left" : "text-right font-mono text-xs")}
+        className={cn(
+          "h-7 w-full min-w-0 rounded-sm border bg-background px-2 outline-none",
+          wrong ? "border-destructive" : "border-ring",
+          props.column.kind === "string" ? "text-left" : "text-right font-mono text-xs",
+        )}
         value={text}
+        readOnly={busy}
+        aria-invalid={wrong ? true : undefined}
+        aria-describedby={wrong || hint ? note : undefined}
         inputMode={props.column.kind === "int" ? "numeric" : props.column.kind === "float" ? "decimal" : undefined}
         maxLength={props.column.kind === "text" ? 4 : undefined}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value)
+          setRefused(null)
+        }}
         onFocus={(e) => e.target.select()}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -177,6 +314,11 @@ export function EditBox(props: { column: InfoColumn; value: InfoValue; className
           }
         }}
       />
+      {(wrong || hint) && (
+        <FieldNote id={note} anchor={input} error={!!wrong}>
+          {wrong ?? hint}
+        </FieldNote>
+      )}
     </div>
   )
 }
