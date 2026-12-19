@@ -4,6 +4,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  KebabHorizontalIcon,
   PlusIcon,
   SearchIcon,
   SidebarCollapseIcon,
@@ -410,12 +411,74 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
 
   // Up and down move the focused font, as in a list.
   const list = useRef<HTMLDivElement>(null)
-  const move = (step: number) => {
+  const ranged = useRef(false)
+  // Where a range of checked fonts starts: the font last checked, or the one Shift first moved from.
+  const anchor = useRef<number | null>(null)
+  /** The fonts shown from one to another, both included, in the order of the table. */
+  const between = (a: number, b: number) => {
+    const [from, to] = [fonts.findIndex((f) => f.id === a), fonts.findIndex((f) => f.id === b)]
+    return from < 0 || to < 0 ? [b] : fonts.slice(Math.min(from, to), Math.max(from, to) + 1).map((f) => f.id)
+  }
+  /** Move the focused font; with `extend` (Shift) the fonts from where it started to there are the checked ones. */
+  const move = (step: number, extend = false) => {
     if (!fonts.length) return
     const at = focused ? fonts.findIndex((f) => f.id === focused.id) : -1
     const next = fonts[Math.min(fonts.length - 1, Math.max(0, at + step))]
+    if (extend) {
+      anchor.current ??= focused?.id ?? next.id
+      setSelected(new Set(between(anchor.current, next.id)))
+    }
     setFocusId(next.id)
     list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
+  }
+  /** Open the menu of a row where `at` is: the same menu as the right click, for the "⋯" of the row and for the keyboard. */
+  const openRowMenu = (id: number, at?: Element | null) => {
+    const row = list.current?.querySelector(`[data-font="${id}"]`)
+    if (!row) return
+    const box = (at ?? row.children[1] ?? row).getBoundingClientRect()
+    setFocusId(id)
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: at ? box.left : box.left + 24, clientY: box.bottom }))
+  }
+  /** The keys of the table: arrows move, Shift extends, Space checks, Ctrl+A all, Enter the panel, Esc no selection. */
+  const onListKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const at = e.target as HTMLElement
+    // A value being typed, a menu: the keys are theirs.
+    if (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable || at.closest('[role="menu"]')) return
+    const inList = at === e.currentTarget
+    const done = () => {
+      e.preventDefault()
+      // From a check box of a row, the keys go on from the table.
+      if (!inList) e.currentTarget.focus()
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      done()
+      if (!e.shiftKey) anchor.current = null
+      move(e.key === "ArrowDown" ? 1 : -1, e.shiftKey)
+    } else if (e.key === "Home" || e.key === "End") {
+      done()
+      if (!e.shiftKey) anchor.current = null
+      move(e.key === "Home" ? -fonts.length : fonts.length, e.shiftKey)
+    } else if (e.key.toLowerCase() === "a" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      done()
+      setSelected(new Set(fonts.map((f) => f.id)))
+    } else if (e.key === "Escape" && selected.size) {
+      done()
+      anchor.current = null
+      setSelected(new Set())
+    } else if (!inList || !focused) {
+      // Space and Enter on a button are its own.
+    } else if (e.key === " ") {
+      done()
+      anchor.current = focused.id
+      select([focused.id], !selected.has(focused.id))
+    } else if (e.key === "Enter") {
+      done()
+      setChangesOpen(false)
+      setPanelOpen(true)
+    } else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+      done()
+      openRowMenu(focused.id)
+    }
   }
   useEffect(() => {
     if (!focused) return
@@ -766,20 +829,39 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     }
   }
 
+  // How wide the row of the views is: with fonts selected, the commands that don't fit there go in "More".
+  const bar = useRef<HTMLDivElement>(null)
+  const [barWidth, setBarWidth] = useState(0)
+  useEffect(() => {
+    const row = bar.current
+    if (!row) return
+    const seen = new ResizeObserver(([entry]) => setBarWidth(entry.contentRect.width))
+    seen.observe(row)
+    return () => seen.disconnect()
+  }, [])
   const selectionCommands = () => {
     const m = menus(selectedIds, "dropdown")
     // The fonts checked that the filter or "Only changed" hide: the commands change them too.
     const hidden = selectedIds.filter((id) => !fonts.some((f) => f.id === id)).length
     const drop = (title: string, items: React.ReactNode) => (
-      <DropdownMenu>
+      <DropdownMenu key={title}>
         <DropdownMenuTrigger asChild>
-          <Button variant="invisible">
+          <Button variant="invisible" className="shrink-0">
             {title} <ChevronDownIcon className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">{items}</DropdownMenuContent>
       </DropdownMenu>
     )
+    // The commands that fit in the row, with the panel open or in a narrow window; the others go in "More".
+    const groups: [string, React.ReactNode][] = [
+      ["Style", m.style],
+      ["Recalculate", m.recalc],
+      ["Names", m.names],
+      ["Embedding", m.embedding],
+    ]
+    const room = barWidth - (hidden > 0 ? 90 : 0)
+    const fit = !barWidth || room >= 640 ? groups.length + 1 : room >= 500 ? 3 : room >= 400 ? 2 : 1
     return (
       <div className="flex min-w-0 items-center gap-1">
         <span className="font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
@@ -800,13 +882,30 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             {hidden} not shown
           </button>
         )}
-        {drop("Style", m.style)}
-        {drop("Recalculate", m.recalc)}
-        {drop("Names", m.names)}
-        {drop("Embedding", m.embedding)}
-        <Button variant="invisible" onClick={() => reset(selectedIds)}>
-          <UndoIcon /> Reset
-        </Button>
+        {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
+        {fit > groups.length ? (
+          <Button variant="invisible" className="shrink-0" onClick={() => reset(selectedIds)}>
+            <UndoIcon /> Reset
+          </Button>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
+                More <ChevronDownIcon className="text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              {groups.slice(fit).map(([title, items]) => (
+                <DropdownMenuSub key={title}>
+                  <DropdownMenuSubTrigger>{title}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
+                </DropdownMenuSub>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => reset(selectedIds)}>Reset the edits</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     )
   }
@@ -849,7 +948,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       </div>
 
       {/* The views; with fonts selected, their commands take this row: the values are edited in the cells, so the column titles stay. */}
-      <div className="flex h-10 shrink-0 items-center border-b px-4">
+      <div ref={bar} className="flex h-10 shrink-0 items-center border-b px-4">
         {selected.size > 0 ? (
           selectionCommands()
         ) : (
@@ -880,15 +979,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         <div
           ref={list}
           tabIndex={0}
-          className="min-w-0 flex-1 overflow-auto outline-none"
+          className="group/list min-w-0 flex-1 overflow-auto outline-none"
           onScroll={(e) => setScrolledX(e.currentTarget.scrollLeft > 0)}
-          onKeyDown={(e) => {
-            if (e.target !== e.currentTarget) return
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault()
-              move(e.key === "ArrowDown" ? 1 : -1)
-            }
-          }}
+          onKeyDown={onListKey}
         >
           {/* As wide as its widest row: the header, the family rows and the fonts all have that width. */}
           <div className="w-max min-w-full">
@@ -911,7 +1004,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
               return sortHeader(k, <span className="truncate">{labelOf(k)}</span>, c?.kind === "flag" ? "center" : c && numeric(c) ? "end" : undefined, { title: fieldPath(c) })
             })}
             {/* Fields are added to the Base view; a topic has its own. */}
-            {topicView ? <span /> : <FieldsMenu added={added} labelOf={labelOf} pathOf={(k) => fieldPath(columnOf(k))} has={(k) => !!columnOf(k)} onToggle={(k) => setAdded((a) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]))} />}
+            {topicView ? <span className="sticky right-0 z-[2] h-full border-r bg-muted shadow-[-1px_0_0_var(--border)]" /> : <FieldsMenu added={added} labelOf={labelOf} pathOf={(k) => fieldPath(columnOf(k))} has={(k) => !!columnOf(k)} onToggle={(k) => setAdded((a) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]))} />}
             <span />
           </div>
 
@@ -941,14 +1034,32 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                       onClick={() => setFocusId(f.id)}
                       // The menu is of this font: the panel shows it, as its "Show details" says.
                       onContextMenu={() => setFocusId(f.id)}
-                      className={cn("group grid h-9 items-center border-b hover:bg-accent", isSel && "bg-selection hover:bg-selection")}
+                      className={cn(
+                        "group relative grid h-9 items-center border-b hover:bg-accent",
+                        isSel && "bg-selection hover:bg-selection",
+                        // The font the keys act on, when the table has the keyboard: over the cells that stay in place.
+                        focused?.id === f.id &&
+                          "after:pointer-events-none after:absolute after:inset-0 after:z-[3] group-focus-visible/list:after:outline-2 group-focus-visible/list:after:-outline-offset-2 group-focus-visible/list:after:outline-ring group-focus-visible/list:after:outline-solid",
+                      )}
                       style={template}
                     >
                       <div
                         className={cn(stickyCell(isSel), "left-0 grid place-items-center", focused?.id === f.id && panelOpen && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary")}
+                        // With Shift, the fonts from the one checked before to this one go with it.
+                        onClickCapture={(e) => {
+                          ranged.current = e.shiftKey
+                        }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <Checkbox checked={isSel} onCheckedChange={(v) => select([f.id], v === true)} aria-label="Select this font" />
+                        <Checkbox
+                          checked={isSel}
+                          onCheckedChange={(v) => {
+                            select(ranged.current && anchor.current !== null ? between(anchor.current, f.id) : [f.id], v === true)
+                            if (!ranged.current || anchor.current === null) anchor.current = f.id
+                            ranged.current = false
+                          }}
+                          aria-label="Select this font"
+                        />
                       </div>
                       <span className={cn(stickyCell(isSel), "left-10 flex min-w-0 items-center gap-2 pr-3", scrolledX && "border-r")} title={f.file}>
                         <span className="truncate">{f.file}</span>
@@ -1003,7 +1114,18 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                           </div>
                         )
                       })}
-                      <span />
+                      {/* The commands of the row, for who doesn't think of the right click: the same menu. */}
+                      <div className={cn(stickyCell(isSel), "right-0 grid place-items-center shadow-[-1px_0_0_var(--border)]")} onClick={(e) => e.stopPropagation()}>
+                        <button
+                          className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+                          title="Commands"
+                          aria-label={isSel && selected.size > 1 ? `Commands for the ${selected.size} selected fonts` : `Commands for ${f.file}`}
+                          aria-haspopup="menu"
+                          onClick={(e) => openRowMenu(f.id, e.currentTarget)}
+                        >
+                          <KebabHorizontalIcon />
+                        </button>
+                      </div>
                       <span />
                     </div>
                   </ContextMenuTrigger>
@@ -1128,7 +1250,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                 <ListUnorderedIcon /> {changesText(changedValues, changed.length, writable)}
               </Button>
             ) : (
-              <span className="text-muted-foreground">No changes</span>
+              <span className="shrink-0 whitespace-nowrap text-muted-foreground">No changes</span>
             )}
             <div className="flex-1" />
             {lastWrite && (
@@ -1343,7 +1465,7 @@ function FamilyRow(props: {
           </button>
         )
       })}
-      <span />
+      <span className="sticky right-0 z-[1] h-full bg-muted shadow-[-1px_0_0_var(--border)]" />
       <span />
     </div>
   )

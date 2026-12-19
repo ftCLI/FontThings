@@ -125,6 +125,15 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   `problems.find` with its title in `TITLES`.
 - The fix of the style flags is `ftcli fix fs-selection` as a
   recalculation (`info.STYLE_FLAGS`): it is also in the Recalculate menu.
+- The commands of a row are in its right-click menu and behind the "⋯"
+  at its end, which opens that same menu (`openRowMenu`): one menu, not
+  two to keep alike. With fonts selected, the commands that don't fit
+  in the row of the views go in "More".
+- The table takes the keyboard (`onListKey`): arrows, Home and End move
+  the font, with Shift they check a range (as Shift+click on a check
+  box); Space checks, Ctrl+A checks all, Enter opens the panel, Esc
+  clears the selection, the Menu key opens the menu of the row. The font
+  the keys act on has the focus outline while the table has the keyboard.
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
