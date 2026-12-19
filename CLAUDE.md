@@ -129,6 +129,11 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   that is open when the column is its own, else in Base). A word of the
   trade a label can't avoid has a line under its value (`ABOUT`), and
   "Bits" says what it opens (`BITS`).
+- Next to the filter field, the Format menu shows only the fonts of the
+  kinds of file checked (TTF, OTF, WOFF2: the ones the folder has, each
+  with its count) and only the variable or the static ones (`FormatMenu`,
+  `kinds`, `axes`). Its button counts the filters that are on. What clears
+  the filters clears them all (`clearFilters`).
 - With several fonts, the panel, the cells of the selected rows and the
   row of a family type only the names they share (Family, Typographic
   family); the others change with the Names commands.

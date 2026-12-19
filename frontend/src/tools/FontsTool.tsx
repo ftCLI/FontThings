@@ -25,6 +25,7 @@ import {
   EyeIcon,
   ArrowBothIcon,
   TableIcon,
+  FilterIcon,
 } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -336,6 +337,9 @@ const BASE: { id: keyof FontFile; title: string; width: number; numeric?: boolea
 /** The columns of a view as the user left them: the order of the ones moved, and the ones hidden. */
 type Layout = { order: string[]; hidden: string[] }
 const NO_LAYOUT: Layout = { order: [], hidden: [] }
+/** The kind of file of a font (TTF, OTF, WOFF2…) and whether it is variable: its format says both ("OTF VF"). */
+const kindOf = (f: FontFile) => f.format.replace(/ VF$/, "")
+const isVariable = (f: FontFile) => f.format.endsWith(" VF")
 /** A value of a base column as the table shows it. */
 const baseText = (f: FontFile, id: keyof FontFile) => (id === "hinting" ? f.hinting || "none" : String(f[id]))
 
@@ -414,6 +418,16 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   // What looks wrong in the fonts, by font, as they are after the edits that wait; the footer shows only those fonts.
   const [problems, setProblems] = useState<Map<number, InfoProblem[]>>(new Map())
   const [onlyProblems, setOnlyProblems] = useState(false)
+  // The quick filters of the Format menu: the kinds of file checked (none = all), and variable or static fonts only.
+  const [kinds, setKinds] = useState<Set<string>>(new Set())
+  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  const clearFilters = () => {
+    setFilter("")
+    setOnlyChanged(false)
+    setOnlyProblems(false)
+    setKinds(new Set())
+    setAxes(null)
+  }
   const [job, setJob] = useState<InfoJob | null>(null)
   const [writeOpen, setWriteOpen] = useState(false)
   const [toast, setToast] = useState<{ text: string; error: boolean; undo?: boolean } | null>(null)
@@ -475,7 +489,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   )
   const fonts = useMemo(() => {
     const q = filter.trim().toLowerCase()
-    const list = folder.fonts.filter((x) => (!onlyChanged || modified.all.has(x.id)) && (!onlyProblems || problems.has(x.id)) && (!q || [x.file, x.family, x.style, x.format, x.hinting].some((v) => v.toLowerCase().includes(q))))
+    const list = folder.fonts.filter((x) => (!onlyChanged || modified.all.has(x.id)) && (!onlyProblems || problems.has(x.id)) && (!kinds.size || kinds.has(kindOf(x))) && (!axes || isVariable(x) === (axes === "variable")) && (!q || [x.file, x.family, x.style, x.format, x.hinting].some((v) => v.toLowerCase().includes(q))))
     const compare = (a: string | number, b: string | number) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true }))
     return [...list].sort(
       (a, b) =>
@@ -484,7 +498,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         (sortBy.desc ? -1 : 1) * compare(sortValue(a, sortBy.id), sortValue(b, sortBy.id)) ||
         a.file.localeCompare(b.file),
     )
-  }, [folder.fonts, filter, grouped, sortBy, sortValue, onlyChanged, modified, onlyProblems, problems])
+  }, [folder.fonts, filter, grouped, sortBy, sortValue, onlyChanged, modified, onlyProblems, problems, kinds, axes])
   // The font of the panel: the one clicked; if the filter hides it, a selected one still shown, or else the first.
   const focused = fonts.find((f) => f.id === focusId) ?? fonts.find((f) => selected.has(f.id)) ?? fonts[0] ?? null
 
@@ -1035,11 +1049,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           <button
             className="mr-2 rounded-md text-xs whitespace-nowrap text-attention outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             title={`${plural(hidden, "selected font is", "selected fonts are")} hidden by the filter, and the commands change ${hidden === 1 ? "it" : "them"} too: click to show every font`}
-            onClick={() => {
-              setFilter("")
-              setOnlyChanged(false)
-              setOnlyProblems(false)
-            }}
+            onClick={clearFilters}
           >
             {hidden} not shown
           </button>
@@ -1079,6 +1089,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file, family, style or format" className="pl-8" />
         </div>
+        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
         <ToggleSwitch className="ml-2" checked={grouped} onCheckedChange={setGrouped}>
           Group by family
         </ToggleSwitch>
@@ -1184,7 +1195,15 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
 
           {fonts.length === 0 && (
             <div className="sticky left-0 w-fit px-4 py-6 text-muted-foreground">
-              {!folder.fonts.length ? "No fonts in this folder." : onlyProblems && !problems.size ? "No font with problems." : !onlyChanged ? "No font matches the filter." : filter.trim() ? "No changed font matches the filter." : "No changed fonts: nothing waits for Write."}
+              {!folder.fonts.length ? "No fonts in this folder." : onlyProblems && !problems.size ? "No font with problems." : !onlyChanged ? "No font matches the filter." : filter.trim() || kinds.size || axes ? "No changed font matches the filter." : "No changed fonts: nothing waits for Write."}
+              {folder.fonts.length > 0 && (filter.trim() || kinds.size > 0 || axes || onlyChanged || onlyProblems) && (
+                <>
+                  {" "}
+                  <button className="text-accent-text hover:underline" onClick={clearFilters}>
+                    Show every font
+                  </button>
+                </>
+              )}
             </div>
           )}
           {fonts.map((f, i) => {
@@ -1360,11 +1379,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             onReset={reset}
             onShow={(id) => {
               // The font may be hidden by the filter: show it.
-              if (!fonts.some((f) => f.id === id)) {
-                setFilter("")
-                setOnlyChanged(false)
-                setOnlyProblems(false)
-              }
+              if (!fonts.some((f) => f.id === id)) clearFilters()
               setFocusId(id)
               requestAnimationFrame(() => list.current?.querySelector(`[data-font="${id}"]`)?.scrollIntoView({ block: "nearest" }))
             }}
@@ -1660,6 +1675,79 @@ const isChanged = (row: InfoRow | undefined, key: string) => !!row?.after && row
 const afterOf = (row: InfoRow | undefined, key: string) => (row ? (row.after ? row.after[key] : row.values[key]) : null)
 const fieldPath = (c: InfoColumn | undefined) =>
   c ? (c.key.startsWith("name.") ? `name ${c.field}` : `${c.key.startsWith("os2.") ? "OS/2" : c.key.startsWith("cff.") ? "CFF" : c.key.split(".")[0]}.${c.field}`) : ""
+
+/**
+ * The quick filters by format, next to the filter field: the kinds of file the folder has, each with
+ * its count, and variable or static fonts only. Nothing checked shows every font.
+ */
+function FormatMenu(props: { fonts: FontFile[]; kinds: Set<string>; onKinds: (k: Set<string>) => void; axes: "variable" | "static" | null; onAxes: (a: "variable" | "static" | null) => void }) {
+  const kinds = [...new Set(props.fonts.map(kindOf))].sort()
+  const variable = props.fonts.filter(isVariable).length
+  const active = props.kinds.size + (props.axes ? 1 : 0)
+  // One kind and no mix of variable and static: nothing to choose.
+  if (kinds.length < 2 && (variable === 0 || variable === props.fonts.length)) return null
+  const item = (key: string, label: string, count: number, on: boolean, toggle: () => void) => (
+    <DropdownMenuItem
+      key={key}
+      onSelect={(e) => {
+        e.preventDefault()
+        toggle()
+      }}
+    >
+      <Checkbox checked={on} tabIndex={-1} className="pointer-events-none" />
+      <span className="truncate">{label}</span>
+      <Counter className="ml-auto">{count}</Counter>
+    </DropdownMenuItem>
+  )
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button aria-label={active ? `Format: ${plural(active, "filter")} on` : "Format"} title="Show only the fonts of a format">
+          <FilterIcon /> <span className="max-[1199px]:hidden">Format</span>
+          {active > 0 && <Counter>{active}</Counter>}
+          <TriangleDownIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        {kinds.length > 1 && (
+          <>
+            <DropdownMenuLabel>Kind of file</DropdownMenuLabel>
+            {kinds.map((k) =>
+              item(k, k, props.fonts.filter((f) => kindOf(f) === k).length, props.kinds.has(k), () => {
+                const next = new Set(props.kinds)
+                if (next.has(k)) next.delete(k)
+                else next.add(k)
+                props.onKinds(next)
+              }),
+            )}
+          </>
+        )}
+        {variable > 0 && variable < props.fonts.length && (
+          <>
+            {kinds.length > 1 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel>Axes</DropdownMenuLabel>
+            {item("variable", "Variable", variable, props.axes === "variable", () => props.onAxes(props.axes === "variable" ? null : "variable"))}
+            {item("static", "Static", props.fonts.length - variable, props.axes === "static", () => props.onAxes(props.axes === "static" ? null : "static"))}
+          </>
+        )}
+        {active > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                props.onKinds(new Set())
+                props.onAxes(null)
+              }}
+            >
+              <XIcon />
+              Clear the filters
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 /** The "+" at the end of the header: the fields, by topic, checked when they are columns. */
 function FieldsMenu(props: {
