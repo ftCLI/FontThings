@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SearchIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -258,8 +258,25 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b px-4">
-        <span className="text-muted-foreground">Convert to</span>
+      {/* As in Fonts and Naming: the filters on the left, what the tool does on the right. */}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+        <div className="relative w-72 min-w-28 shrink">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
+        </div>
+        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <ToggleSwitch
+          className="ml-2"
+          checked={onlyConvertible}
+          onCheckedChange={(v) => {
+            setOnlyConvertible(v)
+            localStorage.setItem("fontthings.converter.only", v ? "1" : "0")
+          }}
+        >
+          Only convertible
+        </ToggleSwitch>
+        <div className="flex-1" />
+        <span className="ml-2 shrink-0 text-muted-foreground">Convert to</span>
         <div className="segmented" role="radiogroup" aria-label="Convert to">
           {state.targets.map((t) => (
             <button
@@ -280,18 +297,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
             </button>
           ))}
         </div>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">{target.summary}</span>
-        <Input className="w-48" placeholder="Filter fonts" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
-        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
-        <ToggleSwitch
-          checked={onlyConvertible}
-          onCheckedChange={(v) => {
-            setOnlyConvertible(v)
-            localStorage.setItem("fontthings.converter.only", v ? "1" : "0")
-          }}
-        >
-          Only convertible
-        </ToggleSwitch>
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options of the conversion and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
         </Button>
@@ -637,6 +642,7 @@ function ConverterPanel(props: {
               Reset
             </Button>
           </div>
+          <p className="mb-3 text-xs text-muted-foreground">{target.summary}</p>
           <div className="grid gap-3">
             {target.options.length === 0 && <span className="text-xs text-muted-foreground">None: the fonts stay as they are, only no longer compressed.</span>}
             {target.options.map((o) => (
