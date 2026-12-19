@@ -287,7 +287,7 @@ OS2_GROUPS = (
             _fs("Bold", "bold", 5, "B"),
             replace(_fs("Regular", "regular", 6, "R"), set_only=True, recalc=STYLE_FLAGS),
             _fs("Oblique", "oblique", 9, "O"),
-            replace(_fs("WWS", "wws_consistent", 8, "W"), key="os2.wws"),
+            replace(_fs("WWS consistent", "wws_consistent", 8, "W"), key="os2.wws"),
             replace(_fs("Use typo metrics", "use_typo_metrics", 7, "T"), key="os2.typo-metrics"),
             # Bits 1-4: legacy styles that the applications of today ignore, so not in the
             # table; the Bits panel shows and sets them.

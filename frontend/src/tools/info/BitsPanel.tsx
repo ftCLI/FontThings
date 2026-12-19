@@ -22,7 +22,7 @@ const FS_SELECTION: Bit[] = [
   { bit: 5, name: "Bold", key: "os2.bold" },
   { bit: 6, name: "Regular", key: "os2.regular", why: "" },
   { bit: 7, name: "Use typo metrics", key: "os2.typo-metrics" },
-  { bit: 8, name: "WWS", key: "os2.wws" },
+  { bit: 8, name: "WWS consistent", key: "os2.wws" },
   { bit: 9, name: "Oblique", key: "os2.oblique" },
 ];
 const MAC_STYLE: Bit[] = [

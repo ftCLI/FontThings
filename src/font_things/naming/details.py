@@ -52,7 +52,7 @@ FS_SELECTION = {
     5: "Bold",
     6: "Regular",
     7: "Use typo metrics",
-    8: "WWS",
+    8: "WWS consistent",
     9: "Oblique",
 }
 

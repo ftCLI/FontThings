@@ -95,7 +95,7 @@ const TOPICS: Topic[] = [
       { key: "os2.bold" },
       { key: "os2.regular" },
       { key: "os2.oblique" },
-      { key: "os2.wws", label: "Weight, width, slope only (WWS)" },
+      { key: "os2.wws", label: "WWS consistent" },
       { key: "post.italic-angle" },
       { key: "hhea.rise", label: "Caret slope rise" },
       { key: "hhea.run", label: "Caret slope run" },
