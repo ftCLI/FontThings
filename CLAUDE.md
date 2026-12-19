@@ -177,6 +177,35 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
 
+## Rules every tool follows
+
+What one tool does, the others do the same way: Fonts and Naming follow
+all of these, Fix the ones that apply to it (the ✕, the resizable panel),
+and a new tool follows them too. Naming is also Font Naming Assistant,
+whose CLAUDE.md has the same list.
+
+- A click on a row shows its font in the panel; it doesn't select it. The check box,
+  Ctrl+click and Shift+click (a range) select; in the table the arrows,
+  Home and End move the font shown (with Shift they select), Space
+  selects it, Enter opens the panel, Esc clears the selection.
+- The ✕ that clears the selection is next to "N selected", so it stays
+  in sight when a panel leaves little room for the commands.
+- The commands of the selection that don't fit go in "More", by the
+  width measured (not by fixed breakpoints). Buttons of a toolbar that
+  would not fit keep only their icon, with an `aria-label` and the
+  tooltip.
+- A command on several fonts says how it went (`outcome`: "N of M fonts
+  changed", or "nothing to change"), in a message of 5 s; when it
+  changed something the message offers Undo. A value chosen in one
+  cell gives no message.
+- Every change is one step of Undo and Redo (buttons with a tooltip
+  that says what they take back; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, not
+  while typing in a field). A change that changes nothing is no step.
+  Going back to the start (Revert, Rebuild) is in a "Start over" menu,
+  each with a confirmation.
+- Side panels are resized by dragging their edge (`PanelResizer`,
+  `usePanelWidth` with a key of their own; double click resets).
+
 ## Work that waits
 
 Edits that wait for Write live in memory (`Api._info_edits`): closing the
@@ -201,5 +230,7 @@ ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
 - Python: `uv run ruff format`, `uv run ruff check .`, `uv run mypy src`;
   tests with `uv run pytest`. Frontend: `npm run typecheck` in `frontend`.
 - Don't run `prettier --write` on the whole frontend.
+- An icon inside a menu item needs a `text-` class of its own: the
+  menu colors every svg without one muted (and sizes it 16 px).
 - Change foundrytools-cli only when the change is also useful to the
   command line alone.
