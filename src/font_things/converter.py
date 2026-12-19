@@ -211,7 +211,6 @@ TARGETS: dict[str, Target] = {
                     multiple_of="tolerance",
                     segmented=True,
                     labels={0: "Off"},
-                    experimental=True,
                     only={"mode": ("qu2cu",), "correct_contours": (True,)},
                 ),
                 Option(

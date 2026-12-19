@@ -244,5 +244,5 @@ def test_simplify_levels() -> None:
     simplify = next(o for o in converter.TARGETS["otf"].options if o.name == "simplify")
     data = simplify.json()
     assert data["segmented"] is True and data["labels"] == {"0": "Off"}
-    assert data["multiple_of"] == "tolerance" and data["experimental"] is True
+    assert data["multiple_of"] == "tolerance"
     assert (simplify.min, simplify.max) == (0, 3)
