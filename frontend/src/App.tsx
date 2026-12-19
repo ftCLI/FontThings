@@ -10,6 +10,7 @@ import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot, t
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
+import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
 import { FontsTool } from "@/tools/FontsTool"
 import { NamingTool } from "@/tools/NamingTool"
@@ -165,6 +166,8 @@ export default function App() {
             <div className="min-h-0 flex-1">
               {current.id === "fonts" ? (
                 <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} onChanged={refresh} onShowLog={showLog} />
+              ) : current.id === "converter" ? (
+                <ConverterTool folder={folder} onChanged={refresh} onShowLog={showLog} />
               ) : current.id === "fix" ? (
                 <FixTool folder={folder} onChanged={refresh} onError={showError} />
               ) : current.id === "naming" ? (
@@ -402,21 +405,35 @@ const LEVEL_CLASS: Record<LogEntry["level"], string> = {
 
 /** What the tools did, newest last, under the open tool. */
 function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => void }) {
+  // While it is open the log is read every second: a conversion or a fix writes it font by font,
+  // and the rest of the page is read again only when the job ends. What the page read last wins
+  // until the next reading (Clear, for one, shows at once).
+  const [live, setLive] = useState<LogEntry[] | null>(null)
+  useEffect(() => {
+    setLive(null)
+  }, [props.log])
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      api.log().then(setLive, () => undefined)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const log = live ?? props.log
   // Keep the newest entry in view. Scroll the list itself: scrollIntoView would also scroll the
   // page, and it returns a promise in recent Chromium (WebView2), which an effect must not return.
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight
-  }, [props.log.length])
+  }, [log.length])
   return (
     // Primer's box: a grey header with the title in semibold and the X as in dialogs, then the
     // lines in 12 px monospace.
     <section className="flex h-[200px] shrink-0 flex-col border-t" aria-label="Log">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-muted pr-1 pl-4">
         <h2 className="font-semibold">Log</h2>
-        <Counter>{props.log.length}</Counter>
+        <Counter>{log.length}</Counter>
         <div className="flex-1" />
-        <Button variant="invisible" onClick={props.onClear} disabled={!props.log.length}>
+        <Button variant="invisible" onClick={props.onClear} disabled={!log.length}>
           <TrashIcon /> Clear
         </Button>
         <button
@@ -428,8 +445,8 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
         </button>
       </div>
       <div ref={list} className="min-h-0 flex-1 overflow-auto px-4 py-2 font-mono text-xs leading-5 select-text">
-        {props.log.length === 0 && <div className="font-sans text-muted-foreground">Nothing yet.</div>}
-        {props.log.map((e, i) => (
+        {log.length === 0 && <div className="font-sans text-muted-foreground">Nothing yet.</div>}
+        {log.map((e, i) => (
           <div key={i} className={cn("flex gap-3", LEVEL_CLASS[e.level])}>
             <span className="shrink-0 text-muted-foreground">{e.time}</span>
             <span className="break-all">{e.text}</span>

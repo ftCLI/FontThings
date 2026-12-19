@@ -38,10 +38,10 @@ export const SECTIONS: Section[] = [
       {
         id: "converter",
         title: "Converter",
-        summary: "TTF, OTF, variable, web",
+        summary: "TTF and OTF",
         icon: ArrowSwitchIcon,
-        commands: ["converter ttf2otf", "converter otf2ttf", "converter var2static", "converter ft2wf", "converter wf2ft", "converter ttc2sfnt"],
-        ready: false,
+        commands: ["converter ttf2otf", "converter otf2ttf"],
+        ready: true,
       },
     ],
   },

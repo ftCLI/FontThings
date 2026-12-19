@@ -18,7 +18,7 @@ from typing import Any, Literal
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
 
-from font_things import __version__, cff_names, info, name_records, problems
+from font_things import __version__, cff_names, converter, info, name_records, problems
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.info import FontEdits
@@ -112,6 +112,13 @@ class Api:
         # Undo and Redo: for each step, what it was (for the tooltip) and the edits before it.
         self._info_undo: list[tuple[Json, dict[int, FontEdits]]] = []
         self._info_redo: list[tuple[Json, dict[int, FontEdits]]] = []
+        # Converter tool: the options of each conversion, the running job and the report of the
+        # last one.
+        self._convert_options: dict[str, Json] = {
+            t: converter.bind_options(t, {}) for t in converter.TARGETS
+        }
+        self._convert_job: Job | None = None
+        self._convert_report: Json | None = None
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -190,6 +197,7 @@ class Api:
                 and self._info_job.kind == "write"
             )
             or (self._naming is not None and self._naming.progress()["progress"] is not None)
+            or self._converting()
         )
         return {"fonts": sum(1 for e in self._info_edits.values() if e), "writing": writing}
 
@@ -222,7 +230,9 @@ class Api:
         with self._lock:
             self._quit_confirmed = True
             close = self._close_window
-            jobs = [job for job in (self._fix_job, self._info_job) if job is not None]
+            jobs = [
+                job for job in (self._fix_job, self._info_job, self._convert_job) if job is not None
+            ]
             naming = self._naming
         deadline = time.monotonic() + QUIT_WAIT
         for job in jobs:
@@ -305,6 +315,7 @@ class Api:
             if self._fix_job is not None and not self._fix_job.finished:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             self._check_info_idle()
+            self._check_convert_idle()
             unknown = set(fixes) - set(self._fix_params)
             if unknown or not fixes:
                 raise ValueError(f"Unknown or no fixes: {', '.join(sorted(unknown))}")
@@ -319,7 +330,12 @@ class Api:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
                 report = apply_fixes(entry.path, fixes, params, options, stamp)
-                return {"id": font_id, "file": entry.file, **report}
+                result = {"id": font_id, "file": entry.file, **report}
+                # In the log at once, font by font, not at the end.
+                with self._lock:
+                    if self._workspace is ws:
+                        self._log_fixed(result)
+                return result
 
             def done(job: Job) -> None:
                 self._fix_applied(job, folder, overwrite=not output_dir)
@@ -327,7 +343,14 @@ class Api:
             self._fix_report = None
             names = ", ".join(f.removeprefix("fix.") for f in fixes)
             self._add_log("info", f"Fix {names} on {len(fonts)} font(s)")
-            self._fix_job = Job("apply", fonts, work, done).start()
+            self._fix_job = Job("apply", fonts, work, done, name=_file_of).start()
+            return self._fix_state()
+
+    def fix_pause(self, paused: bool = True) -> Json:
+        """Pause the running check or fix after the font it is working on, or resume it."""
+        with self._lock:
+            if self._fix_job is not None:
+                self._fix_job.pause(paused)
             return self._fix_state()
 
     def fix_cancel(self) -> Json:
@@ -368,7 +391,13 @@ class Api:
                 else:
                     self._fix_unchecked = set()
 
-        self._fix_job = Job("check", fonts, work, done).start()
+        self._fix_job = Job("check", fonts, work, done, name=_file_of).start()
+
+    def _log_fixed(self, r: Json) -> None:
+        if r["status"] == "saved":
+            self._add_log("info", f"Saved {r['out_file']}")
+        elif r["status"] == "failed":
+            self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
 
     def _fix_applied(self, job: Job, folder: Path, overwrite: bool) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
@@ -383,10 +412,6 @@ class Api:
                 "cancelled": job.cancelled,
                 "fonts": job.results,
             }
-            for r in saved:
-                self._add_log("info", f"Saved {r['out_file']}")
-            for r in failed:
-                self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
             summary = f"Fix done: {len(saved)} saved, {len(failed)} failed"
             self._add_log("error" if failed else "info", summary)
             ws = self._workspace
@@ -430,6 +455,10 @@ class Api:
         self._fix_stale = False
         self._fix_unchecked = set()
         self._fix_report = None
+        if self._convert_job is not None:
+            self._convert_job.cancel()
+        self._convert_job = None
+        self._convert_report = None
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
@@ -453,6 +482,196 @@ class Api:
             "job": job.progress() if job is not None else None,
             "report": self._fix_report,
         }
+
+    # Converter -------------------------------------------------------------------------------
+
+    def convert_state(self) -> Json:
+        """The conversions and their options, the running conversion and the last report."""
+        with self._lock:
+            return self._convert_state()
+
+    def convert_set_option(self, target_id: str, name: str, value: Any) -> Json:
+        """Set an option of a conversion; ``ValueError`` with the reason for a wrong value."""
+        with self._lock:
+            options = self._convert_options[converter.target(target_id).id]
+            self._convert_options[target_id] = converter.bind_options(
+                target_id, options | {name: value}
+            )
+            return self._convert_state()
+
+    def convert_reset_options(self, target_id: str) -> Json:
+        """The options of a conversion back to the defaults of ftcli."""
+        with self._lock:
+            self._convert_options[converter.target(target_id).id] = converter.bind_options(
+                target_id, {}
+            )
+            return self._convert_state()
+
+    def convert_plan(
+        self, target_id: str, output_dir: str | None = None, overwrite: bool = True
+    ) -> Json:
+        """
+        For each font of the folder, by id: why it can't be converted to the target, or the file
+        it becomes (``out_file``, and whether that file is there already). Nothing is read.
+        """
+        with self._lock:
+            ws = self._require()
+            fonts = list(enumerate(ws.fonts))
+        out = Path(output_dir).expanduser().resolve() if output_dir else None
+        return {str(i): converter.plan_font(entry, target_id, out, overwrite) for i, entry in fonts}
+
+    def convert_run(
+        self,
+        target_id: str,
+        font_ids: list[int],
+        output_dir: str | None = None,
+        overwrite: bool = True,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """
+        Convert the fonts, in a thread, one at a time: each new file goes next to its font, or in
+        ``output_dir`` (keeping the subfolders). The originals are never changed. A file that is
+        there already is overwritten, or with ``overwrite`` off the new one gets a number. The new
+        fonts that land in the open folder are added to it.
+        """
+        with self._lock:
+            ws = self._require()
+            if self._converting():
+                raise RuntimeError("Wait for the running conversion to finish.")
+            if self._unsaved()["writing"]:
+                raise RuntimeError("Wait for the fonts to be written.")
+            converter.target(target_id)
+            ids = sorted({i for i in font_ids if 0 <= i < len(ws.fonts)})
+            fonts = [
+                (i, ws.fonts[i])
+                for i in ids
+                if converter.not_applicable(ws.fonts[i], target_id) is None
+            ]
+            if not fonts:
+                raise ValueError("None of these fonts can be converted to that format.")
+            options = dict(self._convert_options[target_id])
+            out = Path(output_dir).expanduser().resolve() if output_dir else None
+
+            def work(item: tuple[int, FontFile]) -> Json:
+                font_id, entry = item
+                result = converter.convert_font(
+                    entry, target_id, options, out, overwrite, reorder_tables, stamp
+                )
+                report = {"id": font_id, "file": entry.file, **result}
+                # In the log at once, font by font, not at the end.
+                with self._lock:
+                    if self._workspace is ws:
+                        self._log_converted(report)
+                return report
+
+            def done(job: Job) -> None:
+                self._converted(job, ws, target_id)
+
+            title = converter.TARGETS[target_id].title
+            self._convert_report = None
+            self._add_log("info", f"Convert {len(fonts)} font(s) to {title}")
+            self._convert_job = Job("convert", fonts, work, done, name=_file_of).start()
+            return self._convert_state()
+
+    def convert_pause(self, paused: bool = True) -> Json:
+        """Pause the running conversion after the font it is working on, or resume it."""
+        with self._lock:
+            if self._convert_job is not None:
+                self._convert_job.pause(paused)
+            return self._convert_state()
+
+    def convert_cancel(self) -> Json:
+        """Stop the running conversion after the font it is working on."""
+        with self._lock:
+            if self._convert_job is not None:
+                self._convert_job.cancel()
+            return self._convert_state()
+
+    def _converting(self) -> bool:
+        return self._convert_job is not None and not self._convert_job.finished
+
+    def _check_convert_idle(self) -> None:
+        if self._converting():
+            raise RuntimeError("Wait for the running conversion to finish.")
+
+    def _convert_state(self) -> Json:
+        job = self._convert_job
+        return {
+            "targets": [t.json() for t in converter.TARGETS.values()],
+            "options": self._convert_options,
+            "flags": {t: converter.changed_flags(t, o) for t, o in self._convert_options.items()},
+            "job": job.progress() if job is not None else None,
+            "report": self._convert_report,
+        }
+
+    def _log_converted(self, r: Json) -> None:
+        if r["status"] == "converted":
+            self._add_log("info", f"Converted {r['file']} to {r['out_file']}")
+            for m in r["messages"]:
+                if m.startswith("Warning: "):
+                    self._add_log("warning", f"{r['file']}: {m.removeprefix('Warning: ')}")
+        elif r["status"] == "failed":
+            self._add_log("error", f"Not converted {r['file']}: {'; '.join(r['messages'][-1:])}")
+
+    def _converted(self, job: Job, ws: Workspace, target_id: str) -> None:
+        """
+        The report of a conversion, in the log too; then the new fonts that are in the open
+        folder are read and added to it, and a font written over is read again.
+        """
+        converted = [r for r in job.results if r["status"] == "converted"]
+        failed = [r for r in job.results if r["status"] == "failed"]
+        with self._lock:
+            if job is not self._convert_job:
+                return
+            self._convert_report = {
+                "target": target_id,
+                "converted": len(converted),
+                "failed": len(failed),
+                "total": len(job.items),
+                "cancelled": job.cancelled,
+                "fonts": job.results,
+            }
+            stopped = " (stopped)" if job.cancelled else ""
+            summary = f"Conversion done{stopped}: {len(converted)} of {len(job.items)} converted"
+            self._add_log("error" if failed else "info", summary)
+            if self._workspace is not ws:
+                return
+            folder, recursive = ws.folder, ws.recursive
+        # The new files that the folder lists, as opening it again would.
+        paths = [Path(r["out_file"]) for r in converted]
+        inside = [p for p in paths if p.parent == folder or (recursive and folder in p.parents)]
+        entries: dict[Path, FontFile] = {}
+        unreadable: list[str] = []
+        for path in inside:
+            try:
+                entries[path] = read_font_file(path, folder)
+            except (TTLibError, OSError, AssertionError, KeyError) as e:
+                unreadable.append(f"Can't read {path.relative_to(folder).as_posix()}: {e}")
+        with self._lock:
+            if self._convert_job is not job or self._workspace is not ws:
+                return
+            for text in unreadable:
+                self._add_log("error", text)
+            by_path = {f.path: i for i, f in enumerate(ws.fonts)}
+            replaced: list[int] = []
+            added: list[int] = []
+            for path, entry in entries.items():
+                if path in by_path:
+                    ws.fonts[by_path[path]] = entry
+                    replaced.append(by_path[path])
+                    self._info_changed(by_path[path])
+                else:
+                    ws.fonts.append(entry)
+                    added.append(len(ws.fonts) - 1)
+            if replaced or added:
+                self._fix_fonts_changed(replaced + added)
+            if replaced and self._naming is not None:
+                self._naming.fonts_changed()
+            if added and self._naming is not None:
+                self._naming.fonts_added([ws.fonts[i].path for i in added])
+            if added:
+                self._add_log("info", f"Added to the folder: {len(added)} new font(s)")
 
     # Naming ----------------------------------------------------------------------------------
 
@@ -497,6 +716,7 @@ class Api:
             if self._fix_job is not None and not self._fix_job.finished:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             self._check_info_idle()
+            self._check_convert_idle()
         result = naming.write(output_dir, ids, reorder_tables, stamp)
         report = result["report"]
         saved = [f for f in report["fonts"] if f["status"] == "saved"]
@@ -1076,6 +1296,7 @@ class Api:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             if self._naming is not None and self._naming.progress()["progress"] is not None:
                 raise RuntimeError("Wait for the names to be written.")
+            self._check_convert_idle()
             fonts: list[tuple[int, FontFile, FontEdits]] = []
             skipped: list[int] = []
             for i, e in sorted(self._info_edits.items()):
@@ -1239,6 +1460,11 @@ class Api:
 
     # Log -------------------------------------------------------------------------------------
 
+    def log(self) -> list[Json]:
+        """The log alone: the page reads it while a job runs, so that it grows font by font."""
+        with self._lock:
+            return list(self._log)
+
     def clear_log(self) -> Json:
         with self._lock:
             self._log.clear()
@@ -1308,6 +1534,12 @@ class Api:
             {"time": datetime.now().strftime("%H:%M:%S"), "level": level, "text": text}
         )
         del self._log[:-LOG_LIMIT]
+
+
+def _file_of(item: tuple[Any, ...]) -> str:
+    """How the progress of a job names its item, ``(font_id, entry, ...)``: the font's file."""
+    entry: FontFile = item[1]
+    return Path(entry.file).name
 
 
 def _stamp(path: Path) -> Stamp:
