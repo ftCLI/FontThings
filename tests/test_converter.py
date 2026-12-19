@@ -346,3 +346,20 @@ def test_api_convert_to_web_with_css(fonts_folder: Path) -> None:
     assert api.convert_state()["problems"]["web"]
     with pytest.raises(ValueError, match="WOFF2, WOFF"):
         api.convert_run("web", [0])
+
+
+def test_otf_to_ttf_without_correcting_contours(
+    fonts_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps: list[str] = []
+    monkeypatch.setattr(jobs, "step", steps.append)
+    ws = open_workspace(fonts_folder)
+    otf = next(e for e in ws.fonts if e.file == "SourceSans3-Regular.otf")
+    on = converter.bind_options("ttf", {})
+    assert converter.convert_font(otf, "ttf", on, tmp_path / "on")["status"] == "converted"
+    assert "Correcting contours…" in steps
+    steps.clear()
+    off = converter.bind_options("ttf", {"correct_contours": False})
+    assert converter.changed_flags("ttf", off) == ["--no-correct-contours"]
+    assert converter.convert_font(otf, "ttf", off, tmp_path / "off")["status"] == "converted"
+    assert "Correcting contours…" not in steps

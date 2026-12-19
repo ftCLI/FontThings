@@ -297,6 +297,14 @@ TARGETS: dict[str, Target] = {
                     steps=UPM_STEPS,
                 ),
                 Option(
+                    "correct_contours",
+                    "Correct contours",
+                    "bool",
+                    True,
+                    "--no-correct-contours",
+                    "Remove overlaps and tiny contours and correct the direction, with pathops.",
+                ),
+                Option(
                     "autohint",
                     "Autohint",
                     "bool",
@@ -741,6 +749,7 @@ def _convert(
                 tolerance=options["tolerance"],
                 target_upm=options["target_upm"],
                 autohint=options["autohint"],
+                correct_contours=options["correct_contours"],
                 on_log=on_log,
             )
         jobs.step("Saving…")
