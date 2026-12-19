@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
-import { Badge } from "@/components/ui/badge"
+import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SearchIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
@@ -108,6 +108,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
 
   // What each font becomes: again when the conversion, the output or the fonts change.
   const fontsKey = folder.fonts.map((f) => f.file).join("\n")
+  // The options name the files too (the formats of the web, the names obfuscated).
+  const optionsKey = JSON.stringify(state?.options[targetId] ?? null)
   useEffect(() => {
     if (!target || running) return
     let live = true
@@ -118,7 +120,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     return () => {
       live = false
     }
-  }, [target, outputDir, output.overwrite, fontsKey, running])
+  }, [target, outputDir, output.overwrite, fontsKey, optionsKey, running])
 
   // While a conversion runs, ask for its progress; when it ends, say how it went.
   useEffect(() => {
@@ -170,10 +172,15 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   // Only the fonts that can be converted to the target can be selected: the others, after a change of target, drop out.
   const selectedIds = [...selected].filter((id) => convertible(id) && folder.fonts.some((f) => f.id === id))
   const chosen = (selectedIds.length ? selectedIds : fonts.map((f) => f.id)).filter(convertible)
-  const taken = chosen.filter((id) => {
-    const p = plan[String(id)]
-    return p?.status === "ok" && p.exists
-  })
+  // The files there already that the conversion replaces: the CSS file of a folder once.
+  const taken = [
+    ...new Set(
+      chosen.flatMap((id) => {
+        const p = plan[String(id)]
+        return p?.status === "ok" ? p.taken : []
+      }),
+    ),
+  ]
 
   const select = (ids: number[], on: boolean) => {
     const next = new Set(selectedIds)
@@ -241,6 +248,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     call(() => api.convertRun(target.id, ids, outputDir, output.overwrite, save.reorderTables, save.stamp))
   }
   const start = () => (taken.length && output.overwrite ? setConfirm(chosen) : run(chosen))
+  const problem = target ? state?.problems[target.id] : null
 
   if (!state || !target) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the conversions…"}</div>
   const selectable = fonts.filter((f) => convertible(f.id))
@@ -250,8 +258,9 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b px-4">
-        <span className="text-muted-foreground">Convert to</span>
+      {/* The conversion first; then, on the left as in Fonts and Naming, the filters. */}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+        <span className="shrink-0 text-muted-foreground">Convert to</span>
         <div className="segmented" role="radiogroup" aria-label="Convert to">
           {state.targets.map((t) => (
             <button
@@ -272,10 +281,14 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
             </button>
           ))}
         </div>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">{target.summary}</span>
-        <Input className="w-48" placeholder="Filter fonts" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
+        <div className="mx-2 h-5 w-px shrink-0 bg-border" />
+        <div className="relative w-72 min-w-28 shrink">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
+        </div>
         <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
         <ToggleSwitch
+          className="ml-2"
           checked={onlyConvertible}
           onCheckedChange={(v) => {
             setOnlyConvertible(v)
@@ -284,6 +297,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
         >
           Only convertible
         </ToggleSwitch>
+        <div className="flex-1" />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options of the conversion and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
         </Button>
@@ -331,7 +345,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                   <Button variant="invisible" size="sm" className="mr-1 shrink-0 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
                     <XIcon />
                   </Button>
-                  <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length} onClick={start}>
+                  <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length || Boolean(problem)} onClick={start}>
                     <ArrowSwitchIcon /> {convertLabel}
                   </Button>
                 </div>
@@ -423,11 +437,16 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                 <span className="flex min-w-0 items-center gap-1.5 px-3">
                   {!p ? null : p.status === "ok" ? (
                     <>
-                      <span className="truncate" title={p.out_file}>
+                      <span className="truncate" title={p.out_files.join("\n")}>
                         {relative(p.out_file, folder.path)}
                       </span>
+                      {p.out_files.length > 1 && (
+                        <Counter title={p.out_files.map((f) => relative(f, folder.path)).join("\n")} aria-label={`${p.out_files.length - 1} more`}>
+                          +{p.out_files.length - 1}
+                        </Counter>
+                      )}
                       {p.exists && (
-                        <span className="grid shrink-0 place-items-center text-attention" role="img" aria-label="Replaces a file" title="A file with this name is there already: the conversion replaces it">
+                        <span className="grid shrink-0 place-items-center text-attention" role="img" aria-label="Replaces a file" title={p.out_files.length > 1 ? "Some files with these names are there already: the conversion replaces them" : "A file with this name is there already: the conversion replaces it"}>
                           <AlertIcon />
                         </span>
                       )}
@@ -468,7 +487,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           {outputDir ? ` · into ${outputDir}` : " · next to the originals"}
         </span>
         <div className="flex-1" />
-        <Button variant="primary" disabled={running || !chosen.length || (output.elsewhere && !outputDir)} onClick={start}>
+        <Button variant="primary" disabled={running || !chosen.length || Boolean(problem) || (output.elsewhere && !outputDir)} onClick={start}>
           <ArrowSwitchIcon /> {convertLabel}
         </Button>
       </footer>
@@ -509,7 +528,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           <DialogBody>
             <DialogMessage>
               {taken.length === 1 ? "A file that the conversion writes is there already" : `${taken.length} files that the conversion writes are there already`}
-              : {taken.slice(0, 3).map((id) => baseName((plan[String(id)] as { out_file: string }).out_file)).join(", ")}
+              : {taken.slice(0, 3).map(baseName).join(", ")}
               {taken.length > 3 ? "…" : ""}. They are replaced by the converted fonts. To keep them, choose “Add a number to the name” in Output.
             </DialogMessage>
           </DialogBody>
@@ -580,10 +599,20 @@ function ConverterPanel(props: {
               {font.format} · {font.family} {font.style}
             </p>
             {plan?.status === "ok" ? (
-              <p className="mt-2 flex items-start gap-1.5 select-text">
-                <ArrowRightIcon className="mt-0.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 break-all">{relative(plan.out_file, props.folder.path)}</span>
-              </p>
+              <>
+                {plan.out_files.map((f) => (
+                  <p key={f} className="mt-2 flex items-start gap-1.5 select-text">
+                    <ArrowRightIcon className="mt-0.5 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 break-all">{relative(f, props.folder.path)}</span>
+                  </p>
+                ))}
+                {plan.css_file && (
+                  <p className="mt-2 flex items-start gap-1.5 text-muted-foreground select-text" title="With CSS file: written once for all the web fonts of the folder">
+                    <ArrowRightIcon className="mt-0.5 shrink-0" />
+                    <span className="min-w-0 break-all">{relative(plan.css_file, props.folder.path)}, with the other fonts of its folder</span>
+                  </p>
+                )}
+              </>
             ) : (
               plan && (
                 <p className="mt-2 flex items-center gap-1.5 text-muted-foreground">
@@ -614,7 +643,9 @@ function ConverterPanel(props: {
               Reset
             </Button>
           </div>
+          <p className="mb-3 text-xs text-muted-foreground">{target.summary}</p>
           <div className="grid gap-3">
+            {target.options.length === 0 && <span className="text-xs text-muted-foreground">None: the fonts stay as they are, only no longer compressed.</span>}
             {target.options.map((o) => (
               <OptionField
                 key={o.name}
@@ -626,6 +657,7 @@ function ConverterPanel(props: {
                 onChange={(v) => props.onOption(o.name, v)}
               />
             ))}
+            {state.problems[target.id] && <span className="text-xs text-destructive">{state.problems[target.id]}</span>}
           </div>
         </section>
 
@@ -724,6 +756,11 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
           <span className={cn(props.disabled && "text-muted-foreground")}>{o.label}</span>
           {why}
           <span className="block text-xs text-muted-foreground">{o.help}</span>
+          {o.attention && props.value === true && (
+            <span className="mt-1 flex gap-1.5 text-xs text-attention">
+              <AlertIcon className="mt-px size-3 shrink-0" /> {o.attention}
+            </span>
+          )}
         </span>
       </label>
     )
@@ -749,13 +786,14 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
     </>
   )
   if (o.segmented) {
-    const values = Array.from({ length: (o.max ?? 0) - (o.min ?? 0) + 1 }, (_, i) => (o.min ?? 0) + i)
+    // A few whole numbers, or the choices of a "choice".
+    const values: (number | string)[] = o.type === "choice" ? Object.keys(o.choices) : Array.from({ length: (o.max ?? 0) - (o.min ?? 0) + 1 }, (_, i) => (o.min ?? 0) + i)
     return (
       <div className="grid gap-1" title={o.flag}>
         {title}
         <div className="segmented w-fit" role="radiogroup" aria-label={o.label}>
           {values.map((v) => {
-            const label = o.labels[String(v)] ?? String(v)
+            const label = o.type === "choice" ? o.choices[String(v)] : (o.labels[String(v)] ?? String(v))
             return (
               <button key={v} role="radio" aria-checked={props.value === v} data-on={props.value === v} disabled={props.disabled} onClick={() => props.value !== v && props.onChange(v)}>
                 <span>

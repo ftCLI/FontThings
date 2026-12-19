@@ -249,16 +249,21 @@ export type ConvertOption = {
   segmented: boolean
   labels: Record<string, string>
   experimental: boolean
+  /** What to know when the option is on, said as a warning. */
+  attention: string
 }
 export type ConvertTarget = { id: string; title: string; command: string; summary: string; options: ConvertOption[] }
-export type ConvertPlan = { status: "ok"; out_file: string; exists: boolean } | { status: "n/a"; reason: string }
-export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string }
-export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[] }
+/** What a font becomes: its files (two for the web in both formats), those there already (`taken`, the CSS file too), the CSS file written with them. */
+export type ConvertPlan = { status: "ok"; out_file: string; out_files: string[]; exists: boolean; taken: string[]; css_file: string } | { status: "n/a"; reason: string }
+export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[] }
+export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[]; css_files: string[] }
 export type ConvertState = {
   targets: ConvertTarget[]
   options: Record<string, Record<string, unknown>>
   /** The ftcli options that the options set differ from the defaults with. */
   flags: Record<string, string[]>
+  /** Why the options of a target, together, can't convert anything ("Choose WOFF2, WOFF or both"). */
+  problems: Record<string, string | null>
   job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: ConvertReport | null
 }

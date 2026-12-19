@@ -5,6 +5,7 @@ A tool reads the fonts it needs again from their files; the workspace keeps only
 window shows about each font, never an open :class:`~foundrytools_cli.lib.core.font.Font`.
 """
 
+import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,6 +40,9 @@ class FontFile:
     upm: int = 0
     #: "ttfautohint", "TrueType", "PostScript" or "" for an unhinted font.
     hinting: str = ""
+    #: The name the files of a web font get when its names are obfuscated (see
+    #: :func:`obfuscated_name`).
+    obfuscated: str = ""
 
     @property
     def format(self) -> str:
@@ -86,6 +90,21 @@ def hinting_of(font: Font) -> str:
     return "ttfautohint" if "ttfautohint" in font.t_name.get_debug_name(5) else "TrueType"
 
 
+def obfuscated_name(font: Font) -> str:
+    """
+    The PostScript name that :meth:`Font.obfuscate_names` gives the font, which names the files of
+    ``ftcli converter ft2wf --obfuscate-names``: hashes of the family and PostScript names.
+    """
+    table = font.ttfont["name"]
+    family = str(table.getBestFamilyName() or "")
+    original_ps = str(table.getDebugName(6) or family)
+
+    def digest(value: str, length: int) -> str:
+        return hashlib.sha256(value.encode("utf-8")).hexdigest()[:length]
+
+    return f"f{digest(family, 10)}-{digest(original_ps, 8)}"
+
+
 def read_font_file(path: Path, folder: Path) -> FontFile:
     """What the window shows about one font. Raises ``TTLibError`` or ``OSError``."""
     font = Font(path, lazy=True)
@@ -104,6 +123,7 @@ def read_font_file(path: Path, folder: Path) -> FontFile:
             glyphs=font.ttfont["maxp"].numGlyphs,
             upm=font.t_head.units_per_em,
             hinting=hinting_of(font),
+            obfuscated=obfuscated_name(font),
         )
     finally:
         font.close()

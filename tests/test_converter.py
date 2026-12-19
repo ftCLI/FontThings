@@ -9,7 +9,7 @@ from foundrytools_cli.lib.core.font import Font
 
 from font_things import converter, jobs
 from font_things.api import Api
-from font_things.workspace import open_workspace
+from font_things.workspace import open_workspace, read_font_file
 
 FIXTURES = Path(__file__).parent / "fixtures" / "fonts"
 
@@ -25,7 +25,7 @@ def _wait(api: Api) -> dict:
 
 
 def test_targets_and_options() -> None:
-    assert list(converter.TARGETS) == ["otf", "ttf"]
+    assert list(converter.TARGETS) == ["otf", "ttf", "web", "desktop"]
     otf = converter.bind_options("otf", {})
     assert otf == {
         "mode": "qu2cu",
@@ -166,8 +166,8 @@ def test_api_convert_adds_the_new_fonts(fonts_folder: Path) -> None:
     api = Api()
     api.open(str(fonts_folder))
     state = api.convert_state()
-    assert [t["id"] for t in state["targets"]] == ["otf", "ttf"]
-    assert state["flags"] == {"otf": [], "ttf": []}
+    assert [t["id"] for t in state["targets"]] == ["otf", "ttf", "web", "desktop"]
+    assert state["flags"] == {"otf": [], "ttf": [], "web": [], "desktop": ["-f woff2"]}
     state = api.convert_set_option("ttf", "tolerance", 0.5)
     assert state["options"]["ttf"]["tolerance"] == 0.5 and state["flags"]["ttf"] == [
         "--tolerance 0.5"
@@ -286,3 +286,97 @@ def test_convert_font_says_its_steps(
     converter.convert_font(bold, "otf", converter.bind_options("otf", {}), tmp_path)
     assert steps[0] == "Converting to OTF…" and steps[-1] == "Saving…"
     assert "Subroutinizing…" in steps
+
+
+def test_web_and_desktop_files(fonts_folder: Path, tmp_path: Path) -> None:
+    ws = open_workspace(fonts_folder)
+    bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
+    regular = next(e for e in ws.fonts if e.file == "SourceSans3-Regular.otf")
+    web = converter.bind_options("web", {})
+    assert converter.not_applicable(bold, "desktop") == "Already a desktop font"
+    plan = converter.plan_font(bold, "web", None, True, web)
+    assert [Path(f).name for f in plan["out_files"]] == [
+        "IBMPlexSans-Bold.ttf.woff2",
+        "IBMPlexSans-Bold.ttf.woff",
+    ]
+    assert plan["taken"] == [] and plan["css_file"] == ""
+    only = converter.bind_options("web", {"woff": False, "css_kit": True})
+    plan = converter.plan_font(regular, "web", None, True, only)
+    assert [Path(f).name for f in plan["out_files"]] == ["SourceSans3-Regular.otf.woff2"]
+    assert Path(plan["css_file"]).name == "fonts.css"
+    assert converter.changed_flags("web", only) == ["-f woff2", "--css-kit"]
+    assert converter.problem("web", converter.bind_options("web", {"woff2": False, "woff": False}))
+
+    # As the lib names them, the obfuscated ones too.
+    out = tmp_path / "web"
+    hidden = converter.bind_options("web", {"obfuscate_names": True})
+    entries: list = []
+    result = converter.convert_font(bold, "web", hidden, out, web_entries=entries)
+    assert result["status"] == "converted", result
+    planned = converter.plan_font(bold, "web", out, True, hidden)["out_files"]
+    assert result["out_files"] == planned and len(entries) == 2
+    assert Path(planned[0]).name.startswith(bold.obfuscated)
+    css = converter.write_css(entries, True)
+    assert css == [out / "fonts.css"] and "@font-face" in css[0].read_text()
+
+    # Back to the desktop: font.ttf.woff2 becomes font.ttf, not font.ttf.ttf.
+    result = converter.convert_font(bold, "web", web, out)
+    woff2 = read_font_file(Path(result["out_files"][0]), out)
+    assert converter.not_applicable(woff2, "web") == "Already a web font"
+    back = tmp_path / "back"
+    plan = converter.plan_font(woff2, "desktop", back, True)
+    assert Path(plan["out_file"]).name == "IBMPlexSans-Bold.ttf"
+    result = converter.convert_font(woff2, "desktop", {}, back)
+    assert result["status"] == "converted" and result["out_files"] == [plan["out_file"]]
+    assert TTFont(plan["out_file"]).flavor is None
+
+
+def test_api_convert_to_web_with_css(fonts_folder: Path) -> None:
+    api = Api()
+    api.open(str(fonts_folder))
+    api.convert_set_option("web", "css_kit", True)
+    api.convert_set_option("web", "woff", False)
+    api.convert_run("web", [0, 1, 2])
+    report = _wait(api)["report"]
+    assert report["converted"] == 3 and report["css_files"] == [str(fonts_folder / "fonts.css")]
+    files = [f["file"] for f in api.snapshot()["folder"]["fonts"]]
+    assert "IBMPlexSans-Bold.ttf.woff2" in files and len(files) == 6
+    assert f"CSS saved to {fonts_folder / 'fonts.css'}" in [e["text"] for e in api.log()]
+    api.convert_set_option("web", "woff2", False)
+    assert api.convert_state()["problems"]["web"]
+    with pytest.raises(ValueError, match="WOFF2, WOFF"):
+        api.convert_run("web", [0])
+
+
+def test_otf_to_ttf_without_correcting_contours(
+    fonts_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps: list[str] = []
+    monkeypatch.setattr(jobs, "step", steps.append)
+    ws = open_workspace(fonts_folder)
+    otf = next(e for e in ws.fonts if e.file == "SourceSans3-Regular.otf")
+    on = converter.bind_options("ttf", {})
+    assert converter.convert_font(otf, "ttf", on, tmp_path / "on")["status"] == "converted"
+    assert "Correcting contours…" in steps
+    steps.clear()
+    off = converter.bind_options("ttf", {"correct_contours": False})
+    assert converter.changed_flags("ttf", off) == ["--no-correct-contours"]
+    assert converter.convert_font(otf, "ttf", off, tmp_path / "off")["status"] == "converted"
+    assert "Correcting contours…" not in steps
+
+
+def test_desktop_from_one_kind_of_web_font(fonts_folder: Path, tmp_path: Path) -> None:
+    ws = open_workspace(fonts_folder)
+    bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
+    web = converter.bind_options("web", {})
+    files = converter.convert_font(bold, "web", web, tmp_path)["out_files"]
+    woff2, woff = (read_font_file(Path(f), tmp_path) for f in files)
+    from_woff2 = converter.bind_options("desktop", {})
+    from_woff = converter.bind_options("desktop", {"source": "woff"})
+    assert converter.not_applicable(woff2, "desktop", from_woff2) is None
+    assert converter.not_applicable(woff, "desktop", from_woff2) == (
+        "A WOFF font: choose WOFF in From"
+    )
+    assert converter.not_applicable(woff, "desktop", from_woff) is None
+    assert converter.changed_flags("desktop", from_woff) == ["-f woff"]
+    assert converter.plan_font(woff, "desktop", None, True, from_woff2)["status"] == "n/a"
