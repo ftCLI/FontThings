@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { ChevronDownIcon, DeviceDesktopIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
 import { Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { AppIcon } from "@/components/app-icon"
-import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot } from "@/lib/api"
+import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot, type Unsaved } from "@/lib/api"
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
@@ -54,11 +55,33 @@ export default function App() {
       .finally(() => setLoading(false))
   }, [run])
 
-  /** Opens a folder; with a tool, that tool is shown once the folder is open. */
-  const open = async (recursive: boolean, then?: ToolId) => {
-    const s = await run(() => api.pickFolder(recursive))
-    if (s?.folder && then) setTool(then)
+  // What leaves the open folder (closing it, opening another one, closing the window) asks first
+  // when work would be lost: the edits that wait for Write, or a write that runs.
+  const [leaving, setLeaving] = useState<(Unsaved & { how: Leave; go: () => void | Promise<unknown> }) | null>(null)
+  const leave = async (how: Leave, go: () => void | Promise<unknown>) => {
+    // If it can't be told, go on: the question must not be in the way.
+    const u = await api.unsaved().catch(() => null)
+    if (u && (u.fonts || u.writing)) setLeaving({ ...u, how, go })
+    else void go()
   }
+  useEffect(() => {
+    // The window was asked to close while work would be lost: it stays open, and this asks.
+    const ask = () => {
+      api.quitAsked().then(
+        (u) => (u.fonts || u.writing ? setLeaving({ ...u, how: "quit", go: api.quit }) : void api.quit()),
+        () => {},
+      )
+    }
+    window.addEventListener("fontthings:quit", ask)
+    return () => window.removeEventListener("fontthings:quit", ask)
+  }, [])
+
+  /** Opens a folder; with a tool, that tool is shown once the folder is open. */
+  const open = (recursive: boolean, then?: ToolId) =>
+    leave("open", async () => {
+      const s = await run(() => api.pickFolder(recursive))
+      if (s?.folder && then) setTool(then)
+    })
   const openPath = (path: string, recursive: boolean) => run(() => api.open(path, recursive))
   // For the tools: the folder changed (fonts written), or something failed.
   const refresh = useCallback(() => {
@@ -93,7 +116,7 @@ export default function App() {
               <span className="truncate">{folder.name}</span>
               <span className="shrink-0 text-muted-foreground tabular-nums">· {countFonts(folder.fonts.length)}</span>
             </span>
-            <Button disabled={busy} onClick={() => run(api.close)} title="Close this folder and go back to the start screen">
+            <Button disabled={busy} onClick={() => leave("close", () => run(api.close))} title="Close this folder and go back to the start screen">
               <XIcon /> Close folder
             </Button>
           </>
@@ -154,7 +177,76 @@ export default function App() {
           </main>
         </div>
       )}
+      <LeaveDialog leaving={leaving} onClose={() => setLeaving(null)} />
     </div>
+  )
+}
+
+/** How the open folder is left. */
+type Leave = "close" | "open" | "quit"
+const LEAVE: Record<Leave, { title: string; go: string; drop: string }> = {
+  close: { title: "Close the folder", go: "Close the folder", drop: "Close and drop them" },
+  open: { title: "Open another folder", go: "Open another folder", drop: "Open another and drop them" },
+  quit: { title: "Quit FontThings", go: "Quit", drop: "Quit and drop them" },
+}
+
+/** Asked before the folder is left with edits that wait for Write, or while fonts are written. */
+function LeaveDialog(props: { leaving: (Unsaved & { how: Leave; go: () => void | Promise<unknown> }) | null; onClose: () => void }) {
+  // Quitting waits for the font that is being written: until then the dialog stays, and says so.
+  const [going, setGoing] = useState(false)
+  // The last question stays while the dialog closes, so that its text doesn't go first.
+  const last = useRef(props.leaving)
+  if (props.leaving) last.current = props.leaving
+  const l = last.current
+  if (!l) return null
+  const words = LEAVE[l.how]
+  return (
+    <Dialog open={!!props.leaving} onOpenChange={(o) => !o && !going && props.onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {words.title}
+            {l.fonts ? " and drop the changes?" : " while fonts are written?"}
+          </DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <DialogMessage>
+            {l.fonts > 0 && (
+              <>
+                The changes of {countFonts(l.fonts)} wait for Write in Fonts: {l.how === "open" ? "opening another folder" : l.how === "quit" ? "quitting" : "closing the folder"} drops them. The fonts are not touched.
+              </>
+            )}
+            {l.fonts > 0 && l.writing && " "}
+            {l.writing && "Fonts are being written now: the writing stops after the font it is on, and the fonts not yet written stay as they are."}
+          </DialogMessage>
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button disabled={going}>Cancel</Button>
+          </DialogClose>
+          <Button
+            variant="danger"
+            disabled={going}
+            onClick={() => {
+              // Only quitting takes a while (the font being written): the rest goes on at once.
+              if (l.how !== "quit") {
+                props.onClose()
+                return void l.go()
+              }
+              setGoing(true)
+              Promise.resolve(l.go())
+                .catch(() => {})
+                .finally(() => {
+                  setGoing(false)
+                  props.onClose()
+                })
+            }}
+          >
+            {going && l.writing ? "Finishing the font…" : l.fonts ? words.drop : words.go}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

@@ -162,3 +162,46 @@ def test_fix_results_cleared_on_open(fonts_folder: Path) -> None:
     api.close()
     assert api.fix_state()["job"] is None
     assert api.pick_output_folder() is None
+
+
+def test_the_edits_that_wait_are_told_before_the_folder_goes(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    assert api.unsaved() == {"fonts": 0, "writing": False}
+    api.info_edit("OS/2", [0, 1], "os2.weight", 300)
+    assert api.unsaved() == {"fonts": 2, "writing": False}
+    api.info_reset("OS/2", [0])
+    assert api.unsaved()["fonts"] == 1
+    api.close()
+    assert api.unsaved() == {"fonts": 0, "writing": False}
+
+
+def test_the_window_closes_at_once_only_when_nothing_is_lost(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    assert api._may_close_window() is True
+    api.info_edit("OS/2", [0], "os2.weight", 300)
+    # The page is asked, and says that it shows its question: closing again asks again.
+    assert api._may_close_window() is False
+    assert api.quit_asked() == {"fonts": 1, "writing": False}
+    assert api._may_close_window() is False
+    # A page that doesn't answer can't keep the window open.
+    assert api._may_close_window() is True
+
+    closed: list[bool] = []
+    api._close_window = lambda: closed.append(api._may_close_window())
+    api.quit_asked()
+    api.quit()
+    assert closed == [True]
+
+
+def test_quitting_lets_the_font_being_written_finish(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    api.info_edit("OS/2", [0, 1, 2], "os2.weight", 300)
+    api.info_write("OS/2")
+    closed: list[bool] = []
+    # When the window closes, no font is in the middle of being written.
+    api._close_window = lambda: closed.append(api.unsaved()["writing"])
+    api.quit()
+    assert closed == [False]

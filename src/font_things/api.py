@@ -8,6 +8,7 @@ The page keeps no state of the folder: after each change it gets a new :meth:`Ap
 
 import copy
 import threading
+import time
 from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
@@ -32,6 +33,8 @@ Stamp = tuple[int, int]
 
 #: The entries the log keeps; the oldest go first.
 LOG_LIMIT = 500
+#: How long, in seconds, closing the window waits for the font that is being written.
+QUIT_WAIT = 30.0
 
 #: What the page of the Naming tool can call on :class:`~font_things.naming.api.NamingApi`.
 NAMING_METHODS = frozenset(
@@ -69,6 +72,11 @@ class Api:
         self._initial = folder
         self._recursive = recursive
         self._folder_dialog = folder_dialog
+        # The window: how to close it, set by the app. Closing waits for an answer when work
+        # would be lost (see :meth:`_may_close_window`).
+        self._close_window: Callable[[], None] | None = None
+        self._quit_asked = False
+        self._quit_confirmed = False
         self._workspace: Workspace | None = None
         self._log: list[Json] = []
         self._lock = threading.Lock()
@@ -136,6 +144,74 @@ class Api:
             self._reset_tools()
             self._workspace = None
             return self._snapshot()
+
+    def unsaved(self) -> Json:
+        """
+        What closing the folder loses or stops: ``fonts``, how many have edits that wait for
+        Write in the Fonts tool, and ``writing``, whether fonts are being written now. (Naming
+        saves its project as it goes, and a check only reads.)
+        """
+        with self._lock:
+            return self._unsaved()
+
+    def _unsaved(self) -> Json:
+        writing = (
+            (
+                self._fix_job is not None
+                and not self._fix_job.finished
+                and self._fix_job.kind == "apply"
+            )
+            or (
+                self._info_job is not None
+                and not self._info_job.finished
+                and self._info_job.kind == "write"
+            )
+            or (self._naming is not None and self._naming.progress()["progress"] is not None)
+        )
+        return {"fonts": sum(1 for e in self._info_edits.values() if e), "writing": writing}
+
+    # Window ----------------------------------------------------------------------------------
+
+    def _may_close_window(self) -> bool:
+        """
+        For the window's closing event: whether it can close now. ``False`` when work would be
+        lost: the page is then asked to show its question, and answers with :meth:`quit_asked`.
+        A page that never answered doesn't keep the window open: the next try closes it.
+        """
+        with self._lock:
+            if self._quit_confirmed or self._quit_asked:
+                return True
+            unsaved = self._unsaved()
+            self._quit_asked = bool(unsaved["fonts"] or unsaved["writing"])
+            return not self._quit_asked
+
+    def quit_asked(self) -> Json:
+        """The page shows its question about closing the window: what would be lost."""
+        with self._lock:
+            self._quit_asked = False
+            return self._unsaved()
+
+    def quit(self) -> None:
+        """
+        Close the window, whatever waits: the user said so. A font that is being written is
+        finished first (the app would end in the middle of it); the others are left as they are.
+        """
+        with self._lock:
+            self._quit_confirmed = True
+            close = self._close_window
+            jobs = [job for job in (self._fix_job, self._info_job) if job is not None]
+            naming = self._naming
+        deadline = time.monotonic() + QUIT_WAIT
+        for job in jobs:
+            job.cancel()
+            job.wait(max(0.0, deadline - time.monotonic()))
+        # Naming writes in its own call, which can't be stopped: it is given the time left.
+        while naming is not None and naming.progress()["progress"] is not None:
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+        if close is not None:
+            close()
 
     # Fonts -----------------------------------------------------------------------------------
 

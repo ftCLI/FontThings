@@ -94,6 +94,14 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   Typographic family); the others change with the Names commands.
 - A command stays only in the fonts it changes: no edits that do nothing.
 
+## Work that waits
+
+Edits that wait for Write live in memory (`Api._info_edits`): closing the
+folder, opening another one or closing the window drops them. Each of the
+three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
+window, the closing event in `__main__.py` keeps it open and the page
+asks). A new tool that keeps edits in memory adds them to `Api._unsaved`.
+
 ## Same UI as Font Naming Assistant
 
 The Naming tool and the shared components are also in
