@@ -106,7 +106,7 @@ def test_records_are_set_added_and_deleted_and_written_once(fonts_folder: Path) 
 
 def test_undo_takes_back_the_last_command_from_all_its_fonts(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
-    assert app.info_state("name")["undo"] is False
+    assert app.info_state("name")["undo"] is None
     app.info_command("name", [SOURCE_IT], "name.set-name", {"name_id": 19, "name_string": "One"})
     app.info_command("name", [], "name.find-replace", {"old_string": "Sans", "new_string": "Sauce"})
     app.info_command(
@@ -115,15 +115,22 @@ def test_undo_takes_back_the_last_command_from_all_its_fonts(fonts_folder: Path)
     assert _records(app.info_state("name", SOURCE_IT))[(19, "Windows")]["after"] == "Two"
 
     state = app.info_undo("name")
-    assert state["undo"] is True
+    assert state["undo"] == {"kind": "command", "title": "Replace “Sans” with “Sauce”", "fonts": 3}
+    assert state["redo"] == {"kind": "command", "title": "Name ID 19: “Two”", "fonts": 2}
     assert _records(app.info_state("name", SOURCE_IT))[(19, "Windows")]["after"] == "One"
     assert (19, "Windows") not in _records(app.info_state("name", SOURCE_REGULAR))
     app.info_undo("name")
     app.info_undo("name")
-    assert app.info_state("name")["undo"] is False
+    assert app.info_state("name")["undo"] is None
     assert app.info_state("name")["edited"] == 0
-    with pytest.raises(ValueError, match="No command"):
+    with pytest.raises(ValueError, match="Nothing to undo"):
         app.info_undo("name")
+    # Redo makes the three commands again, in their order.
+    for _ in range(3):
+        app.info_redo("name")
+    assert _records(app.info_state("name", SOURCE_IT))[(19, "Windows")]["after"] == "Two"
+    with pytest.raises(ValueError, match="Nothing to redo"):
+        app.info_redo("name")
 
 
 def test_the_options_are_checked_by_the_command(fonts_folder: Path) -> None:
@@ -154,8 +161,8 @@ def test_a_command_stays_only_in_the_fonts_it_changes(fonts_folder: Path) -> Non
     app = _open(fonts_folder)
     state = app.info_command("name", [], "name.strip-names")
     assert state["outcome"] == {"changed": 0, "total": 3}
-    assert (state["edited"], state["pending"], state["undo"]) == (0, 0, False)
-    with pytest.raises(ValueError, match="No command"):
+    assert (state["edited"], state["pending"], state["undo"]) == (0, 0, None)
+    with pytest.raises(ValueError, match="Nothing to undo"):
         app.info_undo("name")
 
     # Two of three fonts have the string: the third one keeps no edit.
@@ -163,7 +170,12 @@ def test_a_command_stays_only_in_the_fonts_it_changes(fonts_folder: Path) -> Non
         "name", [], "name.find-replace", {"old_string": "Source", "new_string": "Sauce"}
     )
     assert state["outcome"] == {"changed": 2, "total": 3}
-    assert (state["edited"], state["pending"], state["undo"]) == (2, 2, True)
+    assert (state["edited"], state["pending"]) == (2, 2)
+    assert state["undo"] == {
+        "kind": "command",
+        "title": "Replace “Source” with “Sauce”",
+        "fonts": 2,
+    }
     assert app.info_undo("name")["pending"] == 0
 
 
@@ -191,7 +203,8 @@ def test_commands_that_change_nothing_are_not_counted_or_written(fonts_folder: P
     state = _write(app)
     assert state["job"]["total"] == 1
     assert (state["report"]["saved"], state["report"]["unchanged"]) == (1, 1)
-    assert (state["edited"], state["pending"], state["undo"]) == (0, 0, False)
+    # What is written can't be taken back.
+    assert (state["edited"], state["pending"], state["undo"]) == (0, 0, None)
     assert (fonts_folder / "SourceSans3-It.otf").stat().st_mtime_ns == italic
     assert TTFont(fonts_folder / "SourceSans3-Regular.otf")["name"].getDebugName(19) == "Sauce"
 

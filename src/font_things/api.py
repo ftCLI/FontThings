@@ -33,6 +33,8 @@ Stamp = tuple[int, int]
 
 #: The entries the log keeps; the oldest go first.
 LOG_LIMIT = 500
+#: How many steps Undo keeps.
+UNDO_LIMIT = 100
 #: How long, in seconds, closing the window waits for the font that is being written.
 QUIT_WAIT = 30.0
 
@@ -100,8 +102,12 @@ class Api:
         self._info_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         self._info_job: Job | None = None
         self._info_report: Json | None = None
-        # The number of the last name command, for Undo.
+        # The number of the last name command: each command of a font has the number of the
+        # action that gave it (one for all its fonts).
         self._info_action = 0
+        # Undo and Redo: for each step, what it was (for the tooltip) and the edits before it.
+        self._info_undo: list[tuple[Json, dict[int, FontEdits]]] = []
+        self._info_redo: list[tuple[Json, dict[int, FontEdits]]] = []
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -398,6 +404,7 @@ class Api:
         self._info_now = {}
         self._info_after = {}
         self._info_report = None
+        self._info_undo, self._info_redo = [], []
         if self._fix_job is not None:
             self._fix_job.cancel()
         self._fix_job = None
@@ -534,6 +541,8 @@ class Api:
             # are read still shows as running, so its results are never missed.
             job = self._info_job.progress() if self._info_job is not None else None
             report = self._info_report
+            undo = self._info_undo[-1][0] if self._info_undo else None
+            redo = self._info_redo[-1][0] if self._info_redo else None
         # Read outside the lock: the other tools are not kept waiting.
         rows: list[Json] = []
         read_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
@@ -588,7 +597,9 @@ class Api:
             "focus": focus if records else None,
             "records": focused,
             "menus": info.menus_json(tab),
-            "undo": any(e.commands for e in edits.values()),
+            # What Undo and Redo would do (for their tooltips), or ``None``.
+            "undo": undo,
+            "redo": redo,
             # The fonts that writing changes, and those with edits (for Reset): commands that
             # change nothing count only in ``pending``.
             "edited": sum(1 for row in rows if row["modified"]),
@@ -619,10 +630,12 @@ class Api:
         with self._lock:
             if self._workspace is not ws:
                 raise RuntimeError("The folder changed: try again.")
+            before = copy.deepcopy(self._info_edits)
             for i, _ in fonts:
                 edits = self._info_edits.setdefault(i, FontEdits())
                 info.set_value(edits, column, value, now[i])
                 self._info_changed(i)
+            self._info_step({"kind": "set", "key": key, "fonts": len(fonts)}, before)
         return self.info_state(tab)
 
     def info_recalc(
@@ -691,6 +704,7 @@ class Api:
                 if not ids:
                     raise ValueError("No font with CFF names: only static .otf fonts have them.")
             before = {i: self._info_values(i, op_tab) for i in ids}
+            edits_before = copy.deepcopy(self._info_edits)
             self._info_action += 1
             action = self._info_action
             for i in ids:
@@ -707,6 +721,10 @@ class Api:
                     queue = self._info_edits[i].commands
                     queue[:] = [c for c in queue if c[0] != action]
                     self._info_changed(i)
+            title = info.command_title(op_id, options)
+            self._info_step(
+                {"kind": "command", "title": title, "fonts": len(ids) - len(idle)}, edits_before
+            )
         outcome = {"changed": len(ids) - len(idle), "total": len(ids)}
         return {**self.info_state(tab), "outcome": outcome}
 
@@ -721,16 +739,51 @@ class Api:
         with self._lock:
             self._require()
             self._check_info_idle()
-            found = False
+            before = copy.deepcopy(self._info_edits)
+            found = 0
             for i in font_ids:
                 edits = self._info_edits.get(i)
                 if edits is not None and info.reset_value(edits, column):
-                    found = True
+                    found += 1
                     self._info_changed(i)
             if not found:
                 raise ValueError(
                     f"{column.name} changes because of another edit: take that one back."
                 )
+            self._info_step({"kind": "back", "key": key, "fonts": found}, before)
+        return self.info_state(tab)
+
+    def info_changes(self) -> list[Json]:
+        """
+        The edits that wait for Write, one line for each with the fonts that have it: the values
+        set by hand (``set``), the recalculations (``recalc``) and the name and CFF commands
+        (``command``), in the order they are written. :meth:`info_drop_change` takes one back.
+        """
+        with self._lock:
+            self._require()
+            return info.changes(self._info_edits)
+
+    def info_drop_change(self, tab: str, change: str, font_ids: list[int] | None = None) -> Json:
+        """
+        Take back one of the edits that wait (the ``id`` of a line of :meth:`info_changes`) from
+        the fonts, or from all the fonts that have it. The other edits stay.
+        """
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            line = next((c for c in info.changes(self._info_edits) if c["id"] == change), None)
+            if line is None:
+                raise ValueError("This change is no longer there.")
+            before = copy.deepcopy(self._info_edits)
+            ids = [i for i in line["fonts"] if font_ids is None or i in font_ids]
+            for i in ids:
+                info.drop_change(self._info_edits[i], change)
+                self._info_changed(i)
+            what: Json = {"kind": "drop", "change": line["kind"], "title": line["title"]}
+            if "key" in line:
+                what["key"] = line["key"]
+            what["fonts"] = len(ids)
+            self._info_step(what, before)
         return self.info_state(tab)
 
     def _info_values(self, font_id: int, tab: str) -> Json | None:
@@ -768,27 +821,58 @@ class Api:
         return {str(k): v for k, v in sorted(found.items())}
 
     def info_undo(self, tab: str) -> Json:
-        """Take back the last name or CFF command, from all the fonts it was given to."""
+        """Take back the last edit, whatever it was: a value, a recalculation, a command, Reset."""
+        return self._info_travel(tab, self._info_undo, self._info_redo, "Nothing to undo.")
+
+    def info_redo(self, tab: str) -> Json:
+        """Make again the edit that Undo took back."""
+        return self._info_travel(tab, self._info_redo, self._info_undo, "Nothing to redo.")
+
+    def _info_travel(
+        self,
+        tab: str,
+        source: list[tuple[Json, dict[int, FontEdits]]],
+        target: list[tuple[Json, dict[int, FontEdits]]],
+        nothing: str,
+    ) -> Json:
         with self._lock:
             self._require()
             self._check_info_idle()
-            last = max((n[0] for e in self._info_edits.values() for n in e.commands), default=None)
-            if last is None:
-                raise ValueError("No command to undo.")
-            for i, edits in list(self._info_edits.items()):
-                if any(n[0] == last for n in edits.commands):
-                    edits.commands = [n for n in edits.commands if n[0] != last]
+            if not source:
+                raise ValueError(nothing)
+            what, edits = source.pop()
+            target.append((what, copy.deepcopy(self._info_edits)))
+            for i in set(self._info_edits) | set(edits):
+                if self._info_edits.get(i) != edits.get(i):
+                    if i in edits:
+                        self._info_edits[i] = edits[i]
+                    else:
+                        del self._info_edits[i]
                     self._info_changed(i)
         return self.info_state(tab)
+
+    def _info_step(self, what: Json, before: dict[int, FontEdits]) -> None:
+        """
+        An edit was made (``what``; the lock is held): Undo goes back to the edits ``before``
+        it. An edit that left everything as it was is not a step.
+        """
+        if before == self._info_edits:
+            return
+        self._info_undo.append((what, before))
+        del self._info_undo[:-UNDO_LIMIT]
+        self._info_redo.clear()
 
     def info_reset(self, tab: str, font_ids: list[int] | None = None) -> Json:
         """Drop the edits of the fonts (all of them when ``font_ids`` is empty)."""
         with self._lock:
             self._require()
             self._check_info_idle()
-            for i in list(font_ids or self._info_edits):
-                self._info_edits.pop(i, None)
+            before = copy.deepcopy(self._info_edits)
+            ids = [i for i in (font_ids or list(self._info_edits)) if i in self._info_edits]
+            for i in ids:
+                del self._info_edits[i]
                 self._info_changed(i)
+            self._info_step({"kind": "reset", "fonts": len(ids)}, before)
         return self.info_state(tab)
 
     def info_write(
@@ -881,6 +965,7 @@ class Api:
             if job is not self._info_job or self._workspace is not ws or job.cancelled:
                 return
             changed = 0
+            before = copy.deepcopy(self._info_edits)
             for r in job.results:
                 if "error" in r:
                     self._add_log("warning", f"Not recalculated in {r['file']}: {r['error']}")
@@ -898,6 +983,7 @@ class Api:
                     changed += 1
                 self._info_changed(r["id"])
             title = info.RECALCS[op_id].title
+            self._info_step({"kind": "recalc", "title": title, "fonts": changed}, before)
             if options:
                 flags = {p["name"]: p["flag"] for p in info.recalc_json(op_id)["params"]}
                 title += " (" + " ".join(f"{flags[k]} {v}" for k, v in options.items()) + ")"
@@ -939,10 +1025,11 @@ class Api:
             ws = self._workspace
             if not overwrite or ws is None or ws.folder != folder:
                 return
-            # Written (or nothing to write): the edits are done.
+            # Written (or nothing to write): the edits are done, and Undo can't go back to them.
             for font_id in [r["id"] for r in saved] + unchanged:
                 self._info_edits.pop(font_id, None)
                 self._info_changed(font_id)
+            self._info_undo, self._info_redo = [], []
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
             # Read again even if the time and size of the file look the same (a write within the
             # tick of the file clock that keeps the size).
