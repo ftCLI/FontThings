@@ -612,11 +612,11 @@ function ConverterPanel(props: {
         <section className="mt-5 border-t pt-4">
           <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Output</h3>
           <div className="grid gap-2.5">
-            <label className="flex items-center gap-2.5">
+            <label className={cn("flex items-center gap-2.5", props.running && "text-muted-foreground")}>
               <Radio name="converter-where" checked={!output.elsewhere} disabled={props.running} onChange={() => props.setOutput({ elsewhere: false })} />
               Next to the original fonts
             </label>
-            <label className="flex items-center gap-2.5">
+            <label className={cn("flex items-center gap-2.5", props.running && "text-muted-foreground")}>
               <Radio
                 name="converter-where"
                 checked={output.elsewhere}
@@ -636,15 +636,15 @@ function ConverterPanel(props: {
             </div>
             {output.elsewhere && !output.folder.trim() && <span className="ml-6.5 text-xs text-destructive">Choose a folder to convert into</span>}
             <div className="mt-1 text-xs font-semibold text-muted-foreground">When a file with the same name is there</div>
-            <label className="flex items-center gap-2.5">
+            <label className={cn("flex items-center gap-2.5", props.running && "text-muted-foreground")}>
               <Radio name="converter-taken" checked={output.overwrite} disabled={props.running} onChange={() => props.setOutput({ overwrite: true })} />
               Replace it
             </label>
-            <label className="flex items-center gap-2.5">
+            <label className={cn("flex items-center gap-2.5", props.running && "text-muted-foreground")}>
               <Radio name="converter-taken" checked={!output.overwrite} disabled={props.running} onChange={() => props.setOutput({ overwrite: false })} />
               Add a number to the name
             </label>
-            <SaveChoicesFields className="mt-1 border-t pt-3" value={props.save} onChange={props.setSave} />
+            <SaveChoicesFields className="mt-1 border-t pt-3" value={props.save} disabled={props.running} onChange={props.setSave} />
           </div>
         </section>
 
