@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import {
   columnFilteringFeature,
@@ -66,6 +66,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -328,6 +331,29 @@ export function NamingTool(props: {
   }
   const ranged = useRef(false)
   const list = useRef<HTMLElement>(null)
+  // The commands of the selection that fit in the visible width of the table; the others go in
+  // "More", as in Fonts. `fit` starts from all of them and drops one while the last overflows.
+  const commandsBar = useRef<HTMLDivElement>(null)
+  const [listWidth, setListWidth] = useState(0)
+  const [fit, setFit] = useState(Infinity)
+  useEffect(() => {
+    const el = list.current
+    if (!el) return
+    const seen = new ResizeObserver(([entry]) => setListWidth(entry.contentRect.width))
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [page, snap === null])
+  const commandsKey = `${listWidth} ${selected.size} ${JSON.stringify(snap?.rows.filter((r) => selected.has(r.id)))}`
+  useLayoutEffect(() => {
+    setFit(Infinity)
+  }, [commandsKey])
+  useLayoutEffect(() => {
+    const bar = commandsBar.current
+    const last = bar?.lastElementChild
+    if (!bar || !last || !list.current || fit <= 0) return
+    const right = list.current.getBoundingClientRect().left + list.current.clientWidth
+    if (last.getBoundingClientRect().right > right - 8) setFit((f) => Math.min(f, bar.childElementCount) - 1)
+  })
   /** The font shown in Details: the one clicked, or the first one selected. */
   const shownId = focusId !== null && visible.some((r) => r.id === focusId) ? focusId : (selectedIds[0] ?? null)
   const move = (step: number, extend: boolean) => {
@@ -539,51 +565,108 @@ export function NamingTool(props: {
     )
   }
 
-  /** The commands for the selected rows, shown in the table header. */
+  /** The commands for the selected rows, shown in the table header: each in the row, and as it goes in "More". */
+  const commands: { key: string; bar: React.ReactNode; more: React.ReactNode }[] = [
+    {
+      key: "family",
+      bar: (
+        <Button variant="invisible" className="shrink-0" onClick={() => setFamilyIds(selectedIds)}>
+          Family…
+        </Button>
+      ),
+      more: <DropdownMenuItem onSelect={() => setFamilyIds(selectedIds)}>Family…</DropdownMenuItem>,
+    },
+    ...fields.map((f) => {
+      const items = (
+        <ChoiceItems
+          Item={DropdownMenuItem}
+          choices={snap.choices[f.id]}
+          current={new Set(selectedRows.map((r) => String(r[f.id])))}
+          onPick={(v) => edit(selectedIds, f.id, f.id === "width" || f.id === "weight" ? Number(v) : v)}
+        />
+      )
+      return {
+        key: f.id,
+        bar: (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="invisible" className={cn("shrink-0", !common(f.id) && "text-muted-foreground")}>
+                {common(f.id) ?? f.title} <ChevronDownIcon className="text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">{items}</DropdownMenuContent>
+          </DropdownMenu>
+        ),
+        more: (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>{f.title}</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
+          </DropdownMenuSub>
+        ),
+      }
+    }),
+    (() => {
+      const items = snap.choices.recalc.map(([v, l]) => (
+        <DropdownMenuItem key={v} onSelect={() => recalc(selectedIds, Number(v))}>
+          From {fromLabel(l)}
+        </DropdownMenuItem>
+      ))
+      return {
+        key: "recalc",
+        bar: (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="invisible" className="shrink-0">
+                Recalculate <ChevronDownIcon className="text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">{items}</DropdownMenuContent>
+          </DropdownMenu>
+        ),
+        more: (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>Recalculate</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
+          </DropdownMenuSub>
+        ),
+      }
+    })(),
+    {
+      key: "write",
+      bar: (
+        <Button variant="invisible" className="shrink-0" onClick={() => setChecked(selectedIds, selSkipped)}>
+          {selSkipped ? "Write again" : "Don't write"}
+        </Button>
+      ),
+      more: <DropdownMenuItem onSelect={() => setChecked(selectedIds, selSkipped)}>{selSkipped ? "Write again" : "Don't write"}</DropdownMenuItem>,
+    },
+  ]
+  // The count and the X are the first two children of the bar.
+  const shown = Math.max(0, Math.min(commands.length, fit - 2))
   const selectionCommands = (
     <>
       <span className="font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
       {/* Next to the count, so that it stays in sight when Details leaves little room for the commands. */}
-      <Button variant="invisible" size="sm" className="mr-1 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
+      <Button variant="invisible" size="sm" className="mr-1 shrink-0 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
         <XIcon />
       </Button>
-      <Button variant="invisible" onClick={() => setFamilyIds(selectedIds)}>
-        Family…
-      </Button>
-      {fields.map((f) => (
-        <DropdownMenu key={f.id}>
+      {commands.slice(0, shown).map((c) => (
+        <Fragment key={c.key}>{c.bar}</Fragment>
+      ))}
+      {shown < commands.length && (
+        <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="invisible" className={cn(!common(f.id) && "text-muted-foreground")}>
-              {common(f.id) ?? f.title} <ChevronDownIcon className="text-muted-foreground" />
+            <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
+              More <ChevronDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <ChoiceItems
-              Item={DropdownMenuItem}
-              choices={snap.choices[f.id]}
-              current={new Set(selectedRows.map((r) => String(r[f.id])))}
-              onPick={(v) => edit(selectedIds, f.id, f.id === "width" || f.id === "weight" ? Number(v) : v)}
-            />
+          <DropdownMenuContent align="start" className="w-56">
+            {commands.slice(shown).map((c) => (
+              <Fragment key={c.key}>{c.more}</Fragment>
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
-      ))}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="invisible">
-            Recalculate <ChevronDownIcon className="text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {snap.choices.recalc.map(([v, l]) => (
-            <DropdownMenuItem key={v} onSelect={() => recalc(selectedIds, Number(v))}>
-              From {fromLabel(l)}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button variant="invisible" onClick={() => setChecked(selectedIds, selSkipped)}>
-        {selSkipped ? "Write again" : "Don't write"}
-      </Button>
+      )}
     </>
   )
   return (
@@ -742,7 +825,7 @@ export function NamingTool(props: {
                       {/* With rows selected, their commands take the place of the column titles, as in
                           GitHub's issue list. */}
                       {selectedIds.length > 0 ? (
-                        <div className="col-[2/-1] flex min-w-0 items-center gap-1 pr-2 font-normal text-foreground">
+                        <div ref={commandsBar} className="col-[2/-1] flex min-w-0 items-center gap-1 pr-2 font-normal text-foreground">
                           {selectionCommands}
                         </div>
                       ) : (
