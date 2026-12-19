@@ -192,6 +192,27 @@ const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
   help: "",
   recalc: null,
 }))
+/** Why a main name can't be this string, or null: said under the field while it is typed, and before it is sent. */
+const nameProblem = (nameId: number, value: string): string | null => {
+  if (!value) return nameId === 16 || nameId === 17 ? null : "A font needs this name: it can't be empty"
+  if (nameId !== 6) return null
+  // What a PostScript name can't have: a font with one of these is refused by printers and by some apps.
+  if (value.length > 63) return `63 characters at most: this has ${value.length}`
+  if (!/^[\x21-\x7e]+$/.test(value)) return "No spaces and no accents: only letters, digits and marks"
+  if (/[[\](){}<>/%]/.test(value)) return "It can't have [ ] ( ) { } < > / or %"
+  return null
+}
+/** The name whose rules a typed value follows: a main name, or the name of CFF, which is a PostScript name too. */
+const ruleOf = (key: string) => (key === "cff.font-name" ? 6 : nameIdOf(key))
+/** The check of a typed value that its column doesn't have (the numbers have their limits): the rules of the names. */
+const checkOf = (key: string) => {
+  const id = ruleOf(key)
+  return id === null ? undefined : (text: string) => nameProblem(id, text)
+}
+/** What a typed value can be, when it has rules the column doesn't say. */
+const hintOf = (key: string) => (ruleOf(key) === 6 ? "Letters, digits and marks, without spaces or accents, 63 at most" : undefined)
+/** The values that are typed (the others are a click: a flag, a menu): a wrong one is said in its field. */
+const typedKind = (c: InfoColumn) => c.kind === "int" || c.kind === "float" || c.kind === "text" || c.kind === "string"
 /** With several fonts, only the family names are typed for all of them. */
 const sharedName = (key: string) => SHARED_NAMES.includes(nameIdOf(key) ?? -1)
 const NAMES_TOPIC: Topic = { id: "names", title: "Names", fields: MAIN_NAMES.map((id) => ({ key: nameKey(id), label: NAME_LABEL[id] })) }
@@ -545,45 +566,62 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   /**
    * Set a main name: in the records its row says (the platforms the font has), or, for several
    * fonts, in those ftcli chooses. Emptied, a typographic name is deleted; the others are needed.
+   * Says how it went: null, or why the name was refused. `typed`: the field that asked shows the
+   * reason itself; without it, the message of the tool does.
    */
-  const setName = (ids: number[], nameId: number, value: string) => {
-    setEditing(null)
+  const setName = (ids: number[], nameId: number, value: string, typed = false): Promise<string | null> => {
+    if (!typed) setEditing(null)
     learned()
-    if (!value) {
-      if (nameId !== 16 && nameId !== 17) return fail(new Error(`${NAME_LABEL[nameId] ?? `Name ID ${nameId}`}: a font needs this name, it can't be empty.`))
-      return void api
+    const refused = (e: unknown) => {
+      if (!typed) fail(e)
+      return message(e)
+    }
+    const problem = nameProblem(nameId, value)
+    if (problem) {
+      if (!typed) fail(new Error(`${NAME_LABEL[nameId] ?? `Name ID ${nameId}`}. ${problem}.`))
+      return Promise.resolve(problem)
+    }
+    if (!value)
+      return api
         .infoCommand("name", ids, "name.del-names", { name_ids: [nameId] })
         .then(done)
-        .catch(fail)
-    }
-    // What a PostScript name can't have: a font with one of these is refused by printers and by some apps.
-    if (nameId === 6 && !/^[\x21-\x7e]{1,63}$/.test(value)) return fail(new Error(`PostScript name: only unaccented letters, digits and marks, no spaces, 63 characters at most. “${value}” is not written.`))
-    if (nameId === 6 && /[[\](){}<>/%]/.test(value)) return fail(new Error(`PostScript name: it can't have [ ] ( ) { } < > / or %. “${value}” is not written.`))
+        .then(() => null, refused)
     const own = ids.length === 1 ? data?.rows.get(ids[0])?.names?.[nameId]?.set : null
     // A linked style is the name and its flags: Bold, Italic and Regular of OS/2 and head follow it.
     if (nameId === 2 && LINKED_STYLES.includes(value))
-      return void api
+      return api
         .infoStyle("name", ids, value, own ?? null)
         .then((s) => {
           if (s.flags) setToast({ text: `Style “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
           else setToast((t) => (t?.error ? null : t))
           return load()
         })
-        .catch(fail)
-    api
+        .then(() => null, refused)
+    return api
       .infoCommand("name", ids, "name.set-name", { ...(own ?? { name_id: nameId }), name_string: value })
       .then(done)
-      .catch(fail)
+      .then(() => null, refused)
   }
-  const edit = (ids: number[], key: string, value: InfoValue) => {
+  /**
+   * Set a value in the fonts. Says how it went: null, or why the value was refused. `typed`: it
+   * comes from a field, which stays open and shows the reason; a click (a flag, a menu) has no
+   * field, so the message of the tool shows it.
+   */
+  const edit = (ids: number[], key: string, value: InfoValue, typed = false): Promise<string | null> => {
     const nameId = nameIdOf(key)
-    if (nameId !== null) return setName(ids, nameId, String(value ?? ""))
-    setEditing(null)
+    if (nameId !== null) return setName(ids, nameId, String(value ?? ""), typed)
+    if (!typed) setEditing(null)
     learned()
-    api
+    return api
       .infoEdit(tabOf(key), ids, key, value)
       .then(done)
-      .catch(fail)
+      .then(
+        () => null,
+        (e: unknown) => {
+          if (!typed) fail(e)
+          return message(e)
+        },
+      )
   }
   const isRecalc = (op: InfoOp) => !!data?.recalcs.some((r) => r.id === op.id)
   /** Run a command or a recalculation, and say how it went: a command may find nothing to change. */
@@ -1108,8 +1146,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                               disabled={!!locked}
                               editing={editing === `${f.id}:${k}`}
                               onStartEdit={() => setEditing(`${f.id}:${k}`)}
+                              check={checkOf(k)}
+                              hint={hintOf(k)}
                               onCancel={() => setEditing(null)}
-                              onSet={(v) => edit(targets(f.id), k, v)}
+                              onSet={(v) => edit(targets(f.id), k, v, typedKind(c))}
                             />
                           </div>
                         )
@@ -1203,7 +1243,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             onFix={fix}
             onEdit={edit}
             onResetValue={resetValue}
-            onName={(rec, value) => setName(targets(focused.id), rec.name_id, value)}
+            onName={(rec, value, typed) => setName(targets(focused.id), rec.name_id, value, typed)}
             onDeleteName={(rec) => api.infoCommand("name", targets(focused.id), "name.del-names", rec.remove ?? {}).then(done).catch(fail)}
             onClose={() => setPanelOpen(false)}
             onOnlyThis={() => setSelected(new Set())}
@@ -1379,7 +1419,7 @@ function FamilyRow(props: {
   rows: Map<number, InfoRow> | undefined
   /** How many of its fonts have problems. */
   problems: number
-  onEdit: (ids: number[], key: string, value: InfoValue) => void
+  onEdit: (ids: number[], key: string, value: InfoValue, typed?: boolean) => Promise<string | null>
 }) {
   const on = props.ids.filter((id) => props.selected.has(id)).length
   const [editing, setEditing] = useState<string | null>(null)
@@ -1452,11 +1492,10 @@ function FamilyRow(props: {
               column={c}
               value={mixed ? null : distinct[0]}
               className="flex h-full w-full min-w-0 items-center"
+              check={checkOf(c.key)}
+              hint={hintOf(c.key)}
               onCancel={() => setEditing(null)}
-              onSet={(v) => {
-                setEditing(null)
-                props.onEdit(ids, c.key, v)
-              }}
+              onSet={(v) => props.onEdit(ids, c.key, v, true)}
             />
           )
         return (
@@ -1576,9 +1615,9 @@ function FontPanel(props: {
   hint: boolean
   problems: Map<number, InfoProblem[]>
   onFix: (ids: number[], fix: InfoProblem["fixes"][number]) => void
-  onEdit: (ids: number[], key: string, value: InfoValue) => void
+  onEdit: (ids: number[], key: string, value: InfoValue, typed?: boolean) => Promise<string | null>
   onResetValue: (ids: number[], key: string) => void
-  onName: (record: NameRecord, value: string) => void
+  onName: (record: NameRecord, value: string, typed: boolean) => Promise<string | null>
   onDeleteName: (record: NameRecord) => void
   onClose: () => void
   onOnlyThis: () => void
@@ -1797,7 +1836,7 @@ function FontPanel(props: {
                 locked={others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
                 choices={r.name_id === 2 ? LINKED_STYLES : undefined}
                 mark={problemMark(nameKey(r.name_id))}
-                onSet={(v) => props.onName(r, v)}
+                onSet={(v, typed) => props.onName(r, v, typed)}
               />
             ))}
             <button className="mx-4 mt-1 flex items-center gap-1 text-accent-text hover:underline" onClick={() => setAllNames(!allNames)}>
@@ -1867,11 +1906,10 @@ function FontPanel(props: {
                               column={c}
                               value={null}
                               className="flex h-8 w-full min-w-0 items-center"
+                              check={checkOf(f.key)}
+                              hint={hintOf(f.key)}
                               onCancel={() => setEditing(null)}
-                              onSet={(v) => {
-                                setEditing(null)
-                                props.onEdit(targets, f.key, v)
-                              }}
+                              onSet={(v) => props.onEdit(targets, f.key, v, true)}
                             />
                           ) : (
                             // A choice (the embedding) opens its menu: what is chosen goes to all the fonts.
@@ -1899,11 +1937,10 @@ function FontPanel(props: {
                             disabled={false}
                             editing={editing === f.key}
                             onStartEdit={() => setEditing(f.key)}
+                            check={checkOf(f.key)}
+                            hint={hintOf(f.key)}
                             onCancel={() => setEditing(null)}
-                            onSet={(v) => {
-                              setEditing(null)
-                              props.onEdit(targets, f.key, v)
-                            }}
+                            onSet={(v) => props.onEdit(targets, f.key, v, typedKind(c))}
                           />
                         )}
                       </div>
@@ -2296,9 +2333,16 @@ function DetailLine(props: { label: string; value: string; mono?: boolean }) {
 }
 
 /** A main name: the string, click to edit (Windows English record, the others follow with Build). */
-function NameLine(props: { label: string; record: NameRecord; locked?: string; choices?: string[]; mark?: React.ReactNode; onSet: (value: string) => void }) {
+function NameLine(props: {
+  label: string
+  record: NameRecord
+  locked?: string
+  choices?: string[]
+  mark?: React.ReactNode
+  /** Set the name. `typed`: it comes from the field, which shows why a name is refused (the promise says it). */
+  onSet: (value: string, typed: boolean) => Promise<string | null>
+}) {
   const [edit, setEdit] = useState(false)
-  const [text, setText] = useState("")
   const r = props.record
   const value = r.after ?? r.string ?? ""
   const can = r.set !== null && !props.locked
@@ -2324,7 +2368,7 @@ function NameLine(props: { label: string; record: NameRecord; locked?: string; c
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             {props.choices.map((c) => (
-              <DropdownMenuItem key={c} onSelect={() => c !== value && props.onSet(c)}>
+              <DropdownMenuItem key={c} onSelect={() => c !== value && void props.onSet(c, false)}>
                 <span className={cn(c === value && "font-semibold")}>{c}</span>
                 {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
               </DropdownMenuItem>
@@ -2342,19 +2386,15 @@ function NameLine(props: { label: string; record: NameRecord; locked?: string; c
         {props.mark}
       </span>
       {edit ? (
-        <input
-          autoFocus
-          className="h-7 min-w-0 flex-1 rounded-sm border border-ring bg-background px-2 outline-none"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => {
-            setEdit(false)
-            if (text !== value) props.onSet(text)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur()
-            if (e.key === "Escape") setEdit(false)
-          }}
+        // The field of the table: it says what the name can be and, in red, why it can't be the one typed.
+        <EditBox
+          column={NAME_COLUMNS.find((c) => c.key === nameKey(r.name_id)) ?? ({ key: nameKey(r.name_id), kind: "string" } as InfoColumn)}
+          value={value}
+          className="-mx-1 flex h-8 min-w-0 flex-1 items-center"
+          check={checkOf(nameKey(r.name_id))}
+          hint={hintOf(nameKey(r.name_id))}
+          onCancel={() => setEdit(false)}
+          onSet={(v) => props.onSet(String(v ?? ""), true)}
         />
       ) : (
         <button
@@ -2364,9 +2404,7 @@ function NameLine(props: { label: string; record: NameRecord; locked?: string; c
             r.status && "font-semibold text-accent-text",
           )}
           onClick={() => {
-            if (!can) return
-            setText(value)
-            setEdit(true)
+            if (can) setEdit(true)
           }}
           title={props.locked ?? (r.status === "changed" ? `${r.string} → ${r.after}` : value)}
         >

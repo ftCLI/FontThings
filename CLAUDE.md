@@ -134,6 +134,14 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   box); Space checks, Ctrl+A checks all, Enter opens the panel, Esc
   clears the selection, the Menu key opens the menu of the row. The font
   the keys act on has the focus outline while the table has the keyboard.
+- A typed value is checked in its field (`EditBox` of `info/Cell.tsx`):
+  under it the field says what the value can be (the limits of the
+  column, `limits`; the rules of the names, `hintOf`) and, in red, why
+  the one typed can't be it. A wrong value keeps the field open, also
+  after a click elsewhere, until it is right or Esc leaves the old one;
+  what ftcli refuses comes back to the field as the reason (`edit` with
+  `typed`), not as a message far from it. A new typed value uses EditBox,
+  not an input of its own.
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
