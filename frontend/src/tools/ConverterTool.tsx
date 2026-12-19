@@ -119,6 +119,13 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   }, [toast])
 
   const convertible = useCallback((id: number) => plan[String(id)]?.status === "ok", [plan])
+  // A new plan (another target, output or folder): the fonts that can't be converted drop out of the selection.
+  useEffect(() => {
+    setSelected((sel) => {
+      const kept = [...sel].filter(convertible)
+      return kept.length === sel.size ? sel : new Set(kept)
+    })
+  }, [convertible])
   const widths = useColumnWidths("fontthings.converter.columns", Object.fromEntries(COLUMNS.map((c) => [c.id, c.width])))
   const template = { gridTemplateColumns: gridColumns([40, ...COLUMNS.map((c) => (c.id === "becomes" ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
 
@@ -137,7 +144,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
 
   const focused = fonts.find((f) => f.id === focusId) ?? fonts[0] ?? null
   // The fonts converted: the selected ones that can be, or with none selected all those shown that can be.
-  const selectedIds = [...selected].filter((id) => folder.fonts.some((f) => f.id === id))
+  // Only the fonts that can be converted to the target can be selected: the others, after a change of target, drop out.
+  const selectedIds = [...selected].filter((id) => convertible(id) && folder.fonts.some((f) => f.id === id))
   const chosen = (selectedIds.length ? selectedIds : fonts.map((f) => f.id)).filter(convertible)
   const taken = chosen.filter((id) => {
     const p = plan[String(id)]
@@ -145,8 +153,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   })
 
   const select = (ids: number[], on: boolean) => {
-    const next = new Set(selected)
-    for (const id of ids) {
+    const next = new Set(selectedIds)
+    for (const id of ids.filter(convertible)) {
       if (on) next.add(id)
       else next.delete(id)
     }
@@ -166,7 +174,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     const next = fonts[Math.min(fonts.length - 1, Math.max(0, at + step))]
     if (extend) {
       anchor.current ??= focused?.id ?? next.id
-      setSelected(new Set(between(anchor.current, next.id)))
+      setSelected(new Set(between(anchor.current, next.id).filter(convertible)))
     }
     setFocusId(next.id)
     list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
@@ -189,7 +197,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
       move(e.key === "Home" ? -fonts.length : fonts.length, e.shiftKey)
     } else if (e.key.toLowerCase() === "a" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
       done()
-      setSelected(new Set(fonts.map((f) => f.id)))
+      setSelected(new Set(fonts.map((f) => f.id).filter(convertible)))
     } else if (e.key === "Escape" && selected.size) {
       done()
       anchor.current = null
@@ -197,7 +205,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     } else if (inList && focused && e.key === " ") {
       done()
       anchor.current = focused.id
-      select([focused.id], !selected.has(focused.id))
+      select([focused.id], !selectedIds.includes(focused.id))
     }
   }
 
@@ -209,8 +217,9 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   const start = () => (taken.length && output.overwrite ? setConfirm(chosen) : run(chosen))
 
   if (!state || !target) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the conversions…"}</div>
-  const allShown = fonts.length > 0 && fonts.every((f) => selected.has(f.id))
-  const someShown = fonts.some((f) => selected.has(f.id))
+  const selectable = fonts.filter((f) => convertible(f.id))
+  const allShown = selectable.length > 0 && selectable.every((f) => selectedIds.includes(f.id))
+  const someShown = selectable.some((f) => selectedIds.includes(f.id))
   const convertLabel = `Convert ${plural(chosen.length, "font")} to ${target.title}`
 
   return (
@@ -280,8 +289,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
               <div className="grid place-items-center">
                 <Checkbox
                   checked={allShown ? true : someShown ? "indeterminate" : false}
-                  disabled={!fonts.length}
-                  onCheckedChange={() => select(fonts.map((f) => f.id), !allShown)}
+                  disabled={!selectable.length}
+                  onCheckedChange={() => select(selectable.map((f) => f.id), !allShown)}
                   aria-label="Select all fonts shown"
                 />
               </div>
@@ -295,7 +304,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                   <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length} onClick={start}>
                     <ArrowSwitchIcon /> {convertLabel}
                   </Button>
-                  {chosen.length < selectedIds.length && <span className="truncate font-normal text-muted-foreground">{chosen.length ? `${selectedIds.length - chosen.length} of them can't be converted to ${target.title}` : `None of them can be converted to ${target.title}`}</span>}
                 </div>
               ) : (
                 COLUMNS.map((c, i) => (
@@ -331,7 +339,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           )}
           {fonts.map((f) => {
             const p = plan[String(f.id)]
-            const isSel = selected.has(f.id)
+            const isSel = selectedIds.includes(f.id)
             const ok = p?.status === "ok"
             return (
               <div
@@ -343,7 +351,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                   if ((e.target as HTMLElement).closest("button,input,[role=checkbox]")) return
                   if (e.shiftKey && anchor.current !== null) select(between(anchor.current, f.id), true)
                   else if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                    select([f.id], !selected.has(f.id))
+                    select([f.id], !selectedIds.includes(f.id))
                     anchor.current = f.id
                   }
                 }}
@@ -365,6 +373,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                 >
                   <Checkbox
                     checked={isSel}
+                    disabled={!ok}
+                    title={!ok && p?.status === "n/a" ? `${p.reason}: it can't be converted to ${target.title}` : undefined}
                     onCheckedChange={(v) => {
                       select(ranged.current && anchor.current !== null ? between(anchor.current, f.id) : [f.id], v === true)
                       if (!ranged.current || anchor.current === null) anchor.current = f.id
