@@ -172,8 +172,10 @@ def test_the_edits_that_wait_are_told_before_the_folder_goes(fonts_folder: Path)
     assert api.unsaved() == {"fonts": 2, "writing": False}
     api.info_reset("OS/2", [0])
     assert api.unsaved()["fonts"] == 1
+    assert api.info_waiting() == [api._require().fonts[1].file]
     api.close()
     assert api.unsaved() == {"fonts": 0, "writing": False}
+    assert api.info_waiting() == []
 
 
 def test_the_window_closes_at_once_only_when_nothing_is_lost(fonts_folder: Path) -> None:

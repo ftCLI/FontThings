@@ -164,6 +164,19 @@ class Api:
         with self._lock:
             return self._unsaved()
 
+    def info_waiting(self) -> list[str]:
+        """
+        The files (relative to the folder) of the fonts whose edits wait for Write in Fonts:
+        Naming warns before writing over them, as Fonts' Write puts those edits on top.
+        """
+        with self._lock:
+            ws = self._workspace
+            if ws is None:
+                return []
+            return sorted(
+                ws.fonts[i].file for i, e in self._info_edits.items() if e and i < len(ws.fonts)
+            )
+
     def _unsaved(self) -> Json:
         writing = (
             (

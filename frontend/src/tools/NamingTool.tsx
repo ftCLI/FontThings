@@ -16,7 +16,7 @@ import {
 } from "@tanstack/react-table"
 import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, HistoryIcon, RedoIcon, SearchIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import type { SaveChoices } from "@/components/save-options"
-import type { Folder } from "@/lib/api"
+import { api as appApi, type Folder } from "@/lib/api"
 import {
   api,
   type Choice,
@@ -160,6 +160,12 @@ export function NamingTool(props: {
   const [familyIds, setFamilyIds] = useState<number[] | null>(null)
   const [rebuildOpen, setRebuildOpen] = useState(false)
   const [writeOpen, setWriteOpen] = useState(false)
+  // The fonts with edits waiting in Fonts: its Write would put them on top of what Naming writes.
+  const [inFonts, setInFonts] = useState<string[]>([])
+  useEffect(() => {
+    if (!writeOpen) return
+    appApi.infoWaiting().then(setInFonts, () => setInFonts([]))
+  }, [writeOpen])
   const [familyNamesOpen, setFamilyNamesOpen] = useState(false)
   const [page, setPage] = useState<Page>("fonts")
   const [grouped, setGrouped] = useState(() => localStorage.getItem("fontthings.naming.grouped") !== "0")
@@ -958,6 +964,7 @@ export function NamingTool(props: {
         count={toWrite}
         selectedIds={selectedIds}
         selectedCount={snap.rows.filter((r) => selectedIds.includes(r.id) && r.checked && r.changed).length}
+        waiting={snap.rows.filter((r) => r.checked && r.changed && inFonts.includes(r.file.replace(/\\/g, "/")))}
         onWrite={(outputDir, ids, save) =>
           write(outputDir, ids, ids ? snap.rows.filter((r) => ids.includes(r.id) && r.checked && r.changed).length : toWrite, save)
         }

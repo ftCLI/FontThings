@@ -184,6 +184,8 @@ folder, opening another one or closing the window drops them. Each of the
 three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
 window, the closing event in `__main__.py` keeps it open and the page
 asks). A new tool that keeps edits in memory adds them to `Api._unsaved`.
+Naming's Write warns when fonts it writes over have edits waiting in Fonts
+(`info_waiting`): the Write of Fonts would put them on top.
 
 ## Same UI as Font Naming Assistant
 
