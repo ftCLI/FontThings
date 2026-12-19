@@ -753,6 +753,47 @@ class Api:
         outcome = {"changed": len(ids) - len(idle), "total": len(ids)}
         return {**self.info_state(tab), "outcome": outcome}
 
+    def info_style(
+        self, tab: str, font_ids: list[int], style: str, record: Json | None = None
+    ) -> Json:
+        """
+        Give the fonts one of the four linked styles: the Style name (name ID 2, in the
+        ``record`` given or else where ftcli writes it) and, with it, the Bold, Italic and
+        Regular flags of OS/2 and head, where they differ. One step of Undo; ``flags`` says in
+        how many fonts the flags change too.
+        """
+        if style not in info.LINKED_STYLES:
+            raise ValueError(f"Style: one of {', '.join(info.LINKED_STYLES)}.")
+        if not font_ids:
+            raise ValueError("No font to edit.")
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            before = copy.deepcopy(self._info_edits)
+            last = self._info_undo[-1] if self._info_undo else None
+        options = {**(record or {}), "name_id": 2, "name_string": style}
+        self.info_command("name", font_ids, "name.set-name", options)
+        bold, italic = info.LINKED_STYLES[style]
+        if bold or italic:
+            self.info_edit("OS/2", font_ids, "os2.italic", italic)
+            self.info_edit("OS/2", font_ids, "os2.bold", bold)
+        else:
+            self.info_edit("OS/2", font_ids, "os2.regular", True)
+
+        def flags(edits: dict[int, FontEdits], i: int) -> Json:
+            return edits[i].params.get("os2.fsselection", {}) if i in edits else {}
+
+        with self._lock:
+            # The name and the flags are one edit: their steps become one.
+            while self._info_undo and self._info_undo[-1] is not last:
+                self._info_undo.pop()
+            ids = set(font_ids)
+            changed = [i for i in ids if before.get(i) != self._info_edits.get(i)]
+            followed = [i for i in ids if flags(before, i) != flags(self._info_edits, i)]
+            title = info.command_title("name.set-name", options)
+            self._info_step({"kind": "command", "title": title, "fonts": len(changed)}, before)
+        return {**self.info_state(tab), "flags": len(followed)}
+
     def info_reset_value(self, tab: str, font_ids: list[int], key: str) -> Json:
         """
         Drop the edit of one value in the fonts: the value set by hand, or else its

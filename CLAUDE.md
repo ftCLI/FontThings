@@ -90,7 +90,9 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   typographic name is deleted; the others can't be empty. Set again,
   a name takes the place of the one set before: one edit.
 - A name with a few right values is chosen, not typed: Style is a menu
-  of the four linked styles (`LINKED_STYLES`). A PostScript name that a
+  of the four linked styles (`LINKED_STYLES`), and the Bold, Italic and
+  Regular flags of OS/2 and head follow the one chosen, in the same step
+  of Undo (`info_style`). A PostScript name that a
   font can't have (spaces, accents, brackets, over 63 characters) is
   refused with the reason, the same rule as the CFF names.
 - The row of a family sums up each column: the value its fonts share, or

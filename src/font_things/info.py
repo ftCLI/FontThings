@@ -1031,6 +1031,15 @@ def reset_value(edits: FontEdits, column: Column) -> bool:
     return own is not None
 
 
+#: The four linked styles of a family, the values of the Style name (name ID 2), with the
+#: Bold and Italic flags that go with each one.
+LINKED_STYLES = {
+    "Regular": (False, False),
+    "Italic": (False, True),
+    "Bold": (True, False),
+    "Bold Italic": (True, True),
+}
+
 #: The commands that write or delete a record without reading the other names.
 _PLAIN_NAME_OPS = ("name.set-name", "name.del-names")
 

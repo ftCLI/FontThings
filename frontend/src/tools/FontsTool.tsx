@@ -486,6 +486,16 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (nameId === 6 && !/^[\x21-\x7e]{1,63}$/.test(value)) return fail(new Error(`PostScript name: only unaccented letters, digits and marks, no spaces, 63 characters at most. “${value}” is not written.`))
     if (nameId === 6 && /[[\](){}<>/%]/.test(value)) return fail(new Error(`PostScript name: it can't have [ ] ( ) { } < > / or %. “${value}” is not written.`))
     const own = ids.length === 1 ? data?.rows.get(ids[0])?.names?.[nameId]?.set : null
+    // A linked style is the name and its flags: Bold, Italic and Regular of OS/2 and head follow it.
+    if (nameId === 2 && LINKED_STYLES.includes(value))
+      return void api
+        .infoStyle("name", ids, value, own ?? null)
+        .then((s) => {
+          if (s.flags) setToast({ text: `Style “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
+          else setToast((t) => (t?.error ? null : t))
+          return load()
+        })
+        .catch(fail)
     api
       .infoCommand("name", ids, "name.set-name", { ...(own ?? { name_id: nameId }), name_string: value })
       .then(done)

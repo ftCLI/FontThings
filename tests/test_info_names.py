@@ -325,3 +325,39 @@ def test_a_name_set_again_is_one_edit(fonts_folder: Path) -> None:
     titles = [c["title"] for c in app.info_changes()]
     assert titles[1] == "Style: “Bold”" and titles[-1] == "Style: “Regular”"
     assert len(titles) == 4
+
+
+def test_a_style_sets_the_name_and_the_flags_in_one_step(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+
+    def style(font: int) -> tuple[str | None, dict[str, bool]]:
+        name = app.info_state("name", font)["rows"][font]["names"]["2"]
+        row = app.info_state("OS/2", font)["rows"][font]
+        values = {**row["values"], **(row["after"] or {})}
+        return name["after"] or name["string"], {
+            k: bool(values[f"os2.{k}"]) for k in ("bold", "italic", "regular")
+        }
+
+    assert style(SOURCE_IT) == ("Italic", {"bold": False, "italic": True, "regular": False})
+    record = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["2"]["set"]
+    state = app.info_style("name", [SOURCE_IT], "Bold", record)
+    assert state["flags"] == 1
+    assert style(SOURCE_IT) == ("Bold", {"bold": True, "italic": False, "regular": False})
+    assert state["undo"]["title"] == "Style: “Bold”"
+    # Regular clears the other two flags.
+    app.info_style("name", [SOURCE_IT], "Regular", record)
+    assert style(SOURCE_IT) == ("Regular", {"bold": False, "italic": False, "regular": True})
+    # One step each: Undo goes back to Bold with its flags, then to the font as it is.
+    app.info_undo("name")
+    assert style(SOURCE_IT) == ("Bold", {"bold": True, "italic": False, "regular": False})
+    app.info_undo("name")
+    assert style(SOURCE_IT) == ("Italic", {"bold": False, "italic": True, "regular": False})
+    assert app.info_state("name")["undo"] is None
+    # The style the font has, name and flags: nothing waits.
+    state = app.info_style("name", [SOURCE_IT], "Italic", record)
+    assert state["flags"] == 0 and state["edited"] == 0 and app.info_changes() == []
+    # Flags that already agree are left alone.
+    state = app.info_style("name", [SOURCE_REGULAR], "Regular")
+    assert state["flags"] == 0 and state["edited"] == 0
+    with pytest.raises(ValueError, match="Style"):
+        app.info_style("name", [SOURCE_IT], "Regulares")

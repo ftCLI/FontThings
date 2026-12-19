@@ -289,6 +289,9 @@ export const api = {
   infoChanges: () => call<InfoChange[]>("info_changes"),
   infoDropChange: (tab: string, change: string, fontIds: number[] | null = null) => call<InfoState>("info_drop_change", tab, change, fontIds),
   infoNameIds: (fontIds: number[]) => call<Record<string, string>>("info_name_ids", fontIds),
+  /** One of the four linked styles: the Style name and, with it, the Bold, Italic and Regular flags. `flags`: the fonts whose flags change too. */
+  infoStyle: (tab: string, fontIds: number[], style: string, record: Record<string, unknown> | null = null) =>
+    call<InfoState & { flags: number }>("info_style", tab, fontIds, style, record),
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),
