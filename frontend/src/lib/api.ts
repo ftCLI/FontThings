@@ -239,6 +239,16 @@ export type ConvertOption = {
   only: Record<string, unknown[]>
   /** The usual values of a number: the arrow keys go from one to the next; another is out of the standard. */
   steps: number[]
+  /** What the arrow keys add or take away, for a number without usual values. */
+  increment: number | null
+  /** In thousandths of the em: the panel says how many units it is in the font shown. */
+  per_em: boolean
+  /** A multiple of this other option. */
+  multiple_of: string
+  /** A few whole numbers, chosen from a segmented control; `labels` names some of them. */
+  segmented: boolean
+  labels: Record<string, string>
+  experimental: boolean
 }
 export type ConvertTarget = { id: string; title: string; command: string; summary: string; options: ConvertOption[] }
 export type ConvertPlan = { status: "ok"; out_file: string; exists: boolean } | { status: "n/a"; reason: string }

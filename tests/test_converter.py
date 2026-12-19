@@ -227,3 +227,22 @@ def test_upm_steps() -> None:
     assert 1000 in upm.steps and 2048 in upm.steps and 1200 not in upm.steps
     # A value out of the standard is still taken.
     assert converter.bind_options("ttf", {"target_upm": 1200})["target_upm"] == 1200
+
+
+@pytest.mark.parametrize("target_id", ["otf", "ttf"])
+def test_tolerance_from_0_1(target_id: str) -> None:
+    # 0 makes both conversions fail, so the field starts from 0.1 and steps by 0.1.
+    tolerance = next(o for o in converter.TARGETS[target_id].options if o.name == "tolerance")
+    assert tolerance.min == converter.MIN_TOLERANCE == 0.1
+    assert tolerance.json()["increment"] == 0.1 and tolerance.json()["per_em"] is True
+    with pytest.raises(ValueError, match="from 0.1 to 3"):
+        tolerance.check(0.0)
+    assert tolerance.check(0.1) == 0.1
+
+
+def test_simplify_levels() -> None:
+    simplify = next(o for o in converter.TARGETS["otf"].options if o.name == "simplify")
+    data = simplify.json()
+    assert data["segmented"] is True and data["labels"] == {"0": "Off"}
+    assert data["multiple_of"] == "tolerance" and data["experimental"] is True
+    assert (simplify.min, simplify.max) == (0, 3)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
@@ -589,7 +590,15 @@ function ConverterPanel(props: {
           </div>
           <div className="grid gap-3">
             {target.options.map((o) => (
-              <OptionField key={o.name} option={o} value={options[o.name]} disabled={props.running || !counts(o)} onChange={(v) => props.onOption(o.name, v)} />
+              <OptionField
+                key={o.name}
+                option={o}
+                value={options[o.name]}
+                disabled={props.running || !counts(o)}
+                why={counts(o) ? null : needs(o, target.options, options)}
+                note={note(o, target.options, options, font)}
+                onChange={(v) => props.onOption(o.name, v)}
+              />
             ))}
           </div>
         </section>
@@ -642,31 +651,101 @@ function ConverterPanel(props: {
   )
 }
 
-/** One option: a check box, a menu of choices or a number (an optional one can be empty). */
-function OptionField(props: { option: ConvertOption; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
+/** Why an option doesn't count with the others as they are: "Needs Correct contours", "Only with qu2cu (fontTools)". */
+function needs(o: ConvertOption, all: ConvertOption[], options: Record<string, unknown>) {
+  const [name, values] = Object.entries(o.only).find(([k, values]) => !values.includes(options[k])) ?? []
+  const other = all.find((x) => x.name === name)
+  if (!other || !values) return null
+  if (other.type === "bool") return values[0] === true ? `Needs ${other.label}` : `Only without ${other.label}`
+  return `Only with ${values.map((v) => other.choices[String(v)] ?? String(v)).join(" or ")}`
+}
+
+/** A number of units, as short as it can be said ("1", "2.05"). */
+function units(n: number) {
+  const text = String(Math.round(n * 100) / 100)
+  return `${text} ${text === "1" ? "unit" : "units"}`
+}
+
+/** What a number means in the font shown: a tolerance in its units, how far Simplify can move a curve. */
+function note(o: ConvertOption, all: ConvertOption[], options: Record<string, unknown>, font: FontFile | null) {
+  const upm = (options.target_upm as number | null | undefined) ?? font?.upm
+  const scaled = options.target_upm != null
+  const at = scaled ? `at ${upm} UPM` : `in this font (${upm} UPM)`
+  if (o.per_em) {
+    const value = options[o.name] as number
+    return upm ? `= ${units((value / 1000) * upm)} ${at}` : null
+  }
+  if (o.multiple_of) {
+    const level = options[o.name] as number
+    const base = all.find((x) => x.name === o.multiple_of)
+    if (!base || !level) return level === 0 ? "Doesn't merge" : null
+    const tolerance = options[base.name] as number
+    const times = `${level} × ${base.label.toLowerCase()}`
+    return upm ? `Merges may move curves up to ${units(((level * tolerance) / 1000) * upm)} ${at} (${times})` : `Merges may move curves up to ${times}`
+  }
+  return null
+}
+
+/** One option: a check box, a menu of choices, a segmented control or a number (an optional one can be empty). */
+function OptionField(props: { option: ConvertOption; value: unknown; disabled: boolean; why: string | null; note: string | null; onChange: (value: unknown) => void }) {
   const { option: o } = props
+  const why = props.why && <span className="block text-xs text-muted-foreground">{props.why}</span>
   if (o.type === "bool")
     return (
       <label className="flex items-start gap-2.5" title={o.flag}>
         <Checkbox className="mt-0.5" checked={props.value === true} disabled={props.disabled} onCheckedChange={(v) => props.onChange(v === true)} />
         <span className="min-w-0">
           <span className={cn(props.disabled && "text-muted-foreground")}>{o.label}</span>
+          {why}
           <span className="block text-xs text-muted-foreground">{o.help}</span>
         </span>
       </label>
     )
+  const title = (
+    <span className={cn("flex items-center gap-2 font-semibold", props.disabled && "text-muted-foreground")}>
+      {o.label}
+      {o.experimental && <Badge variant="attention">Experimental</Badge>}
+      {o.type !== "choice" && !o.segmented && (
+        <span className="text-xs font-normal text-muted-foreground">
+          {o.optional ? "empty, or " : ""}
+          {o.min} to {o.max}
+          {o.steps.length > 0 && " · ↑ ↓ for the usual values"}
+          {o.increment !== null && ` · ↑ ↓ by ${o.increment}`}
+        </span>
+      )}
+    </span>
+  )
+  const extra = (
+    <>
+      {why}
+      {o.segmented && props.note && !props.why && <span className="text-xs text-muted-foreground">{props.note}</span>}
+      <span className="text-xs text-muted-foreground">{o.help}</span>
+    </>
+  )
+  if (o.segmented) {
+    const values = Array.from({ length: (o.max ?? 0) - (o.min ?? 0) + 1 }, (_, i) => (o.min ?? 0) + i)
+    return (
+      <div className="grid gap-1" title={o.flag}>
+        {title}
+        <div className="segmented w-fit" role="radiogroup" aria-label={o.label}>
+          {values.map((v) => {
+            const label = o.labels[String(v)] ?? String(v)
+            return (
+              <button key={v} role="radio" aria-checked={props.value === v} data-on={props.value === v} disabled={props.disabled} onClick={() => props.value !== v && props.onChange(v)}>
+                <span>
+                  <span data-text={label}>{label}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        {extra}
+      </div>
+    )
+  }
   return (
     <label className="grid gap-1" title={o.flag}>
-      <span className={cn("font-semibold", props.disabled && "text-muted-foreground")}>
-        {o.label}
-        {o.type !== "choice" && (
-          <span className="ml-2 text-xs font-normal text-muted-foreground">
-            {o.optional ? "empty, or " : ""}
-            {o.min} to {o.max}
-            {o.steps.length > 0 && " · ↑ ↓ for the usual values"}
-          </span>
-        )}
-      </span>
+      {title}
       {o.type === "choice" ? (
         <Select value={String(props.value)} disabled={props.disabled} onChange={(e) => props.onChange(e.target.value)}>
           {Object.entries(o.choices).map(([value, label]) => (
@@ -676,9 +755,9 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
           ))}
         </Select>
       ) : (
-        <NumberField option={o} value={props.value as number | null} disabled={props.disabled} onChange={props.onChange} />
+        <NumberField option={o} value={props.value as number | null} disabled={props.disabled} note={props.why ? null : props.note} onChange={props.onChange} />
       )}
-      <span className="text-xs text-muted-foreground">{o.help}</span>
+      {extra}
     </label>
   )
 }
@@ -691,7 +770,7 @@ function nearest(steps: number[], n: number) {
 }
 
 /** A number, sent on Enter or when the field loses focus; a wrong one says why under the field and keeps the old value. */
-function NumberField(props: { option: ConvertOption; value: number | null; disabled: boolean; onChange: (value: unknown) => void }) {
+function NumberField(props: { option: ConvertOption; value: number | null; disabled: boolean; note: string | null; onChange: (value: unknown) => void }) {
   const { option: o } = props
   const show = useCallback((n: number | null) => (n === null ? "" : o.type === "float" ? n.toFixed(2) : String(n)), [o.type])
   const [text, setText] = useState(show(props.value))
@@ -740,6 +819,17 @@ function NumberField(props: { option: ConvertOption; value: number | null; disab
               props.onChange(next)
             }
           }
+          // Others go up and down by their increment (tolerance: 0.1), within their limits.
+          if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !o.steps.length && o.increment !== null) {
+            e.preventDefault()
+            const now = Number(text.trim().replace(",", "."))
+            const from = Number.isNaN(now) ? (props.value ?? o.min ?? 0) : now
+            const moved = Math.round((from + (e.key === "ArrowUp" ? o.increment : -o.increment)) * 100) / 100
+            const next = Math.min(o.max ?? moved, Math.max(o.min ?? moved, moved))
+            setWrong(null)
+            setText(show(next))
+            if (next !== props.value) props.onChange(next)
+          }
           if (e.key === "Enter") commit()
           if (e.key === "Escape") {
             setWrong(null)
@@ -758,6 +848,7 @@ function NumberField(props: { option: ConvertOption; value: number | null; disab
           </span>
         )
       )}
+      {!wrong && props.note && <span className="text-xs text-muted-foreground">{props.note}</span>}
     </>
   )
 }

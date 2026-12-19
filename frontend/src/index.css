@@ -296,6 +296,10 @@
   }
   .segmented > button:focus-visible > span { outline: 2px solid var(--ring); outline-offset: -1px; }
   .segmented svg { color: var(--muted-foreground); }
+  /* Disabled, as Primer's controls: the disabled text, no hover. */
+  .segmented > button:disabled { color: var(--disabled-foreground); cursor: not-allowed; }
+  .segmented > button:disabled > span { background: transparent !important; }
+  .segmented > button[data-on="true"]:disabled > span { background: var(--disabled) !important; box-shadow: none; }
   .segmented.icons > button > span { padding: 0 4px; width: 24px; }
   .segmented.icons > button[data-on="true"] > span { width: 32px; }
 }

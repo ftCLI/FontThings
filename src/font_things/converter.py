@@ -47,6 +47,17 @@ class Option:
     #: The usual values of a number: the arrow keys go from one to the next, and another value
     #: is shown as out of the standard (but taken).
     steps: tuple[int, ...] = ()
+    #: How much the arrow keys add or take away, for a number without usual values.
+    increment: float | None = None
+    #: The number is in thousandths of the em: the panel says how many units it is in a font.
+    per_em: bool = False
+    #: The number is a multiple of this other option (the panel says how much it is).
+    multiple_of: str = ""
+    #: A few whole numbers, chosen from a segmented control; ``labels`` names some of them.
+    segmented: bool = False
+    labels: dict[int, str] = field(default_factory=dict)
+    #: Marked as experimental, as ftcli calls it.
+    experimental: bool = False
 
     def json(self) -> Json:
         return {
@@ -62,6 +73,12 @@ class Option:
             "choices": self.choices,
             "only": {k: list(v) for k, v in self.only.items()},
             "steps": list(self.steps),
+            "increment": self.increment,
+            "per_em": self.per_em,
+            "multiple_of": self.multiple_of,
+            "segmented": self.segmented,
+            "labels": {str(k): v for k, v in self.labels.items()},
+            "experimental": self.experimental,
         }
 
     def check(self, value: Any) -> Any:
@@ -98,6 +115,9 @@ _TOLERANCE_HELP = (
     "In thousandths of the em. A low tolerance adds more points but keeps the shapes; a high "
     "tolerance adds few points but may change them."
 )
+#: A tolerance of 0 makes both conversions fail (qu2cu: "max_err must be greater than zero";
+#: cu2qu finds no approximation), so the field starts from 0.1, as in Fontvertx.
+MIN_TOLERANCE = 0.1
 _UPM_HELP = "Units per em of the converted font; empty keeps the font's own."
 #: The usual units per em (powers of 2 and round thousands), as in Fontvertx.
 UPM_STEPS = (
@@ -171,8 +191,10 @@ TARGETS: dict[str, Target] = {
                     1.0,
                     "--tolerance",
                     _TOLERANCE_HELP,
-                    min=0.0,
+                    min=MIN_TOLERANCE,
                     max=3.0,
+                    increment=0.1,
+                    per_em=True,
                     only={"mode": ("qu2cu",)},
                 ),
                 Option(
@@ -181,11 +203,15 @@ TARGETS: dict[str, Target] = {
                     "int",
                     0,
                     "--simplify",
-                    "Merge adjacent smooth cubic segments to have fewer points (experimental): "
-                    "the largest deviation of a merge, as a multiple of the tolerance; 0 doesn't "
-                    "merge. Extremes and corners are always kept. Needs Correct contours.",
+                    "Merge adjacent smooth cubic segments to have fewer points: the largest "
+                    "deviation of a merge, as a multiple of the tolerance. Extremes and corners "
+                    "are always kept.",
                     min=0,
                     max=3,
+                    multiple_of="tolerance",
+                    segmented=True,
+                    labels={0: "Off"},
+                    experimental=True,
                     only={"mode": ("qu2cu",), "correct_contours": (True,)},
                 ),
                 Option(
@@ -249,8 +275,10 @@ TARGETS: dict[str, Target] = {
                     1.0,
                     "--tolerance",
                     _TOLERANCE_HELP,
-                    min=0.0,
+                    min=MIN_TOLERANCE,
                     max=3.0,
+                    increment=0.1,
+                    per_em=True,
                 ),
                 Option(
                     "target_upm",
