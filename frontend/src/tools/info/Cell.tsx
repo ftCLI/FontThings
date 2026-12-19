@@ -235,6 +235,8 @@ export function EditBox(props: {
   check?: (text: string) => string | null
   /** What the value can be, when the column has no limits of its own to say. */
   hint?: string
+  /** A text of several lines (a license, a description): the field grows with it, and Shift+Enter starts a new line. */
+  lines?: boolean
   onCancel: () => void
   /** Set the value. A promise says how it went: why it was refused (the field stays open), or null. */
   onSet: (value: InfoValue) => unknown
@@ -245,7 +247,7 @@ export function EditBox(props: {
   // Why ftcli refused the value, until it is typed again.
   const [refused, setRefused] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [input, setInput] = useState<HTMLInputElement | null>(null)
+  const [input, setInput] = useState<HTMLInputElement | HTMLTextAreaElement | null>(null)
   const done = useRef(false)
   const alive = useRef(true)
   useEffect(() => {
@@ -257,7 +259,8 @@ export function EditBox(props: {
   const note = useId()
   const number = props.column.kind === "int" || props.column.kind === "float"
   const t = text.trim()
-  const unchanged = t === String(props.value ?? "")
+  // As it was, spaces at the ends included: a click and Enter don't strip them.
+  const unchanged = text === String(props.value ?? "") || t === String(props.value ?? "")
   const own = props.check?.(t) ?? null
   // An empty field is not wrong yet: who empties it is about to type.
   const problem = unchanged ? null : own !== null ? { reason: own, sure: t !== "" } : typedProblem(props.column, t)
@@ -284,36 +287,49 @@ export function EditBox(props: {
       setRefused(reason.charAt(0).toUpperCase() + reason.slice(1))
     })
   }
+  // A field of several lines is as tall as its text.
+  useEffect(() => {
+    if (!props.lines || !input) return
+    input.style.height = "auto"
+    input.style.height = `${input.scrollHeight + 2}px`
+  }, [props.lines, input, text])
+  const field = {
+    ref: setInput,
+    autoFocus: true,
+    value: text,
+    readOnly: busy,
+    "aria-invalid": wrong ? true : undefined,
+    "aria-describedby": wrong || hint ? note : undefined,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setText(e.target.value)
+      setRefused(null)
+    },
+    onFocus: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => e.target.select(),
+    onBlur: commit,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" && !(props.lines && e.shiftKey)) {
+        e.preventDefault()
+        commit()
+      }
+      if (e.key === "Escape") {
+        done.current = true
+        props.onCancel()
+      }
+    },
+  }
+  const look = cn("w-full min-w-0 rounded-sm border bg-background px-2 outline-none", wrong ? "border-destructive" : "border-ring")
   return (
     <div data-key={props.column.key} className={cn(props.className, "px-1")}>
-      <input
-        ref={setInput}
-        autoFocus
-        className={cn(
-          "h-7 w-full min-w-0 rounded-sm border bg-background px-2 outline-none",
-          wrong ? "border-destructive" : "border-ring",
-          props.column.kind === "string" ? "text-left" : "text-right font-mono text-xs",
-        )}
-        value={text}
-        readOnly={busy}
-        aria-invalid={wrong ? true : undefined}
-        aria-describedby={wrong || hint ? note : undefined}
-        inputMode={props.column.kind === "int" ? "numeric" : props.column.kind === "float" ? "decimal" : undefined}
-        maxLength={props.column.kind === "text" ? 4 : undefined}
-        onChange={(e) => {
-          setText(e.target.value)
-          setRefused(null)
-        }}
-        onFocus={(e) => e.target.select()}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit()
-          if (e.key === "Escape") {
-            done.current = true
-            props.onCancel()
-          }
-        }}
-      />
+      {props.lines ? (
+        <textarea rows={1} className={cn(look, "block resize-none py-1 break-words")} {...field} />
+      ) : (
+        <input
+          className={cn(look, "h-7", props.column.kind === "string" ? "text-left" : "text-right font-mono text-xs")}
+          inputMode={props.column.kind === "int" ? "numeric" : props.column.kind === "float" ? "decimal" : undefined}
+          maxLength={props.column.kind === "text" ? 4 : undefined}
+          {...field}
+        />
+      )}
       {(wrong || hint) && (
         <FieldNote id={note} anchor={input} error={!!wrong}>
           {wrong ?? hint}
