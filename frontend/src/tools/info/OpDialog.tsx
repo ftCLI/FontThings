@@ -4,6 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
+import { Select } from "@/components/ui/select"
 import type { InfoOp, InfoParam } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -37,7 +38,7 @@ const HELP: Record<string, string> = {
   "name.build-version-string:platform_id": "Default: Windows, and Macintosh too if the font already has Macintosh names.",
   language_string: "A language code, such as en, de or it. Empty: every language.",
   "name.set-name:language_string": "A language code, such as en, de or it.",
-  name_id: "The ID of the name to set.",
+  name_id: "The name to set: a standard one, one the fonts have, or any other ID.",
   name_string: "The new text of the name.",
   old_string: "The text to look for.",
   new_string: "The text to put in its place. Empty: the text found is removed.",
@@ -99,6 +100,54 @@ function NameIdPicker(props: { value: string; nameIds: Record<string, string>; f
           Add
         </Button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * The ID of one name, chosen by what it is: the standard names, those the fonts have above them
+ * (256 and up, with their text), or any other ID typed in the field that "Another ID" opens. The
+ * value stays the ID as text.
+ */
+function NameIdField(props: { value: string; nameIds: Record<string, string>; fontIds?: Record<string, string>; onChange: (value: string) => void; onEnter: () => void }) {
+  const [other, setOther] = useState(false)
+  const entries = new Map<number, string>(Object.entries(props.nameIds).map(([id, name]) => [Number(id), name]))
+  for (const [id, text] of Object.entries(props.fontIds ?? {})) if (!entries.has(Number(id))) entries.set(Number(id), text)
+  const list = [...entries].sort(([a], [b]) => a - b)
+  const listed = props.value !== "" && entries.has(Number(props.value))
+  return (
+    <div className="flex items-center gap-2">
+      <Select
+        className="w-72"
+        aria-label="Name"
+        value={other || (props.value !== "" && !listed) ? "other" : props.value}
+        onChange={(e) => {
+          setOther(e.target.value === "other")
+          props.onChange(e.target.value === "other" ? "" : e.target.value)
+        }}
+      >
+        <option value="" disabled hidden>
+          Choose a name…
+        </option>
+        {list.map(([id, name]) => (
+          <option key={id} value={String(id)}>
+            {id} · {name}
+          </option>
+        ))}
+        <option value="other">Another ID…</option>
+      </Select>
+      {(other || (props.value !== "" && !listed)) && (
+        <Input
+          autoFocus
+          className="w-28 font-mono text-xs"
+          aria-label="Name ID"
+          placeholder="ID"
+          inputMode="numeric"
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value.replace(/[^0-9]/g, ""))}
+          onKeyDown={(e) => e.key === "Enter" && props.onEnter()}
+        />
+      )}
     </div>
   )
 }
@@ -200,6 +249,8 @@ export function OpDialog(props: {
                 </button>
               ) : ID_LISTS.includes(p.name) && props.nameIds ? (
                 <NameIdPicker value={String(values[p.name] ?? "")} nameIds={props.nameIds} fontIds={props.fontIds} onChange={(v) => set(p.name, v)} />
+              ) : p.name === "name_id" && props.nameIds ? (
+                <NameIdField value={String(values[p.name] ?? "")} nameIds={props.nameIds} fontIds={props.fontIds} onChange={(v) => set(p.name, v)} onEnter={run} />
               ) : p.kind !== "bool" ? (
                 <Input
                   autoFocus={i === 0}
@@ -215,7 +266,7 @@ export function OpDialog(props: {
               <span className="text-xs text-muted-foreground">
                 {problem(p) ? (
                   <span className="text-destructive">{problem(p)}</span>
-                ) : p.name === "name_id" && typeof values[p.name] === "string" && idNames(values[p.name] as string) ? (
+                ) : p.name === "name_id" && !props.nameIds && typeof values[p.name] === "string" && idNames(values[p.name] as string) ? (
                   idNames(values[p.name] as string)
                 ) : (
                   <>

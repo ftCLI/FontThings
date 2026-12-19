@@ -194,7 +194,8 @@ const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
 }))
 /** Why a main name can't be this string, or null: said under the field while it is typed, and before it is sent. */
 const nameProblem = (nameId: number, value: string): string | null => {
-  if (!value) return nameId === 16 || nameId === 17 ? null : "A font needs this name: it can't be empty"
+  // The four names every font has; the others, emptied, are deleted.
+  if (!value) return [1, 2, 4, 6].includes(nameId) ? "A font needs this name: it can't be empty" : null
   if (nameId !== 6) return null
   // What a PostScript name can't have: a font with one of these is refused by printers and by some apps.
   if (value.length > 63) return `63 characters at most: this has ${value.length}`
@@ -342,7 +343,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const [fontIds, setFontIds] = useState<Record<string, string>>({})
   useEffect(() => {
     setFontIds({})
-    if (!dialog || !dialog.op.params.some((p) => p.name.endsWith("name_ids"))) return
+    if (!dialog || !dialog.op.params.some((p) => p.name.endsWith("name_ids") || p.name === "name_id")) return
     api
       .infoNameIds(dialog.ids)
       .then(setFontIds)
@@ -601,6 +602,18 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       .infoCommand("name", ids, "name.set-name", { ...(own ?? { name_id: nameId }), name_string: value })
       .then(done)
       .then(() => null, refused)
+  }
+  /**
+   * Set one record of the name table of a font (All names of the panel): that record alone, where
+   * a main name goes to the platforms the font has. Emptied, it is deleted, unless the font needs
+   * the name. Says how it went, as `setName` for a typed name.
+   */
+  const setRecord = (id: number, rec: NameRecord, value: string): Promise<string | null> => {
+    learned()
+    const problem = nameProblem(rec.name_id, value)
+    if (problem) return Promise.resolve(problem)
+    const sent = value ? api.infoCommand("name", [id], "name.set-name", { ...rec.set, name_string: value }) : api.infoCommand("name", [id], "name.del-names", rec.remove ?? {})
+    return sent.then(done).then(() => null, message)
   }
   /**
    * Set a value in the fonts. Says how it went: null, or why the value was refused. `typed`: it
@@ -1244,6 +1257,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             onEdit={edit}
             onResetValue={resetValue}
             onName={(rec, value, typed) => setName(targets(focused.id), rec.name_id, value, typed)}
+            onRecord={(rec, value) => setRecord(focused.id, rec, value)}
             onDeleteName={(rec) => api.infoCommand("name", targets(focused.id), "name.del-names", rec.remove ?? {}).then(done).catch(fail)}
             onClose={() => setPanelOpen(false)}
             onOnlyThis={() => setSelected(new Set())}
@@ -1618,6 +1632,8 @@ function FontPanel(props: {
   onEdit: (ids: number[], key: string, value: InfoValue, typed?: boolean) => Promise<string | null>
   onResetValue: (ids: number[], key: string) => void
   onName: (record: NameRecord, value: string, typed: boolean) => Promise<string | null>
+  /** Set one record of the font, typed in All names. */
+  onRecord: (record: NameRecord, value: string) => Promise<string | null>
   onDeleteName: (record: NameRecord) => void
   onClose: () => void
   onOnlyThis: () => void
@@ -1752,6 +1768,8 @@ function FontPanel(props: {
   const records = namesState?.records ?? []
   // The record a name is read from, as in the table: the Windows English one, else a Windows one, else the first.
   const main = MAIN_NAMES.map((id) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
+  // The record of the Style of the main names: in All names too it is chosen from the menu.
+  const style = main.find((r) => r.name_id === 2)
 
   return (
     <aside {...frame} aria-label="Font details">
@@ -1844,24 +1862,71 @@ function FontPanel(props: {
             </button>
             {allNames && (
               <div className="mx-4 mt-2 overflow-hidden rounded-md border">
-                {records.map((r) => (
-                  <div key={r.key} className="group flex items-start gap-2 border-b px-2 py-1.5 last:border-b-0">
-                    <span className="w-7 shrink-0 text-right font-mono text-xs leading-5 text-muted-foreground">{r.name_id}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs text-muted-foreground">
-                        {r.name} · {r.platform} · {r.language}
+                {records.map((r) => {
+                  // One font, a record ftcli can set, not one that the edits delete: a click on the text changes it.
+                  const can = others === 0 && r.set !== null && r.status !== "deleted"
+                  const text = r.after ?? r.string ?? ""
+                  const look = cn("break-words", r.status === "deleted" && "text-muted-foreground line-through", (r.status === "changed" || r.status === "added") && "font-semibold text-accent-text")
+                  const press = "-mx-1 flex w-[calc(100%+0.5rem)] items-start gap-2 rounded-sm px-1 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring"
+                  const title = r.status === "changed" ? `${r.string} → ${r.after}` : undefined
+                  return (
+                    <div key={r.key} className="group flex items-start gap-2 border-b px-2 py-1.5 last:border-b-0">
+                      <span className="w-7 shrink-0 text-right font-mono text-xs leading-5 text-muted-foreground">{r.name_id}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs text-muted-foreground">
+                          {r.name} · {r.platform} · {r.language}
+                        </div>
+                        {editing === `record:${r.key}` ? (
+                          <EditBox
+                            column={{ ...NAME_COLUMNS[0], key: `record:${r.key}` }}
+                            value={text}
+                            className="-mx-2 py-0.5"
+                            lines
+                            check={(t) => nameProblem(r.name_id, t)}
+                            hint={hintOf(nameKey(r.name_id))}
+                            onCancel={() => setEditing(null)}
+                            onSet={(v) => props.onRecord(r, String(v ?? ""))}
+                          />
+                        ) : can && r.key === style?.key ? (
+                          // The style of the main names: the same record, so the same menu, and the flags follow it.
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button className={cn(look, press)} title={title}>
+                                <span className="min-w-0 flex-1 whitespace-pre-line">{text}</span>
+                                <EditMark choice />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start">
+                              {LINKED_STYLES.map((c) => (
+                                <DropdownMenuItem key={c} onSelect={() => c !== text && void props.onName(r, c, false)}>
+                                  <span className={cn(c === text && "font-semibold")}>{c}</span>
+                                  {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : can ? (
+                          <button className={cn(look, press)} title={title} onClick={() => setEditing(`record:${r.key}`)}>
+                            <span className="min-w-0 flex-1 whitespace-pre-line">{text || "—"}</span>
+                            <EditMark />
+                          </button>
+                        ) : (
+                          <div
+                            className={cn(look, "whitespace-pre-line", others === 0 && r.set === null && "text-muted-foreground")}
+                            title={others === 0 && r.set === null ? "Only shown: ftcli doesn't set a name of this platform or language" : title}
+                          >
+                            {text}
+                          </div>
+                        )}
                       </div>
-                      <div className={cn("break-words", r.status === "deleted" && "text-muted-foreground line-through", (r.status === "changed" || r.status === "added") && "font-semibold text-accent-text")}>
-                        {r.after ?? r.string}
-                      </div>
+                      {others === 0 && r.remove && r.status !== "deleted" && (
+                        <button className="rounded-sm p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground" onClick={() => props.onDeleteName(r)} title="Delete this name">
+                          <TrashIcon size={14} />
+                        </button>
+                      )}
                     </div>
-                    {others === 0 && r.remove && r.status !== "deleted" && (
-                      <button className="rounded-sm p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground" onClick={() => props.onDeleteName(r)} title="Delete this name">
-                        <TrashIcon size={14} />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>,

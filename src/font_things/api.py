@@ -824,6 +824,7 @@ class Api:
                     if tab == "name":
                         names = name_records.main_names(read, None)
                         values.update({f"name.{i}": n["string"] for i, n in names.items()})
+                        values[problems.RECORDS] = read
                     else:
                         values.update(read)
                 found[font_id] = (values, problems.find(values))
@@ -861,6 +862,9 @@ class Api:
         if fix_id in problems.RECALC_FIXES:
             return self.info_recalc(tab, ids, problems.RECALC_FIXES[fix_id])
         with self._info_one_step({"kind": "command", "title": problems.FIXES[fix_id]}):
+            if fix_id == "strip-names":
+                self.info_command("name", ids, "name.strip-names", {})
+                ids = []
             for i in ids:
                 values = found[i][0]
                 if fix_id == "cff-name":

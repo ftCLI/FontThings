@@ -1,7 +1,7 @@
 """
 What looks wrong in a font, told from the values Fonts already shows: flags of the style that
 contradict each other, the Style name or the italic angle that say another thing, a PostScript
-name a font can't have.
+name a font can't have, names with spaces at their ends.
 
 The checks only compare values, so they cost nothing and follow the edits that wait. The Fix
 tool stays the full check: it runs every fix on the font.
@@ -10,7 +10,7 @@ tool stays the full check: it runs every fix on the font.
 from dataclasses import dataclass
 from typing import Any
 
-from font_things import cff_names
+from font_things import cff_names, name_records
 from font_things.info import ITALIC_ANGLE, LINKED_STYLES, STYLE_FLAGS
 
 Json = dict[str, Any]
@@ -24,6 +24,7 @@ FIXES = {
     "flags-from-style": "Set the flags as the Style",
     "style-from-flags": "Set the Style as the flags",
     "cff-name": "Set the CFF name as the PostScript name",
+    "strip-names": "Strip the spaces",
 }
 #: A few words for each problem, by id: what a list of fonts with the same problem says.
 TITLES = {
@@ -37,7 +38,10 @@ TITLES = {
     "no-postscript-name": "No PostScript name",
     "postscript-name": "PostScript name not valid",
     "cff-name": "PostScript and CFF names differ",
+    "name-spaces": "Names with spaces at the ends",
 }
+#: The key of the values that holds every record of the name table: its string by record key.
+RECORDS = "name.records"
 #: The fix that is a recalculation, by id; the others are edits made at once.
 RECALC_FIXES = {"style-flags": STYLE_FLAGS}
 
@@ -191,10 +195,33 @@ def _postscript_name(values: Json) -> list[Problem]:
     return []
 
 
+def _name_spaces(values: Json) -> list[Problem]:
+    records = values.get(RECORDS) or {}
+    found: dict[int, str] = {}
+    for key in sorted(records):
+        string = records[key]
+        if isinstance(string, str) and string != string.strip():
+            found.setdefault(name_records.name_id_of(key), string)
+    if not found:
+        return []
+    labels = {
+        i: name_records.MAIN_NAMES.get(i) or name_records.NAME_IDS.get(i) or f"Name ID {i}"
+        for i in sorted(found)
+    }
+    if len(found) == 1:
+        ((name_id, string),) = found.items()
+        text = f"{labels[name_id]} “{string}” starts or ends with a space."
+    else:
+        text = f"{len(found)} names start or end with a space: {', '.join(labels.values())}."
+    keys = tuple(f"name.{i}" for i in labels if i in name_records.MAIN_NAMES)
+    return [Problem("name-spaces", text, keys, ("strip-names",))]
+
+
 def find(values: Json) -> list[Problem]:
     """
     The problems of a font, from its values by key as they are after the edits that wait: the
-    values of the tabs of :data:`TABS`, with the main names as ``name.<id>``. A check whose
+    values of the tabs of :data:`TABS`, with the main names as ``name.<id>`` and every record
+    of the name table under :data:`RECORDS`. A check whose
     values are missing (a table the font doesn't have, a tab not read) is skipped.
     """
     return [
@@ -202,4 +229,5 @@ def find(values: Json) -> list[Problem]:
         *_style_name(values),
         *_italic_angle(values),
         *_postscript_name(values),
+        *_name_spaces(values),
     ]

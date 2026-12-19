@@ -90,6 +90,11 @@ def _parse(key: str) -> tuple[int, int, int, int]:
     return platform_id, enc_id, lang_id, name_id
 
 
+def name_id_of(key: str) -> int:
+    """The name ID of a record, from its key."""
+    return _parse(key)[3]
+
+
 def read_records(font: Font) -> dict[str, Any]:
     """The records of the ``name`` table, by key; an empty mapping if the font has none."""
     if "name" not in font.ttfont:

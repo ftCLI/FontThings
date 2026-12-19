@@ -89,6 +89,13 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   panel, is a set-name command on the platforms the font has. Emptied, a
   typographic name is deleted; the others can't be empty. Set again,
   a name takes the place of the one set before: one edit.
+- All names, in the panel of one font, lists every record of the name
+  table: a click on its text changes that record alone (`setRecord`: a
+  set-name with the platform and the language of the record), in a field
+  of several lines. Emptied, a record is deleted, unless the font needs
+  the name. The Style of the main names is chosen from its menu there too.
+  In "Add a name" the ID is chosen from a menu (the standard names, those
+  the fonts have, "Another ID" for any other).
 - A name with a few right values is chosen, not typed: Style is a menu
   of the four linked styles (`LINKED_STYLES`), and the Bold, Italic and
   Regular flags of OS/2 and head follow the one chosen, in the same step
