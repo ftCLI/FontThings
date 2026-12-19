@@ -246,3 +246,27 @@ def test_simplify_levels() -> None:
     assert data["segmented"] is True and data["labels"] == {"0": "Off"}
     assert data["multiple_of"] == "tolerance"
     assert (simplify.min, simplify.max) == (0, 3)
+
+
+def test_naming_gets_the_converted_fonts(fonts_folder: Path) -> None:
+    api = Api()
+    api.open(str(fonts_folder))
+    before = api.naming("snapshot")["rows"]
+    assert len(before) == 3
+    # An edit, so that Undo has a step: going back keeps the new rows.
+    api.naming("edit", [[0], "family", "Plex Test"])
+    api.convert_run("ttf", [1, 2])
+    _wait(api)
+    rows = api.naming("snapshot")["rows"]
+    files = [r["file"] for r in rows]
+    assert len(rows) == 5 and files[:3] == [r["file"] for r in before]
+    assert any(f.endswith("SourceSans3-Regular.ttf") for f in files)
+    api.naming("travel", [True])
+    assert len(api.naming("snapshot")["rows"]) == 5
+
+    # Opened again, the saved project lists the new fonts too, and a font copied there since.
+    shutil.copy(fonts_folder / "IBMPlexSans-Bold.ttf", fonts_folder / "Copy-Bold.ttf")
+    api.close()
+    api.open(str(fonts_folder))
+    files = [r["file"] for r in api.naming("snapshot")["rows"]]
+    assert len(files) == 6 and any(f.endswith("Copy-Bold.ttf") for f in files)

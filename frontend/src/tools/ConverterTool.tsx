@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
+import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -32,12 +33,12 @@ function readOutput(): Output {
 type SortKey = "file" | "format" | "family" | "style" | "upm" | "glyphs" | "becomes"
 const COLUMNS: { id: SortKey; title: string; width: number; numeric?: boolean; tip?: string }[] = [
   { id: "file", title: "File", width: 200 },
+  { id: "becomes", title: "Becomes", width: 200 },
   { id: "format", title: "Format", width: 76 },
   { id: "family", title: "Family", width: 130 },
   { id: "style", title: "Style", width: 100 },
   { id: "upm", title: "UPM", width: 64, numeric: true, tip: "Units per em (head.unitsPerEm)" },
   { id: "glyphs", title: "Glyphs", width: 72, numeric: true, tip: "Number of glyphs (maxp.numGlyphs)" },
-  { id: "becomes", title: "Becomes", width: 200 },
 ]
 
 const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
@@ -61,6 +62,15 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [focusId, setFocusId] = useState<number | null>(null)
   const [filter, setFilter] = useState("")
+  // The quick filters of the Format menu, as in Fonts: the kinds of file checked (none = all), variable or static only.
+  const [kinds, setKinds] = useState<Set<string>>(new Set())
+  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  // The panel of the options opens and closes as Details in Fonts.
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.converter.panel-open") !== "0")
+  const showPanel = (open: boolean) => {
+    setPanelOpen(open)
+    localStorage.setItem("fontthings.converter.panel-open", open ? "1" : "0")
+  }
   const [onlyConvertible, setOnlyConvertible] = useState(() => localStorage.getItem("fontthings.converter.only") === "1")
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
@@ -150,9 +160,10 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     }
     return folder.fonts
       .filter((f) => !onlyConvertible || convertible(f.id))
+      .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
       .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
       .sort((a, b) => (sortBy.desc ? -1 : 1) * text(a, sortBy.id).localeCompare(text(b, sortBy.id), undefined, { numeric: true }) || a.file.localeCompare(b.file))
-  }, [folder.fonts, filter, onlyConvertible, convertible, sortBy, plan])
+  }, [folder.fonts, filter, onlyConvertible, kinds, axes, convertible, sortBy, plan])
 
   const focused = fonts.find((f) => f.id === focusId) ?? fonts[0] ?? null
   // The fonts converted: the selected ones that can be, or with none selected all those shown that can be.
@@ -214,6 +225,9 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
       done()
       anchor.current = null
       setSelected(new Set())
+    } else if (inList && focused && e.key === "Enter") {
+      done()
+      showPanel(true)
     } else if (inList && focused && e.key === " ") {
       done()
       anchor.current = focused.id
@@ -259,7 +273,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           ))}
         </div>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{target.summary}</span>
-        <Input className="w-56" placeholder="Filter fonts" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
+        <Input className="w-48" placeholder="Filter fonts" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
+        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
         <ToggleSwitch
           checked={onlyConvertible}
           onCheckedChange={(v) => {
@@ -269,6 +284,9 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
         >
           Only convertible
         </ToggleSwitch>
+        <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options of the conversion and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
+        </Button>
       </div>
       {error && (
         <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
@@ -342,6 +360,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                   className="text-primary hover:underline"
                   onClick={() => {
                     setFilter("")
+                    setKinds(new Set())
+                    setAxes(null)
                     setOnlyConvertible(false)
                     localStorage.setItem("fontthings.converter.only", "0")
                   }}
@@ -400,11 +420,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                 <span className={cn("truncate px-3", !ok && "text-muted-foreground")} title={f.file}>
                   {f.file}
                 </span>
-                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.format}</span>
-                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.family}</span>
-                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.style}</span>
-                <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.upm}</span>
-                <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.glyphs}</span>
                 <span className="flex min-w-0 items-center gap-1.5 px-3">
                   {!p ? null : p.status === "ok" ? (
                     <>
@@ -421,11 +436,16 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                     <span className="truncate text-muted-foreground">{p.reason}</span>
                   )}
                 </span>
+                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.format}</span>
+                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.family}</span>
+                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.style}</span>
+                <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.upm}</span>
+                <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.glyphs}</span>
               </div>
             )
           })}
         </div>
-        <ConverterPanel
+        {panelOpen && <ConverterPanel
           state={state}
           targetId={target.id}
           font={focused}
@@ -439,7 +459,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           onOption={(name, value) => call(() => api.convertSetOption(target.id, name, value))}
           onReset={() => call(() => api.convertResetOptions(target.id))}
           onError={setError}
-        />
+        />}
       </div>
 
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">

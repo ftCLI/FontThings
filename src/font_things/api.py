@@ -656,6 +656,8 @@ class Api:
                 self._fix_fonts_changed(replaced + added)
             if replaced and self._naming is not None:
                 self._naming.fonts_changed()
+            if added and self._naming is not None:
+                self._naming.fonts_added([ws.fonts[i].path for i in added])
             if added:
                 self._add_log("info", f"Added to the folder: {len(added)} new font(s)")
 
