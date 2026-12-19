@@ -29,13 +29,15 @@ function readOutput(): Output {
   }
 }
 
-type SortKey = "file" | "format" | "family" | "style" | "becomes"
-const COLUMNS: { id: SortKey; title: string; width: number }[] = [
-  { id: "file", title: "File", width: 240 },
-  { id: "format", title: "Format", width: 80 },
-  { id: "family", title: "Family", width: 150 },
-  { id: "style", title: "Style", width: 110 },
-  { id: "becomes", title: "Becomes", width: 220 },
+type SortKey = "file" | "format" | "family" | "style" | "upm" | "glyphs" | "becomes"
+const COLUMNS: { id: SortKey; title: string; width: number; numeric?: boolean; tip?: string }[] = [
+  { id: "file", title: "File", width: 200 },
+  { id: "format", title: "Format", width: 76 },
+  { id: "family", title: "Family", width: 130 },
+  { id: "style", title: "Style", width: 100 },
+  { id: "upm", title: "UPM", width: 64, numeric: true, tip: "Units per em (head.unitsPerEm)" },
+  { id: "glyphs", title: "Glyphs", width: 72, numeric: true, tip: "Number of glyphs (maxp.numGlyphs)" },
+  { id: "becomes", title: "Becomes", width: 200 },
 ]
 
 const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
@@ -319,6 +321,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                 COLUMNS.map((c, i) => (
                   <HeaderCell
                     key={c.id}
+                    align={c.numeric ? "end" : undefined}
+                    title={c.tip}
                     line={i === COLUMNS.length - 1 ? "none" : "right"}
                     sorted={sortBy.id === c.id && (sortBy.desc ? "desc" : "asc")}
                     onSort={() => setSortBy((s) => ({ id: c.id, desc: s.id === c.id ? !s.desc : false }))}
@@ -399,6 +403,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                 <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.format}</span>
                 <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.family}</span>
                 <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.style}</span>
+                <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.upm}</span>
+                <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.glyphs}</span>
                 <span className="flex min-w-0 items-center gap-1.5 px-3">
                   {!p ? null : p.status === "ok" ? (
                     <>
