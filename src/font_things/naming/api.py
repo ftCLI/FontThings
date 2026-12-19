@@ -8,6 +8,7 @@ The page never keeps a state of its own: after each change it gets a new :meth:`
 
 import copy
 import threading
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
@@ -18,6 +19,7 @@ from foundrytools_cli.lib.assistant.naming import (
     SHORTEN_SLOPE_IDS,
     SHORTEN_WEIGHT_IDS,
     SHORTEN_WIDTH_IDS,
+    NamingOptions,
 )
 from foundrytools_cli.lib.assistant.session import options_from_dict, options_to_dict
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping, StyleWords
@@ -110,6 +112,27 @@ def mapping_to_json(mapping: StylesMapping) -> Json:
     }
 
 
+def _fonts(count: int) -> str:
+    return f"{count} font" if count == 1 else f"{count} fonts"
+
+
+#: The fields of the rows as Undo names them.
+FIELD_TITLES = {
+    "family": "Family",
+    "width": "Width",
+    "weight": "Weight",
+    "slope": "Slope",
+    "optical": "Optical size",
+}
+#: The kinds of the styles mapping as Undo names them.
+KIND_TITLES = {
+    "weights": "weights",
+    "widths": "widths",
+    "slopes": "slopes",
+    "optical": "optical sizes",
+}
+
+
 def _words(short: str, long: str) -> str:
     return long if not short or short == long else f"{long} ({short})"
 
@@ -138,6 +161,20 @@ def display_file_name(file_name: str) -> str:
     return file_name
 
 
+#: How many steps Undo keeps.
+HISTORY_LIMIT = 100
+
+
+@dataclass
+class Step:
+    """A step of Undo or Redo: what the change did, and the project as it was on its other side."""
+
+    title: str
+    rows: list[FontRow]
+    mapping: StylesMapping
+    options: NamingOptions
+
+
 class NamingApi:
     """The project of a fonts folder, and the actions on it."""
 
@@ -156,6 +193,9 @@ class NamingApi:
         self._lock = threading.Lock()
         #: How far the running write is (fonts done, fonts to write, the font being written).
         self._progress: Json | None = None
+        #: Undo and Redo: every change to the rows, the styles mapping and the options.
+        self._undo: list[Step] = []
+        self._redo: list[Step] = []
         self._open(folder, recursive)
 
     @property
@@ -169,6 +209,8 @@ class NamingApi:
         self._saved_since_open = False
         self._save_error = ""
         self._family_dismissed = False
+        self._undo.clear()
+        self._redo.clear()
         self._opened = (folder, recursive)
         self._opened_files = {
             file: file.read_bytes() if file.is_file() else None
@@ -224,6 +266,8 @@ class NamingApi:
             "folder": str(state.project.root),
             "source": SOURCE_TEXT[state.source],
             "revertable": self._saved_since_open,
+            "undo": self._undo[-1].title if self._undo else None,
+            "redo": self._redo[-1].title if self._redo else None,
             "save_error": self._save_error,
             "rows": [
                 self._row(i, row, row_names, i in collisions)
@@ -327,26 +371,28 @@ class NamingApi:
         """Apply the family names suggestions with these keys (the others are left)."""
         with self._lock:
             state = self._require()
+            before = self._copy()
             analysis = self._family_analysis(state)
             chosen = set(keys)
             for suggestion in analysis.suggestions:
                 if suggestion.key in chosen:
                     for i in suggestion.rows:
                         family_names.apply_change(state.rows[i], analysis.changes[i], state.mapping)
-            self._changed()
+            self._changed(before, "Clean family names")
             return self._snapshot()
 
     def accept_family_proposal(self, key: str) -> Json:
         """Put a proposed word in the styles mapping; the rows of its class get it."""
         with self._lock:
             state = self._require()
+            before = self._copy()
             for proposal in self._family_analysis(state).proposals:
                 if proposal.key == key:
                     family_names.accept_proposal(proposal, state.rows, state.mapping)
                     break
             else:
                 raise ValueError("This proposal no longer applies.")
-            self._changed()
+            self._changed(before, f"Add “{proposal.word}” to the styles mapping")
             return self._snapshot()
 
     def dismiss_family_names(self, value: bool = True) -> Json:
@@ -362,15 +408,19 @@ class NamingApi:
         """Check or uncheck rows (only the checked rows are written)."""
         with self._lock:
             state = self._require()
+            before = self._copy()
             for i in ids:
                 state.rows[i].selected = bool(value)
-            self._changed()
+            self._changed(
+                before, f"{'Write again' if value else 'Don’t write'}: {_fonts(len(ids))}"
+            )
             return self._snapshot()
 
     def edit(self, ids: list[int], field: str, value: Any) -> Json:
         """Set the family, width, weight, slope or optical size of rows."""
         with self._lock:
             state = self._require()
+            before = self._copy()
             for i in ids:
                 row = state.rows[i]
                 if field == "family":
@@ -386,7 +436,7 @@ class NamingApi:
                     edits.set_optical(row, str(value), state.mapping)
                 else:
                     raise ValueError(f"Unknown field: {field}")
-            self._changed()
+            self._changed(before, f"{FIELD_TITLES[field]} of {_fonts(len(ids))}")
             return self._snapshot()
 
     def preview(self, row_id: int) -> Json:
@@ -448,6 +498,7 @@ class NamingApi:
         """Rebuild the values of rows from the file name or a name of the font."""
         with self._lock:
             state = self._require()
+            before = self._copy()
             keep = [row.selected for row in state.rows]
             chosen = set(ids)
             for i, row in enumerate(state.rows):
@@ -462,18 +513,19 @@ class NamingApi:
             finally:
                 for row, checked in zip(state.rows, keep, strict=True):
                     row.selected = checked
-            self._changed()
+            self._changed(before, f"Recalculate {_fonts(len(chosen))}")
             return self._snapshot()
 
     def rebuild(self) -> Json:
         """Build all the rows again from the fonts; the changes to the rows are lost."""
         with self._lock:
             state = self._require()
+            before = self._copy()
             state.rows[:] = state.project.scan_rows(
                 state.mapping, on_error=lambda f, e: state.errors.append(f"{f}: {e}")
             )
             self._names.clear()
-            self._changed()
+            self._changed(before, "Rebuild from fonts")
             return self._snapshot()
 
     def save(self) -> Json:
@@ -497,12 +549,57 @@ class NamingApi:
         self._saved_since_open = True
         self._save_error = ""
 
-    def _changed(self) -> None:
-        """Every change is saved at once: a failure is shown, the change is kept in memory."""
+    def _copy(self, title: str = "") -> Step:
+        """The project as it is now: rows, styles mapping and options."""
+        state = self._require()
+        return Step(
+            title,
+            copy.deepcopy(state.rows),
+            copy.deepcopy(state.mapping),
+            copy.deepcopy(state.options),
+        )
+
+    def _put(self, step: Step) -> None:
+        """Put the project back as a step keeps it."""
+        state = self._require()
+        state.rows[:] = copy.deepcopy(step.rows)
+        state.mapping = copy.deepcopy(step.mapping)
+        state.options = copy.deepcopy(step.options)
+        self._names.clear()
+
+    def _changed(self, before: Step | None = None, title: str = "") -> None:
+        """
+        Every change is saved at once: a failure is shown, the change is kept in memory. With
+        ``before`` (the project before the change) the change is a step of Undo, unless it
+        changed nothing.
+        """
+        if before is not None:
+            now = self._copy()
+            if (before.rows, before.mapping, before.options) != (
+                now.rows,
+                now.mapping,
+                now.options,
+            ):
+                before.title = title
+                self._undo.append(before)
+                del self._undo[:-HISTORY_LIMIT]
+                self._redo.clear()
         try:
             self._save()
         except OSError as e:
             self._save_error = f"The project could not be saved: {e}"
+
+    def travel(self, back: bool = True) -> Json:
+        """Undo (``back``) or Redo the last change to the rows, styles mapping or options."""
+        with self._lock:
+            source, target = (self._undo, self._redo) if back else (self._redo, self._undo)
+            if not source:
+                raise ValueError(f"Nothing to {'undo' if back else 'redo'}.")
+            step = source.pop()
+            target.append(self._copy(step.title))
+            self._put(step)
+            self._changed()
+            return self._snapshot()
 
     # Styles mapping and options ----------------------------------------------------------------
 
@@ -515,6 +612,7 @@ class NamingApi:
         """
         with self._lock:
             state = self._require()
+            step = self._copy()
             mapping = state.mapping
             before = _words_by_key(mapping, kind) if kind in ELIDABLE else {}
             if kind in CLASS_RANGES:
@@ -540,7 +638,7 @@ class NamingApi:
             else:
                 raise ValueError(f"Unknown kind: {kind}")
             follow_elidable(state, kind, before)
-            self._changed()
+            self._changed(step, f"Styles mapping: {KIND_TITLES[kind]}")
             return self._snapshot()
 
     def reset_mapping(self, kind: str) -> Json:
@@ -548,6 +646,7 @@ class NamingApi:
         default = StylesMapping()
         with self._lock:
             state = self._require()
+            step = self._copy()
             mapping = state.mapping
             before = _words_by_key(mapping, kind) if kind in ELIDABLE else {}
             if kind == "weights":
@@ -561,7 +660,7 @@ class NamingApi:
             else:
                 raise ValueError(f"Unknown kind: {kind}")
             follow_elidable(state, kind, before)
-            self._changed()
+            self._changed(step, f"Default {KIND_TITLES[kind]} of the styles mapping")
             return self._snapshot()
 
     def set_options(self, values: Json) -> Json:
@@ -575,14 +674,16 @@ class NamingApi:
         for name in ("width_elidable", "weight_elidable", "optical_elidable"):
             setattr(options, name, getattr(options, name).strip())
         with self._lock:
+            before = self._copy()
             self._require().options = options
-            self._changed()
+            self._changed(before, "Naming options")
             return self._snapshot()
 
     def reset_options(self) -> Json:
         with self._lock:
+            before = self._copy()
             self._require().options = default_options()
-            self._changed()
+            self._changed(before, "Default naming options")
             return self._snapshot()
 
     # Writing ---------------------------------------------------------------------------------
@@ -635,6 +736,10 @@ class NamingApi:
                 for row, checked in zip(state.rows, keep, strict=True):
                     row.selected = checked
             self._names.clear()
+            # The fonts written over have the names now: Undo stops here, as in Fonts.
+            if options.output_dir is None and report.count(FontStatus.SAVED):
+                self._undo.clear()
+                self._redo.clear()
             result = {
                 "written": report.count(FontStatus.SAVED),
                 "unchanged": report.count(FontStatus.UNCHANGED),

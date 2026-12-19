@@ -98,6 +98,9 @@ export type Snapshot = {
   source: string
   /** Saved since the folder was opened: Revert puts the files back. */
   revertable: boolean
+  /** What Undo and Redo would take back or do again, or null. */
+  undo: string | null
+  redo: string | null
   /** Why the last automatic save failed. */
   save_error: string
   rows: FontRow[]
@@ -125,6 +128,8 @@ export const api = {
   recalc: (ids: number[], source: number) => naming<Snapshot>("recalc", ids, source),
   rebuild: () => naming<Snapshot>("rebuild"),
   revert: () => naming<Snapshot>("revert"),
+  /** Undo (back) or Redo the last change to the rows, the styles mapping or the options. */
+  travel: (back: boolean) => naming<Snapshot>("travel", back),
   setMapping: (kind: MappingKind, entries: MappingEntry[]) => naming<Snapshot>("set_mapping", kind, entries),
   resetMapping: (kind: MappingKind) => naming<Snapshot>("reset_mapping", kind),
   setOptions: (options: Options) => naming<Snapshot>("set_options", options),

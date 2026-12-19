@@ -50,6 +50,7 @@ NAMING_METHODS = frozenset(
         "recalc",
         "rebuild",
         "revert",
+        "travel",
         "set_mapping",
         "reset_mapping",
         "set_options",
