@@ -191,6 +191,8 @@ export type Details = {
 }
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
 export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[] }
+/** What closing the folder loses or stops: the fonts with edits that wait for Write, and a write that runs. */
+export type Unsaved = { fonts: number; writing: boolean }
 
 declare global {
   interface Window {
@@ -236,6 +238,11 @@ export const api = {
   open: (folder: string, recursive: boolean) => call<Snapshot>("open", folder, recursive),
   close: () => call<Snapshot>("close"),
   reload: () => call<Snapshot>("reload"),
+  unsaved: () => call<Unsaved>("unsaved"),
+  /** The window was asked to close and the page shows its question. */
+  quitAsked: () => call<Unsaved>("quit_asked"),
+  /** Close the window, whatever waits. */
+  quit: () => call<null>("quit"),
   details: (id: number) => call<Details>("details", id),
   pickOutputFolder: () => call<string | null>("pick_output_folder"),
   fixState: () => call<FixState>("fix_state"),

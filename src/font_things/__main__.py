@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from font_things.api import Api
 from font_things.server import WEB, serve
 
 APP_NAME = "FontThings"
+#: Tells the page that the window was asked to close while work would be lost.
+ASK_TO_QUIT = "window.dispatchEvent(new Event('fontthings:quit'))"
 
 
 def fail(message: str, code: int) -> int:
@@ -83,7 +86,19 @@ def _run_window(api: Api) -> int:
         picked = window.create_file_dialog(webview.FileDialog.FOLDER)
         return str(picked[0]) if picked else None
 
+    def on_closing() -> bool:
+        """
+        With work that would be lost, the window stays open and the page asks: the question is
+        sent from another thread, since this one is the window's and must not wait for it.
+        """
+        if api._may_close_window():
+            return True
+        threading.Thread(target=window.evaluate_js, args=(ASK_TO_QUIT,), daemon=True).start()
+        return False
+
     api._folder_dialog = choose_folder
+    api._close_window = window.destroy
+    window.events.closing += on_closing
     webview.start()
     return 0
 

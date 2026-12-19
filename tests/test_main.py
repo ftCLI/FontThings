@@ -1,8 +1,12 @@
+import sys
+import threading
+import types
 from pathlib import Path
 
 import pytest
 
 from font_things import __main__ as main_module
+from font_things.api import Api
 
 
 @pytest.fixture(autouse=True)
@@ -45,3 +49,48 @@ def test_window_errors_are_reported(
     monkeypatch.setattr(main_module, "_run_window", broken)
     assert main_module.main([]) == 1
     assert "RuntimeError: no WebView2" in capsys.readouterr().err
+
+
+def test_the_window_asks_before_closing_with_edits_that_wait(
+    fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The closing event of the window: let it close, or keep it open and ask the page."""
+    asked = threading.Event()
+
+    class Closing:
+        def __init__(self) -> None:
+            self.handlers: list[object] = []
+
+        def __iadd__(self, handler: object) -> "Closing":
+            self.handlers.append(handler)
+            return self
+
+    class Window:
+        def __init__(self) -> None:
+            self.events = types.SimpleNamespace(closing=Closing())
+            self.scripts: list[str] = []
+            self.destroyed = False
+
+        def evaluate_js(self, script: str) -> None:
+            self.scripts.append(script)
+            asked.set()
+
+        def destroy(self) -> None:
+            self.destroyed = True
+
+    window = Window()
+    fake = types.SimpleNamespace(create_window=lambda *a, **k: window, start=lambda: None)
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    api = Api(str(fonts_folder))
+    api.initial()
+    assert main_module._run_window(api) == 0
+    (on_closing,) = window.events.closing.handlers
+    assert callable(on_closing)
+
+    assert on_closing() is True and not window.scripts
+    api.info_edit("OS/2", [0], "os2.weight", 300)
+    assert on_closing() is False
+    assert asked.wait(5) and window.scripts == [main_module.ASK_TO_QUIT]
+    api.quit_asked()
+    api.quit()
+    assert window.destroyed and on_closing() is True
