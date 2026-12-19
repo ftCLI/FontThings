@@ -14,7 +14,7 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table"
-import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, HistoryIcon, SearchIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, HistoryIcon, RedoIcon, SearchIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import type { SaveChoices } from "@/components/save-options"
 import type { Folder } from "@/lib/api"
 import {
@@ -122,13 +122,15 @@ const tri = (rows: FontRow[]): Tri => {
  */
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+type Outcome = { text: string; undo: boolean }
+
 /** How a command went: how many of its fonts it changed, or that it found nothing to change. */
-const outcome = (ids: number[], what: string) => (before: Snapshot | null, after: Snapshot | null) => {
+const outcome = (ids: number[], what: string) => (before: Snapshot | null, after: Snapshot | null): Outcome => {
   const old = new Map(before?.rows.map((r) => [r.id, JSON.stringify(r)]))
   const changed = (after?.rows ?? []).filter((r) => ids.includes(r.id) && old.get(r.id) !== JSON.stringify(r)).length
-  if (!changed) return `${what}: nothing to change in ${ids.length === 1 ? "the font" : `the ${ids.length} fonts`}`
-  if (ids.length === 1) return `${what}: 1 font changed`
-  return `${what}: ${changed === ids.length ? `all ${ids.length} fonts` : `${changed} of ${ids.length} fonts`} changed`
+  if (!changed) return { text: `${what}: nothing to change in ${ids.length === 1 ? "the font" : `the ${ids.length} fonts`}`, undo: false }
+  if (ids.length === 1) return { text: `${what}: 1 font changed`, undo: true }
+  return { text: `${what}: ${changed === ids.length ? `all ${ids.length} fonts` : `${changed} of ${ids.length} fonts`} changed`, undo: true }
 }
 
 export function NamingTool(props: {
@@ -142,7 +144,7 @@ export function NamingTool(props: {
 }) {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null)
+  const [message, setMessage] = useState<{ text: string; error?: boolean; undo?: boolean } | null>(null)
   const [filter, setFilter] = useState("")
   const [onlyChanged, setOnlyChanged] = useState(false)
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -189,14 +191,15 @@ export function NamingTool(props: {
   const snapRef = useRef<Snapshot | null>(null)
   snapRef.current = snap
   /** Runs a call that gives the project back; `done` says how it went, from the rows before and after. */
-  const run = useCallback(async (call: () => Promise<Snapshot | null>, done?: string | ((before: Snapshot | null, after: Snapshot | null) => string)) => {
+  const run = useCallback(async (call: () => Promise<Snapshot | null>, done?: string | ((before: Snapshot | null, after: Snapshot | null) => Outcome)) => {
     setBusy(true)
     const before = snapRef.current
     try {
       const s = await call()
       if (s) setSnap(s)
-      const text = typeof done === "function" ? done(before, s) : done
-      if (text) setMessage({ text })
+      const said = typeof done === "function" ? done(before, s) : { text: done ?? "", undo: false }
+      // A command that changed something offers to take it back, as in Fonts.
+      if (said.text) setMessage({ text: said.text, undo: said.undo && Boolean(s?.undo) })
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
     } finally {
@@ -242,8 +245,14 @@ export function NamingTool(props: {
   const setChecked = (ids: number[], value: boolean) =>
     run(
       () => api.setChecked(ids, value),
-      value ? `${plural(ids.length, "font")} will be written` : `${plural(ids.length, "font")} won't be written`,
+      () => ({ text: value ? `${plural(ids.length, "font")} will be written` : `${plural(ids.length, "font")} won't be written`, undo: true }),
     )
+  /** Undo (back) or Redo, from the buttons, the keys or the message. */
+  const travel = (back: boolean) => {
+    if (busy || isWriting || !(back ? snap?.undo : snap?.redo)) return
+    setMessage(null)
+    run(() => api.travel(back))
+  }
   const triSel = (rows: FontRow[]): Tri => {
     const n = rows.filter((r) => selected.has(r.id)).length
     return n === 0 ? false : n === rows.length ? true : "indeterminate"
@@ -377,6 +386,12 @@ export function NamingTool(props: {
       if (mod && e.key.toLowerCase() === "f" && page === "fonts") {
         e.preventDefault()
         document.getElementById("filter")?.focus()
+      }
+      // Ctrl+Z and Ctrl+Y on every page, as in Fonts; in a text field they take back what was typed.
+      const key = e.key.toLowerCase()
+      if (mod && !e.altKey && !typing && !layer && (key === "z" || key === "y")) {
+        e.preventDefault()
+        travel(key === "z" && !e.shiftKey)
       }
       if (mod && e.key.toLowerCase() === "a" && !typing && page === "fonts") {
         e.preventDefault()
@@ -635,9 +650,6 @@ export function NamingTool(props: {
                 className="pl-8"
               />
             </div>
-            <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
-              Only changed
-            </ToggleSwitch>
             <ToggleSwitch
               className="ml-2"
               checked={grouped}
@@ -647,6 +659,9 @@ export function NamingTool(props: {
               }}
             >
               Group by family
+            </ToggleSwitch>
+            <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
+              Only changed
             </ToggleSwitch>
             <div className="flex-1" />
             {/* The selected fonts, or every font shown when none is selected. */}
@@ -675,13 +690,29 @@ export function NamingTool(props: {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              onClick={() => setRebuildOpen(true)}
-              disabled={isWriting}
-              title="Read the fonts again and start the rows over"
-            >
-              <HistoryIcon /> Rebuild from fonts
+            {/* In a narrow window these keep only their icon, so that the row fits (Fonts does it under 1200 px: Naming has Recalculate from too). */}
+            <Button aria-label="Undo" disabled={busy || isWriting || !snap.undo} onClick={() => travel(true)} title={snap.undo ? `Undo: ${snap.undo} (Ctrl+Z)` : "Nothing to undo"}>
+              <UndoIcon /> <span className="max-[1439px]:hidden">Undo</span>
             </Button>
+            <Button aria-label="Redo" disabled={busy || isWriting || !snap.redo} onClick={() => travel(false)} title={snap.redo ? `Redo: ${snap.redo} (Ctrl+Y)` : "Nothing to redo"}>
+              <RedoIcon /> <span className="max-[1439px]:hidden">Redo</span>
+            </Button>
+            {/* Revert and Rebuild both start over: one menu. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button aria-label="Start over" disabled={isWriting} title="Go back to the project as it was when the folder was opened, or build the rows again from the fonts">
+                  <HistoryIcon /> <span className="max-[1439px]:hidden">Start over</span> <ChevronDownIcon className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem disabled={!snap.revertable} onSelect={() => setRevertOpen(true)}>
+                  <UndoIcon /> Revert to the project as opened…
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setRebuildOpen(true)}>
+                  <SyncIcon /> Rebuild from the fonts…
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant={detailsOpen ? "selected" : "default"}
               onClick={() => setDetailsOpen((v) => !v)}
@@ -811,14 +842,6 @@ export function NamingTool(props: {
         </span>
         <div className="flex-1" />
         <Button
-         
-          onClick={() => setRevertOpen(true)}
-          disabled={busy || isWriting || !snap.revertable}
-          title="Put the project back as it was when the folder was opened"
-        >
-          <UndoIcon /> Revert…
-        </Button>
-        <Button
           variant="primary"
           onClick={() => setWriteOpen(true)}
           disabled={busy || isWriting || !toWrite || snap.collisions.length > 0}
@@ -865,7 +888,7 @@ export function NamingTool(props: {
           <DialogBody>
             <DialogMessage>
               The rows, the styles mapping and the naming options go back to how they were when the folder was opened, in
-              ftCLI_files too. Fonts already written are not touched.
+              ftCLI_files too, and Undo starts over. Fonts already written are not touched.
             </DialogMessage>
           </DialogBody>
           <DialogFooter>
@@ -893,7 +916,7 @@ export function NamingTool(props: {
           </DialogHeader>
           <DialogBody>
             <DialogMessage>
-              All the rows are read again from the fonts. The changes made to the rows are lost.
+              All the rows are read again from the fonts, and the changes made to the rows go. Undo brings them back.
             </DialogMessage>
           </DialogBody>
           <DialogFooter>
@@ -923,6 +946,14 @@ export function NamingTool(props: {
           )}
         >
           <span className="select-text">{message.text}</span>
+          {message.undo && (
+            <button
+              className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
+              onClick={() => travel(true)}
+            >
+              Undo
+            </button>
+          )}
           {message.error && (
             <button onClick={() => setMessage(null)} aria-label="Close">
               <XIcon className="size-4" />

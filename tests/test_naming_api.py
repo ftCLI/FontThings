@@ -550,3 +550,61 @@ def test_the_progress_of_a_write_can_be_asked_while_it_runs(
     assert [(p["done"], p["total"]) for p in seen] == [(0, 3), (1, 3), (2, 3)]
     assert all(p["file"].endswith((".otf", ".ttf")) for p in seen)
     assert app.naming("progress") == {"progress": None}
+
+
+def test_undo_and_redo(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    snap = api.snapshot()
+    assert snap["undo"] is None and snap["redo"] is None
+    first = snap["rows"]
+    snap = api.edit([1, 2], "family", "Test Sans")
+    assert snap["undo"] == "Family of 2 fonts"
+    snap = api.edit([2], "weight", 700)
+    assert snap["undo"] == "Weight of 1 font"
+    # A change that changes nothing is no step.
+    assert api.edit([2], "weight", 700)["undo"] == "Weight of 1 font"
+    snap = api.travel(True)
+    assert snap["rows"][2]["weight"] == first[2]["weight"]
+    assert snap["undo"] == "Family of 2 fonts" and snap["redo"] == "Weight of 1 font"
+    # Undo is saved, as every change.
+    data = json.loads((fonts_folder / "ftCLI_files" / "fonts_data.json").read_text())
+    assert "Test Sans" in json.dumps(data)
+    snap = api.travel(False)
+    assert snap["rows"][2]["weight"] == 700 and snap["redo"] is None
+    api.travel(True)
+    snap = api.travel(True)
+    assert [r["family"] for r in snap["rows"]] == [r["family"] for r in first]
+    assert snap["undo"] is None
+    with pytest.raises(ValueError):
+        api.travel(True)
+    # A new change drops what Redo had.
+    snap = api.set_checked([0], False)
+    assert snap["undo"] == "Don’t write: 1 font" and snap["redo"] is None
+
+
+def test_undo_covers_the_mapping_and_the_options(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    snap = api.snapshot()
+    options, weights = snap["options"], snap["mapping"]["weights"]
+    api.set_mapping("weights", [w if w[0] != 700 else [700, "Hv", "Heavy"] for w in weights])
+    snap = api.set_options({**options, "alt_uid": True})
+    assert snap["undo"] == "Naming options"
+    snap = api.travel(True)
+    assert snap["options"] == options and snap["undo"] == "Styles mapping: weights"
+    snap = api.travel(True)
+    assert snap["mapping"]["weights"] == weights
+    # Rebuilding rows that are as the fonts have them changes nothing.
+    assert api.rebuild()["undo"] is None
+    api.edit([0], "weight", 900)
+    snap = api.rebuild()
+    assert snap["undo"] == "Rebuild from fonts"
+    assert api.travel(True)["rows"][0]["weight"] == 900
+
+
+def test_writing_over_the_fonts_ends_undo(fonts_folder: Path, tmp_path: Path) -> None:
+    api = Naming(fonts_folder)
+    api.edit([0, 1, 2], "family", "Written")
+    # Copies: the fonts are as they were, Undo stays.
+    assert api.write(str(tmp_path / "out"))["snapshot"]["undo"] == "Family of 3 fonts"
+    snap = api.write()["snapshot"]
+    assert snap["undo"] is None and snap["redo"] is None
