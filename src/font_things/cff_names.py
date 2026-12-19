@@ -35,7 +35,7 @@ TITLES = {
 }
 
 
-def _postscript_name(value: str) -> str | None:
+def postscript_name_error(value: str) -> str | None:
     """Why a PostScript name is not valid, as ``ftcli cff set-names --font-name`` checks it."""
     forbidden = set("[](){}<>/%")
     if not 1 <= len(value) <= 63 or any(not 33 <= ord(c) <= 126 or c in forbidden for c in value):
@@ -101,7 +101,7 @@ SET_NAMES = Operation(
             str,
             help="Sets the ``cff.fontNames`` value (the PostScript name).",
             flags=("--font-name",),
-            validate=_postscript_name,
+            validate=postscript_name_error,
         ),
         *_top_dict_params(str, "Sets"),
     ),

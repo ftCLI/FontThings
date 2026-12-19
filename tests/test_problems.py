@@ -1,0 +1,181 @@
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fontTools.ttLib import TTFont
+
+from font_things import problems
+from font_things.api import Api
+
+PLEX_BOLD, SOURCE_IT, SOURCE_REGULAR = 0, 1, 2
+
+#: A regular font where everything agrees.
+GOOD = {
+    "os2.bold": False,
+    "os2.italic": False,
+    "os2.regular": True,
+    "os2.oblique": False,
+    "head.bold": False,
+    "head.italic": False,
+    "post.italic-angle": 0.0,
+    "name.2": "Regular",
+    "name.6": "Family-Regular",
+    "cff.font-name": "Family-Regular",
+}
+
+
+def _open(folder: Path) -> Api:
+    app = Api(str(folder))
+    app.initial()
+    return app
+
+
+def _wait(app: Api) -> dict[str, Any]:
+    for _ in range(600):
+        state = app.info_state("OS/2")
+        if not (state["job"] or {}).get("running"):
+            return state
+        time.sleep(0.05)
+    raise AssertionError("The job did not end.")
+
+
+def _found(app: Api, font_id: int) -> list[str]:
+    return [p["id"] for p in app.info_problems().get(str(font_id), [])]
+
+
+def _ids(**values: Any) -> list[str]:
+    return [p.id for p in problems.find({**GOOD, **values})]
+
+
+def test_a_font_where_the_values_agree_has_no_problems() -> None:
+    assert problems.find(GOOD) == []
+    bold_italic = {"os2.bold": True, "os2.italic": True, "os2.regular": False}
+    mac = {"head.bold": True, "head.italic": True}
+    assert _ids(**bold_italic, **mac, **{"name.2": "Bold Italic", "post.italic-angle": -12.0}) == []
+    # A table the font doesn't have, or a tab not read: its checks are skipped.
+    assert problems.find({}) == []
+    assert problems.find({"os2.bold": None, "os2.italic": None, "os2.regular": None}) == []
+
+
+@pytest.mark.parametrize(
+    "values, found",
+    [
+        ({"os2.regular": False}, ["no-style-flag"]),
+        ({"os2.bold": True, "head.bold": True, "name.2": "Bold"}, ["regular-with-style"]),
+        ({"head.bold": True}, ["mac-style"]),
+        ({"name.2": "Regulares"}, ["style-name"]),
+        ({"name.2": None}, ["style-name"]),
+        ({"name.2": "Bold"}, ["style-and-flags"]),
+        ({"post.italic-angle": -12.0}, ["slanted-not-italic"]),
+        ({"post.italic-angle": -12.0, "os2.oblique": True}, []),
+        (
+            {"os2.italic": True, "os2.regular": False, "head.italic": True, "name.2": "Italic"},
+            ["italic-not-slanted"],
+        ),
+        ({"name.6": "Family Regular", "cff.font-name": None}, ["postscript-name"]),
+        ({"name.6": None}, ["no-postscript-name"]),
+        ({"cff.font-name": "Family-Book"}, ["cff-name"]),
+        ({"cff.font-name": None}, []),
+    ],
+)
+def test_what_is_found(values: dict[str, Any], found: list[str]) -> None:
+    assert _ids(**values) == found
+    assert all(p.json()["title"] for p in problems.find({**GOOD, **values}))
+
+
+def test_a_problem_says_what_is_wrong_and_how_to_fix_it() -> None:
+    (problem,) = problems.find({**GOOD, "os2.regular": False})
+    assert problem.json() == {
+        "id": "no-style-flag",
+        "title": "No style flag is on",
+        "text": "No style flag is on: a font that is not bold or italic has Regular on.",
+        "keys": ["os2.regular"],
+        "fixes": [{"id": "style-flags", "label": "Fix the style flags", "recalc": True}],
+    }
+    (problem,) = problems.find({**GOOD, "name.2": "Bold"})
+    assert problem.text == "Style is “Bold”, but the flags say Regular."
+    assert [f["id"] for f in problem.json()["fixes"]] == ["flags-from-style", "style-from-flags"]
+    (problem,) = problems.find({**GOOD, "os2.bold": True, "os2.regular": False, "head.bold": True})
+    assert problem.text == "Style is “Regular”, but Bold is on in the flags."
+
+
+def _break_flags(path: Path) -> None:
+    """No style flag in fsSelection, and Bold in macStyle only."""
+    font = TTFont(path)
+    font["OS/2"].fsSelection &= ~0b1100001
+    font["head"].macStyle |= 1
+    font.save(path)
+
+
+def test_the_fonts_of_the_folder_have_no_problems(fonts_folder: Path) -> None:
+    assert _open(fonts_folder).info_problems() == {}
+
+
+def test_broken_style_flags_are_found_and_fixed(fonts_folder: Path) -> None:
+    _break_flags(fonts_folder / "SourceSans3-Regular.otf")
+    app = _open(fonts_folder)
+    assert list(app.info_problems()) == [str(SOURCE_REGULAR)]
+    assert _found(app, SOURCE_REGULAR) == ["no-style-flag", "mac-style"]
+
+    app.info_fix("OS/2", [], "style-flags")
+    state = _wait(app)
+    assert state["report"]["changed"] == 1 and state["report"]["total"] == 1
+    row = state["rows"][SOURCE_REGULAR]
+    assert row["after"]["os2.regular"] is True and "os2.regular" in row["own"]
+    # The problems follow the edits that wait.
+    assert app.info_problems() == {}
+    assert [c["title"] for c in app.info_changes()] == ["Style flags (fsSelection)"]
+    app.info_undo("OS/2")
+    assert _found(app, SOURCE_REGULAR) == ["no-style-flag", "mac-style"]
+    app.info_redo("OS/2")
+
+    app.info_write("OS/2")
+    _wait(app)
+    font = TTFont(fonts_folder / "SourceSans3-Regular.otf")
+    assert font["OS/2"].fsSelection & 0b1100001 == 0b1000000
+    assert font["head"].macStyle & 0b11 == 0
+    assert app.info_problems() == {}
+
+
+def test_a_flag_set_by_hand_is_a_fix_too(fonts_folder: Path) -> None:
+    _break_flags(fonts_folder / "SourceSans3-Regular.otf")
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.regular", True)
+    assert app.info_problems() == {}
+
+
+def test_style_and_flags_that_differ_are_fixed_either_way(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    # The Style name alone, as before the flags followed it.
+    app.info_command(
+        "name", [SOURCE_IT], "name.set-name", {"name_id": 2, "name_string": "Bold Italic"}
+    )
+    assert _found(app, SOURCE_IT) == ["style-and-flags"]
+
+    state = app.info_fix("OS/2", [SOURCE_IT], "flags-from-style")
+    assert state["rows"][SOURCE_IT]["after"]["os2.bold"] is True
+    assert state["undo"] == {"kind": "command", "title": "Set the flags as the Style", "fonts": 1}
+    assert app.info_problems() == {}
+
+    app.info_undo("OS/2")
+    app.info_fix("OS/2", [], "style-from-flags")
+    names = app.info_state("name")["rows"][SOURCE_IT]["names"]
+    assert (names["2"]["after"] or names["2"]["string"]) == "Italic"
+    assert app.info_problems() == {} and app.info_state("OS/2")["edited"] == 0
+
+    with pytest.raises(ValueError, match="No font with this problem"):
+        app.info_fix("OS/2", [], "style-from-flags")
+    with pytest.raises(ValueError, match="Unknown fix"):
+        app.info_fix("OS/2", [], "magic")
+
+
+def test_the_cff_name_follows_the_postscript_name(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_command(
+        "name", [SOURCE_IT], "name.set-name", {"name_id": 6, "name_string": "SourceSans3-Italic"}
+    )
+    assert _found(app, SOURCE_IT) == ["cff-name"]
+    state = app.info_fix("CFF", [SOURCE_IT], "cff-name")
+    assert state["rows"][SOURCE_IT]["after"]["cff.font-name"] == "SourceSans3-Italic"
+    assert app.info_problems() == {}

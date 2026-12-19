@@ -119,6 +119,16 @@ def _set_caret(font: Font, value: list[int]) -> None:
     hhea.caret_slope_rise, hhea.caret_slope_run, hhea.caret_offset = value
 
 
+def _style_flags(font: Font) -> list[int]:
+    return [int(font.t_os_2.table.fsSelection), int(font.ttfont["head"].macStyle)]
+
+
+def _set_style_flags(font: Font, value: list[int]) -> None:
+    font.t_os_2.table.fsSelection, font.ttfont["head"].macStyle = value
+
+
+#: The fix of the style flags (``ftcli fix fs-selection``), as a recalculation.
+STYLE_FLAGS = "fix.fs-selection"
 #: The italic angle, which the caret follows.
 ITALIC_ANGLE, ITALIC_ANGLE_PARAM = "post.italic-angle", "italic_angle"
 #: The recalculation of the caret, slope and offset.
@@ -150,6 +160,9 @@ RECALCS: dict[str, Recalc] = {
     ),
     # The slope and the offset together, from the italic angle: an edit of the angle adds it.
     CARET: Recalc("Caret (slope and offset)", _caret, _set_caret, again=True),
+    # Regular follows Bold and Italic, and head.macStyle follows OS/2.fsSelection: the fix of
+    # the Fix tool, which Fonts offers where it sees that the flags contradict each other.
+    STYLE_FLAGS: Recalc("Style flags (fsSelection)", _style_flags, _set_style_flags, again=True),
 }
 
 
@@ -269,7 +282,7 @@ OS2_GROUPS = (
         (
             _fs("Italic", "italic", 0, "I"),
             _fs("Bold", "bold", 5, "B"),
-            replace(_fs("Regular", "regular", 6, "R"), set_only=True),
+            replace(_fs("Regular", "regular", 6, "R"), set_only=True, recalc=STYLE_FLAGS),
             _fs("Oblique", "oblique", 9, "O"),
             replace(_fs("WWS", "wws_consistent", 8, "W"), key="os2.wws"),
             replace(_fs("Use typo metrics", "use_typo_metrics", 7, "T"), key="os2.typo-metrics"),
@@ -600,8 +613,8 @@ HEAD_GROUPS = (
         "Style",
         "flags",
         (
-            _mac_style("Bold", "bold", 0, 5, "B"),
-            _mac_style("Italic", "italic", 1, 0, "I"),
+            replace(_mac_style("Bold", "bold", 0, 5, "B"), recalc=STYLE_FLAGS),
+            replace(_mac_style("Italic", "italic", 1, 0, "I"), recalc=STYLE_FLAGS),
             # Underline and Outline: legacy styles, only in the Bits panel.
             replace(_mac_style("Underline", "underscore", 2, 1, "U"), table=False),
             replace(_mac_style("Outline", "outline", 3, 3, "L"), table=False),
