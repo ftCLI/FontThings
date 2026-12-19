@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, SquareCircleIcon, SyncIcon, ToolsIcon, XCircleIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, SquareCircleIcon, SyncIcon, ToolsIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, Dial
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Radio } from "@/components/ui/radio"
+import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { api, isBrowserMode, type Fix, type FixParam, type FixReport, type FixResult, type FixState, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -199,7 +200,22 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
       </div>
 
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        <span className="text-muted-foreground">{plural(selected.size, "fix", "fixes")} selected</span>
+        <span className="flex items-center gap-1">
+          <span className="text-muted-foreground">{plural(selected.size, "fix", "fixes")} selected</span>
+          {selected.size > 0 && (
+            <Button
+              variant="invisible"
+              size="sm"
+              className="px-1.5 text-muted-foreground"
+              title="Clear selection"
+              aria-label="Clear selection"
+              disabled={running}
+              onClick={() => setSelected(new Set())}
+            >
+              <XIcon />
+            </Button>
+          )}
+        </span>
         <span className="text-muted-foreground">{plural(fontIds.length, "font")} will change</span>
         <div className="flex-1" />
         <Button variant="primary" disabled={running || !state.results || !selected.size || !fontIds.length} onClick={() => setApplyOpen(true)}>
@@ -296,6 +312,7 @@ function NumberInput(props: { value: number; type: string; disabled: boolean; on
 /** The focused fix: what it does, and what the check found in each font. */
 function FixPanel(props: { fix: Fix; state: FixState; folder: Folder }) {
   const { fix, state, folder } = props
+  const [width, setWidth] = usePanelWidth("fontthings.fix.panel")
   const results = folder.fonts.map((f) => ({ font: f, result: state.results?.[String(f.id)]?.[fix.id] }))
   const shown = results.filter((r) => r.result && (r.result.status === "needed" || r.result.status === "error"))
   const ok = results.filter((r) => r.result?.status === "ok").length
@@ -303,50 +320,54 @@ function FixPanel(props: { fix: Fix; state: FixState; folder: Folder }) {
   const params = fix.params.filter((p) => state.params[fix.id]?.[p.name] !== p.default)
   const command = ["ftcli fix", fix.name, ...params.map((p) => (p.type === "bool" ? p.flag : `${p.flag} ${state.params[fix.id]?.[p.name]}`)), "FOLDER"].join(" ")
   return (
-    <aside className="w-[380px] shrink-0 overflow-y-auto border-l px-5 py-4" aria-label="Fix details">
-      <h2 className="text-base font-semibold">{fix.title}</h2>
-      <p className="mt-1 select-text">{fix.description[0]}</p>
-      <div className="mt-1 grid gap-1.5 text-muted-foreground select-text">
-        {fix.description.slice(1).map((d, i) =>
-          d.startsWith("• ") ? (
-            <p key={i} className="flex gap-1.5 pl-1">
-              <span>•</span>
-              <span>{d.slice(2)}</span>
-            </p>
-          ) : (
-            <p key={i} className={cn(/:$/.test(d) && "mt-1 font-medium text-foreground")}>
-              {d}
-            </p>
-          ),
+    // No more than half of the window, whatever the width asked for.
+    <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Fix details">
+      <PanelResizer width={width} onResize={setWidth} />
+      <div className="h-full overflow-y-auto px-5 py-4">
+        <h2 className="text-base font-semibold">{fix.title}</h2>
+        <p className="mt-1 select-text">{fix.description[0]}</p>
+        <div className="mt-1 grid gap-1.5 text-muted-foreground select-text">
+          {fix.description.slice(1).map((d, i) =>
+            d.startsWith("• ") ? (
+              <p key={i} className="flex gap-1.5 pl-1">
+                <span>•</span>
+                <span>{d.slice(2)}</span>
+              </p>
+            ) : (
+              <p key={i} className={cn(/:$/.test(d) && "mt-1 font-medium text-foreground")}>
+                {d}
+              </p>
+            ),
+          )}
+        </div>
+        {fix.params.map((p) => (
+          <p key={p.name} className="mt-2 text-xs text-muted-foreground select-text">
+            <code className="font-mono">{p.flag}</code>: {p.help}
+          </p>
+        ))}
+        {state.results && (
+          <section className="mt-4">
+            <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Fonts</h3>
+            {shown.map(({ font, result }) => (
+              <FontResult key={font.id} file={font.file} result={result!} />
+            ))}
+            {ok > 0 && (
+              <div className="flex items-center gap-2 border-b py-1.5 text-muted-foreground last:border-b-0">
+                <CheckCircleIcon className="size-4 shrink-0 text-success" /> {plural(ok, "font")}: nothing to fix
+              </div>
+            )}
+            {na.length > 0 && (
+              <div className="flex items-center gap-2 py-1.5 text-muted-foreground">
+                <DashIcon className="size-4 shrink-0" /> {plural(na.length, "font")}: {na[0].result?.reason}
+              </div>
+            )}
+          </section>
         )}
-      </div>
-      {fix.params.map((p) => (
-        <p key={p.name} className="mt-2 text-xs text-muted-foreground select-text">
-          <code className="font-mono">{p.flag}</code>: {p.help}
-        </p>
-      ))}
-      {state.results && (
         <section className="mt-4">
-          <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Fonts</h3>
-          {shown.map(({ font, result }) => (
-            <FontResult key={font.id} file={font.file} result={result!} />
-          ))}
-          {ok > 0 && (
-            <div className="flex items-center gap-2 border-b py-1.5 text-muted-foreground last:border-b-0">
-              <CheckCircleIcon className="size-4 shrink-0 text-success" /> {plural(ok, "font")}: nothing to fix
-            </div>
-          )}
-          {na.length > 0 && (
-            <div className="flex items-center gap-2 py-1.5 text-muted-foreground">
-              <DashIcon className="size-4 shrink-0" /> {plural(na.length, "font")}: {na[0].result?.reason}
-            </div>
-          )}
+          <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Same as</h3>
+          <code className="block font-mono text-xs break-words select-text">{command}</code>
         </section>
-      )}
-      <section className="mt-4">
-        <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Same as</h3>
-        <code className="block font-mono text-xs break-words select-text">{command}</code>
-      </section>
+      </div>
     </aside>
   )
 }

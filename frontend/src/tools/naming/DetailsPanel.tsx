@@ -4,6 +4,7 @@ import { api, type DetailLine, type Details, type Snapshot } from "@/tools/namin
 import { Lines } from "@/tools/naming/OptionsPage"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 
 /**
  * The details of one font, now and after writing: every name record, the CFF names, the classes
@@ -12,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 export function DetailsPanel(props: { snap: Snapshot; rowId: number | null; onClose: () => void }) {
   const { snap, rowId } = props
   const [details, setDetails] = useState<Details | null>(null)
+  const [width, setWidth] = usePanelWidth("fontthings.naming.details.width")
   const [onlyChanges, setOnlyChanges] = useState(() => localStorage.getItem("fontthings.naming.details.changes") === "1")
   const [allPlatforms, setAllPlatforms] = useState(() => localStorage.getItem("fontthings.naming.details.platforms") === "1")
   /** Sections opened or closed by hand: the compact ones start closed, the others open. */
@@ -37,7 +39,9 @@ export function DetailsPanel(props: { snap: Snapshot; rowId: number | null; onCl
   const changes = details?.sections?.reduce((n, s) => n + s.lines.filter((l) => l.changed).length, 0) ?? 0
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col border-y border-l" aria-label="Font details">
+    // No more than half of the window, whatever the width asked for.
+    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-y border-l" style={{ width }} aria-label="Font details">
+      <PanelResizer width={width} onResize={setWidth} />
       <div className="flex items-start gap-2 border-b px-4 py-2.5">
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-semibold" title={row?.file}>
