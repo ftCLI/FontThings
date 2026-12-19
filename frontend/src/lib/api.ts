@@ -273,6 +273,8 @@ export const api = {
   close: () => call<Snapshot>("close"),
   reload: () => call<Snapshot>("reload"),
   unsaved: () => call<Unsaved>("unsaved"),
+  /** The files of the fonts whose edits wait for Write in Fonts. */
+  infoWaiting: () => call<string[]>("info_waiting"),
   /** The window was asked to close and the page shows its question. */
   quitAsked: () => call<Unsaved>("quit_asked"),
   /** Close the window, whatever waits. */

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { api, isBrowserMode, type Snapshot } from "@/tools/naming/api"
+import { AlertIcon } from "@primer/octicons-react"
+import { api, isBrowserMode, type FontRow, type Snapshot } from "@/tools/naming/api"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -22,6 +23,8 @@ export function WriteDialog(props: {
   /** The selected rows, and how many of them would be written (checked and changed). */
   selectedIds: number[]
   selectedCount: number
+  /** The rows to write whose font has edits waiting in Fonts (FontThings only). */
+  waiting?: FontRow[]
   onWrite: (outputDir: string | null, ids: number[] | null, save: SaveChoices) => void
   onError: (message: string) => void
 }) {
@@ -31,6 +34,7 @@ export function WriteDialog(props: {
   const selection = onlySelected && props.selectedIds.length > 0
   const count = selection ? props.selectedCount : props.count
   const [folder, setFolder] = useState("")
+  const waiting = (props.waiting ?? []).filter((r) => !selection || props.selectedIds.includes(r.id))
   useEffect(() => {
     if (!props.open) return
     setFolder((f) => f || joinPath(props.snap.folder, "named"))
@@ -88,6 +92,23 @@ export function WriteDialog(props: {
               </Button>
             )}
           </div>
+          {!copies && waiting.length > 0 && (
+            <div className="rounded-md border border-attention-border bg-attention-muted px-3 py-2 text-xs" role="note">
+              <div className="flex gap-2">
+                <AlertIcon className="mt-px shrink-0 text-attention" />
+                <span>
+                  {waiting.length === 1 ? "1 of these fonts has" : `${waiting.length} of these fonts have`} edits waiting in Fonts.
+                  Writing here keeps them waiting, and the Write of Fonts will put them on top of what Naming writes. To keep the
+                  values of Naming, take them back in Fonts (Changes) first.
+                </span>
+              </div>
+              <ul className="mt-1.5 ml-6 max-h-24 list-disc overflow-auto pl-4 font-mono select-text">
+                {waiting.map((r) => (
+                  <li key={r.id}>{r.file}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
         </DialogBody>
         <DialogFooter>
