@@ -133,11 +133,14 @@ export function HeaderCell(props: {
       )}
     >
       {props.onSort ? (
+        // The whole cell sorts, as in Primer's DataTable: the button fills it (its padding
+        // takes the place of the cell's).
         <button
           onClick={props.onSort}
           className={cn(
-            "flex min-w-0 items-center gap-1 rounded-sm outline-offset-2 hover:text-foreground",
+            "-mx-3 flex h-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 -outline-offset-2 hover:text-foreground",
             props.align === "end" && "flex-row-reverse",
+            props.align === "center" && "justify-center",
             props.sorted && "text-foreground",
           )}
         >
