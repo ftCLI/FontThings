@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { InfoColumn, InfoRow, InfoValue } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { limits, typedProblem } from "@/lib/typed"
 
 /** Numbers are right-aligned: the integers, the decimals, and the menus of numbers (the OS/2 version). */
 export const numeric = (c: InfoColumn) =>
@@ -146,43 +147,6 @@ export function Cell(props: {
       {props.panel && <EditMark />}
     </button>
   )
-}
-
-/** What a typed value can be, from the limits ftcli knows: said under the field before anything is wrong. `range`: the limits alone. */
-export function limits(column: InfoColumn, range = false): string | null {
-  if (column.kind === "text") return "1 to 4 letters, digits or marks, without accents"
-  if (column.kind !== "int" && column.kind !== "float") return null
-  const what = column.kind === "int" ? "A whole number" : "A number"
-  // A value the font can be without: emptied, it is deleted.
-  const empty = column.deletable && !range ? "; empty to delete it" : ""
-  if (column.min !== null && column.max !== null) return `${what} from ${column.min} to ${column.max}${empty}`
-  if (column.min !== null) return `${what}, ${column.min} or more${empty}`
-  if (column.max !== null) return `${what}, ${column.max} at most${empty}`
-  return null
-}
-
-/**
- * Why a text can't be the value of a column of numbers or of the vendor ID, or null. `sure`:
- * more typing won't make it right, so it is said at once; the rest (a number not yet finished)
- * waits for Enter.
- */
-export function typedProblem(column: InfoColumn, text: string): { reason: string; sure: boolean } | null {
-  // The limits alone: what an empty field does is not a reason.
-  const can = limits(column, true)
-  if (column.kind === "text") return /^[\x20-\x7e]{1,4}$/.test(text) ? null : { reason: can ?? "", sure: text !== "" }
-  if (column.kind !== "int" && column.kind !== "float") return null
-  if (column.deletable && text === "") return null
-  // A decimal comma is read as a point.
-  const t = text.replace(",", ".")
-  const whole = column.kind === "int"
-  const what = can ? can[0].toLowerCase() + can.slice(1) : whole ? "a whole number" : "a number, as -12.5"
-  if (!/\d/.test(t) && /^[-+]?\.?$/.test(t)) return { reason: can ?? (whole ? "Type a whole number" : "Type a number"), sure: false }
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return { reason: `Only digits: ${what}`, sure: true }
-  const n = Number(t)
-  if (whole && !Number.isInteger(n)) return { reason: `No decimals: ${what}`, sure: true }
-  if (column.max !== null && n > column.max) return { reason: `Too high: ${what}`, sure: n > 0 }
-  if (column.min !== null && n < column.min) return { reason: `Too low: ${what}`, sure: n < 0 }
-  return null
 }
 
 /**

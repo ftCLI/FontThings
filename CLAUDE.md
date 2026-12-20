@@ -172,7 +172,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   after a click elsewhere, until it is right or Esc leaves the old one;
   what ftcli refuses comes back to the field as the reason (`edit` with
   `typed`), not as a message far from it. A new typed value uses EditBox,
-  not an input of its own.
+  not an input of its own. A number typed in a panel or a
+  dialog (the options of the Converter, the parameters of Fix and of
+  the dialogs of Fonts) is a `NumberField` (`components/number-field.tsx`):
+  the same rules, from `lib/typed.ts` (`limits`, `typedProblem`).
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
