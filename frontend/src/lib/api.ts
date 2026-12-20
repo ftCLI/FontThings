@@ -340,6 +340,8 @@ export type SpecimenExportOptions = {
   glyph_view: boolean
   subset: boolean
   obfuscate_names: boolean
+  /** One specimen per font, named after its file (ftcli --per-font). */
+  per_font?: boolean
   zip: boolean
 }
 

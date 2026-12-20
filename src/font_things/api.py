@@ -2135,8 +2135,9 @@ class Api:
 
     def specimen_export(self, family: str, font_ids: list[int], folder: str, options: Json) -> Json:
         """
-        Save the specimen of the chosen fonts of a family in ``folder``/<family>: the web page,
-        the PDF or both (and a ZIP). Says what it saved in the log.
+        Save the specimen of the chosen fonts of a family in ``folder``/<family>, or one per font
+        in ``folder``/<file name>: the web page, the PDF or both (and a ZIP). Says what it saved
+        in the log.
         """
         with self._lock:
             if self._specimen_exporting:
@@ -2144,13 +2145,14 @@ class Api:
             fonts = self._specimen_fonts(family, font_ids)
             self._specimen_exporting = True
         out = Path(folder).expanduser()
+        export_options = specimen.ExportOptions.of(options)
         logs: list[tuple[str, str]] = []
         try:
             saved = specimen.export(
                 family,
                 fonts,
                 out,
-                specimen.ExportOptions.of(options),
+                export_options,
                 lambda level, text: logs.append((level, text)),
             )
         except Exception as e:
@@ -2167,7 +2169,7 @@ class Api:
                     self._add_log("warning", text)
             return {
                 "saved": [str(p) for p in saved],
-                "folder": str(out / specimen.safe_name(family)),
+                "folder": str(out if export_options.per_font else out / specimen.safe_name(family)),
             }
 
     # Log -------------------------------------------------------------------------------------

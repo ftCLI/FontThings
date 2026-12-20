@@ -276,6 +276,7 @@ function ExportDialog(props: {
   const [obfuscate, setObfuscate] = useState(false)
   const [glyphView, setGlyphView] = useState(true)
   const [zip, setZip] = useState(false)
+  const [perFont, setPerFont] = useState(false)
   const [running, setRunning] = useState(false)
   useEffect(() => {
     setFolder(state.folder)
@@ -293,9 +294,11 @@ function ExportDialog(props: {
         subset,
         obfuscate_names: obfuscate,
         zip,
+        per_font: perFont,
       })
       const what = [web && "the web page", pdf && state.pdf && "the PDF"].filter(Boolean).join(" and ")
-      props.onDone({ text: `Saved ${what} of ${props.family} in ${r.folder}`, error: false })
+      const of = perFont ? `of each of the ${props.fontIds.length} fonts` : `of ${props.family}`
+      props.onDone({ text: `Saved ${what} ${of} in ${r.folder}`, error: false })
       props.onOpenChange(false)
     } catch (e) {
       props.onDone({ text: `Not saved: ${e instanceof Error ? e.message : String(e)}`, error: true })
@@ -310,7 +313,7 @@ function ExportDialog(props: {
         <DialogHeader>
           <DialogTitle>Export the specimen of {props.family}</DialogTitle>
           <DialogDescription>
-            {props.fontIds.length} {props.fontIds.length === 1 ? "font" : "fonts"}, in a folder named after the family. The font files are not changed.
+            {props.fontIds.length} {props.fontIds.length === 1 ? "font" : "fonts"}, {perFont ? "each in a folder named after its file" : "in a folder named after the family"}. The font files are not changed.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
@@ -330,6 +333,23 @@ function ExportDialog(props: {
                 <span className="block text-xs text-muted-foreground">
                   {state.pdf ? "A technical document: glyph map, features, character sets, tables, vertical metrics." : "Needs Typst: install foundrytools-cli[specimen]"}
                 </span>
+              </span>
+            </label>
+          </div>
+          <div className="grid gap-2 border-t pt-3">
+            <span className="font-semibold">Specimens</span>
+            <label className="flex items-start gap-2.5" title="ftcli utils build-specimen">
+              <Radio className="mt-0.5" name="specimen-groups" checked={!perFont} disabled={running} onChange={() => setPerFont(false)} />
+              <span>
+                One for the family
+                <span className="block text-xs text-muted-foreground">Every style in one page and one PDF; the glyphs, features and tables of the PDF are those of the regular style.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2.5" title="ftcli utils build-specimen --per-font">
+              <Radio className="mt-0.5" name="specimen-groups" checked={perFont} disabled={running} onChange={() => setPerFont(true)} />
+              <span>
+                One per font
+                <span className="block text-xs text-muted-foreground">A page and a PDF for each font chosen, in a folder named after its file.</span>
               </span>
             </label>
           </div>
@@ -381,7 +401,7 @@ function ExportDialog(props: {
           </div>
           <label className="flex items-center gap-2.5 border-t pt-3">
             <Checkbox checked={zip} disabled={running} onCheckedChange={(v) => setZip(v === true)} />
-            Also save it as a ZIP
+            {perFont ? "Also save each one as a ZIP" : "Also save it as a ZIP"}
           </label>
         </DialogBody>
         <DialogFooter>

@@ -216,7 +216,9 @@ languages, Typst for the PDF), which FontThings depends on.
 - It shows the font files: edits waiting in Fonts are not in it.
 - Export saves the web page, the PDF or both in
   `<folder>/<family>/` (by default `specimen` in the open folder, as the
-  CLI; `ftCLI_files` is the assistant's), and a ZIP when asked. The sections chosen go in
+  CLI; `ftCLI_files` is the assistant's), and a ZIP when asked. "One per
+  font" (`per_font`, as `--per-font`) saves one specimen per font chosen, in
+  `<folder>/<file name>/`. The sections chosen go in
   the settings of the page (`with_sections`); the PDF has all of them.
 - The scan of the folder skips the web fonts of a specimen in a
   subfolder (`<family>/fonts/` next to its `index.html`: `in_specimen`).

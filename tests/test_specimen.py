@@ -92,6 +92,21 @@ def test_export_pdf(fonts_folder: Path, tmp_path: Path) -> None:
     assert not (tmp_path / "IBM-Plex-Sans" / "index.html").exists()
 
 
+def test_export_per_font(fonts_folder: Path, tmp_path: Path) -> None:
+    pytest.importorskip("typst")
+    api = Api()
+    api.open(str(fonts_folder))
+    ids = api.specimen_state()["families"][0]["fonts"][:2]
+    options = {"pdf": True, "glyph_view": False, "per_font": True}
+    result = api.specimen_export("IBM Plex Sans", ids, str(tmp_path), options)
+    assert result["folder"] == str(tmp_path)
+    stems = [Path(api.snapshot()["folder"]["fonts"][i]["file"]).stem for i in ids]
+    for stem in stems:
+        assert (tmp_path / stem / f"{stem}.pdf").read_bytes()[:5] == b"%PDF-"
+        assert len(_data((tmp_path / stem / "index.html").read_text("utf-8"))["fonts"]) == 1
+    assert not (tmp_path / "IBM-Plex-Sans").exists()
+
+
 def test_export_needs_something(fonts_folder: Path, tmp_path: Path) -> None:
     api = Api()
     api.open(str(fonts_folder))

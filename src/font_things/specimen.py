@@ -168,6 +168,8 @@ class ExportOptions:
     :param subset: Only the characters the web page shows, in its fonts.
     :param obfuscate_names: The names that identify the web fonts removed.
     :param zip: The folder also as a ZIP, next to it.
+    :param per_font: One specimen per font (``--per-font``), each in a folder named after its
+        file, instead of one for the family.
     """
 
     web: bool = True
@@ -179,6 +181,7 @@ class ExportOptions:
     subset: bool = False
     obfuscate_names: bool = False
     zip: bool = False
+    per_font: bool = False
 
     @classmethod
     def of(cls, values: Json) -> ExportOptions:
@@ -189,30 +192,33 @@ class ExportOptions:
         return options
 
 
-def export(
-    family: str,
+def export_groups(
+    family: str, fonts: Sequence[FontFile], per_font: bool
+) -> list[tuple[str, list[FontFile]]]:
+    """The specimens Export makes: one for the family, or one per font named after its file."""
+    if not per_font:
+        return [(safe_name(family), list(fonts))]
+    used: dict[str, int] = {}
+    out = []
+    for font in fonts:
+        name = safe_name(Path(font.file).stem)
+        count = used.get(name.lower(), 0)
+        used[name.lower()] = count + 1
+        out.append((f"{name}-{count + 1}" if count else name, [font]))
+    return out
+
+
+def _export_one(
+    name: str,
     fonts: Sequence[FontFile],
     folder: Path,
     options: ExportOptions,
-    on_log: LogCallback | None = None,
+    languages: bool,
+    on_log: LogCallback | None,
 ) -> list[Path]:
-    """
-    Save the specimen of ``fonts`` in ``folder``/<family>: the web page, the PDF, or both, and
-    the ZIP of that folder when asked. The font files are not changed.
-
-    :return: What was saved: the page, the PDF, the ZIP.
-    """
-    if not fonts:
-        raise ValueError("A specimen needs at least one font")
-    if not options.web and not options.pdf:
-        raise ValueError("Choose the web page, the PDF or both")
-    if options.pdf and not typst_available():
-        raise RuntimeError("The PDF needs Typst: install foundrytools-cli[specimen]")
-    name = safe_name(family)
     out = folder / name
     files = [f.path for f in fonts]
     saved: list[Path] = []
-    languages = hyperglot_available()
     if options.web:
         page = build_web_specimen(
             files,
@@ -239,6 +245,33 @@ def export(
                 if path.is_file():
                     z.write(path, Path(name) / path.relative_to(out))
         saved.append(archive)
+    return saved
+
+
+def export(
+    family: str,
+    fonts: Sequence[FontFile],
+    folder: Path,
+    options: ExportOptions,
+    on_log: LogCallback | None = None,
+) -> list[Path]:
+    """
+    Save the specimen of ``fonts`` in ``folder``/<family> (or one per font, in
+    ``folder``/<file name>): the web page, the PDF, or both, and the ZIP of each folder when
+    asked. The font files are not changed.
+
+    :return: What was saved: the page, the PDF, the ZIP.
+    """
+    if not fonts:
+        raise ValueError("A specimen needs at least one font")
+    if not options.web and not options.pdf:
+        raise ValueError("Choose the web page, the PDF or both")
+    if options.pdf and not typst_available():
+        raise RuntimeError("The PDF needs Typst: install foundrytools-cli[specimen]")
+    languages = hyperglot_available()
+    saved: list[Path] = []
+    for name, members in export_groups(family, fonts, options.per_font):
+        saved += _export_one(name, members, folder, options, languages, on_log)
     return saved
 
 
