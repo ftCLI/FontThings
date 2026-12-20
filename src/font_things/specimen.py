@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import shutil
 import tempfile
 import threading
@@ -42,6 +43,8 @@ SECTIONS = ("tester", "styles", "waterfall", "text", "glyphs", "features", "lang
 #: Where Export saves, in the open folder: the folder of ``ftcli utils build-specimen``.
 EXPORT_DIR = Path("specimen")
 _SETTINGS_KEY = '"settings":{'
+#: What Export leaves in the folder of a specimen: its fonts and options, for Update.
+RECORD = "specimen.json"
 
 
 def families(ws: Workspace) -> list[Json]:
@@ -59,6 +62,116 @@ def _stamp(fonts: Sequence[FontFile]) -> str:
         stat = font.path.stat()
         digest.update(f"{font.path}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode())
     return digest.hexdigest()[:16]
+
+
+def _source(font: FontFile) -> str:
+    """A font of a record: a hash of its path in the folder, so that the record names no file."""
+    return hashlib.sha256(font.file.encode()).hexdigest()[:16]
+
+
+def _record_stamp(fonts: Sequence[FontFile]) -> str:
+    """As ``_stamp``, on the paths in the folder: the same wherever the folder is."""
+    digest = hashlib.sha256()
+    for font in sorted(fonts, key=lambda f: f.file):
+        stat = font.path.stat()
+        digest.update(f"{font.file}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode())
+    return digest.hexdigest()[:16]
+
+
+def write_record(out: Path, family: str, fonts: Sequence[FontFile], options: ExportOptions) -> None:
+    """
+    Leave in the folder of a specimen what it was made from: the fonts (hashes of their paths
+    and one of their sizes and dates) and the options, so that ``exported`` can tell when the
+    fonts changed and ``update`` can make it again. It names no font file and stays out of the
+    ZIP.
+    """
+    record = {
+        "version": 1,
+        "family": family,
+        "per_font": options.per_font,
+        "sources": [_source(f) for f in fonts],
+        "stamp": _record_stamp(fonts),
+        "options": {
+            "web": options.web,
+            "pdf": options.pdf,
+            "sections": list(options.sections),
+            "sample_text": options.sample_text,
+            "theme": options.theme,
+            "glyph_view": options.glyph_view,
+            "subset": options.subset,
+            "obfuscate_names": options.obfuscate_names,
+            "zip": options.zip,
+        },
+    }
+    (out / RECORD).write_text(json.dumps(record, indent=1), encoding="utf-8")
+
+
+@dataclass
+class Exported:
+    """A specimen Export left in a folder, and the fonts of the open folder it was made from."""
+
+    name: str
+    family: str
+    per_font: bool
+    fonts: list[int]
+    outdated: bool
+    options: Json
+
+
+def exported(ws: Workspace, folder: Path) -> list[Exported]:
+    """
+    The specimens exported in ``folder`` from fonts of the open folder (their ``specimen.json``),
+    each with whether its fonts changed since. A specimen whose fonts are no longer in the
+    folder (renamed, moved) is made again from the fonts its family has now; one whose family
+    is gone is left out.
+    """
+    out: list[Exported] = []
+    if not folder.is_dir():
+        return out
+    groups = {g["name"]: g["fonts"] for g in families(ws)}
+    for path in sorted(folder.glob(f"*/{RECORD}")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            family, sources = str(record["family"]), set(record["sources"])
+            stamp, options = str(record["stamp"]), dict(record["options"])
+            per_font = bool(record.get("per_font"))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        ids = [i for i in groups.get(family, []) if _source(ws.fonts[i]) in sources]
+        if not ids and not per_font:
+            ids = list(groups.get(family, []))
+        if not ids:
+            continue
+        try:
+            outdated = _record_stamp([ws.fonts[i] for i in ids]) != stamp
+        except OSError:
+            continue
+        out.append(Exported(path.parent.name, family, per_font, ids, outdated, options))
+    return out
+
+
+def update(
+    ws: Workspace, folder: Path, names: Sequence[str] | None, on_log: LogCallback | None = None
+) -> tuple[list[str], list[Path]]:
+    """
+    Make again, with the options they were exported with, the specimens of ``folder`` whose
+    fonts changed: all of them, or those named.
+
+    :return: The names of the specimens made again, and what was saved.
+    """
+    done: list[str] = []
+    saved: list[Path] = []
+    languages = hyperglot_available()
+    for item in exported(ws, folder):
+        if not item.outdated or (names is not None and item.name not in names):
+            continue
+        options = ExportOptions.of({**item.options, "per_font": item.per_font})
+        if options.pdf and not typst_available():
+            raise RuntimeError("The PDF needs Typst: install foundrytools-cli[specimen]")
+        fonts = [ws.fonts[i] for i in item.fonts]
+        saved += _export_one(item.name, item.family, fonts, folder, options, languages, on_log)
+        done.append(item.name)
+    return done, saved
 
 
 def with_sections(page: str, sections: Sequence[str]) -> str:
@@ -210,6 +323,7 @@ def export_groups(
 
 def _export_one(
     name: str,
+    family: str,
     fonts: Sequence[FontFile],
     folder: Path,
     options: ExportOptions,
@@ -242,9 +356,10 @@ def _export_one(
         archive = folder / f"{name}.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
             for path in sorted(out.rglob("*")):
-                if path.is_file():
+                if path.is_file() and path.name != RECORD:
                     z.write(path, Path(name) / path.relative_to(out))
         saved.append(archive)
+    write_record(out, family, fonts, options)
     return saved
 
 
@@ -271,7 +386,7 @@ def export(
     languages = hyperglot_available()
     saved: list[Path] = []
     for name, members in export_groups(family, fonts, options.per_font):
-        saved += _export_one(name, members, folder, options, languages, on_log)
+        saved += _export_one(name, family, members, folder, options, languages, on_log)
     return saved
 
 

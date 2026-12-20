@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
-import { api, type Folder, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
+import { api, type Folder, type SpecimenExported, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 /** The sections of the web page (ids of its `sections` setting), with what each shows. */
@@ -23,6 +23,8 @@ const SECTIONS: Record<string, { title: string; hint: string }> = {
 }
 const SAMPLE = "Sphinx of black quartz, judge my vow"
 const fileName = (file: string) => file.split("/").pop() ?? file
+/** Where the last Export of a folder went: Update looks there for specimens older than the fonts. */
+const folderKey = (path: string) => `fontthings.specimen.folder:${path}`
 
 type Toast = { text: string; error: boolean }
 
@@ -39,6 +41,8 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   const [buildError, setBuildError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
+  const [exported, setExported] = useState<SpecimenExported[]>([])
+  const [updating, setUpdating] = useState(false)
   const [width, setWidth] = usePanelWidth("fontthings.specimen.panel")
 
   useEffect(() => {
@@ -47,6 +51,18 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
       setSections((now) => (now.length ? now : s.sections))
     })
   }, [folder])
+
+  // The specimens exported before, in the folder of the last Export: those older than the fonts.
+  const exportFolder = state ? (localStorage.getItem(folderKey(folder.path)) ?? state.folder) : null
+  const readExported = (where: string) => {
+    void api
+      .specimenExported(where)
+      .then((r) => setExported(r.specimens))
+      .catch(() => setExported([]))
+  }
+  useEffect(() => {
+    if (exportFolder) readExported(exportFolder)
+  }, [exportFolder, folder])
 
   const families = state?.families ?? []
   const current = families.find((f) => f.name === family) ?? families[0]
@@ -91,6 +107,25 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   }
   const toggle = (id: string, on: boolean) => setSections((state?.sections ?? []).filter((s) => (s === id ? on : sections.includes(s))))
 
+  const outdated = exported.filter((e) => e.outdated)
+  const mine = outdated.filter((e) => e.family === name)
+  const update = async (items: SpecimenExported[]) => {
+    if (!exportFolder) return
+    setUpdating(true)
+    try {
+      const r = await api.specimenUpdate(
+        exportFolder,
+        items.map((e) => e.name),
+      )
+      setToast({ text: `${r.outcome} in ${exportFolder}`, error: false })
+    } catch (e) {
+      setToast({ text: `Not updated: ${e instanceof Error ? e.message : String(e)}`, error: true })
+    } finally {
+      setUpdating(false)
+      readExported(exportFolder)
+    }
+  }
+
   if (!state) return null
   if (!families.length) return <div className="p-6 text-muted-foreground">The folder has no fonts.</div>
 
@@ -129,6 +164,26 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
             <DownloadIcon /> Export…
           </Button>
         </div>
+        {outdated.length > 0 && (
+          <div className="flex items-center gap-2 border-b border-attention-border bg-attention-muted px-4 py-2">
+            <AlertIcon className="shrink-0 text-attention" />
+            <span className="min-w-0 flex-1 truncate" title={exportFolder ?? undefined}>
+              {mine.length > 0
+                ? `The specimen of ${name} exported in ${exportFolder} is older than its fonts.`
+                : `${outdated.length} exported ${outdated.length === 1 ? "specimen is" : "specimens are"} older than ${outdated.length === 1 ? "its" : "their"} fonts (${[...new Set(outdated.map((e) => e.family))].join(", ")}).`}
+            </span>
+            {mine.length > 0 && (
+              <Button size="sm" disabled={updating} title="Export it again, with the options it was exported with" onClick={() => void update(mine)}>
+                {updating ? <SyncIcon className="animate-spin" /> : <SyncIcon />} Update
+              </Button>
+            )}
+            {outdated.length > mine.length && (
+              <Button size="sm" disabled={updating} title="Export again every specimen older than its fonts, each with its options" onClick={() => void update(outdated)}>
+                {updating && mine.length === 0 ? <SyncIcon className="animate-spin" /> : null} Update all ({outdated.length})
+              </Button>
+            )}
+          </div>
+        )}
         <div className="relative min-h-0 flex-1 overflow-auto bg-muted p-4">
           {buildError ? (
             <div className="mx-auto mt-8 flex max-w-xl items-start gap-2 rounded-md border border-danger-border bg-danger-muted p-4">
@@ -223,9 +278,12 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
         family={name}
         fontIds={shown.map((f) => f.id)}
         base={{ sections, sample_text: sample.trim() || SAMPLE, theme }}
-        onDone={(t) => {
+        folder={exportFolder ?? state.folder}
+        onDone={(t, where) => {
           setToast(t)
+          if (where) localStorage.setItem(folderKey(folder.path), where)
           void api.specimenState().then(setState)
+          if (where) readExported(where)
         }}
       />
       {toast && (
@@ -266,12 +324,14 @@ function ExportDialog(props: {
   family: string
   fontIds: number[]
   base: Base
-  onDone: (toast: Toast) => void
+  /** Where the last Export went (the default folder the first time). */
+  folder: string
+  onDone: (toast: Toast, folder?: string) => void
 }) {
   const { state } = props
   const [web, setWeb] = useState(true)
   const [pdf, setPdf] = useState(false)
-  const [folder, setFolder] = useState(state.folder)
+  const [folder, setFolder] = useState(props.folder)
   const [subset, setSubset] = useState(false)
   const [obfuscate, setObfuscate] = useState(false)
   const [glyphView, setGlyphView] = useState(true)
@@ -279,14 +339,15 @@ function ExportDialog(props: {
   const [perFont, setPerFont] = useState(false)
   const [running, setRunning] = useState(false)
   useEffect(() => {
-    setFolder(state.folder)
-  }, [state.folder])
+    setFolder(props.folder)
+  }, [props.folder])
 
   const nothing = !web && !pdf
   const run = async () => {
     setRunning(true)
     try {
-      const r = await api.specimenExport(props.family, props.fontIds, folder.trim() || state.folder, {
+      const where = folder.trim() || state.folder
+      const r = await api.specimenExport(props.family, props.fontIds, where, {
         ...props.base,
         web,
         pdf: pdf && state.pdf,
@@ -298,7 +359,7 @@ function ExportDialog(props: {
       })
       const what = [web && "the web page", pdf && state.pdf && "the PDF"].filter(Boolean).join(" and ")
       const of = perFont ? `of each of the ${props.fontIds.length} fonts` : `of ${props.family}`
-      props.onDone({ text: `Saved ${what} ${of} in ${r.folder}`, error: false })
+      props.onDone({ text: `Saved ${what} ${of} in ${r.folder}`, error: false }, where)
       props.onOpenChange(false)
     } catch (e) {
       props.onDone({ text: `Not saved: ${e instanceof Error ? e.message : String(e)}`, error: true })

@@ -220,6 +220,13 @@ languages, Typst for the PDF), which FontThings depends on.
   font" (`per_font`, as `--per-font`) saves one specimen per font chosen, in
   `<folder>/<file name>/`. The sections chosen go in
   the settings of the page (`with_sections`); the PDF has all of them.
+- Export leaves `specimen.json` in the folder of each specimen (`write_record`:
+  hashes of the paths of its fonts, a stamp of their sizes and dates, the
+  options; no file name, and not in the ZIP). When the fonts changed since,
+  a bar over the preview says the exported specimen is older than its fonts:
+  Update makes it again with those options, Update all every one of the
+  folder (`specimen_exported`, `specimen_update`). The folder looked at is
+  the one of the last Export (`fontthings.specimen.folder:<path>`).
 - The scan of the folder skips the web fonts of a specimen in a
   subfolder (`<family>/fonts/` next to its `index.html`: `in_specimen`).
 

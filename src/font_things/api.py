@@ -2172,6 +2172,63 @@ class Api:
                 "folder": str(out if export_options.per_font else out / specimen.safe_name(family)),
             }
 
+    def specimen_exported(self, folder: str) -> Json:
+        """
+        The specimens exported in ``folder`` from fonts of the open folder, each with whether its
+        fonts changed since (``outdated``): Update makes those again.
+        """
+        with self._lock:
+            ws = self._require()
+            items = specimen.exported(ws, Path(folder).expanduser())
+            return {
+                "folder": folder,
+                "specimens": [
+                    {
+                        "name": item.name,
+                        "family": item.family,
+                        "per_font": item.per_font,
+                        "fonts": item.fonts,
+                        "outdated": item.outdated,
+                    }
+                    for item in items
+                ],
+            }
+
+    def specimen_update(self, folder: str, names: list[str] | None = None) -> Json:
+        """
+        Make again the specimens of ``folder`` whose fonts changed (all, or those named), with
+        the options each was exported with. Says what it saved in the log.
+        """
+        with self._lock:
+            if self._specimen_exporting:
+                raise RuntimeError("An export is running")
+            ws = self._require()
+            self._specimen_exporting = True
+        out = Path(folder).expanduser()
+        logs: list[tuple[str, str]] = []
+        try:
+            done, saved = specimen.update(
+                ws, out, names, lambda level, text: logs.append((level, text))
+            )
+        except Exception as e:
+            with self._lock:
+                self._specimen_exporting = False
+                self._add_log("error", f"Specimens of {out} not updated: {e}")
+            raise
+        with self._lock:
+            self._specimen_exporting = False
+            for path in saved:
+                self._add_log("info", f"Saved {path}")
+            for level, text in logs:
+                if level.upper() == "WARNING":
+                    self._add_log("warning", text)
+            outcome = (
+                f"{len(done)} specimen{'' if len(done) == 1 else 's'} updated"
+                if done
+                else "Nothing to update"
+            )
+            return {"updated": done, "saved": [str(p) for p in saved], "outcome": outcome}
+
     # Log -------------------------------------------------------------------------------------
 
     def log(self) -> list[Json]:

@@ -331,6 +331,8 @@ export type SpecimenState = {
   exporting: boolean
 }
 
+/** A specimen Export left in a folder; outdated when its fonts changed since. */
+export type SpecimenExported = { name: string; family: string; per_font: boolean; fonts: number[]; outdated: boolean }
 export type SpecimenExportOptions = {
   web: boolean
   pdf: boolean
@@ -446,6 +448,10 @@ export const api = {
   specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
     call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),
+  /** The specimens exported in a folder from the fonts of the open one. */
+  specimenExported: (folder: string) => call<{ folder: string; specimens: SpecimenExported[] }>("specimen_exported", folder),
+  /** Make again the specimens whose fonts changed (all, or those named), as they were exported. */
+  specimenUpdate: (folder: string, names?: string[]) => call<{ updated: string[]; saved: string[]; outcome: string }>("specimen_update", folder, names ?? null),
   filesState: () => call<FilesState>("files_state"),
   filesSetOption: (name: string, value: unknown) => call<FilesState>("files_set_option", name, value),
   filesReset: () => call<FilesState>("files_reset"),

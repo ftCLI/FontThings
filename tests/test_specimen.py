@@ -1,6 +1,7 @@
 """The Specimen tool: families, preview served on 127.0.0.1, export of web page, PDF and ZIP."""
 
 import json
+import os
 import re
 import urllib.request
 import zipfile
@@ -105,6 +106,43 @@ def test_export_per_font(fonts_folder: Path, tmp_path: Path) -> None:
         assert (tmp_path / stem / f"{stem}.pdf").read_bytes()[:5] == b"%PDF-"
         assert len(_data((tmp_path / stem / "index.html").read_text("utf-8"))["fonts"]) == 1
     assert not (tmp_path / "IBM-Plex-Sans").exists()
+
+
+def test_update_exports_again_what_changed(fonts_folder: Path, tmp_path: Path) -> None:
+    api = Api()
+    api.open(str(fonts_folder))
+    plex = api.specimen_state()["families"][0]["fonts"]
+    options = {"sections": ["styles"], "glyph_view": False, "zip": True}
+    api.specimen_export("IBM Plex Sans", plex, str(tmp_path), options)
+    api.specimen_export("IBM Plex Sans", plex[:1], str(tmp_path), {**options, "per_font": True})
+    record = json.loads((tmp_path / "IBM-Plex-Sans" / "specimen.json").read_text("utf-8"))
+    assert record["options"]["sections"] == ["styles"]
+    # The record names no font file and stays out of the ZIP.
+    assert "IBMPlex" not in json.dumps(record)
+    with zipfile.ZipFile(tmp_path / "IBM-Plex-Sans.zip") as z:
+        assert "IBM-Plex-Sans/specimen.json" not in z.namelist()
+    found = api.specimen_exported(str(tmp_path))["specimens"]
+    assert [(s["family"], s["per_font"], s["outdated"]) for s in found] == [
+        ("IBM Plex Sans", False, False),
+        ("IBM Plex Sans", True, False),
+    ]
+    assert api.specimen_update(str(tmp_path))["outcome"] == "Nothing to update"
+
+    # A font of the family is written again: both specimens are older than it.
+    first = fonts_folder / api.snapshot()["folder"]["fonts"][plex[0]]["file"]
+    os.utime(first, ns=(first.stat().st_atime_ns, first.stat().st_mtime_ns + 5_000_000_000))
+    page = tmp_path / "IBM-Plex-Sans" / "index.html"
+    page.write_text("old", encoding="utf-8")
+    found = api.specimen_exported(str(tmp_path))["specimens"]
+    assert [s["outdated"] for s in found] == [True, True]
+    result = api.specimen_update(str(tmp_path), ["IBM-Plex-Sans"])
+    assert result["updated"] == ["IBM-Plex-Sans"]
+    assert result["outcome"] == "1 specimen updated"
+    assert _data(page.read_text("utf-8"))["settings"]["sections"] == ["styles"]
+    found = api.specimen_exported(str(tmp_path))["specimens"]
+    assert [s["outdated"] for s in found] == [False, True]
+    assert len(api.specimen_update(str(tmp_path))["updated"]) == 1
+    assert not any(s["outdated"] for s in api.specimen_exported(str(tmp_path))["specimens"])
 
 
 def test_export_needs_something(fonts_folder: Path, tmp_path: Path) -> None:
