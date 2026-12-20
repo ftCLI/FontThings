@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from foundrytools_cli.lib.assistant.fonts_data import get_fonts_data_path, read_fonts_data
 from foundrytools_cli.lib.assistant.session import AssistantProject
+from foundrytools_cli.lib.files import NAME_SOURCES
 
 from font_things import files
 from font_things.api import Api
@@ -17,6 +18,10 @@ def _tree(folder: Path) -> list[str]:
 
 def _ids(state: dict, mode: str = "plan") -> list[int]:
     return [int(k) for k, v in state[mode].items() if v["status"] == "move"]
+
+
+def test_sources_are_the_ones_of_the_lib() -> None:
+    assert set(files.SOURCES) == set(NAME_SOURCES) == set(files.SOURCE_HELP)
 
 
 def test_plan_changes_nothing(fonts_folder: Path) -> None:

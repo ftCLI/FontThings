@@ -26,7 +26,6 @@ from foundrytools_cli.lib.assistant.fonts_data import (
     write_fonts_data,
 )
 from foundrytools_cli.lib.files import (
-    NAME_SOURCES,
     MoveStatus,
     file_timestamps,
     head_timestamps,
@@ -58,7 +57,6 @@ SOURCE_HELP: dict[int, str] = {
     5: "The FullName of the CFF table; TrueType fonts take Family-Style",
     6: "The LaserWriter file name of the classic Mac OS: HelveBolObl",
 }
-assert set(SOURCES) == set(NAME_SOURCES)
 
 #: The ways of organizing: (manufacturer, revision, extension).
 Layout = tuple[bool, bool, bool]
