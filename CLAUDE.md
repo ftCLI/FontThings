@@ -218,6 +218,8 @@ languages, Typst for the PDF), which FontThings depends on.
   `<folder>/<family>/` (by default `specimen` in the open folder, as the
   CLI; `ftCLI_files` is the assistant's), and a ZIP when asked. The sections chosen go in
   the settings of the page (`with_sections`); the PDF has all of them.
+- The scan of the folder skips the web fonts of a specimen in a
+  subfolder (`<family>/fonts/` next to its `index.html`: `in_specimen`).
 
 ## Rules every tool follows
 

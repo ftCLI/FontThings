@@ -99,3 +99,15 @@ def test_export_needs_something(fonts_folder: Path, tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         api.specimen_export("IBM Plex Sans", ids, str(tmp_path), {"web": False})
     assert not api.specimen_state()["exporting"]
+
+
+def test_scan_skips_the_fonts_of_a_specimen(fonts_folder: Path) -> None:
+    api = Api()
+    count = len(api.open(str(fonts_folder), recursive=True)["folder"]["fonts"])
+    ids = api.specimen_state()["families"][0]["fonts"]
+    api.specimen_export("IBM Plex Sans", ids, str(fonts_folder / "specimen"), {"glyph_view": False})
+    assert list((fonts_folder / "specimen" / "IBM-Plex-Sans" / "fonts").glob("*.woff2"))
+    assert len(api.open(str(fonts_folder), recursive=True)["folder"]["fonts"]) == count
+    # Opened by itself, the folder of the web fonts shows them.
+    fonts = fonts_folder / "specimen" / "IBM-Plex-Sans" / "fonts"
+    assert len(api.open(str(fonts))["folder"]["fonts"]) == len(ids)
