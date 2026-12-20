@@ -19,7 +19,16 @@ from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.utils.css_builder import WebFontEntry
 
-from font_things import __version__, cff_names, converter, info, jobs, name_records, problems
+from font_things import (
+    __version__,
+    cff_names,
+    converter,
+    info,
+    jobs,
+    metrics,
+    name_records,
+    problems,
+)
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.info import FontEdits
@@ -126,6 +135,15 @@ class Api:
         }
         self._convert_job: Job | None = None
         self._convert_report: Json | None = None
+        # Vertical metrics tool: the options, the values chosen by hand for each family, the
+        # measure of each font with the stamp of the file it was read from, what writing gives
+        # each font (by what it depends on), the running job and the report of the last write.
+        self._metrics_options = metrics.DEFAULT_OPTIONS
+        self._metrics_manual: dict[str, dict[str, int | None]] = {}
+        self._metrics_measured: dict[Path, tuple[Stamp, metrics.Measured]] = {}
+        self._metrics_plans: dict[tuple[Any, ...], Json] = {}
+        self._metrics_job: Job | None = None
+        self._metrics_report: Json | None = None
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -205,6 +223,7 @@ class Api:
             )
             or (self._naming is not None and self._naming.progress()["progress"] is not None)
             or self._converting()
+            or self._metrics_writing()
         )
         return {"fonts": sum(1 for e in self._info_edits.values() if e), "writing": writing}
 
@@ -238,7 +257,9 @@ class Api:
             self._quit_confirmed = True
             close = self._close_window
             jobs = [
-                job for job in (self._fix_job, self._info_job, self._convert_job) if job is not None
+                job
+                for job in (self._fix_job, self._info_job, self._convert_job, self._metrics_job)
+                if job is not None
             ]
             naming = self._naming
         deadline = time.monotonic() + QUIT_WAIT
@@ -323,6 +344,7 @@ class Api:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             self._check_info_idle()
             self._check_convert_idle()
+            self._check_metrics_idle()
             unknown = set(fixes) - set(self._fix_params)
             if unknown or not fixes:
                 raise ValueError(f"Unknown or no fixes: {', '.join(sorted(unknown))}")
@@ -466,6 +488,13 @@ class Api:
             self._convert_job.cancel()
         self._convert_job = None
         self._convert_report = None
+        if self._metrics_job is not None:
+            self._metrics_job.cancel()
+        self._metrics_job = None
+        self._metrics_report = None
+        self._metrics_measured = {}
+        self._metrics_plans = {}
+        self._metrics_manual = {}
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
@@ -489,6 +518,275 @@ class Api:
             "job": job.progress() if job is not None else None,
             "report": self._fix_report,
         }
+
+    # Vertical metrics --------------------------------------------------------------------------
+
+    def metrics_state(self) -> Json:
+        """
+        The options, the values chosen by hand, the running job, the last report and, once every
+        font is measured, the families and what writing gives each font (``plan``).
+        """
+        with self._lock:
+            return self._metrics_state()
+
+    def metrics_measure(self) -> Json:
+        """
+        Measure, in a thread, the fonts not measured yet or changed since: the others keep their
+        measure. Nothing happens while fonts are measured or written.
+        """
+        with self._lock:
+            ws = self._require()
+            if self._metrics_job is not None and not self._metrics_job.finished:
+                return self._metrics_state()
+            todo = [(i, f) for i, f in enumerate(ws.fonts) if not self._metrics_valid(f.path)]
+            if not todo:
+                return self._metrics_state()
+
+            def work(item: tuple[int, FontFile]) -> Json:
+                font_id, entry = item
+                stamp = _stamp(entry.path)
+                jobs.step("Measuring the glyphs…")
+                return {
+                    "path": entry.path,
+                    "stamp": stamp,
+                    "measured": metrics.measure_font(entry.path),
+                }
+
+            def done(job: Job) -> None:
+                with self._lock:
+                    if job is not self._metrics_job or self._workspace is not ws:
+                        return
+                    for r in job.results:
+                        self._metrics_measured[r["path"]] = (r["stamp"], r["measured"])
+
+            self._metrics_job = Job("measure", todo, work, done, name=_file_of).start()
+            return self._metrics_state()
+
+    def metrics_set_option(self, name: str, value: Any) -> Json:
+        """Set an option (``method``, ``min_line_height``, ``single_family``)."""
+        with self._lock:
+            self._metrics_options = metrics.bind_options(self._metrics_options, name, value)
+            return self._metrics_state()
+
+    def metrics_set_manual(self, family: str, name: str, value: Any) -> Json:
+        """
+        Choose by hand the ``ascender``, ``descender`` or ``line_gap`` of a family (its key, as
+        the plan names it); ``None`` gives the value back to the method.
+        """
+        with self._lock:
+            checked = metrics.check_manual(name, value)
+            manual = dict(self._metrics_manual.get(family, {}))
+            if checked is None:
+                manual.pop(name, None)
+            else:
+                manual[name] = checked
+            if manual:
+                self._metrics_manual[family] = manual
+            else:
+                self._metrics_manual.pop(family, None)
+            return self._metrics_state()
+
+    def metrics_reset(self) -> Json:
+        """The options of ftcli again, and no value chosen by hand."""
+        with self._lock:
+            self._metrics_options = metrics.DEFAULT_OPTIONS
+            self._metrics_manual = {}
+            return self._metrics_state()
+
+    def metrics_write(
+        self,
+        font_ids: list[int],
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """
+        Write the metrics of their families into the fonts, in a thread, and save each font that
+        changes: over the original, or in ``output_dir`` (keeping the subfolders).
+        """
+        with self._lock:
+            ws = self._require()
+            if self._metrics_job is not None and not self._metrics_job.finished:
+                raise RuntimeError("Wait for the fonts to be measured or written.")
+            if self._fix_job is not None and not self._fix_job.finished:
+                raise RuntimeError("Wait for the running check or fix to finish.")
+            self._check_info_idle()
+            self._check_convert_idle()
+            measured = self._metrics_current(ws)
+            if measured is None:
+                raise RuntimeError("Some fonts changed: they are measured again first.")
+            options = self._metrics_options
+            groups = metrics.families(measured, options.single_family)
+            items = []
+            for i in sorted(set(font_ids)):
+                if not 0 <= i < len(ws.fonts) or measured[i].measure is None:
+                    continue
+                key = "" if options.single_family else measured[i].family
+                manual = dict(self._metrics_manual.get(key, {}))
+                items.append((i, ws.fonts[i], groups[key], manual))
+            folder = ws.folder
+
+            def work(item: tuple[int, FontFile, Any, dict[str, int | None]]) -> Json:
+                font_id, entry, family, manual = item
+                out = Path(output_dir).expanduser() if output_dir else None
+                if out is not None:
+                    out = out / Path(entry.file).parent
+                save = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                report = metrics.write_font(entry.path, family, options, manual, save, stamp)
+                result = {"id": font_id, "file": entry.file, **report}
+                with self._lock:
+                    if self._workspace is ws:
+                        self._log_fixed(result)
+                return result
+
+            def done(job: Job) -> None:
+                self._metrics_written(job, folder, overwrite=not output_dir)
+
+            self._metrics_report = None
+            self._add_log(
+                "info",
+                f"Vertical metrics ({metrics.METHODS[options.method]}) on {len(items)} font(s)",
+            )
+            self._metrics_job = Job("write", items, work, done, name=_file_of).start()
+            return self._metrics_state()
+
+    def metrics_pause(self, paused: bool = True) -> Json:
+        with self._lock:
+            if self._metrics_job is not None:
+                self._metrics_job.pause(paused)
+            return self._metrics_state()
+
+    def metrics_cancel(self) -> Json:
+        with self._lock:
+            if self._metrics_job is not None:
+                self._metrics_job.cancel()
+            return self._metrics_state()
+
+    def _metrics_valid(self, path: Path) -> bool:
+        kept = self._metrics_measured.get(path)
+        return kept is not None and kept[0] == _stamp(path)
+
+    def _metrics_current(self, ws: Workspace) -> dict[int, metrics.Measured] | None:
+        """The measure of every font, by id; ``None`` while some font is not measured as it is."""
+        found: dict[int, metrics.Measured] = {}
+        for i, entry in enumerate(ws.fonts):
+            kept = self._metrics_measured.get(entry.path)
+            if kept is None or kept[0] != _stamp(entry.path):
+                return None
+            found[i] = kept[1]
+        return found
+
+    def _metrics_writing(self) -> bool:
+        job = self._metrics_job
+        return job is not None and not job.finished and job.kind == "write"
+
+    def _check_metrics_idle(self) -> None:
+        if self._metrics_writing():
+            raise RuntimeError("Wait for the vertical metrics to be written.")
+
+    def _metrics_plan(self, ws: Workspace, measured: dict[int, metrics.Measured]) -> Json:
+        options = self._metrics_options
+        groups = metrics.families(measured, options.single_family)
+        fonts: Json = {}
+        members: dict[str, list[int]] = {}
+        plans: dict[tuple[Any, ...], Json] = {}
+        for i, entry in enumerate(ws.fonts):
+            m = measured[i]
+            if m.measure is None:
+                fonts[str(i)] = {"status": "error", "error": m.error, "family": None}
+                continue
+            key = "" if options.single_family else m.family
+            members.setdefault(key, []).append(i)
+            manual = self._metrics_manual.get(key, {})
+            memo = (
+                entry.path,
+                _stamp(entry.path),
+                options,
+                tuple(sorted(manual.items())),
+                groups[key],
+            )
+            plan = self._metrics_plans.get(memo)
+            if plan is None:
+                plan = metrics.plan_font(entry.path, groups[key], options, dict(manual))
+            plans[memo] = plan
+            fonts[str(i)] = {**plan, "family": key}
+        # Only what the plan shows now is kept: an old option is computed again if chosen again.
+        self._metrics_plans = plans
+        return {
+            "families": [
+                {
+                    "key": key,
+                    "name": key or "All the fonts",
+                    "fonts": members[key],
+                    "manual": self._metrics_manual.get(key, {}),
+                    **metrics.family_json(groups[key], ws.folder),
+                }
+                for key in sorted(members, key=str.casefold)
+            ],
+            "fonts": fonts,
+        }
+
+    def _metrics_state(self) -> Json:
+        ws = self._workspace
+        job = self._metrics_job
+        running = job is not None and not job.finished
+        measured = self._metrics_current(ws) if ws is not None and not running else None
+        options = self._metrics_options
+        manual_all = self._metrics_manual
+        return {
+            "options": options.to_json(),
+            "defaults": metrics.DEFAULT_OPTIONS.to_json(),
+            "methods": [
+                {"id": k, "title": v, "help": metrics.METHOD_HELP[k]}
+                for k, v in metrics.METHODS.items()
+            ],
+            "measured": sum(self._metrics_valid(f.path) for f in ws.fonts) if ws else 0,
+            "plan": self._metrics_plan(ws, measured) if ws is not None and measured else None,
+            "commands": {
+                key: metrics.command(options, manual) for key, manual in manual_all.items()
+            }
+            | {"*": metrics.command(options, {})},
+            "job": job.progress() if job is not None else None,
+            "report": self._metrics_report,
+        }
+
+    def _metrics_written(self, job: Job, folder: Path, overwrite: bool) -> None:
+        saved = [r for r in job.results if r["status"] == "saved"]
+        failed = [r for r in job.results if r["status"] == "failed"]
+        with self._lock:
+            if job is not self._metrics_job:
+                return
+            self._metrics_report = {
+                "saved": len(saved),
+                "unchanged": sum(r["status"] == "unchanged" for r in job.results),
+                "failed": len(failed),
+                "total": len(job.items),
+                "cancelled": job.cancelled,
+                "fonts": job.results,
+            }
+            summary = f"Vertical metrics done: {len(saved)} saved, {len(failed)} failed"
+            self._add_log("error" if failed else "info", summary)
+            ws = self._workspace
+            if not overwrite or not saved or ws is None or ws.folder != folder:
+                return
+            changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
+        entries: dict[int, FontFile] = {}
+        unreadable: list[str] = []
+        for font_id, path in changed.items():
+            try:
+                entries[font_id] = read_font_file(path, folder)
+            except (TTLibError, OSError, AssertionError, KeyError) as e:
+                unreadable.append(f"Can't read {path.relative_to(folder).as_posix()} again: {e}")
+        with self._lock:
+            if self._metrics_job is not job or self._workspace is not ws:
+                return
+            for text in unreadable:
+                self._add_log("error", text)
+            for font_id, entry in entries.items():
+                ws.fonts[font_id] = entry
+            self._fix_fonts_changed(entries)
+            if self._naming is not None:
+                self._naming.fonts_changed()
 
     # Converter -------------------------------------------------------------------------------
 
@@ -754,6 +1052,7 @@ class Api:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             self._check_info_idle()
             self._check_convert_idle()
+            self._check_metrics_idle()
         result = naming.write(output_dir, ids, reorder_tables, stamp)
         report = result["report"]
         saved = [f for f in report["fonts"] if f["status"] == "saved"]
@@ -1334,6 +1633,7 @@ class Api:
             if self._naming is not None and self._naming.progress()["progress"] is not None:
                 raise RuntimeError("Wait for the names to be written.")
             self._check_convert_idle()
+            self._check_metrics_idle()
             fonts: list[tuple[int, FontFile, FontEdits]] = []
             skipped: list[int] = []
             for i, e in sorted(self._info_edits.items()):

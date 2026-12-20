@@ -272,6 +272,63 @@ export type ConvertState = {
   job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: ConvertReport | null
 }
+export type MetricsValues = {
+  typo_ascender: number
+  typo_descender: number
+  typo_line_gap: number
+  hhea_ascender: number
+  hhea_descender: number
+  hhea_line_gap: number
+  win_ascent: number
+  win_descent: number
+}
+/** Where an extreme of a family was measured: the glyph, its file and, in a variable font, its instance or location. */
+export type MetricsSource = { glyph: string; file: string; instance: string; location: Record<string, number> | null }
+export type MetricsNote = { level: "info" | "warning"; text: string; family: boolean }
+/** What writing gives a font: its values now and after, its line height (a multiple of the em) and the notes of ftcli. */
+export type MetricsFont =
+  | {
+      status: "change" | "ok"
+      family: string
+      upm: number
+      current: MetricsValues
+      metrics: MetricsValues
+      line_height: number | null
+      line_height_before: number | null
+      use_typo_metrics: boolean
+      /** The OS/2 version, when writing upgrades it to 4. */
+      os2_version: number | null
+      notes: MetricsNote[]
+    }
+  | { status: "error"; error: string; family: string | null }
+export type MetricsFamily = {
+  key: string
+  name: string
+  fonts: number[]
+  /** The values chosen by hand for the family. */
+  manual: Partial<Record<"ascender" | "descender" | "line_gap", number>>
+  /** The extremes of the family, as fractions of the em. */
+  y_max: number
+  y_min: number
+  ascender: number | null
+  descender: number | null
+  sources: Record<"ascender" | "descender" | "top" | "bottom", MetricsSource | null>
+}
+export type MetricsOptions = { method: string; min_line_height: number; single_family: boolean }
+export type MetricsReport = { saved: number; unchanged: number; failed: number; total: number; cancelled: boolean; fonts: FixReport["fonts"] }
+export type MetricsState = {
+  options: MetricsOptions
+  defaults: MetricsOptions
+  methods: { id: string; title: string; help: string }[]
+  /** How many fonts are measured as they are now. */
+  measured: number
+  /** Once every font is measured. */
+  plan: { families: MetricsFamily[]; fonts: Record<string, MetricsFont> } | null
+  /** The ftcli command with the options, for each family with values chosen by hand, and "*" for the others. */
+  commands: Record<string, string>
+  job: { kind: "measure" | "write"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
+  report: MetricsReport | null
+}
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
 export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[] }
 /** What closing the folder loses or stops: the fonts with edits that wait for Write, and a write that runs. */
@@ -338,6 +395,15 @@ export const api = {
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
+  metricsState: () => call<MetricsState>("metrics_state"),
+  metricsMeasure: () => call<MetricsState>("metrics_measure"),
+  metricsSetOption: (name: string, value: unknown) => call<MetricsState>("metrics_set_option", name, value),
+  metricsSetManual: (family: string, name: string, value: number | null) => call<MetricsState>("metrics_set_manual", family, name, value),
+  metricsReset: () => call<MetricsState>("metrics_reset"),
+  metricsWrite: (fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
+    call<MetricsState>("metrics_write", fontIds, outputDir, reorderTables, stamp),
+  metricsPause: (paused: boolean) => call<MetricsState>("metrics_pause", paused),
+  metricsCancel: () => call<MetricsState>("metrics_cancel"),
   convertState: () => call<ConvertState>("convert_state"),
   convertSetOption: (target: string, name: string, value: unknown) => call<ConvertState>("convert_set_option", target, name, value),
   convertResetOptions: (target: string) => call<ConvertState>("convert_reset_options", target),
