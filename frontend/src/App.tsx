@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
+import { MetricsTool } from "@/tools/MetricsTool"
 import { FontsTool } from "@/tools/FontsTool"
 import { NamingTool } from "@/tools/NamingTool"
 
@@ -170,6 +171,8 @@ export default function App() {
                 <ConverterTool folder={folder} onChanged={refresh} onShowLog={showLog} />
               ) : current.id === "fix" ? (
                 <FixTool folder={folder} onChanged={refresh} onError={showError} />
+              ) : current.id === "metrics" ? (
+                <MetricsTool folder={folder} onChanged={refresh} onShowLog={showLog} />
               ) : current.id === "naming" ? (
                 <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={showLog} />
               ) : (

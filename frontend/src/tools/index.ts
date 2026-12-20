@@ -49,7 +49,7 @@ export const SECTIONS: Section[] = [
     title: "Check and fix",
     tools: [
       { id: "fix", title: "Fix", summary: "Fontspector-style fixes", icon: ToolsIcon, commands: ["fix (18 commands)"], ready: true },
-      { id: "metrics", title: "Vertical metrics", summary: "Family vertical metrics", icon: UnfoldIcon, commands: ["fix vertical-metrics"], ready: false },
+      { id: "metrics", title: "Vertical metrics", summary: "Family vertical metrics", icon: UnfoldIcon, commands: ["fix vertical-metrics"], ready: true },
     ],
   },
   {
