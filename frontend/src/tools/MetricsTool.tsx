@@ -704,20 +704,21 @@ function MetricsPanel(props: {
             </div>
             <h4 className="mt-4 mb-2 text-xs font-semibold text-muted-foreground">Chosen by hand</h4>
             <p className="mb-2 text-xs text-muted-foreground">For the fonts of this family only, in place of the method. Empty: from the method.</p>
-            <div className="grid grid-cols-3 gap-2">
-              {(["ascender", "descender", "line_gap"] as const).map((name) => (
-                <label key={name} className="grid gap-1">
-                  <span className="text-xs font-semibold">{name === "line_gap" ? "Line gap" : name[0].toUpperCase() + name.slice(1)}</span>
-                  <NumberField
-                    limits={{ kind: "int", min: name === "descender" ? -32768 : name === "line_gap" ? 0 : -32768, max: name === "descender" ? 0 : 32767, empty: "from the method" }}
-                    value={manualOf(name)}
-                    disabled={props.running}
-                    placeholder="Method"
-                    aria-label={name}
-                    onChange={(v) => props.onManual(family.key, name, v)}
-                  />
-                </label>
-              ))}
+            <div className="grid gap-3">
+              {(["ascender", "descender", "line_gap"] as const).map((name) => {
+                const l = { kind: "int" as const, min: name === "line_gap" ? 0 : -32768, max: name === "descender" ? 0 : 32767, empty: "from the method" }
+                return (
+                  <label key={name} className="grid gap-1" title={`--${name.replace("_", "-")}`}>
+                    <span className="flex items-center gap-2 font-semibold">
+                      {name === "line_gap" ? "Line gap" : name[0].toUpperCase() + name.slice(1)}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        empty, or {l.min} to {l.max}
+                      </span>
+                    </span>
+                    <NumberField limits={l} value={manualOf(name)} disabled={props.running} placeholder="From the method" className="w-40" aria-label={name} onChange={(v) => props.onManual(family.key, name, v)} />
+                  </label>
+                )
+              })}
             </div>
           </section>
         )}
@@ -732,7 +733,9 @@ function MetricsPanel(props: {
           <p className="mb-3 text-xs text-muted-foreground">{state.methods.find((m) => m.id === options.method)?.help}</p>
           <div className="grid gap-3">
             <label className="grid gap-1" title="--min-line-height">
-              <span className={cn("font-semibold", !gf && "text-muted-foreground")}>Minimum line height</span>
+              <span className={cn("flex items-center gap-2 font-semibold", !gf && "text-muted-foreground")}>
+                Minimum line height <span className="text-xs font-normal text-muted-foreground">0 to 3 · ↑ ↓ by 0.05</span>
+              </span>
               <NumberField
                 limits={{ kind: "float", min: 0, max: 3 }}
                 value={options.min_line_height}
