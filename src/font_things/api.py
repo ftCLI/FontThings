@@ -2111,10 +2111,11 @@ class Api:
         ids = [i for i in group["fonts"] if font_ids is None or i in font_ids]
         return [ws.fonts[i] for i in ids]
 
-    def specimen_preview(self, family: str) -> Json:
+    def specimen_preview(self, family: str, build: bool = True) -> Json:
         """
         The address of the preview of a family (all its fonts): the page Export saves, built
-        the first time and again when its fonts change.
+        the first time and again when its fonts change. With ``build`` off, only a page built
+        before and still current (``url`` None otherwise): the page builds it when asked.
         """
         with self._lock:
             fonts = self._specimen_fonts(family)
@@ -2122,7 +2123,7 @@ class Api:
                 self._specimen = specimen.Previews()
             previews = self._specimen
         # Built outside the lock: the other tools stay free meanwhile.
-        return {"url": previews.page(family, fonts)}
+        return {"url": previews.page(family, fonts, build)}
 
     def specimen_open(self, url: str) -> Json:
         """Open the preview in the browser of the system."""

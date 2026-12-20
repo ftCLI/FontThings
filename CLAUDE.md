@@ -208,8 +208,10 @@ fonts).
 methods of `api.py`); it needs the `specimen` extra (Hyperglot for the
 languages, Typst for the PDF), which FontThings depends on.
 
-- The preview is the page Export saves: built once per family (again when
-  its files change) in a temporary folder served on 127.0.0.1
+- The preview is the page Export saves: built only when asked ("Build the
+  preview": it can take a while, and Export doesn't need it), once per family
+  (again, when asked, after its files change; `build` of `specimen_preview`)
+  in a temporary folder served on 127.0.0.1
   (`PreviewServer`). The fonts, the sample text, the sections and the
   theme of the panel change it through its address (`?fonts=&sample=
   &sections=&theme=`), without building it again.

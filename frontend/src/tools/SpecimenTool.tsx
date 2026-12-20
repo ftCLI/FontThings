@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { AlertIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SyncIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SyncIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -36,7 +36,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   const [sample, setSample] = useState("")
   const [theme, setTheme] = useState<"light" | "dark">("light")
   const [device, setDevice] = useState<"desktop" | "phone">("desktop")
-  const [page, setPage] = useState<{ family: string; url: string } | null>(null)
+  const [page, setPage] = useState<{ family: string; url: string | null } | null>(null)
   const [building, setBuilding] = useState(false)
   const [buildError, setBuildError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -70,14 +70,17 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   const fonts = useMemo(() => (current ? current.fonts.map((id) => folder.fonts[id]).filter(Boolean) : []), [current, folder.fonts])
   const shown = fonts.filter((f) => !off.has(f.id))
 
-  // The page of the family: built once (a few seconds), then only its address changes.
+  // The page of the family: built when asked (it can take a while), then only its address
+  // changes. A page built before, and still current, shows at once.
+  const [asked, setAsked] = useState<string | null>(null)
   useEffect(() => {
     if (!name) return
     let stale = false
-    setBuilding(true)
+    const build = asked === name
     setBuildError(null)
+    if (build) setBuilding(true)
     api
-      .specimenPreview(name)
+      .specimenPreview(name, build)
       .then((r) => {
         if (!stale) setPage({ family: name, url: r.url })
       })
@@ -85,12 +88,15 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
         if (!stale) setBuildError(e instanceof Error ? e.message : String(e))
       })
       .finally(() => {
-        if (!stale) setBuilding(false)
+        if (stale) return
+        setBuilding(false)
+        if (build) setAsked(null)
       })
     return () => {
       stale = true
     }
-  }, [name, folder])
+  }, [name, folder, asked])
+  const buildPreview = () => setAsked(name)
 
   useEffect(() => {
     if (!toast || toast.error) return
@@ -99,7 +105,8 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   }, [toast])
 
   const query = new URLSearchParams({ theme, sections: sections.join(","), sample: sample.trim() || SAMPLE, fonts: shown.map((f) => fileName(f.file)).join("/") })
-  const src = page && page.family === name ? `${page.url}?${query}` : null
+  const src = page && page.family === name && page.url ? `${page.url}?${query}` : null
+  const waiting = page !== null && page.family === name && !page.url
   const chooseFamily = (value: string) => {
     setFamily(value)
     setOff(new Set())
@@ -192,6 +199,17 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
             </div>
           ) : src ? (
             <iframe key={page?.url} title={`${name} specimen`} src={src} className={cn("mx-auto block h-full rounded-md border bg-background", device === "phone" ? "w-[390px]" : "w-full")} />
+          ) : waiting && !building ? (
+            <div className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 text-center">
+              <BrowserIcon size={24} className="text-muted-foreground" />
+              <h3 className="text-base font-semibold">Preview of {name}</h3>
+              <p className="text-muted-foreground">
+                The page is built from the font files, with the outlines of every glyph: for a large family it can take a while. Export doesn't need it.
+              </p>
+              <Button onClick={buildPreview}>
+                <SyncIcon /> Build the preview
+              </Button>
+            </div>
           ) : null}
           {building && (
             <div role="status" className="absolute inset-0 flex items-center justify-center gap-2 text-muted-foreground">

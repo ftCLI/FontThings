@@ -443,8 +443,8 @@ export const api = {
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
   specimenState: () => call<SpecimenState>("specimen_state"),
-  /** The address of the preview of a family, built the first time (and when its fonts change). */
-  specimenPreview: (family: string) => call<{ url: string }>("specimen_preview", family),
+  /** The address of the preview of a family: built when `build` (and again when its fonts change); without it only one built before and still current, else null. */
+  specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
   specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
     call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),

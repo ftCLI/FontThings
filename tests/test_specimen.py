@@ -39,11 +39,19 @@ def test_preview_is_served_and_cached(fonts_folder: Path) -> None:
     api = Api()
     api.open(str(fonts_folder))
     try:
+        # Nothing is built until it is asked for.
+        assert api.specimen_preview("IBM Plex Sans", build=False)["url"] is None
         url = api.specimen_preview("IBM Plex Sans")["url"]
         assert url.startswith("http://127.0.0.1:") and url.endswith("/index.html")
         with urllib.request.urlopen(url) as response:  # noqa: S310 - the local preview
             assert b"IBM Plex Sans" in response.read()
         assert api.specimen_preview("IBM Plex Sans")["url"] == url
+        # Built once, it shows without asking, until its fonts change.
+        assert api.specimen_preview("IBM Plex Sans", build=False)["url"] == url
+        font = fonts_folder / api.snapshot()["folder"]["fonts"][0]["file"]
+        stat = font.stat()
+        os.utime(font, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))
+        assert api.specimen_preview("IBM Plex Sans", build=False)["url"] is None
     finally:
         api.quit()
 

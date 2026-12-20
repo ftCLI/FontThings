@@ -243,12 +243,18 @@ class Previews:
     pages: dict[tuple[str, str], Path] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def page(self, family: str, fonts: Sequence[FontFile]) -> str:
-        """The address of the page of a family: built now, unless its fonts didn't change."""
+    def page(self, family: str, fonts: Sequence[FontFile], build: bool = True) -> str | None:
+        """
+        The address of the page of a family: built now, unless its fonts didn't change. With
+        ``build`` off, only a page built before and still current, else ``None``: building takes
+        a while, so it waits until it is asked for.
+        """
         key = (family, _stamp(fonts))
         with self._lock:
             page = self.pages.get(key)
         if page is None or not page.is_file():
+            if not build:
+                return None
             folder = self.server.root / key[1]
             shutil.rmtree(folder, ignore_errors=True)
             page = build_web_specimen(
