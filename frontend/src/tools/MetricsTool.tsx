@@ -37,17 +37,16 @@ const planned = (p: MetricsFont | undefined): p is Planned => p !== undefined &&
 /** The columns of values: each shows the value now and, when writing changes it, the new one. */
 type ValueKey = "line_height" | "ascender" | "descender" | "line_gap" | "win_ascent" | "win_descent"
 const VALUE_COLUMNS: { id: ValueKey; title: string; width: number; tip: string }[] = [
-  { id: "line_height", title: "Line height", width: 120, tip: "Typo ascender − descender + line gap, as a share of the em" },
-  { id: "ascender", title: "Ascender", width: 120, tip: "Typo and hhea ascender (OS/2.sTypoAscender, hhea.ascent)" },
-  { id: "descender", title: "Descender", width: 120, tip: "Typo and hhea descender (OS/2.sTypoDescender, hhea.descent)" },
-  { id: "line_gap", title: "Line gap", width: 104, tip: "Typo and hhea line gap (OS/2.sTypoLineGap, hhea.lineGap)" },
-  { id: "win_ascent", title: "Win ascent", width: 120, tip: "OS/2.usWinAscent: Windows clips what is higher" },
-  { id: "win_descent", title: "Win descent", width: 120, tip: "OS/2.usWinDescent: Windows clips what is lower" },
+  { id: "line_height", title: "Line height", width: 104, tip: "Typo ascender − descender + line gap, as a share of the em" },
+  { id: "ascender", title: "Ascender", width: 112, tip: "Typo and hhea ascender (OS/2.sTypoAscender, hhea.ascent)" },
+  { id: "descender", title: "Descender", width: 112, tip: "Typo and hhea descender (OS/2.sTypoDescender, hhea.descent)" },
+  { id: "line_gap", title: "Line gap", width: 100, tip: "Typo and hhea line gap (OS/2.sTypoLineGap, hhea.lineGap)" },
+  { id: "win_ascent", title: "Win ascent", width: 112, tip: "OS/2.usWinAscent: Windows clips what is higher" },
+  { id: "win_descent", title: "Win descent", width: 116, tip: "OS/2.usWinDescent: Windows clips what is lower" },
 ]
-type SortKey = "file" | "style" | ValueKey
+type SortKey = "file" | ValueKey
 const COLUMNS: { id: SortKey; title: string; width: number; numeric?: boolean; tip?: string }[] = [
-  { id: "file", title: "File", width: 220 },
-  { id: "style", title: "Style", width: 110 },
+  { id: "file", title: "File", width: 240 },
   ...VALUE_COLUMNS.map((c) => ({ ...c, numeric: true })),
 ]
 
@@ -171,8 +170,8 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
       .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
       .sort((a, b) => {
         const by =
-          sortBy.id === "file" || sortBy.id === "style"
-            ? a[sortBy.id].localeCompare(b[sortBy.id], undefined, { numeric: true })
+          sortBy.id === "file"
+            ? a.file.localeCompare(b.file, undefined, { numeric: true })
             : sortValue(planOf(a.id), sortBy.id) - sortValue(planOf(b.id), sortBy.id)
         return dir * by || a.file.localeCompare(b.file)
       })
@@ -260,8 +259,8 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
     }
   }
 
-  const widths = useColumnWidths("fontthings.metrics.columns", Object.fromEntries(COLUMNS.map((c) => [c.id, c.width])))
-  const template = { gridTemplateColumns: gridColumns([40, ...COLUMNS.map((c) => (c.id === "file" ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
+  const widths = useColumnWidths("fontthings.metrics.widths", Object.fromEntries(COLUMNS.map((c) => [c.id, c.width])))
+  const template = { gridTemplateColumns: gridColumns([40, ...COLUMNS.map((c) => widths.width(c.id))]) }
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the fonts…"}</div>
   const allShown = rows.length > 0 && rows.every((f) => selectedIds.includes(f.id))
@@ -348,15 +347,15 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
                   </Button>
                 </div>
               ) : (
-                COLUMNS.map((c, i) => (
+                COLUMNS.map((c) => (
                   <HeaderCell
                     key={c.id}
                     align={c.numeric ? "end" : undefined}
                     title={c.tip}
-                    line={i === COLUMNS.length - 1 ? "none" : "right"}
+                    line="right"
                     sorted={sortBy.id === c.id && (sortBy.desc ? "desc" : "asc")}
                     onSort={() => setSortBy((s) => ({ id: c.id, desc: s.id === c.id ? !s.desc : false }))}
-                    resize={i === COLUMNS.length - 1 ? undefined : widths.resize(c.id)}
+                    resize={widths.resize(c.id)}
                   >
                     {c.title}
                   </HeaderCell>
@@ -557,7 +556,6 @@ function FontRow(props: {
           </span>
         )}
       </span>
-      <span className="truncate px-3">{f.style}</span>
       {VALUE_COLUMNS.map((c) => (
         <span key={c.id} className="flex min-w-0 justify-end px-3 tabular-nums">
           {planned(p) ? <Change now={valueOf(p.current, c.id, p.upm)} after={valueOf(p.metrics, c.id, p.upm)} /> : <span className="text-muted-foreground">–</span>}
