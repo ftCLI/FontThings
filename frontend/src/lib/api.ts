@@ -315,6 +315,25 @@ export type MetricsFamily = {
   sources: Record<"ascender" | "descender" | "top" | "bottom", MetricsSource | null>
 }
 export type MetricsGlyphs = { upm: number; glyphs: { name: string; advance: number; path: string }[] }
+export type FilesOptions = { rename: boolean; source: number; folders: boolean; manufacturer: boolean; revision: boolean; extension: boolean; delete_empty: boolean }
+/** Where a font goes: "move", "same" (already there), "exists" (the name is taken: not moved). */
+export type FilesMove = { to: string; status: "move" | "same" | "exists"; reason?: string; note?: string }
+export type FilesDates = { modified_now: string; created_now: string | null; modified: string; created: string; status: "move" | "same" }
+export type FilesReport = { mode: "names" | "dates"; changed: number; total: number; failed: number; what: string }
+export type FilesState = {
+  options: FilesOptions
+  sources: { id: number; title: string; help: string }[]
+  command: string
+  /** Only Windows lets a file get its creation date. */
+  windows: boolean
+  plan: Record<string, FilesMove>
+  dates: Record<string, FilesDates>
+  /** Why nothing can be moved now. */
+  blocked: string | null
+  undo: string | null
+  redo: string | null
+  report: FilesReport | null
+}
 export type MetricsOptions = { method: string; min_line_height: number; single_family: boolean }
 export type MetricsReport = { saved: number; unchanged: number; failed: number; total: number; cancelled: boolean; fonts: FixReport["fonts"] }
 export type MetricsState = {
@@ -396,6 +415,12 @@ export const api = {
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
+  filesState: () => call<FilesState>("files_state"),
+  filesSetOption: (name: string, value: unknown) => call<FilesState>("files_set_option", name, value),
+  filesReset: () => call<FilesState>("files_reset"),
+  filesApply: (mode: "names" | "dates", fontIds: number[]) => call<FilesState>("files_apply", mode, fontIds),
+  filesUndo: () => call<FilesState>("files_undo"),
+  filesRedo: () => call<FilesState>("files_redo"),
   metricsState: () => call<MetricsState>("metrics_state"),
   metricsMeasure: () => call<MetricsState>("metrics_measure"),
   metricsSetOption: (name: string, value: unknown) => call<MetricsState>("metrics_set_option", name, value),
