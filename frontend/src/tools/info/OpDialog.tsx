@@ -7,6 +7,7 @@ import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import type { InfoOp, InfoParam } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { typedProblem } from "@/lib/typed"
 
 type Values = Record<string, string | boolean | number | null>
 
@@ -180,11 +181,10 @@ export function OpDialog(props: {
   const problem = (p: InfoParam): string | null => {
     const v = values[p.name]
     if (p.kind === "list") return typeof v === "string" && v.trim() && integers(v) === null ? "Type whole numbers, separated by spaces." : null
+    // The rules of every typed number (EditBox, NumberField): the reason, with the limits.
     if (p.kind === "int" || p.kind === "float") {
-      const t = typeof v === "string" ? v.trim().replace(",", ".") : ""
-      if (!t) return null
-      const n = Number(t)
-      if (!Number.isFinite(n) || (p.kind === "int" && !Number.isInteger(n))) return p.kind === "int" ? "Type a whole number." : "Type a number."
+      const t = typeof v === "string" ? v.trim() : ""
+      return t ? (typedProblem({ kind: p.kind, min: p.min, max: p.max }, t)?.reason ?? null) : null
     }
     return null
   }

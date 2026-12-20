@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
+import { NumberField } from "@/components/number-field"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
@@ -826,7 +827,7 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
           ))}
         </Select>
       ) : (
-        <NumberField option={o} value={props.value as number | null} disabled={props.disabled} note={props.why ? null : props.note} onChange={props.onChange} />
+        <OptionNumber option={o} value={props.value as number | null} disabled={props.disabled} note={props.why ? null : props.note} onChange={props.onChange} />
       )}
       {extra}
     </label>
@@ -840,86 +841,26 @@ function nearest(steps: number[], n: number) {
   return [below, above].filter((v) => v !== undefined).join(" or ")
 }
 
-/** A number, sent on Enter or when the field loses focus; a wrong one says why under the field and keeps the old value. */
-function NumberField(props: { option: ConvertOption; value: number | null; disabled: boolean; note: string | null; onChange: (value: unknown) => void }) {
+/** A number of the options (NumberField): out of the usual values (units per em), it says which are usual. */
+function OptionNumber(props: { option: ConvertOption; value: number | null; disabled: boolean; note: string | null; onChange: (value: unknown) => void }) {
   const { option: o } = props
-  const show = useCallback((n: number | null) => (n === null ? "" : o.type === "float" ? n.toFixed(2) : String(n)), [o.type])
-  const [text, setText] = useState(show(props.value))
-  const [wrong, setWrong] = useState<string | null>(null)
-  useEffect(() => {
-    setText(show(props.value))
-  }, [props.value, show])
-  const commit = () => {
-    const typed = text.trim().replace(",", ".")
-    if (typed === "" && o.optional) {
-      setWrong(null)
-      if (props.value !== null) props.onChange(null)
-      return
-    }
-    const n = Number(typed)
-    const value = o.type === "int" ? n : Math.round(n * 100) / 100
-    const range = `from ${o.min} to ${o.max}`
-    if (typed === "" || Number.isNaN(n) || (o.type === "int" && !Number.isInteger(n)) || (o.min !== null && value < o.min) || (o.max !== null && value > o.max)) {
-      setWrong(`${o.type === "int" ? "A whole number" : "A number"} ${range}`)
-      return
-    }
-    setWrong(null)
-    setText(show(value))
-    if (value !== props.value) props.onChange(value)
-  }
   return (
-    <>
-      <Input
-        inputMode="decimal"
-        className={cn("w-28 tabular-nums", wrong && "border-danger-border")}
-        value={text}
-        placeholder={o.optional ? "As the font" : undefined}
-        disabled={props.disabled}
-        aria-invalid={Boolean(wrong)}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          // Up and down go to the next usual value (units per em: 1000, 1024, 2000, 2048…).
-          if ((e.key === "ArrowUp" || e.key === "ArrowDown") && o.steps.length) {
-            e.preventDefault()
-            const now = Number(text.trim()) || (e.key === "ArrowUp" ? 0 : Infinity)
-            const next = e.key === "ArrowUp" ? o.steps.find((v) => v > now) : [...o.steps].reverse().find((v) => v < now)
-            if (next !== undefined) {
-              setWrong(null)
-              setText(show(next))
-              props.onChange(next)
-            }
-          }
-          // Others go up and down by their increment (tolerance: 0.1), within their limits.
-          if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !o.steps.length && o.increment !== null) {
-            e.preventDefault()
-            const now = Number(text.trim().replace(",", "."))
-            const from = Number.isNaN(now) ? (props.value ?? o.min ?? 0) : now
-            const moved = Math.round((from + (e.key === "ArrowUp" ? o.increment : -o.increment)) * 100) / 100
-            const next = Math.min(o.max ?? moved, Math.max(o.min ?? moved, moved))
-            setWrong(null)
-            setText(show(next))
-            if (next !== props.value) props.onChange(next)
-          }
-          if (e.key === "Enter") commit()
-          if (e.key === "Escape") {
-            setWrong(null)
-            setText(show(props.value))
-          }
-        }}
-      />
-      {wrong ? (
-        <span className="text-xs text-destructive">{wrong}</span>
-      ) : (
-        props.value !== null &&
-        o.steps.length > 0 &&
-        !o.steps.includes(props.value) && (
-          <span className="flex items-center gap-1 text-xs text-attention" title={`The usual values: ${o.steps.join(", ")}`}>
-            <AlertIcon className="size-3.5" /> Not a standard value: usually {nearest(o.steps, props.value)}
-          </span>
-        )
+    <NumberField
+      limits={{ kind: o.type === "int" ? "int" : "float", min: o.min, max: o.max, empty: o.optional ? "as the font" : undefined }}
+      value={props.value}
+      disabled={props.disabled}
+      steps={o.steps}
+      increment={o.increment}
+      placeholder={o.optional ? "As the font" : undefined}
+      className="w-28"
+      onChange={props.onChange}
+    >
+      {props.value !== null && o.steps.length > 0 && !o.steps.includes(props.value) && (
+        <span className="flex items-center gap-1 text-xs text-attention" title={`The usual values: ${o.steps.join(", ")}`}>
+          <AlertIcon className="size-3.5" /> Not a standard value: usually {nearest(o.steps, props.value)}
+        </span>
       )}
-      {!wrong && props.note && <span className="text-xs text-muted-foreground">{props.note}</span>}
-    </>
+      {props.note && <span className="text-xs text-muted-foreground">{props.note}</span>}
+    </NumberField>
   )
 }

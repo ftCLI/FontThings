@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { JobBar } from "@/components/job-bar"
+import { NumberField } from "@/components/number-field"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -272,7 +273,16 @@ function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean;
           ))}
         </Select>
       ) : (
-        <NumberInput value={props.value as number} type={p.type} disabled={props.disabled} onChange={props.onChange} />
+        <span className="grid gap-1">
+          <NumberField
+            limits={{ kind: p.type === "int" ? "int" : "float", min: p.min, max: p.max }}
+            value={props.value as number}
+            disabled={props.disabled}
+            className="w-20"
+            aria-label={label}
+            onChange={props.onChange}
+          />
+        </span>
       )}
     </label>
   )
@@ -280,33 +290,6 @@ function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean;
 
 const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
 
-/** A number shown as ftcli takes it (two decimals for a float), sent on Enter or when the field loses focus. */
-function NumberInput(props: { value: number; type: string; disabled: boolean; onChange: (value: unknown) => void }) {
-  const show = useCallback((n: number) => (props.type === "float" ? n.toFixed(2) : String(n)), [props.type])
-  const [text, setText] = useState(show(props.value))
-  useEffect(() => {
-    setText(show(props.value))
-  }, [props.value, show])
-  const commit = () => {
-    // A decimal comma is accepted too.
-    const n = Number(text.trim().replace(",", "."))
-    if (text.trim() === "" || Number.isNaN(n)) return setText(show(props.value))
-    const value = props.type === "int" ? Math.round(n) : Math.round(n * 100) / 100
-    setText(show(value))
-    if (value !== props.value) props.onChange(value)
-  }
-  return (
-    <Input
-      inputMode="decimal"
-      className="w-20 text-right tabular-nums"
-      value={text}
-      disabled={props.disabled}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && commit()}
-    />
-  )
-}
 
 /** The focused fix: what it does, and what the check found in each font. */
 function FixPanel(props: { fix: Fix; state: FixState; folder: Folder }) {
