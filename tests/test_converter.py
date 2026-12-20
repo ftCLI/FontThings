@@ -380,3 +380,71 @@ def test_desktop_from_one_kind_of_web_font(fonts_folder: Path, tmp_path: Path) -
     assert converter.not_applicable(woff, "desktop", from_woff) is None
     assert converter.changed_flags("desktop", from_woff) == ["-f woff"]
     assert converter.plan_font(woff, "desktop", None, True, from_woff2)["status"] == "n/a"
+
+
+def _collection(folder: Path, name: str, *fonts: str) -> Path:
+    from fontTools.ttLib import TTCollection
+
+    collection = TTCollection()
+    collection.fonts = [TTFont(folder / f) for f in fonts]
+    collection.save(folder / name)
+    return folder / name
+
+
+def test_desktop_from_a_collection(fonts_folder: Path, tmp_path: Path) -> None:
+    _collection(fonts_folder, "Source.otc", "SourceSans3-Regular.otf", "SourceSans3-It.otf")
+    # Twice the same font: the second one gets #1, as the lib names it.
+    _collection(fonts_folder, "Twice.ttc", "IBMPlexSans-Bold.ttf", "IBMPlexSans-Bold.ttf")
+    ws = open_workspace(fonts_folder)
+    assert [c.file for c in ws.collections] == ["Source.otc", "Twice.ttc"]
+    assert len(ws.fonts) == 3 and ws.collections[0].format == "OTC"
+    source, twice = ws.collections
+    from_ttc = converter.bind_options("desktop", {"source": "ttc"})
+    assert converter.not_applicable(source, "otf") == "A collection: choose Desktop, From TTC"
+    assert converter.not_applicable(source, "desktop") == "A collection: choose TTC in From"
+    assert converter.not_applicable(source, "desktop", from_ttc) is None
+    assert converter.changed_flags("desktop", from_ttc) == []
+    assert converter.command("desktop", from_ttc) == "ftcli converter ttc2sfnt"
+    bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
+    assert converter.not_applicable(bold, "desktop", from_ttc) == "Already a desktop font"
+
+    out = tmp_path / "out"
+    for entry, names in (
+        (source, ["SourceSans3-Regular.otf", "SourceSans3-It.otf"]),
+        (twice, ["IBMPlexSans-Bold.ttf", "IBMPlexSans-Bold#1.ttf"]),
+    ):
+        plan = converter.plan_font(entry, "desktop", out, True, from_ttc)
+        assert [Path(f).name for f in plan["out_files"]] == names
+        result = converter.convert_font(entry, "desktop", from_ttc, out)
+        assert result["status"] == "converted", result
+        assert result["out_files"] == plan["out_files"]
+
+
+def test_api_lists_and_extracts_collections(fonts_folder: Path) -> None:
+    _collection(fonts_folder, "Source.otc", "SourceSans3-Regular.otf", "SourceSans3-It.otf")
+    api = Api()
+    api.open(str(fonts_folder))
+    folder = api.snapshot()["folder"]
+    assert len(folder["fonts"]) == 3
+    assert folder["collections"] == [
+        {
+            "id": -1,
+            "file": "Source.otc",
+            "format": "OTC",
+            "family": "Source Sans 3",
+            "styles": ["Regular", "Italic"],
+            "count": 2,
+            "glyphs": folder["collections"][0]["glyphs"],
+            "upm": 1000,
+        }
+    ]
+    assert api.convert_plan("desktop")["-1"]["status"] == "n/a"
+    api.convert_set_option("desktop", "source", "ttc")
+    assert api.convert_plan("desktop", str(fonts_folder / "x"))["-1"]["status"] == "ok"
+    api.convert_run("desktop", [-1, 0], str(fonts_folder / "x"))
+    report = _wait(api)["report"]
+    assert report["converted"] == 1 and report["total"] == 1
+    assert [Path(f).name for f in report["fonts"][0]["out_files"]] == [
+        "SourceSans3-Regular.otf",
+        "SourceSans3-It.otf",
+    ]

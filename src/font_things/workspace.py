@@ -10,12 +10,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fontTools.misc.psCharStrings import SimpleT2Decompiler
-from fontTools.ttLib import TTFont, TTLibError
+from fontTools.ttLib import TTCollection, TTFont, TTLibError
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.font_finder import iter_files
 
 #: The extensions of the files that are reported when they can't be read as fonts.
 FONT_SUFFIXES = {".ttf", ".otf", ".woff", ".woff2"}
+#: The extensions of font collections, listed apart: only the Converter takes them.
+COLLECTION_SUFFIXES = {".ttc", ".otc"}
 #: The tables that only a hinted TrueType font has.
 TT_HINTING_TABLES = ("fpgm", "prep", "cvt ")
 
@@ -57,11 +59,37 @@ class FontFile:
         return f"{kind} VF" if self.variable else kind
 
 
+@dataclass(frozen=True)
+class CollectionFile:
+    """A font collection (TTC, OTC) of the folder, and what the window shows about its fonts."""
+
+    path: Path
+    #: The path relative to the folder, with forward slashes.
+    file: str
+    #: Of each font of the collection, in its order: "TrueType" or "PostScript".
+    outlines: tuple[str, ...]
+    #: The PostScript name of each font (built when missing, as the extraction does), which
+    #: names its file once extracted.
+    ps_names: tuple[str, ...]
+    family: str = ""
+    #: The style of each font.
+    styles: tuple[str, ...] = ()
+    glyphs: int = 0
+    upm: int = 0
+
+    @property
+    def format(self) -> str:
+        """TTC, or OTC when all its fonts are PostScript."""
+        return "OTC" if self.outlines and all(o == "PostScript" for o in self.outlines) else "TTC"
+
+
 @dataclass
 class Workspace:
     folder: Path
     recursive: bool
     fonts: list[FontFile] = field(default_factory=list)
+    #: The font collections, which the other tools don't take.
+    collections: list[CollectionFile] = field(default_factory=list)
     #: Files with a font extension that could not be read, with the reason.
     errors: list[str] = field(default_factory=list)
 
@@ -129,6 +157,29 @@ def read_font_file(path: Path, folder: Path) -> FontFile:
         font.close()
 
 
+def read_collection_file(path: Path, folder: Path) -> CollectionFile:
+    """What the window shows about a collection. Raises ``TTLibError`` or ``OSError``."""
+    collection = TTCollection(path, lazy=True)
+    try:
+        fonts = [Font(ttfont) for ttfont in collection.fonts]
+        for font in fonts:
+            # As the extraction does, before the PostScript name names the file.
+            font.ensure_postscript_name()
+        families = list(dict.fromkeys(f.t_name.get_best_family_name() for f in fonts))
+        return CollectionFile(
+            path=path,
+            file=path.relative_to(folder).as_posix(),
+            outlines=tuple("PostScript" if f.is_ps else "TrueType" for f in fonts),
+            ps_names=tuple(f.t_name.get_debug_name(6) for f in fonts),
+            family=", ".join(families),
+            styles=tuple(f.t_name.get_best_subfamily_name() for f in fonts),
+            glyphs=fonts[0].ttfont["maxp"].numGlyphs if fonts else 0,
+            upm=fonts[0].t_head.units_per_em if fonts else 0,
+        )
+    finally:
+        collection.close()
+
+
 def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
     """Find the fonts of a folder, and of its subfolders with ``recursive``. Nothing is written."""
     root = Path(folder).expanduser().resolve()
@@ -136,6 +187,12 @@ def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
         raise NotADirectoryError(f"Not a folder: {folder}")
     workspace = Workspace(root, recursive)
     for path in sorted(iter_files((root,), recursive), key=lambda p: p.as_posix().lower()):
+        if path.suffix.lower() in COLLECTION_SUFFIXES:
+            try:
+                workspace.collections.append(read_collection_file(path, root))
+            except (TTLibError, OSError, AssertionError, KeyError) as e:
+                workspace.errors.append(f"{path.relative_to(root).as_posix()}: {e}")
+            continue
         try:
             workspace.fonts.append(read_font_file(path, root))
         except (TTLibError, OSError, AssertionError, KeyError) as e:

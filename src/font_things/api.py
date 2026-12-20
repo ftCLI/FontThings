@@ -25,7 +25,13 @@ from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_ca
 from font_things.info import FontEdits
 from font_things.jobs import Job
 from font_things.naming.api import NamingApi
-from font_things.workspace import FontFile, Workspace, open_workspace, read_font_file
+from font_things.workspace import (
+    CollectionFile,
+    FontFile,
+    Workspace,
+    open_workspace,
+    read_font_file,
+)
 
 Json = dict[str, Any]
 Level = Literal["info", "warning", "error"]
@@ -517,13 +523,20 @@ class Api:
         """
         with self._lock:
             ws = self._require()
-            fonts = list(enumerate(ws.fonts))
+            fonts = self._convert_entries(ws)
             options = dict(self._convert_options[converter.target(target_id).id])
         out = Path(output_dir).expanduser().resolve() if output_dir else None
         return {
             str(i): converter.plan_font(entry, target_id, out, overwrite, options)
-            for i, entry in fonts
+            for i, entry in fonts.items()
         }
+
+    @staticmethod
+    def _convert_entries(ws: Workspace) -> dict[int, FontFile | CollectionFile]:
+        """What the Converter takes, by id: the fonts, and the collections with ids below 0."""
+        entries: dict[int, FontFile | CollectionFile] = dict(enumerate(ws.fonts))
+        entries.update({-(i + 1): c for i, c in enumerate(ws.collections)})
+        return entries
 
     def convert_run(
         self,
@@ -548,11 +561,11 @@ class Api:
                 raise RuntimeError("Wait for the fonts to be written.")
             converter.target(target_id)
             options = dict(self._convert_options[target_id])
-            ids = sorted({i for i in font_ids if 0 <= i < len(ws.fonts)})
+            entries = self._convert_entries(ws)
             fonts = [
-                (i, ws.fonts[i])
-                for i in ids
-                if converter.not_applicable(ws.fonts[i], target_id, options) is None
+                (i, entries[i])
+                for i in sorted(set(font_ids), key=lambda i: (i < 0, abs(i)))
+                if i in entries and converter.not_applicable(entries[i], target_id, options) is None
             ]
             if not fonts:
                 raise ValueError("None of these fonts can be converted to that format.")
@@ -562,7 +575,7 @@ class Api:
             out = Path(output_dir).expanduser().resolve() if output_dir else None
             web_entries: list[WebFontEntry] = []
 
-            def work(item: tuple[int, FontFile]) -> Json:
+            def work(item: tuple[int, FontFile | CollectionFile]) -> Json:
                 font_id, entry = item
                 result = converter.convert_font(
                     entry, target_id, options, out, overwrite, reorder_tables, stamp, web_entries
@@ -619,6 +632,7 @@ class Api:
             "options": self._convert_options,
             "flags": {t: converter.changed_flags(t, o) for t, o in self._convert_options.items()},
             "problems": {t: converter.problem(t, o) for t, o in self._convert_options.items()},
+            "commands": {t: converter.command(t, o) for t, o in self._convert_options.items()},
             "job": job.progress() if job is not None else None,
             "report": self._convert_report,
         }
@@ -1528,6 +1542,19 @@ class Api:
                     }
                     for i, f in enumerate(ws.fonts)
                 ],
+                "collections": [
+                    {
+                        "id": -(i + 1),
+                        "file": c.file,
+                        "format": c.format,
+                        "family": c.family,
+                        "styles": list(c.styles),
+                        "count": len(c.ps_names),
+                        "glyphs": c.glyphs,
+                        "upm": c.upm,
+                    }
+                    for i, c in enumerate(ws.collections)
+                ],
                 "families": len({f.family for f in ws.fonts}),
                 "fixes_needed": self._fixes_needed(),
                 "errors": list(ws.errors),
@@ -1561,7 +1588,7 @@ class Api:
 
 def _file_of(item: tuple[Any, ...]) -> str:
     """How the progress of a job names its item, ``(font_id, entry, ...)``: the font's file."""
-    entry: FontFile = item[1]
+    entry: FontFile | CollectionFile = item[1]
     return Path(entry.file).name
 
 

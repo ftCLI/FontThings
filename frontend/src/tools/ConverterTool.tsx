@@ -13,7 +13,7 @@ import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
-import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type FontFile, type Folder } from "@/lib/api"
+import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -107,7 +107,9 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   }, [folder.path])
 
   // What each font becomes: again when the conversion, the output or the fonts change.
-  const fontsKey = folder.fonts.map((f) => f.file).join("\n")
+  // The fonts and the collections of the folder: a collection is a row as a font is.
+  const rows = useMemo(() => [...folder.fonts, ...(folder.collections ?? []).map(collectionRow)], [folder.fonts, folder.collections])
+  const fontsKey = rows.map((f) => f.file).join("\n")
   // The options name the files too (the formats of the web, the names obfuscated).
   const optionsKey = JSON.stringify(state?.options[targetId] ?? null)
   useEffect(() => {
@@ -160,17 +162,17 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
       const p = plan[String(f.id)]
       return p?.status === "ok" ? baseName(p.out_file) : ""
     }
-    return folder.fonts
+    return rows
       .filter((f) => !onlyConvertible || convertible(f.id))
       .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
       .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
       .sort((a, b) => (sortBy.desc ? -1 : 1) * text(a, sortBy.id).localeCompare(text(b, sortBy.id), undefined, { numeric: true }) || a.file.localeCompare(b.file))
-  }, [folder.fonts, filter, onlyConvertible, kinds, axes, convertible, sortBy, plan])
+  }, [rows, filter, onlyConvertible, kinds, axes, convertible, sortBy, plan])
 
   const focused = fonts.find((f) => f.id === focusId) ?? fonts[0] ?? null
   // The fonts converted: the selected ones that can be, or with none selected all those shown that can be.
   // Only the fonts that can be converted to the target can be selected: the others, after a change of target, drop out.
-  const selectedIds = [...selected].filter((id) => convertible(id) && folder.fonts.some((f) => f.id === id))
+  const selectedIds = [...selected].filter((id) => convertible(id) && rows.some((f) => f.id === id))
   const chosen = (selectedIds.length ? selectedIds : fonts.map((f) => f.id)).filter(convertible)
   // The files there already that the conversion replaces: the CSS file of a folder once.
   const taken = [
@@ -286,7 +288,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
         </div>
-        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <FormatMenu fonts={rows} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
         <ToggleSwitch
           className="ml-2"
           checked={onlyConvertible}
@@ -368,8 +370,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           </div>
           {fonts.length === 0 && (
             <div className="px-4 py-6 text-muted-foreground">
-              {folder.fonts.length ? "No font shown." : "The folder has no fonts."}{" "}
-              {folder.fonts.length > 0 && (
+              {rows.length ? "No font shown." : "The folder has no fonts."}{" "}
+              {rows.length > 0 && (
                 <button
                   className="text-primary hover:underline"
                   onClick={() => {
@@ -438,9 +440,9 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                   {!p ? null : p.status === "ok" ? (
                     <>
                       <span className="truncate" title={p.out_files.join("\n")}>
-                        {relative(p.out_file, folder.path)}
+                        {f.id < 0 ? plural(p.out_files.length, "file") : relative(p.out_file, folder.path)}
                       </span>
-                      {p.out_files.length > 1 && (
+                      {p.out_files.length > 1 && f.id >= 0 && (
                         <Counter title={p.out_files.map((f) => relative(f, folder.path)).join("\n")} aria-label={`${p.out_files.length - 1} more`}>
                           +{p.out_files.length - 1}
                         </Counter>
@@ -546,6 +548,11 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   )
 }
 
+/** A collection as a row of the table: its fonts are counted where a font has its style. */
+function collectionRow(c: CollectionFile): FontFile {
+  return { id: c.id, file: c.file, outlines: c.format === "OTC" ? "PostScript" : "TrueType", flavor: "", variable: false, format: c.format, family: c.family, style: plural(c.count, "font"), weight: 0, width: 0, version: "", glyphs: c.glyphs, upm: c.upm, hinting: "" }
+}
+
 /** How a conversion went, for the message of 5 s (an error stays until closed). */
 function outcome(report: ConvertReport, title: string): { text: string; error: boolean } {
   const parts = [`${report.converted} of ${plural(report.total, "font")} converted to ${title}`]
@@ -585,7 +592,7 @@ function ConverterPanel(props: {
       props.onError(message(e))
     }
   }
-  const command = [target.command, ...flags, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" ")
+  const command = [state.commands[target.id] ?? target.command, ...flags, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" ")
   return (
     <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Conversion">
       <PanelResizer width={width} onResize={setWidth} />
