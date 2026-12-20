@@ -20,6 +20,8 @@ from font_things.naming.apply import apply_rows
 from font_things.naming.details import font_details
 from font_things.naming.state import open_project
 from font_things.server import WEB
+from font_things.specimen import ExportOptions, export, families
+from font_things.workspace import open_workspace
 
 
 def run(source: Path) -> None:
@@ -46,7 +48,22 @@ def run(source: Path) -> None:
     for row in state.rows:
         with Font(folder / row.file_name) as font:
             assert font.t_name.get_debug_name(1) == "Smoke Family", row.file_name
-    print(f"Smoke test passed: fixes checked, {len(state.rows)} fonts written and read back.")
+    # Specimen: the web page (WOFF2: brotli), its languages (Hyperglot and its data) and the PDF
+    # (Typst, the Mona Sans of the lib).
+    ws = open_workspace(str(folder))
+    family = next(f for f in families(ws) if len(f["fonts"]) > 1)
+    out = Path(tempfile.mkdtemp())
+    fonts = [ws.fonts[i] for i in family["fonts"]]
+    saved = export(family["name"], fonts, out, ExportOptions(pdf=True))
+    page = next(p for p in saved if p.name == "index.html")
+    assert list((page.parent / "fonts").glob("*.woff2")), "no WOFF2 in the specimen"
+    assert '"languages":{}' not in page.read_text("utf-8"), "no languages: Hyperglot failed"
+    pdf = next(p for p in saved if p.suffix == ".pdf")
+    assert pdf.read_bytes()[:5] == b"%PDF-", "the PDF is not one"
+    print(
+        f"Smoke test passed: fixes checked, {len(state.rows)} fonts written and read back, "
+        f"specimen of {family['name']} saved (web, languages, PDF)."
+    )
 
 
 if __name__ == "__main__":
