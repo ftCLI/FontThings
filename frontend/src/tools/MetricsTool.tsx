@@ -904,6 +904,8 @@ function MetricsPreview(props: { fontId: number; plan: Planned }) {
     const want = (top - l.y) / span
     at.push(at.length ? Math.max(want, at[at.length - 1] + 0.11) : want)
   }
+  // And back from the bottom, so that the last ones stay in the box.
+  for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i], i === at.length - 1 ? 0.92 : at[i + 1] - 0.11)
   let x = gap / 2
   return (
     <div className="mt-3">
@@ -922,7 +924,7 @@ function MetricsPreview(props: { fontId: number; plan: Planned }) {
       <div className="flex rounded-md border bg-background">
         <div className="relative w-20 shrink-0 border-r" aria-hidden>
           {lines.map((l, i) => (
-            <span key={l.text} className={cn("absolute right-2 -translate-y-1/2 font-mono text-xs whitespace-nowrap", l.className)} style={{ top: `${Math.min(at[i], 0.94) * 100}%` }}>
+            <span key={l.text} className={cn("absolute right-2 -translate-y-1/2 font-mono text-xs whitespace-nowrap", l.className)} style={{ top: `${Math.max(at[i], 0.06) * 100}%` }}>
               {l.text}
             </span>
           ))}
