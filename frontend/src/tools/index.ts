@@ -1,7 +1,7 @@
 import type { Icon } from "@primer/octicons-react"
-import { ArrowSwitchIcon, ChecklistIcon, FileMovedIcon, HashIcon, PencilIcon, TableIcon, ToolsIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
+import { ArrowSwitchIcon, BrowserIcon, ChecklistIcon, FileMovedIcon, HashIcon, PencilIcon, TableIcon, ToolsIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
-export type ToolId = "fonts" | "converter" | "fix" | "metrics" | "naming" | "outlines" | "hinting" | "files" | "recipes"
+export type ToolId = "fonts" | "specimen" | "converter" | "fix" | "metrics" | "naming" | "outlines" | "hinting" | "files" | "recipes"
 
 export type Tool = {
   id: ToolId
@@ -17,7 +17,7 @@ export type Tool = {
 
 export type Section = { title: string; tools: Tool[] }
 
-/** The sidebar: six sections, ten tools. The order is the one of the start screen. */
+/** The sidebar: six sections, eleven tools. The order is the one of the start screen. */
 export const SECTIONS: Section[] = [
   {
     title: "Overview",
@@ -30,6 +30,7 @@ export const SECTIONS: Section[] = [
         commands: ["print font-info", "print font-names", "print instances", "name", "os2", "hhea", "post", "cff"],
         ready: true,
       },
+      { id: "specimen", title: "Specimen", summary: "A web page and a PDF of the family", icon: BrowserIcon, commands: ["utils build-specimen"], ready: true },
     ],
   },
   {

@@ -31,6 +31,7 @@ from font_things import (
     metrics,
     name_records,
     problems,
+    specimen,
 )
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
@@ -156,6 +157,10 @@ class Api:
         self._files_undo: list[Json] = []
         self._files_redo: list[Json] = []
         self._files_report: Json | None = None
+        # Specimen tool: the pages of the preview (built when first asked) and whether an export
+        # is running.
+        self._specimen: specimen.Previews | None = None
+        self._specimen_exporting = False
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -274,6 +279,8 @@ class Api:
                 if job is not None
             ]
             naming = self._naming
+            specimen.shutdown(self._specimen)
+            self._specimen = None
         deadline = time.monotonic() + QUIT_WAIT
         for job in jobs:
             job.cancel()
@@ -2080,6 +2087,88 @@ class Api:
                 self._fix_fonts_changed(changed)
                 if self._naming is not None:
                     self._naming.fonts_changed()
+
+    # Specimen --------------------------------------------------------------------------------
+
+    def specimen_state(self) -> Json:
+        """The families of the folder, where Export saves, and what the specimens can have."""
+        with self._lock:
+            ws = self._require()
+            return {
+                "families": specimen.families(ws),
+                "sections": list(specimen.SECTIONS),
+                "folder": str(ws.folder / specimen.EXPORT_DIR),
+                "pdf": specimen.typst_available(),
+                "languages": specimen.hyperglot_available(),
+                "exporting": self._specimen_exporting,
+            }
+
+    def _specimen_fonts(self, family: str, font_ids: list[int] | None = None) -> list[FontFile]:
+        ws = self._require()
+        group = next((g for g in specimen.families(ws) if g["name"] == family), None)
+        if group is None:
+            raise ValueError(f"No family {family} in the folder")
+        ids = [i for i in group["fonts"] if font_ids is None or i in font_ids]
+        return [ws.fonts[i] for i in ids]
+
+    def specimen_preview(self, family: str) -> Json:
+        """
+        The address of the preview of a family (all its fonts): the page Export saves, built
+        the first time and again when its fonts change.
+        """
+        with self._lock:
+            fonts = self._specimen_fonts(family)
+            if self._specimen is None:
+                self._specimen = specimen.Previews()
+            previews = self._specimen
+        # Built outside the lock: the other tools stay free meanwhile.
+        return {"url": previews.page(family, fonts)}
+
+    def specimen_open(self, url: str) -> Json:
+        """Open the preview in the browser of the system."""
+        if not url.startswith("http://127.0.0.1:"):
+            raise ValueError("Not a page of the preview")
+        import webbrowser
+
+        webbrowser.open(url)
+        return {"ok": True}
+
+    def specimen_export(self, family: str, font_ids: list[int], folder: str, options: Json) -> Json:
+        """
+        Save the specimen of the chosen fonts of a family in ``folder``/<family>: the web page,
+        the PDF or both (and a ZIP). Says what it saved in the log.
+        """
+        with self._lock:
+            if self._specimen_exporting:
+                raise RuntimeError("An export is running")
+            fonts = self._specimen_fonts(family, font_ids)
+            self._specimen_exporting = True
+        out = Path(folder).expanduser()
+        logs: list[tuple[str, str]] = []
+        try:
+            saved = specimen.export(
+                family,
+                fonts,
+                out,
+                specimen.ExportOptions.of(options),
+                lambda level, text: logs.append((level, text)),
+            )
+        except Exception as e:
+            with self._lock:
+                self._specimen_exporting = False
+                self._add_log("error", f"Specimen of {family} not saved: {e}")
+            raise
+        with self._lock:
+            self._specimen_exporting = False
+            for path in saved:
+                self._add_log("info", f"Saved {path}")
+            for level, text in logs:
+                if level.upper() == "WARNING":
+                    self._add_log("warning", text)
+            return {
+                "saved": [str(p) for p in saved],
+                "folder": str(out / specimen.safe_name(family)),
+            }
 
     # Log -------------------------------------------------------------------------------------
 

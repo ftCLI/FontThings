@@ -14,6 +14,7 @@ import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
 import { MetricsTool } from "@/tools/MetricsTool"
 import { FilesTool } from "@/tools/FilesTool"
+import { SpecimenTool } from "@/tools/SpecimenTool"
 import { FontsTool } from "@/tools/FontsTool"
 import { NamingTool } from "@/tools/NamingTool"
 
@@ -168,6 +169,8 @@ export default function App() {
             <div className="min-h-0 flex-1">
               {current.id === "fonts" ? (
                 <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} onChanged={refresh} onShowLog={showLog} />
+              ) : current.id === "specimen" ? (
+                <SpecimenTool folder={folder} onShowLog={showLog} />
               ) : current.id === "converter" ? (
                 <ConverterTool folder={folder} onChanged={refresh} onShowLog={showLog} />
               ) : current.id === "fix" ? (

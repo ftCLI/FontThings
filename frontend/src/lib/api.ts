@@ -320,6 +320,29 @@ export type FilesOptions = { rename: boolean; source: number; folders: boolean; 
 export type FilesMove = { to: string; status: "move" | "same" | "exists"; reason?: string; note?: string }
 export type FilesDates = { modified_now: string; created_now: string | null; modified: string; created: string; status: "move" | "same" }
 export type FilesReport = { mode: "names" | "dates"; changed: number; total: number; failed: number; what: string }
+export type SpecimenState = {
+  families: { name: string; fonts: number[] }[]
+  sections: string[]
+  /** Where Export saves by default: ftCLI_files/specimen in the open folder. */
+  folder: string
+  /** Typst and Hyperglot are there: the PDF and the languages. */
+  pdf: boolean
+  languages: boolean
+  exporting: boolean
+}
+
+export type SpecimenExportOptions = {
+  web: boolean
+  pdf: boolean
+  sections: string[]
+  sample_text: string
+  theme: "light" | "dark"
+  glyph_view: boolean
+  subset: boolean
+  obfuscate_names: boolean
+  zip: boolean
+}
+
 export type FilesState = {
   options: FilesOptions
   sources: { id: number; title: string; help: string }[]
@@ -415,6 +438,12 @@ export const api = {
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
+  specimenState: () => call<SpecimenState>("specimen_state"),
+  /** The address of the preview of a family, built the first time (and when its fonts change). */
+  specimenPreview: (family: string) => call<{ url: string }>("specimen_preview", family),
+  specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
+  specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
+    call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),
   filesState: () => call<FilesState>("files_state"),
   filesSetOption: (name: string, value: unknown) => call<FilesState>("files_set_option", name, value),
   filesReset: () => call<FilesState>("files_reset"),

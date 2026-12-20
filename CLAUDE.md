@@ -201,6 +201,24 @@ fonts).
   read again (with its subfolders when fonts went into them) and the
   project of Naming (`fonts_data.json`) follows the new paths.
 
+## The Specimen tool
+
+`ftcli utils build-specimen` on a family of the open folder, from
+`lib.specimen` of foundrytools-cli (`specimen.py`, the `specimen_*`
+methods of `api.py`); it needs the `specimen` extra (Hyperglot for the
+languages, Typst for the PDF), which FontThings depends on.
+
+- The preview is the page Export saves: built once per family (again when
+  its files change) in a temporary folder served on 127.0.0.1
+  (`PreviewServer`). The fonts, the sample text, the sections and the
+  theme of the panel change it through its address (`?fonts=&sample=
+  &sections=&theme=`), without building it again.
+- It shows the font files: edits waiting in Fonts are not in it.
+- Export saves the web page, the PDF or both in
+  `<folder>/<family>/` (by default `ftCLI_files/specimen`, which the scan
+  of the folder skips), and a ZIP when asked. The sections chosen go in
+  the settings of the page (`with_sections`); the PDF has all of them.
+
 ## Rules every tool follows
 
 What one tool does, the others do the same way: Fonts and Naming follow

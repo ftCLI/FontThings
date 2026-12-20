@@ -180,6 +180,10 @@ def read_collection_file(path: Path, folder: Path) -> CollectionFile:
         collection.close()
 
 
+#: The folder where the tools keep their files (the project of Naming, the specimens).
+APP_DIR = "ftCLI_files"
+
+
 def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
     """Find the fonts of a folder, and of its subfolders with ``recursive``. Nothing is written."""
     root = Path(folder).expanduser().resolve()
@@ -187,6 +191,8 @@ def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
         raise NotADirectoryError(f"Not a folder: {folder}")
     workspace = Workspace(root, recursive)
     for path in sorted(iter_files((root,), recursive), key=lambda p: p.as_posix().lower()):
+        if path.relative_to(root).parts[0] == APP_DIR:
+            continue  # the app's own files: the web fonts of a specimen are not fonts to edit
         if path.suffix.lower() in COLLECTION_SUFFIXES:
             try:
                 workspace.collections.append(read_collection_file(path, root))
