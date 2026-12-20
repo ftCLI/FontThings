@@ -14,12 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from fontTools.misc.cliTools import makeOutputFileName
+from fontTools.ttLib import TTCollection
 from foundrytools_cli.lib import convert
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.css_builder import CSS_FILE_NAME, WebFontEntry, write_css_kits
+from pathvalidate import sanitize_filename
 
 from font_things import jobs
-from font_things.workspace import FontFile
+from font_things.workspace import CollectionFile, FontFile
 
 Json = dict[str, Any]
 Options = dict[str, Any]
@@ -390,7 +392,8 @@ TARGETS: dict[str, Target] = {
             title="Desktop",
             command="ftcli converter wf2ft",
             extension="",
-            summary="WOFF2 or WOFF web fonts to TTF or OTF, as their outlines are.",
+            summary="WOFF2 or WOFF web fonts, or the fonts of TTC collections, to TTF or OTF, as "
+            "their outlines are.",
             options=(
                 Option(
                     "source",
@@ -398,9 +401,10 @@ TARGETS: dict[str, Target] = {
                     "choice",
                     "woff2",
                     "-f",
-                    "The kind of web fonts converted: a WOFF2 and a WOFF of the same font would "
-                    "become the same file.",
-                    choices={"woff2": "WOFF2", "woff": "WOFF"},
+                    "The kind of files converted: a WOFF2 and a WOFF of the same font would "
+                    "become the same file. A collection (TTC, OTC) becomes one file for each of "
+                    "its fonts, named after its PostScript name.",
+                    choices={"woff2": "WOFF2", "woff": "WOFF", "ttc": "TTC"},
                     segmented=True,
                 ),
             ),
@@ -436,6 +440,13 @@ def problem(target_id: str, options: Options) -> str | None:
     return None
 
 
+def command(target_id: str, options: Options) -> str:
+    """The ftcli command of the target with these options: ttc2sfnt for the collections."""
+    if target_id == "desktop" and options.get("source") == "ttc":
+        return "ftcli converter ttc2sfnt"
+    return target(target_id).command
+
+
 def changed_flags(target_id: str, options: Options) -> list[str]:
     """The ftcli options that give these options: those that differ from the defaults and count."""
     t = target(target_id)
@@ -446,8 +457,10 @@ def changed_flags(target_id: str, options: Options) -> list[str]:
         if len(formats) == 1:
             flags.append(f"-f {formats[0]}")
     if target_id == "desktop":
-        # wf2ft converts both kinds, or the one of --format: here always one.
-        return [f"-f {options.get('source', 'woff2')}"]
+        # wf2ft converts both kinds, or the one of --format: here always one. A collection is
+        # ttc2sfnt, which has no options.
+        source = options.get("source", "woff2")
+        return [] if source == "ttc" else [f"-f {source}"]
     for o in t.options:
         if target_id == "web" and o.name in WEB_FORMATS:
             continue
@@ -466,8 +479,16 @@ def _counts(option: Option, options: Options) -> bool:
     return all(options.get(k) in values for k, values in option.only.items())
 
 
-def not_applicable(entry: FontFile, target_id: str, options: Options | None = None) -> str | None:
+def not_applicable(
+    entry: FontFile | CollectionFile, target_id: str, options: Options | None = None
+) -> str | None:
     """Why a font can't be converted to the target with the options; ``None`` when it can."""
+    source = (options or {}).get("source", "woff2")
+    if isinstance(entry, CollectionFile):
+        target(target_id)
+        if target_id != "desktop":
+            return "A collection: choose Desktop, From TTC"
+        return None if source == "ttc" else "A collection: choose TTC in From"
     if target_id == "otf":
         if entry.outlines == "PostScript":
             return "Already PostScript"
@@ -484,7 +505,6 @@ def not_applicable(entry: FontFile, target_id: str, options: Options | None = No
     elif target_id == "desktop":
         if not entry.flavor:
             return "Already a desktop font"
-        source = (options or {}).get("source", "woff2")
         if entry.flavor != source:
             return f"A {entry.flavor.upper()} font: choose {entry.flavor.upper()} in From"
     else:
@@ -492,7 +512,7 @@ def not_applicable(entry: FontFile, target_id: str, options: Options | None = No
     return None
 
 
-def output_folder(entry: FontFile, output_dir: Path | None) -> Path:
+def output_folder(entry: FontFile | CollectionFile, output_dir: Path | None) -> Path:
     """Where a converted font goes: next to the font, or in ``output_dir`` keeping its subfolder."""
     if output_dir is None:
         return entry.path.parent
@@ -581,14 +601,43 @@ def desktop_file(entry: FontFile, output_dir: Path | None, overwrite: bool) -> P
     )
 
 
+def collection_files(entry: CollectionFile, output_dir: Path | None, overwrite: bool) -> list[Path]:
+    """
+    The files the fonts of a collection become, as
+    :func:`foundrytools_cli.lib.convert.extract_collection` names them: the PostScript name, with
+    ``#1`` for a name that another font of the collection has (or, without ``overwrite``, a file
+    of the folder).
+    """
+    folder = output_folder(entry, output_dir)
+    files: list[Path] = []
+    for ps_name, outlines in zip(entry.ps_names, entry.outlines, strict=True):
+        stem = sanitize_filename(ps_name)
+        extension = ".otf" if outlines == "PostScript" else ".ttf"
+        out = Path(
+            makeOutputFileName(
+                stem, outputDir=str(folder), overWrite=overwrite, extension=extension
+            )
+        )
+        if out in files:
+            # The lib saves a font before it names the next, so the name of one before is taken:
+            # the first number free, as makeOutputFileName gives it.
+            number = 1
+            while (out := folder / f"{stem}#{number}{extension}") in files or out.exists():
+                number += 1
+        files.append(out)
+    return files
+
+
 def output_files(
-    entry: FontFile,
+    entry: FontFile | CollectionFile,
     target_id: str,
     options: Options,
     output_dir: Path | None,
     overwrite: bool,
 ) -> list[Path]:
     """The files a font becomes (two for the web in both formats), without reading it."""
+    if isinstance(entry, CollectionFile):
+        return collection_files(entry, output_dir, overwrite)
     if target_id == "web":
         return web_files(entry, options, output_dir, overwrite)
     if target_id == "desktop":
@@ -596,13 +645,13 @@ def output_files(
     return [output_file(entry, target_id, output_dir, overwrite)]
 
 
-def css_file(entry: FontFile, output_dir: Path | None) -> Path:
+def css_file(entry: FontFile | CollectionFile, output_dir: Path | None) -> Path:
     """The CSS file of the web fonts of a font, with ``css_kit``: one in each output folder."""
     return output_folder(entry, output_dir) / CSS_FILE_NAME
 
 
 def plan_font(
-    entry: FontFile,
+    entry: FontFile | CollectionFile,
     target_id: str,
     output_dir: Path | None,
     overwrite: bool,
@@ -636,7 +685,7 @@ def plan_font(
 
 
 def convert_font(
-    entry: FontFile,
+    entry: FontFile | CollectionFile,
     target_id: str,
     options: Options,
     output_dir: Path | None,
@@ -686,7 +735,7 @@ def write_css(entries: list[WebFontEntry], overwrite: bool) -> list[Path]:
 
 
 def _convert(
-    entry: FontFile,
+    entry: FontFile | CollectionFile,
     target_id: str,
     options: Options,
     output_dir: Path | None,
@@ -697,6 +746,8 @@ def _convert(
 ) -> Json:
     """:func:`convert_font` without what it catches: its messages are only those of a failure."""
     messages: list[str] = []
+    if isinstance(entry, CollectionFile):
+        return _extract(entry, output_dir, overwrite, reorder_tables, stamp, on_log)
     try:
         font = Font(entry.path, recalc_timestamp=stamp)
     except Exception as e:  # noqa: BLE001
@@ -779,3 +830,48 @@ def _convert(
         return {"status": "failed", "messages": messages, "out_file": ""}
     finally:
         font.close()
+
+
+def _extract(
+    entry: CollectionFile,
+    output_dir: Path | None,
+    overwrite: bool,
+    reorder_tables: bool,
+    stamp: bool,
+    on_log: Callable[[str, str], None],
+) -> Json:
+    """The fonts of a collection, each one saved as a single font."""
+    errors: list[str] = []
+    try:
+        collection = TTCollection(entry.path)
+    except Exception as e:  # noqa: BLE001
+        return {
+            "status": "failed",
+            "messages": [f"The collection can't be read: {e}"],
+            "out_file": "",
+        }
+    try:
+        jobs.step("Extracting the fonts…")
+        files = convert.extract_collection(
+            collection,
+            output_dir=output_folder(entry, output_dir),
+            overwrite=overwrite,
+            reorder_tables=reorder_tables,
+            recalc_timestamp=stamp,
+            on_log=on_log,
+            on_error=lambda e: errors.append(f"{type(e).__name__}: {e}"),
+        )
+    except Exception as e:  # noqa: BLE001 - a collection the extraction fails on
+        return {"status": "failed", "messages": [f"{type(e).__name__}: {e}"], "out_file": ""}
+    finally:
+        collection.close()
+    out = [str(f) for f in files]
+    if not files:
+        return {"status": "failed", "messages": errors or ["No font extracted"], "out_file": ""}
+    messages = [f"Warning: {len(errors)} of {len(entry.ps_names)} fonts not extracted", *errors]
+    return {
+        "status": "converted",
+        "messages": messages if errors else [],
+        "out_file": out[0],
+        "out_files": out,
+    }

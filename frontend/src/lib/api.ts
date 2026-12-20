@@ -18,11 +18,14 @@ export type FontFile = {
   /** "ttfautohint", "TrueType", "PostScript", or "" when the font is not hinted. */
   hinting: string
 }
+export type CollectionFile = { id: number; file: string; format: "TTC" | "OTC"; family: string; styles: string[]; count: number; glyphs: number; upm: number }
 export type Folder = {
   path: string
   name: string
   recursive: boolean
   fonts: FontFile[]
+  /** The font collections (TTC, OTC), which only the Converter takes: ids below 0. */
+  collections: CollectionFile[]
   families: number
   errors: string[]
   /** How many fixes the last check of the Fix tool found needed; null before a check. */
@@ -264,6 +267,8 @@ export type ConvertState = {
   flags: Record<string, string[]>
   /** Why the options of a target, together, can't convert anything ("Choose WOFF2, WOFF or both"). */
   problems: Record<string, string | null>
+  /** The ftcli command of each target with its options (ttc2sfnt for the collections). */
+  commands: Record<string, string>
   job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: ConvertReport | null
 }
