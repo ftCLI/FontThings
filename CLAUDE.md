@@ -180,6 +180,27 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
 
+## The Rename and organize tool
+
+`ftcli utils font-renamer`, `font-organizer` and `sync-timestamps` on the
+open folder, from `lib.files` of foundrytools-cli (`files.py`, the
+`files_*` methods of `api.py`). Two modes: Names and folders (renaming
+and organizing are one move: the new name in the new folder, each part
+can be turned off) and Dates (the file gets head.modified, and
+head.created on Windows; its folders the oldest and newest of their
+fonts).
+
+- The "Becomes" column shows where each font goes, before anything moves
+  (`plan`): a name taken, now or by an earlier font of the batch, is
+  struck through with the reason and that font is not moved nor
+  selectable.
+- Every step is one of Undo and Redo: the files go back where they were
+  (the folders the move made are removed) or get their old dates.
+- Nothing moves while Fonts has edits waiting or another tool works on the
+  fonts (`_files_blocked`): the bar says why. After a move the folder is
+  read again (with its subfolders when fonts went into them) and the
+  project of Naming (`fonts_data.json`) follows the new paths.
+
 ## Rules every tool follows
 
 What one tool does, the others do the same way: Fonts and Naming follow

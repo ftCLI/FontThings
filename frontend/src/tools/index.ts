@@ -62,7 +62,7 @@ export const SECTIONS: Section[] = [
   },
   {
     title: "Files",
-    tools: [{ id: "files", title: "Rename and organize", summary: "Rename, organize, timestamps", icon: FileMovedIcon, commands: ["utils font-renamer", "utils font-organizer", "utils sync-timestamps"], ready: false }],
+    tools: [{ id: "files", title: "Rename and organize", summary: "Rename, organize, timestamps", icon: FileMovedIcon, commands: ["utils font-renamer", "utils font-organizer", "utils sync-timestamps"], ready: true }],
   },
   {
     title: "Automate",

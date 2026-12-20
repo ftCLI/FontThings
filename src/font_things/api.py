@@ -7,6 +7,7 @@ The page keeps no state of the folder: after each change it gets a new :meth:`Ap
 """
 
 import copy
+import platform
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -17,12 +18,14 @@ from typing import Any, Literal
 
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
+from foundrytools_cli.lib.files import folder_timestamps
 from foundrytools_cli.lib.utils.css_builder import WebFontEntry
 
 from font_things import (
     __version__,
     cff_names,
     converter,
+    files,
     info,
     jobs,
     metrics,
@@ -47,6 +50,8 @@ Level = Literal["info", "warning", "error"]
 #: When a font file was last changed, and its size: a cached value of the file is still valid
 #: while they are the same.
 Stamp = tuple[int, int]
+#: Only Windows lets a file get its creation date.
+_WINDOWS = platform.system() == "Windows"
 
 #: The entries the log keeps; the oldest go first.
 LOG_LIMIT = 500
@@ -144,6 +149,13 @@ class Api:
         self._metrics_plans: dict[tuple[Any, ...], Json] = {}
         self._metrics_job: Job | None = None
         self._metrics_report: Json | None = None
+        # Rename and organize tool: the options, what was read of each font (with the stamp of
+        # its file), Undo and Redo (each step with what it did) and the report of the last step.
+        self._files_options = files.DEFAULT_OPTIONS
+        self._files_read: dict[Path, tuple[Stamp, files.FontNames]] = {}
+        self._files_undo: list[Json] = []
+        self._files_redo: list[Json] = []
+        self._files_report: Json | None = None
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -495,6 +507,8 @@ class Api:
         self._metrics_measured = {}
         self._metrics_plans = {}
         self._metrics_manual = {}
+        self._files_undo, self._files_redo = [], []
+        self._files_report = None
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
@@ -518,6 +532,252 @@ class Api:
             "job": job.progress() if job is not None else None,
             "report": self._fix_report,
         }
+
+    # Rename and organize ---------------------------------------------------------------------
+
+    def files_state(self) -> Json:
+        """
+        The options, where each font goes with them (``plan``, by font id), the dates each one
+        gets (``dates``), why nothing can be moved now (``blocked``), Undo and Redo and the
+        report of the last step. The fonts not read yet, or changed since, are read first.
+        """
+        with self._lock:
+            return self._files_state()
+
+    def files_set_option(self, name: str, value: Any) -> Json:
+        with self._lock:
+            self._files_options = files.bind_options(self._files_options, name, value)
+            return self._files_state()
+
+    def files_reset(self) -> Json:
+        with self._lock:
+            self._files_options = files.DEFAULT_OPTIONS
+            return self._files_state()
+
+    def files_apply(self, mode: str, font_ids: list[int]) -> Json:
+        """
+        Move the fonts (``mode`` "names": rename and organize with the options) or give them the
+        dates of their head table (``mode`` "dates"): one step of Undo. The folder is read again.
+        """
+        if mode not in ("names", "dates"):
+            raise ValueError(f"No mode {mode!r}.")
+        with self._lock:
+            ws = self._require()
+            self._check_files_idle()
+            info = self._files_info(ws)
+            ids = sorted({i for i in font_ids if 0 <= i < len(ws.fonts)})
+            if mode == "names":
+                step = self._files_move(ws, info, ids)
+            else:
+                step = self._files_dates(ws, info, ids)
+            if step is not None:
+                self._files_undo.append(step)
+                self._files_redo = []
+            return self._files_state()
+
+    def files_undo(self) -> Json:
+        """Put back the files moved, or the dates changed, by the last step."""
+        with self._lock:
+            ws = self._require()
+            self._check_files_idle()
+            if not self._files_undo:
+                return self._files_state()
+            step = self._files_undo.pop()
+            self._files_redo.append(self._files_replay(ws, step, back=True))
+            return self._files_state()
+
+    def files_redo(self) -> Json:
+        with self._lock:
+            ws = self._require()
+            self._check_files_idle()
+            if not self._files_redo:
+                return self._files_state()
+            step = self._files_redo.pop()
+            self._files_undo.append(self._files_replay(ws, step, back=False))
+            return self._files_state()
+
+    def _files_blocked(self) -> str | None:
+        """Why the files can't be moved now: a tool works on them, or Fonts has edits waiting."""
+        unsaved = self._unsaved()
+        if unsaved["fonts"]:
+            n = unsaved["fonts"]
+            return (
+                f"Fonts has edits waiting for {n} font{'s' if n != 1 else ''}: "
+                "write them or drop them first"
+            )
+        busy = (self._fix_job, self._info_job, self._convert_job, self._metrics_job)
+        if unsaved["writing"] or any(j is not None and not j.finished for j in busy):
+            return "Another tool is working on the fonts: wait for it to finish"
+        return None
+
+    def _check_files_idle(self) -> None:
+        reason = self._files_blocked()
+        if reason:
+            raise RuntimeError(reason)
+
+    def _files_info(self, ws: Workspace) -> dict[int, files.FontNames]:
+        """What :mod:`files` needs of each font, read again when its file changed."""
+        found: dict[int, files.FontNames] = {}
+        for i, entry in enumerate(ws.fonts):
+            stamp = _stamp(entry.path)
+            kept = self._files_read.get(entry.path)
+            if kept is None or kept[0] != stamp:
+                try:
+                    kept = (stamp, files.read_font(entry.path, ws.folder))
+                except Exception as e:  # noqa: BLE001 - shown in the log, the font is left out
+                    self._add_log("warning", f"{entry.file}: not read: {e}")
+                    continue
+                self._files_read[entry.path] = kept
+            found[i] = kept[1]
+        return found
+
+    def _files_state(self) -> Json:
+        ws = self._workspace
+        options = self._files_options
+        state: Json = {
+            "options": options.to_json(),
+            "sources": [
+                {"id": k, "title": v, "help": files.SOURCE_HELP[k]}
+                for k, v in files.SOURCES.items()
+            ],
+            "command": options.command(),
+            "windows": _WINDOWS,
+            "plan": {},
+            "dates": {},
+            "blocked": self._files_blocked(),
+            "undo": self._files_undo[-1]["title"] if self._files_undo else None,
+            "redo": self._files_redo[-1]["title"] if self._files_redo else None,
+            "report": self._files_report,
+        }
+        if ws is None:
+            return state
+        info = self._files_info(ws)
+        fonts = [(i, ws.fonts[i].path) for i in info]
+        state["plan"] = {str(k): v for k, v in files.plan(fonts, ws.folder, info, options).items()}
+        state["dates"] = {str(i): files.dates(ws.fonts[i].path, info[i], _WINDOWS) for i in info}
+        return state
+
+    def _files_move(
+        self, ws: Workspace, info: dict[int, files.FontNames], ids: list[int]
+    ) -> Json | None:
+        options = self._files_options
+        chosen = [(i, ws.fonts[i].path) for i in ids if i in info]
+        planned = files.plan(chosen, ws.folder, info, options)
+        pairs = [
+            (path, ws.folder / planned[i]["to"])
+            for i, path in chosen
+            if planned[i]["status"] == "move"
+        ]
+        done = files.move(pairs, ws.folder, options.delete_empty)
+        what = (
+            "Renamed and moved"
+            if options.rename and options.folders
+            else "Renamed"
+            if options.rename
+            else "Moved"
+        )
+        self._files_report = {
+            "mode": "names",
+            "changed": len(done.moves),
+            "total": len(chosen),
+            "failed": len(done.failed),
+            "what": what.lower(),
+        }
+        for source, target in done.moves:
+            self._add_log("info", f"{what}: {_rel(source, ws.folder)} -> {_rel(target, ws.folder)}")
+        for folder in done.removed:
+            self._add_log("info", f"Deleted the empty folder {_rel(folder, ws.folder)}")
+        for source, reason in done.failed:
+            self._add_log("error", f"{_rel(source, ws.folder)}: not moved: {reason}")
+        if not done.moves:
+            return None
+        self._files_followed(ws, done.moves)
+        n = len(done.moves)
+        return {
+            "title": f"{what} {n} font{'s' if n != 1 else ''}",
+            "kind": "names",
+            "moved": done,
+        }
+
+    def _files_dates(
+        self, ws: Workspace, info: dict[int, files.FontNames], ids: list[int]
+    ) -> Json | None:
+        chosen = [i for i in ids if i in info]
+        changing = [
+            i
+            for i in chosen
+            if files.dates(ws.fonts[i].path, info[i], _WINDOWS)["status"] == "move"
+        ]
+        targets: files.Dates = {ws.fonts[i].path: info[i].head for i in changing}
+        # Each folder of the fonts gets the oldest and the newest of all its fonts, as
+        # sync-timestamps does.
+        every = {ws.fonts[i].path: info[i].head for i in info}
+        folders = {ws.fonts[i].path.parent for i in changing}
+        targets.update({f: t for f, t in folder_timestamps(every).items() if f in folders})
+        before, failed = files.set_dates(targets, _WINDOWS)
+        self._files_report = {
+            "mode": "dates",
+            "changed": len(changing) - sum(1 for p, _ in failed if p.is_file()),
+            "total": len(chosen),
+            "failed": len(failed),
+            "what": "given the dates of the font",
+        }
+        for path, reason in failed:
+            self._add_log("error", f"{_rel(path, ws.folder)}: dates not set: {reason}")
+        if changing:
+            n = len(changing)
+            self._add_log(
+                "info", f"Gave {n} font{'s' if n != 1 else ''} the dates of their head table"
+            )
+        if not changing:
+            return None
+        n = len(changing)
+        return {
+            "title": f"Dates of {n} font{'s' if n != 1 else ''}",
+            "kind": "dates",
+            "after": targets,
+            "before": before,
+        }
+
+    def _files_replay(self, ws: Workspace, step: Json, back: bool) -> Json:
+        """Undo (``back``) or redo a step; returns the step for the other list."""
+        if step["kind"] == "names":
+            moved: files.Moved = step["moved"]
+            if back:
+                done = files.move_back(moved, ws.folder)
+                self._files_followed(ws, done.moves)
+            else:
+                again = files.move(moved.moves, ws.folder, delete_empty=bool(moved.removed))
+                self._files_followed(ws, again.moves)
+                moved = again
+            verb = "Undone" if back else "Redone"
+            self._add_log("info", f"{verb}: {step['title']}")
+            self._files_report = None
+            return {**step, "moved": moved}
+        dates = step["before"] if back else step["after"]
+        files.set_dates(dates, _WINDOWS)
+        self._add_log("info", f"{'Undone' if back else 'Redone'}: {step['title']}")
+        self._files_report = None
+        return step
+
+    def _files_followed(self, ws: Workspace, moves: list[tuple[Path, Path]]) -> None:
+        """After files moved: Naming's project follows them, and the folder is read again."""
+        try:
+            if files.follow_naming(ws.folder, moves):
+                self._add_log("info", "The project of Naming follows the new file names")
+        except Exception as e:  # noqa: BLE001 - the project is Naming's: it can be rebuilt
+            self._add_log("warning", f"The project of Naming could not follow the files: {e}")
+        # Fonts moved into subfolders stay in sight: the folder is read with its subfolders.
+        recursive = ws.recursive or any(
+            t.parent != ws.folder and t.is_relative_to(ws.folder) for _, t in moves
+        )
+        undo, redo, report = self._files_undo, self._files_redo, self._files_report
+        workspace = open_workspace(ws.folder, recursive)
+        self._reset_tools()
+        self._files_undo, self._files_redo, self._files_report = undo, redo, report
+        self._workspace = workspace
+        if recursive and not ws.recursive:
+            self._add_log("info", "The folder is now read with its subfolders")
 
     # Vertical metrics --------------------------------------------------------------------------
 
@@ -1961,3 +2221,11 @@ def _info_preview(path: Path, tab: str, edits: FontEdits) -> Json:
 def _fonts(workspace: Workspace) -> str:
     n = len(workspace.fonts)
     return f"{n} font{'' if n == 1 else 's'}"
+
+
+def _rel(path: Path, folder: Path) -> str:
+    """A path relative to the open folder, with forward slashes (as the table shows it)."""
+    try:
+        return path.relative_to(folder).as_posix()
+    except ValueError:
+        return str(path)
