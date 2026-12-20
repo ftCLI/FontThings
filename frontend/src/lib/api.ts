@@ -314,6 +314,7 @@ export type MetricsFamily = {
   descender: number | null
   sources: Record<"ascender" | "descender" | "top" | "bottom", MetricsSource | null>
 }
+export type MetricsGlyphs = { upm: number; glyphs: { name: string; advance: number; path: string }[] }
 export type MetricsOptions = { method: string; min_line_height: number; single_family: boolean }
 export type MetricsReport = { saved: number; unchanged: number; failed: number; total: number; cancelled: boolean; fonts: FixReport["fonts"] }
 export type MetricsState = {
@@ -400,6 +401,8 @@ export const api = {
   metricsSetOption: (name: string, value: unknown) => call<MetricsState>("metrics_set_option", name, value),
   metricsSetManual: (family: string, name: string, value: number | null) => call<MetricsState>("metrics_set_manual", family, name, value),
   metricsReset: () => call<MetricsState>("metrics_reset"),
+  /** The glyphs the preview of a font draws, as SVG paths in font units (y up). */
+  metricsGlyphs: (fontId: number) => call<MetricsGlyphs>("metrics_glyphs", fontId),
   metricsWrite: (fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<MetricsState>("metrics_write", fontIds, outputDir, reorderTables, stamp),
   metricsPause: (paused: boolean) => call<MetricsState>("metrics_pause", paused),
