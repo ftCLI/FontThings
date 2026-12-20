@@ -264,3 +264,33 @@ def command(options: Options, manual: dict[str, int | None]) -> str:
         parts.append("--single-family")
     parts.append("FOLDER")
     return " ".join(parts)
+
+
+#: The glyphs of the preview, besides those of the extremes of the family: a capital, a lowercase
+#: with an ascender and one with a descender.
+PREVIEW_CODEPOINTS = (0x48, 0x64, 0x67)
+
+
+def preview_glyphs(path: Path, names: list[str]) -> Json:
+    """
+    The outlines of the glyphs a preview draws, as SVG paths in font units (y up): ``H``, ``d``,
+    ``g`` and the glyphs ``names`` (those that gave the extremes of the family) that the font has,
+    once each, at the default location.
+    """
+    from fontTools.pens.svgPathPen import SVGPathPen
+
+    with Font(path, lazy=True) as font:
+        ttfont = font.ttfont
+        cmap = ttfont.getBestCmap() or {}
+        order = set(ttfont.getGlyphOrder())
+        wanted = [cmap[cp] for cp in PREVIEW_CODEPOINTS if cp in cmap]
+        wanted += [n for n in names if n in order]
+        glyph_set = ttfont.getGlyphSet()
+        glyphs = []
+        for name in dict.fromkeys(wanted):
+            pen = SVGPathPen(glyph_set)
+            glyph_set[name].draw(pen)
+            glyphs.append(
+                {"name": name, "advance": glyph_set[name].width, "path": pen.getCommands()}
+            )
+        return {"upm": font.t_head.units_per_em, "glyphs": glyphs}

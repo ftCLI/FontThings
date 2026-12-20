@@ -107,3 +107,14 @@ def test_check_manual() -> None:
     for name, value in (("line_gap", -1), ("ascender", 1.5), ("ascender", True), ("x", 1)):
         with pytest.raises(ValueError):
             metrics.check_manual(name, value)
+
+
+def test_preview_glyphs(fonts_folder: Path) -> None:
+    api = Api()
+    api.open(str(fonts_folder))
+    _measured(api)
+    glyphs = api.metrics_glyphs(1)  # SourceSans3-It.otf
+    names = [g["name"] for g in glyphs["glyphs"]]
+    assert names[:3] == ["H", "d", "g"]
+    assert "Agrave" in names and len(names) == len(set(names))
+    assert glyphs["upm"] == 1000 and all(g["path"] for g in glyphs["glyphs"])

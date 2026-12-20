@@ -19,6 +19,7 @@ import {
   type Folder,
   type MetricsFamily,
   type MetricsFont,
+  type MetricsGlyphs,
   type MetricsReport,
   type MetricsSource,
   type MetricsState,
@@ -620,6 +621,7 @@ function MetricsPanel(props: {
             {!p && <p className="mt-2 text-muted-foreground">Not measured yet.</p>}
             {planned(p) && (
               <>
+                <MetricsPreview fontId={font.id} plan={p} />
                 <p className="mt-2 flex items-center gap-1.5">
                   {p.status === "ok" ? (
                     <>
@@ -853,5 +855,104 @@ function WriteDialog(props: {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * The glyphs of the font clicked (H, d, g and those that gave the extremes of the family) with the
+ * lines of its metrics, now or after: the typo ascender and descender, which make the line (with
+ * the line gap), and the win values, beyond which Windows clips.
+ */
+function MetricsPreview(props: { fontId: number; plan: Planned }) {
+  const { fontId, plan } = props
+  const [glyphs, setGlyphs] = useState<MetricsGlyphs | null>(null)
+  const [when, setWhen] = useState<"now" | "after">("after")
+  const key = JSON.stringify(plan.metrics)
+  useEffect(() => {
+    let live = true
+    api
+      .metricsGlyphs(fontId)
+      .then((g) => live && setGlyphs(g))
+      .catch(() => live && setGlyphs(null))
+    return () => {
+      live = false
+    }
+  }, [fontId, key])
+  if (!glyphs || !glyphs.glyphs.length) return null
+  const v = when === "now" ? plan.current : plan.metrics
+  const { upm } = glyphs
+  const gap = upm * 0.12
+  const width = glyphs.glyphs.reduce((w, g) => w + g.advance, 0)
+  const all = [plan.current, plan.metrics]
+  const top = Math.max(...all.flatMap((m) => [m.typo_ascender + m.typo_line_gap, m.win_ascent, m.hhea_ascender])) + gap
+  const bottom = Math.min(...all.flatMap((m) => [m.typo_descender, -m.win_descent, m.hhea_descender])) - gap
+  const stroke = upm * 0.006
+  const span = top - bottom
+  // The line: typo ascender to descender, plus the gap (half above, half below, as browsers do).
+  const lineTop = v.typo_ascender + v.typo_line_gap / 2
+  const lineBottom = v.typo_descender - v.typo_line_gap / 2
+  const lines: { y: number; text: string; className: string; dash?: boolean }[] = [
+    { y: v.win_ascent, text: `Win ${v.win_ascent}`, className: "text-attention", dash: true },
+    { y: v.typo_ascender, text: `Asc ${v.typo_ascender}`, className: "text-primary" },
+    { y: 0, text: "0", className: "text-muted-foreground" },
+    { y: v.typo_descender, text: `Desc ${v.typo_descender}`, className: "text-primary" },
+    { y: -v.win_descent, text: `Win ${-v.win_descent}`, className: "text-attention", dash: true },
+  ]
+  // The labels, as shares of the height, pushed apart where two lines are close (from the top).
+  const at: number[] = []
+  for (const l of lines) {
+    const want = (top - l.y) / span
+    at.push(at.length ? Math.max(want, at[at.length - 1] + 0.11) : want)
+  }
+  // And back from the bottom, so that the last ones stay in the box.
+  for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i], i === at.length - 1 ? 0.92 : at[i + 1] - 0.11)
+  let x = gap / 2
+  return (
+    <div className="mt-3">
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="flex-1 text-xs font-semibold text-muted-foreground">Preview</h3>
+        <div className="segmented" role="radiogroup" aria-label="Values shown">
+          {(["now", "after"] as const).map((w) => (
+            <button key={w} role="radio" aria-checked={when === w} data-on={when === w} onClick={() => setWhen(w)}>
+              <span>
+                <span data-text={w === "now" ? "Now" : "After"}>{w === "now" ? "Now" : "After"}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex rounded-md border bg-background">
+        <div className="relative w-20 shrink-0 border-r" aria-hidden>
+          {lines.map((l, i) => (
+            <span key={l.text} className={cn("absolute right-2 -translate-y-1/2 font-mono text-xs whitespace-nowrap", l.className)} style={{ top: `${Math.max(at[i], 0.06) * 100}%` }}>
+              {l.text}
+            </span>
+          ))}
+        </div>
+        <svg
+          className="min-w-0 flex-1"
+          viewBox={`0 ${-top} ${width + gap} ${span}`}
+          role="img"
+          aria-label={`The glyphs with the ${when === "now" ? "current" : "new"} vertical metrics`}
+        >
+          <title>{`Line height ${percent((v.typo_ascender - v.typo_descender + v.typo_line_gap) / upm)} of the em; the shaded band is the line`}</title>
+          <rect x={0} y={-lineTop} width={width + gap} height={lineTop - lineBottom} className="text-primary" fill="currentColor" fillOpacity={0.08} />
+          {lines.map((l) => (
+            <line key={l.text} className={l.className} x1={0} x2={width + gap} y1={-l.y} y2={-l.y} stroke="currentColor" strokeWidth={stroke} strokeDasharray={l.dash ? `${stroke * 4} ${stroke * 3}` : undefined} />
+          ))}
+          <g className="text-foreground">
+            {glyphs.glyphs.map((g) => {
+              const from = x
+              x += g.advance
+              return (
+                <path key={g.name} d={g.path} transform={`translate(${from} 0) scale(1 -1)`} fill="currentColor">
+                  <title>{g.name}</title>
+                </path>
+              )
+            })}
+          </g>
+        </svg>
+      </div>
+    </div>
   )
 }

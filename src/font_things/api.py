@@ -650,6 +650,32 @@ class Api:
             self._metrics_job = Job("write", items, work, done, name=_file_of).start()
             return self._metrics_state()
 
+    def metrics_glyphs(self, font_id: int) -> Json:
+        """
+        The glyphs the preview of a font draws: H, d, g and the glyphs of its family that gave the
+        extremes, when the font has them.
+        """
+        with self._lock:
+            ws = self._require()
+            if not 0 <= font_id < len(ws.fonts):
+                raise ValueError(f"No font {font_id} in the folder.")
+            entry = ws.fonts[font_id]
+            kept = self._metrics_measured.get(entry.path)
+            names: list[str] = []
+            if kept is not None and kept[1].measure is not None:
+                measured = self._metrics_current(ws) or {}
+                key = "" if self._metrics_options.single_family else kept[1].family
+                family = metrics.families(measured, self._metrics_options.single_family).get(key)
+                if family is not None:
+                    sources = (
+                        family.ascender_source,
+                        family.descender_source,
+                        family.y_max_source,
+                        family.y_min_source,
+                    )
+                    names = [s.glyph for s in sources if s is not None]
+        return metrics.preview_glyphs(entry.path, names)
+
     def metrics_pause(self, paused: bool = True) -> Json:
         with self._lock:
             if self._metrics_job is not None:
