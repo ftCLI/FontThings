@@ -39,8 +39,8 @@ LogCallback = Callable[[str, str], None]
 
 #: The sections of the web page, in its order (the ids its ``sections`` setting takes).
 SECTIONS = ("tester", "styles", "waterfall", "text", "glyphs", "features", "languages", "info")
-#: Where Export saves, in the open folder: the app's own folder, which a scan skips.
-EXPORT_DIR = Path("ftCLI_files") / "specimen"
+#: Where Export saves, in the open folder: the folder of ``ftcli utils build-specimen``.
+EXPORT_DIR = Path("specimen")
 _SETTINGS_KEY = '"settings":{'
 
 

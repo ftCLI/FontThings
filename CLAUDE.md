@@ -215,8 +215,8 @@ languages, Typst for the PDF), which FontThings depends on.
   &sections=&theme=`), without building it again.
 - It shows the font files: edits waiting in Fonts are not in it.
 - Export saves the web page, the PDF or both in
-  `<folder>/<family>/` (by default `ftCLI_files/specimen`, which the scan
-  of the folder skips), and a ZIP when asked. The sections chosen go in
+  `<folder>/<family>/` (by default `specimen` in the open folder, as the
+  CLI; `ftCLI_files` is the assistant's), and a ZIP when asked. The sections chosen go in
   the settings of the page (`with_sections`); the PDF has all of them.
 
 ## Rules every tool follows

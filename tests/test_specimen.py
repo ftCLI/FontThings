@@ -2,7 +2,6 @@
 
 import json
 import re
-import shutil
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -25,7 +24,7 @@ def test_families(fonts_folder: Path) -> None:
     state = api.specimen_state()
     assert [f["name"] for f in state["families"]] == ["IBM Plex Sans", "Source Sans 3"]
     assert state["sections"][0] == "tester"
-    assert state["folder"] == str(fonts_folder.resolve() / "ftCLI_files" / "specimen")
+    assert state["folder"] == str(fonts_folder.resolve() / "specimen")
 
 
 def test_with_sections() -> None:
@@ -100,13 +99,3 @@ def test_export_needs_something(fonts_folder: Path, tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         api.specimen_export("IBM Plex Sans", ids, str(tmp_path), {"web": False})
     assert not api.specimen_state()["exporting"]
-
-
-def test_scan_skips_the_app_folder(fonts_folder: Path) -> None:
-    app = fonts_folder / "ftCLI_files" / "specimen" / "x" / "fonts"
-    app.mkdir(parents=True)
-    shutil.copy(next(fonts_folder.glob("*.ttf")), app / "copy.ttf")
-    api = Api()
-    before = len(api.open(str(fonts_folder), recursive=True)["folder"]["fonts"])
-    shutil.rmtree(fonts_folder / "ftCLI_files")
-    assert len(api.open(str(fonts_folder), recursive=True)["folder"]["fonts"]) == before

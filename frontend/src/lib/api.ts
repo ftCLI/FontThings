@@ -323,7 +323,7 @@ export type FilesReport = { mode: "names" | "dates"; changed: number; total: num
 export type SpecimenState = {
   families: { name: string; fonts: number[] }[]
   sections: string[]
-  /** Where Export saves by default: ftCLI_files/specimen in the open folder. */
+  /** Where Export saves by default: specimen in the open folder, as the CLI. */
   folder: string
   /** Typst and Hyperglot are there: the PDF and the languages. */
   pdf: boolean
