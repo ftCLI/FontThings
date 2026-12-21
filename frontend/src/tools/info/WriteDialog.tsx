@@ -1,14 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
+import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Radio } from "@/components/ui/radio"
-import { api, isBrowserMode, type Folder } from "@/lib/api"
+import type { Folder } from "@/lib/api"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Write the edits: over the fonts, or as copies in a folder, with the save options. */
 export function WriteDialog(props: {
@@ -27,14 +24,6 @@ export function WriteDialog(props: {
   useEffect(() => {
     if (props.open) setOutputDir((d) => d || joinPath(props.folder.path, "edited"))
   }, [props.open, props.folder.path])
-  const browse = async () => {
-    try {
-      const picked = await api.pickOutputFolder()
-      if (picked) setOutputDir(picked)
-    } catch (e) {
-      props.onError(message(e))
-    }
-  }
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent className="sm:max-w-xl">
@@ -47,22 +36,7 @@ export function WriteDialog(props: {
         </DialogHeader>
         <DialogBody className="grid gap-3">
           {props.review}
-          <label className="flex items-center gap-2.5">
-            <Radio name="target" checked={!copies} onChange={() => setCopies(false)} />
-            Overwrite the fonts
-          </label>
-          <label className="flex items-center gap-2.5">
-            <Radio name="target" checked={copies} onChange={() => setCopies(true)} />
-            Save copies in a folder (the subfolders are kept)
-          </label>
-          <div className="ml-6.5 flex gap-2">
-            <Input className="font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
-            {!isBrowserMode() && (
-              <Button disabled={!copies} onClick={browse}>
-                Browse…
-              </Button>
-            )}
-          </div>
+          <OutputTarget copies={copies} onCopies={setCopies} folder={outputDir} onFolder={setOutputDir} onError={props.onError} copiesNote="the subfolders are kept" />
           <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
         </DialogBody>
         <DialogFooter>
