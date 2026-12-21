@@ -227,19 +227,26 @@ def _missing(op: Operation, values: dict[str, Any]) -> str | None:
     return None
 
 
-def check_font(path: Path, params: Params) -> dict[str, Json]:
+def check_font(path: Path, params: Params, op_ids: list[str] | None = None) -> dict[str, Json]:
     """
-    What each command would change in a font: ``status`` is ``needed`` (with ``items``), ``ok``,
-    ``n/a`` (with ``reason``), ``missing`` (with ``reason``: a value to give) or ``error``.
+    What each command (those of ``op_ids``, or all) would change in a font: ``status`` is
+    ``needed`` (with ``items``), ``ok``, ``n/a`` (with ``reason``), ``missing`` (with ``reason``:
+    a value to give) or ``error``.
     """
     try:
         data = _sfnt_bytes(path)
         before = TTFont(BytesIO(data), lazy=False)
         before_outlines = _outlines(before)
     except Exception as e:  # noqa: BLE001 - shown on every command of the font
-        return {c.id: {"status": "error", "messages": [str(e)], "items": []} for c in COMMANDS}
+        return {
+            c.id: {"status": "error", "messages": [str(e)], "items": []}
+            for c in COMMANDS
+            if op_ids is None or c.id in op_ids
+        }
     report: dict[str, Json] = {}
     for c in COMMANDS:
+        if op_ids is not None and c.id not in op_ids:
+            continue
         op = get_operation(c.id)
         font = Font(TTFont(BytesIO(data), lazy=False))
         try:

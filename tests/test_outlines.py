@@ -76,10 +76,10 @@ def _wait(api: Api) -> dict:
 def test_apply_undo_redo(fonts_folder: Path) -> None:
     api = Api(str(fonts_folder))
     api.initial()
-    api.outlines_check()
-    state = _wait(api)
     ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
     font_id = ids["SourceSans3-Regular.otf"]
+    api.outlines_check(["font.add-extremes"], [font_id])
+    state = _wait(api)
     path = fonts_folder / "SourceSans3-Regular.otf"
     original = path.read_bytes()
     assert state["results"][str(font_id)]["font.add-extremes"]["status"] == "needed"
@@ -127,3 +127,35 @@ def test_outlines_glyph(fonts_folder: Path) -> None:
     ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
     drawings = api.outlines_glyph(ids["SourceSans3-Regular.otf"], "font.add-extremes", "question")
     assert drawings["glyph"] == "question" and drawings["after"] is not None
+
+
+def test_check_only_what_is_asked(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    regular, it = ids["SourceSans3-Regular.otf"], ids["SourceSans3-It.otf"]
+    api.outlines_check(["font.add-extremes"], [regular])
+    state = _wait(api)
+    assert list(state["results"]) == [str(regular)]
+    assert list(state["results"][str(regular)]) == ["font.add-extremes"]
+
+    # Another command, another font: only what was not checked runs; the first check stays.
+    api.outlines_check(["font.add-extremes", "cmap.drop-mac"], [regular, it])
+    assert api.outlines_state()["job"]["total"] == 2
+    state = _wait(api)
+    assert set(state["results"][str(regular)]) == {"font.add-extremes", "cmap.drop-mac"}
+    assert set(state["results"][str(it)]) == {"font.add-extremes", "cmap.drop-mac"}
+    # Nothing left to check: no job.
+    before = api.outlines_state()["job"]
+    assert api.outlines_check(["cmap.drop-mac"], [regular])["job"] == before
+
+    # A parameter changed: only that command loses its check.
+    state = api.outlines_set_param("font.add-extremes", "tolerance", 2)
+    assert state["changed"] == ["font.add-extremes"]
+    assert set(state["results"][str(regular)]) == {"cmap.drop-mac"}
+    api.outlines_check(["font.add-extremes"], [regular])
+    state = _wait(api)
+    assert state["changed"] == []
+    assert "font.add-extremes" in state["results"][str(regular)]
+    with pytest.raises(ValueError, match="Check the box"):
+        api.outlines_check([], [regular])

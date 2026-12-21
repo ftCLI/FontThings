@@ -92,9 +92,10 @@ export type OutlinesReport = FixReport & { total: number; overwrite: boolean }
 export type OutlinesState = {
   catalog: OutlinesCommand[]
   params: Record<string, Record<string, unknown>>
-  results: Record<string, Record<string, OutlinesResult>> | null
-  stale: boolean
-  unchecked: number[]
+  /** The last check of each command on each font (by font id, then command id): what is missing was not checked. */
+  results: Record<string, Record<string, OutlinesResult>>
+  /** The commands whose parameters changed after their check. */
+  changed: string[]
   job: Job | null
   report: OutlinesReport | null
   /** What Undo and Redo take back, or null. */
@@ -482,7 +483,7 @@ export const api = {
   outlinesState: () => call<OutlinesState>("outlines_state"),
   outlinesSetParam: (op: string, name: string, value: unknown) => call<OutlinesState>("outlines_set_param", op, name, value),
   outlinesResetParams: () => call<OutlinesState>("outlines_reset_params"),
-  outlinesCheck: () => call<OutlinesState>("outlines_check"),
+  outlinesCheck: (ops: string[], fontIds: number[], again = false) => call<OutlinesState>("outlines_check", ops, fontIds, again),
   outlinesGlyph: (fontId: number, op: string, glyph: string) => call<GlyphDrawings>("outlines_glyph", fontId, op, glyph),
   outlinesApply: (ops: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp),

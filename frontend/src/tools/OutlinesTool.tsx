@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, PencilIcon, RedoIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, PencilIcon, RedoIcon, SearchIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -22,8 +23,8 @@ type Rows = { id: number; file: string; result: OutlinesResult | undefined }[]
 
 /**
  * Outlines and glyphs: the commands that change the outlines, the glyphs and the character map,
- * checked on copies of every font, applied in the order of the list; each Apply is one step of
- * Undo.
+ * checked on copies of the fonts shown (only the commands chosen, only what was not checked
+ * yet), applied in the order of the list; each Apply is one step of Undo.
  */
 export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void }) {
   const { folder, onChanged, onShowLog } = props
@@ -31,6 +32,10 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [focusId, setFocusId] = useState<string | null>(null)
   const [applyOpen, setApplyOpen] = useState(false)
+  // The fonts shown: the filter, the kinds of file and variable or static (the Format menu).
+  const [filter, setFilter] = useState("")
+  const [kinds, setKinds] = useState<Set<string>>(new Set())
+  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
   const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
   const running = Boolean(state?.job?.running)
   const lastReport = useRef<OutlinesState["report"]>(null)
@@ -108,26 +113,43 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   }, [state?.undo, state?.redo, travel])
 
   const commands = state?.catalog ?? []
+  const shown = useMemo(() => {
+    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+    return folder.fonts
+      .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
+      .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
+  }, [folder.fonts, filter, kinds, axes])
+  const shownIds = useMemo(() => shown.map((f) => f.id), [shown])
   const rowsOf = useCallback(
-    (id: string): Rows => folder.fonts.map((f) => ({ id: f.id, file: f.file, result: state?.results?.[String(f.id)]?.[id] })),
-    [folder.fonts, state?.results],
+    (id: string): Rows => shown.map((f) => ({ id: f.id, file: f.file, result: state?.results[String(f.id)]?.[id] })),
+    [shown, state?.results],
   )
   const needed = useMemo(
     () => Object.fromEntries(commands.map((c) => [c.id, rowsOf(c.id).filter((r) => r.result?.status === "needed").map((r) => r.id)])),
     [commands, rowsOf],
   )
+  /** The fonts shown on which a command was not checked yet. */
+  const notChecked = useMemo(() => Object.fromEntries(commands.map((c) => [c.id, rowsOf(c.id).filter((r) => !r.result).map((r) => r.id)])), [commands, rowsOf])
   const focused = commands.find((c) => c.id === focusId) ?? commands[0]
-  const fontIds = [...new Set([...selected].flatMap((id) => needed[id] ?? []))].sort((a, b) => a - b)
+  const chosen = [...selected]
+  // Apply goes to the fonts that a chosen command changes, and to those where one was not checked.
+  const fontIds = [...new Set(chosen.flatMap((id) => [...(needed[id] ?? []), ...(notChecked[id] ?? [])]))].sort((a, b) => a - b)
+  const changingFonts = new Set(chosen.flatMap((id) => needed[id] ?? [])).size
+  const uncheckedFonts = [...new Set(chosen.flatMap((id) => notChecked[id] ?? []))]
+  const uncheckedCommands = chosen.filter((id) => notChecked[id]?.length)
   const groups = [...new Set(commands.map((c) => c.group))]
+  const filtered = Boolean(filter.trim() || kinds.size || axes)
+  const check = (again = false) => call(() => api.outlinesCheck(chosen, shownIds, again))
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the commands…</div>
-  const unchecked = state.results && !state.stale ? state.unchecked.length : 0
 
   const row = (c: OutlinesCommand) => {
     const rows = rowsOf(c.id)
     const n = needed[c.id]?.length ?? 0
     const errors = rows.filter((r) => r.result?.status === "error").length
-    const allNa = state.results !== null && rows.every((r) => r.result?.status === "n/a")
+    const checked = rows.filter((r) => r.result).length
+    const allNa = checked > 0 && rows.every((r) => r.result?.status === "n/a")
+    const changed = state.changed.includes(c.id)
     const missing = rows.find((r) => r.result?.status === "missing")?.result?.reason
     return (
       <div key={c.id} onClick={() => setFocusId(c.id)} className={cn("flex gap-3 border-b px-4 py-2.5", focused?.id === c.id ? "bg-selection" : "hover:bg-accent")}>
@@ -166,17 +188,24 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
             </Badge>
           ))}
           {errors > 0 && <Badge variant="danger">{plural(errors, "error")}</Badge>}
-          {state.results &&
+          {changed && checked === 0 ? (
+            <Badge variant="attention" title="Its values changed after the check">
+              changed: check again
+            </Badge>
+          ) : (
+            checked > 0 &&
             !missing &&
             (allNa ? (
               <Badge variant="secondary">not applicable</Badge>
             ) : n > 0 ? (
               <Badge variant="attention">
-                {n} of {plural(folder.fonts.length, "font")}
+                {n} of {plural(rows.length, "font")}
               </Badge>
             ) : (
               errors === 0 && <Badge variant="success">nothing to change</Badge>
-            ))}
+            ))
+          )}
+          {checked > 0 && checked < rows.length && <Badge variant="secondary">{rows.length - checked} not checked</Badge>}
         </div>
       </div>
     )
@@ -185,14 +214,13 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+        <div className="relative w-72 min-w-28 shrink">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
+        </div>
+        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
-          {!state.results
-            ? `${running ? "" : "Not checked yet. "}The check runs every command on copies of the fonts in memory: nothing is written until you apply.`
-            : state.stale
-              ? "Some values changed after the last check: check again to see their effect."
-              : unchecked
-                ? `${plural(unchecked, "font was", "fonts were")} written after the last check: check ${unchecked === 1 ? "it" : "them"} again.`
-                : "Checked on copies of the fonts in memory: nothing is written until you apply."}
+          {filtered ? `${shown.length} of ${plural(folder.fonts.length, "font")}` : plural(folder.fonts.length, "font")}
         </span>
         <Button aria-label="Undo" disabled={running || !state.undo} title={state.undo ? `Undo: ${state.undo} (Ctrl+Z)` : "Nothing to undo"} onClick={() => travel(true)}>
           <UndoIcon /> <span className="max-[1199px]:hidden">Undo</span>
@@ -200,16 +228,20 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         <Button aria-label="Redo" disabled={running || !state.redo} title={state.redo ? `Redo: ${state.redo} (Ctrl+Y)` : "Nothing to redo"} onClick={() => travel(false)}>
           <RedoIcon /> <span className="max-[1199px]:hidden">Redo</span>
         </Button>
-        {running ? null : !state.results ? (
-          <Button variant="primary" disabled={!folder.fonts.length} onClick={() => call(api.outlinesCheck)}>
-            <ChecklistIcon /> Check {plural(folder.fonts.length, "font")}
+        {running ? null : !selected.size ? (
+          <Button variant="primary" disabled title="Check the box of the commands to check: only those run, on the fonts shown">
+            <ChecklistIcon /> Check
           </Button>
-        ) : unchecked ? (
-          <Button variant="primary" onClick={() => call(api.outlinesCheck)}>
-            <SyncIcon /> Check {plural(unchecked, "changed font")}
+        ) : uncheckedFonts.length ? (
+          <Button
+            variant="primary"
+            title="The commands checked run on copies of the fonts in memory: nothing is written until you apply"
+            onClick={() => check()}
+          >
+            <ChecklistIcon /> Check {plural(uncheckedCommands.length, "command")} on {plural(uncheckedFonts.length, "font")}
           </Button>
         ) : (
-          <Button variant={state.stale ? "primary" : "default"} onClick={() => call(api.outlinesCheck)}>
+          <Button disabled={!shown.length} title="Run the commands checked again on the fonts shown" onClick={() => check(true)}>
             <SyncIcon /> Check again
           </Button>
         )}
@@ -237,7 +269,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
             </div>
           ))}
         </div>
-        {focused && <OutlinesPanel command={focused} rows={rowsOf(focused.id)} checked={state.results !== null} params={state.params[focused.id] ?? {}} />}
+        {focused && <OutlinesPanel command={focused} rows={rowsOf(focused.id)} checked={rowsOf(focused.id).some((r) => r.result)} params={state.params[focused.id] ?? {}} />}
       </div>
 
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
@@ -249,10 +281,17 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
             </Button>
           )}
         </span>
-        <span className="text-muted-foreground">{plural(fontIds.length, "font")} will change</span>
+        <span className="text-muted-foreground">
+          {plural(changingFonts, "font")} will change{uncheckedFonts.length ? ` · ${uncheckedFonts.length} not checked` : ""}
+        </span>
         <div className="flex-1" />
-        <Button variant="primary" disabled={running || !state.results || state.stale || !fontIds.length} onClick={() => setApplyOpen(true)}>
-          <PencilIcon /> Apply {plural(selected.size, "command")} to {plural(fontIds.length, "font")}…
+        <Button
+          variant="primary"
+          disabled={running}
+          title={selected.size ? undefined : "Check the box of the commands to apply"}
+          onClick={() => (selected.size ? setApplyOpen(true) : setToast({ text: "Check the box of the commands to apply first.", error: false, undo: false }))}
+        >
+          <PencilIcon /> Apply {plural(selected.size, "command")}…
         </Button>
       </footer>
 
@@ -295,6 +334,12 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         folder={folder}
         commands={commands.filter((c) => selected.has(c.id))}
         fontIds={fontIds}
+        unchecked={uncheckedFonts.length}
+        shown={shown.length}
+        onCheckFirst={() => {
+          setApplyOpen(false)
+          void check()
+        }}
         waiting={state.waiting}
         onApply={(outputDir, save) => {
           setApplyOpen(false)
@@ -520,6 +565,11 @@ function ApplyDialog(props: {
   folder: Folder
   commands: OutlinesCommand[]
   fontIds: number[]
+  /** The fonts on which a chosen command was not checked: Apply runs it on them all the same. */
+  unchecked: number
+  /** How many fonts are shown. */
+  shown: number
+  onCheckFirst: () => void
   waiting: number
   onApply: (outputDir: string | null, save: SaveChoices) => void
   onError: (message: string) => void
@@ -554,6 +604,21 @@ function ApplyDialog(props: {
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-3">
+          {props.fontIds.length === 0 && (
+            <div className="flex items-start gap-2 rounded-md border px-3 py-2">
+              <CheckCircleIcon className="mt-0.5 size-4 shrink-0 text-success" />
+              <span>Nothing to change: the check found nothing for these commands in the {plural(props.shown, "font")} shown.</span>
+            </div>
+          )}
+          {props.unchecked > 0 && (
+            <div className="flex items-start gap-2 rounded-md border border-attention-border bg-attention-muted px-3 py-2">
+              <AlertIcon className="mt-0.5 size-4 shrink-0 text-attention" />
+              <span>
+                {props.unchecked === 1 ? "1 font was" : `${props.unchecked} fonts were`} not checked with these commands: they run on{" "}
+                {props.unchecked === 1 ? "it" : "them"} all the same, and only a font they change is saved. Check first to see what changes.
+              </span>
+            </div>
+          )}
           <label className="flex items-center gap-2.5">
             <Radio name="target" checked={!copies} onChange={() => setCopies(false)} />
             Overwrite the fonts
@@ -589,11 +654,14 @@ function ApplyDialog(props: {
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
-            <Button>Cancel</Button>
+            <Button>{props.fontIds.length ? "Cancel" : "Close"}</Button>
           </DialogClose>
-          <Button variant="primary" disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, save)}>
-            Apply
-          </Button>
+          {props.unchecked > 0 && <Button onClick={props.onCheckFirst}>Check first</Button>}
+          {props.fontIds.length > 0 && (
+            <Button variant="primary" disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, save)}>
+              {props.unchecked > 0 ? "Apply anyway" : "Apply"}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -118,9 +118,11 @@ class Api:
         self._fix_report: Json | None = None
         # Outlines and glyphs: as Fix, plus the bytes of the fonts it saved over, for Undo.
         self._outlines_params: outlines.Params = outlines.bind_params({})
-        self._outlines_results: dict[int, dict[str, Json]] | None = None
-        self._outlines_stale = False
-        self._outlines_unchecked: set[int] = set()
+        #: The last check of each command on each font, by font id and command id. A command
+        #: whose parameters change loses its results (and is in ``_outlines_changed``), a font
+        #: written by a tool loses its own.
+        self._outlines_results: dict[int, dict[str, Json]] = {}
+        self._outlines_changed: set[str] = set()
         self._outlines_job: Job | None = None
         self._outlines_report: Json | None = None
         self._outlines_undo: list[Json] = []
@@ -537,9 +539,8 @@ class Api:
         if self._outlines_job is not None:
             self._outlines_job.cancel()
         self._outlines_job = None
-        self._outlines_results = None
-        self._outlines_stale = False
-        self._outlines_unchecked = set()
+        self._outlines_results = {}
+        self._outlines_changed = set()
         self._outlines_report = None
         self._outlines_undo, self._outlines_redo = [], []
         self._outlines_drawn = {}
@@ -576,34 +577,51 @@ class Api:
             return self._outlines_state()
 
     def outlines_set_param(self, op_id: str, name: str, value: Any) -> Json:
-        """Change a parameter of a command. The last check stays, marked as made with others."""
+        """Change a parameter of a command: its last check no longer holds, the others do."""
         with self._lock:
             params = {k: dict(v) for k, v in self._outlines_params.items()}
             params.setdefault(op_id, {})[name] = value
-            self._outlines_params = outlines.bind_params(params)
-            self._outlines_stale = self._outlines_results is not None
+            self._outlines_set_params(outlines.bind_params(params))
             return self._outlines_state()
 
     def outlines_reset_params(self) -> Json:
         with self._lock:
-            self._outlines_params = outlines.bind_params({})
-            self._outlines_stale = self._outlines_results is not None
+            self._outlines_set_params(outlines.bind_params({}))
             return self._outlines_state()
 
-    def outlines_check(self) -> Json:
+    def _outlines_set_params(self, params: dict[str, dict[str, Any]]) -> None:
+        changed = {k for k in params if params[k] != self._outlines_params.get(k)}
+        self._outlines_params = params
+        for op_id in changed:
+            if any(op_id in r for r in self._outlines_results.values()):
+                self._outlines_changed.add(op_id)
+            for report in self._outlines_results.values():
+                report.pop(op_id, None)
+
+    def outlines_check(self, op_ids: list[str], font_ids: list[int], again: bool = False) -> Json:
         """
-        Run every command on copies of the fonts, in a thread: only the fonts written after the
-        last check, when the parameters did not change; otherwise every font.
+        Run the commands on copies of the fonts, in a thread: on each font, the commands not
+        checked yet (with ``again``, all of them). The checks made before stay.
         """
         with self._lock:
+            ws = self._require()
             if self._outlines_writing():
                 raise RuntimeError("Wait for the commands to be applied.")
-            partial = (
-                self._outlines_unchecked
-                and self._outlines_results is not None
-                and not self._outlines_stale
-            )
-            self._outlines_start_check(sorted(self._outlines_unchecked) if partial else None)
+            known = {c.id for c in outlines.COMMANDS}
+            ops = [c.id for c in outlines.COMMANDS if c.id in op_ids]
+            if set(op_ids) - known:
+                raise ValueError(f"Unknown commands: {', '.join(sorted(set(op_ids) - known))}")
+            if not ops:
+                raise ValueError("Check the box of the commands to check first.")
+            todo: dict[int, list[str]] = {}
+            for i in sorted(set(font_ids)):
+                if 0 <= i < len(ws.fonts):
+                    done = self._outlines_results.get(i, {})
+                    left = [o for o in ops if again or o not in done]
+                    if left:
+                        todo[i] = left
+            if todo:
+                self._outlines_start_check(todo)
             return self._outlines_state()
 
     def outlines_glyph(self, font_id: int, op_id: str, glyph: str) -> Json:
@@ -701,42 +719,40 @@ class Api:
         job = self._outlines_job
         return job is not None and not job.finished and job.kind == "apply"
 
-    def _outlines_start_check(self, font_ids: list[int] | None = None) -> None:
+    def _outlines_start_check(self, todo: dict[int, list[str]]) -> None:
+        """Check, on each font, its commands (``todo``); what a running check did is kept."""
         ws = self._require()
         if self._outlines_job is not None and self._outlines_job.kind == "check":
             self._outlines_job.cancel()
         params = self._outlines_params
-        partial = (
-            font_ids is not None and self._outlines_results is not None and not self._outlines_stale
-        )
-        kept = dict(self._outlines_results or {}) if partial else {}
-        ids = font_ids if partial and font_ids is not None else range(len(ws.fonts))
-        fonts = [(i, ws.fonts[i]) for i in ids]
+        fonts = [(i, ws.fonts[i]) for i in todo]
 
         def work(item: tuple[int, FontFile]) -> Json:
-            return {"id": item[0], "report": outlines.check_font(item[1].path, params)}
-
-        def done(job: Job) -> None:
+            font_id, entry = item
+            report = outlines.check_font(entry.path, params, todo[font_id])
             with self._lock:
-                if job is not self._outlines_job or job.cancelled:
-                    return
-                self._outlines_results = kept | {r["id"]: r["report"] for r in job.results}
-                self._outlines_stale = False
-                if partial:
-                    self._outlines_unchecked -= {r["id"] for r in job.results}
-                else:
-                    self._outlines_unchecked = set()
+                # Kept as soon as made: a check stopped halfway keeps the fonts it did.
+                if self._workspace is ws:
+                    # Not the commands whose parameters changed meanwhile.
+                    same = {
+                        k: v for k, v in report.items() if self._outlines_params[k] == params[k]
+                    }
+                    self._outlines_results.setdefault(font_id, {}).update(same)
+                    self._outlines_changed -= set(same)
+            return {"id": font_id, "report": report}
 
-        self._outlines_job = Job("check", fonts, work, done, name=_file_of).start()
+        self._outlines_job = Job("check", fonts, work, lambda job: None, name=_file_of).start()
+
+    def _outlines_checked(self, font_ids: list[int]) -> dict[int, list[str]]:
+        """The commands checked on each of these fonts."""
+        return {
+            i: list(self._outlines_results[i]) for i in font_ids if self._outlines_results.get(i)
+        }
 
     def _outlines_fonts_changed(self, font_ids: set[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
-        if self._outlines_results is None:
-            return
-        self._outlines_results = {
-            k: v for k, v in self._outlines_results.items() if k not in font_ids
-        }
-        self._outlines_unchecked |= font_ids
+        for i in font_ids:
+            self._outlines_results.pop(i, None)
 
     def _outlines_reread(self, ws: Workspace, paths: dict[int, Path]) -> list[int]:
         """Read the fonts written again; the other tools learn they changed. Returns their ids."""
@@ -793,8 +809,11 @@ class Api:
                 self._outlines_undo.append(step)
                 del self._outlines_undo[:-10]
                 self._outlines_redo = []
+            checked = self._outlines_checked(list(paths))
             changed = self._outlines_reread(ws, paths)
-            self._outlines_start_check(changed)
+            todo = {i: ops for i, ops in checked.items() if i in changed}
+            if todo:
+                self._outlines_start_check(todo)
 
     def _outlines_travel(self, back: bool) -> Json:
         with self._lock:
@@ -825,9 +844,11 @@ class Api:
             paths = {by_path[f["path"]]: f["path"] for f in step["fonts"] if f["path"] in by_path}
             self._add_log("info", f"{'Undone' if back else 'Redone'}: {step['title']}")
             self._outlines_report = None
+            checked = self._outlines_checked(list(paths))
             changed = self._outlines_reread(ws, paths)
-            if self._outlines_results is not None:
-                self._outlines_start_check(changed)
+            todo = {i: ops for i, ops in checked.items() if i in changed}
+            if todo:
+                self._outlines_start_check(todo)
             return self._outlines_state()
 
     def _outlines_state(self) -> Json:
@@ -835,11 +856,9 @@ class Api:
         return {
             "catalog": outlines.catalog(),
             "params": self._outlines_params,
-            "results": None
-            if self._outlines_results is None
-            else {str(k): v for k, v in self._outlines_results.items()},
-            "stale": self._outlines_stale,
-            "unchecked": sorted(self._outlines_unchecked),
+            "results": {str(k): v for k, v in self._outlines_results.items()},
+            # The commands whose parameters changed after their check.
+            "changed": sorted(self._outlines_changed),
             "job": job.progress() if job is not None else None,
             "report": self._outlines_report,
             "undo": self._outlines_undo[-1]["title"] if self._outlines_undo else None,

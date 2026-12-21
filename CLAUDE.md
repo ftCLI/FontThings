@@ -248,10 +248,19 @@ The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
 commands, grouped (Contours, Glyphs, Units per em), each checked on copies
 in memory.
 
-- Check runs the commands chosen on a copy of each font and says, per
-  command, in how many fonts it changes something, and what: the glyphs
-  whose outlines differ (`_outlines`, RecordingPen), the glyphs removed,
-  the names that change, the new units per em.
+- The fonts are filtered as in the other tools (the filter field, the
+  Format menu): Check and Apply act on the fonts shown.
+- Check runs only the commands checked, on the fonts shown, and only where
+  they were not checked yet (`outlines_check(op_ids, font_ids)`; "Check
+  again" runs them all again): the checks made before stay, by font and
+  command. It says, per command, in how many fonts it changes something,
+  and what: the glyphs whose outlines differ (`_outlines`, RecordingPen),
+  the glyphs removed, the names that change, the new units per em. A
+  command whose values change loses its check alone ("changed: check
+  again", `changed`); a font written by a tool loses its own.
+- Apply is never disabled: with no command checked it says so; the fonts
+  where a chosen command was not checked go too (the command runs, only a
+  font it changes is saved), and the dialog says so, with "Check first".
 - The panel draws a glyph Now and After, with its points (the new ones in
   `attention`); a chip of a glyph draws it (`outlines_glyph`, a few kept).
 - Apply runs the commands chosen in the order of the list and saves each
