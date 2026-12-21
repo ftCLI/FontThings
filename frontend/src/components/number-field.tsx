@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react"
+import { AlertIcon } from "@primer/octicons-react"
 import { Input } from "@/components/ui/input"
 import { typedProblem, type Limits } from "@/lib/typed"
 import { cn } from "@/lib/utils"
@@ -8,7 +9,8 @@ import { cn } from "@/lib/utils"
  * more typing is said at once, the rest (a number not yet finished) on Enter or when the field
  * loses focus. A wrong number is not sent: the field keeps it in red, with the reason under it,
  * until it is right or Escape brings back the value in use. The arrow keys go to the next usual
- * value (`steps`) or move by `increment`, within the limits.
+ * value (`steps`) or move by `increment`, within the limits; out of the usual values, it says which
+ * are usual.
  */
 export function NumberField(props: {
   limits: Limits & { kind: "int" | "float" }
@@ -98,8 +100,28 @@ export function NumberField(props: {
           {wrong}
         </span>
       ) : (
-        props.children
+        <>
+          {props.value !== null && props.steps?.length && !props.steps.includes(props.value) ? (
+            <span className="flex items-center gap-1 text-xs text-attention" title={`The usual values: ${props.steps.join(", ")}`}>
+              <AlertIcon className="size-3.5" /> Not a standard value: usually {nearest(props.steps, props.value)}
+            </span>
+          ) : null}
+          {props.children}
+        </>
       )}
     </>
   )
+}
+
+/** The usual values closest to `n`, below and above it ("1000 or 1024"). */
+function nearest(steps: number[], n: number) {
+  const below = [...steps].reverse().find((v) => v < n)
+  const above = steps.find((v) => v > n)
+  return [below, above].filter((v) => v !== undefined).join(" or ")
+}
+
+/** What a number can be, next to its label: "0.1 to 3 · ↑ ↓ by 0.1". */
+export function limitsText(l: { min: number | null; max: number | null; optional?: boolean; steps?: number[]; increment?: number | null }) {
+  const span = l.min !== null && l.max !== null ? `${l.min} to ${l.max}` : l.min !== null ? `${l.min} or more` : l.max !== null ? `up to ${l.max}` : ""
+  return [`${l.optional ? "empty, or " : ""}${span}`, l.steps?.length ? "↑ ↓ for the usual values" : l.increment ? `↑ ↓ by ${l.increment}` : ""].filter(Boolean).join(" · ")
 }

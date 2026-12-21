@@ -122,7 +122,17 @@ def _param_json(param: Any) -> Json:
         "max": param.max,
         "help": _plain(param.help),
         "flag": param.cli_flags[-1],
+        "multiple": param.multiple,
+        # The arrow keys of a number field: by 0.1 or by 1, or to the usual values (`steps`).
+        "steps": [],
+        "increment": _increment(param),
     }
+
+
+def _increment(param: Any) -> float | None:
+    if param.choices is not None or param.multiple:
+        return None
+    return {float: 0.1, int: 1}.get(param.type)
 
 
 def fix_catalog() -> list[Json]:

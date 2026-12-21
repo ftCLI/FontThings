@@ -735,6 +735,9 @@ RECORD_TABS = ("name",)
 #: The commands that wait in the order they were given (and Undo takes back), after the other
 #: edits: ``ftcli name`` and ``ftcli cff``.
 COMMAND_OPS = (*name_records.TITLES, *cff_names.OPERATIONS)
+#: ``ftcli font rebuild``: every table compiled again from its XML. It waits as the commands do,
+#: but changes no value Fonts shows: the previews leave it out, and the font is written.
+REBUILD = "font.rebuild"
 #: The table each tab needs in a font.
 TABLE_TAGS = {"OS/2": "OS/2", "hhea": "hhea", "post": "post", "head": "head", "CFF": "CFF "}
 #: The ftcli commands of each tab, for the tabs not built yet.
@@ -806,6 +809,10 @@ class FontEdits:
                 yield op_id, self.params[op_id]
         for _, op_id, params in self.commands:
             yield op_id, params
+
+    def rebuilds(self) -> bool:
+        """Whether the font is rebuilt when written (:data:`REBUILD`)."""
+        return any(op_id == REBUILD for _, op_id, _ in self.commands)
 
     def changes_cff(self) -> bool:
         """Whether a command changes the names of the ``CFF`` table."""
@@ -1093,6 +1100,8 @@ def name_set_before(
 
 def command_title(op_id: str, options: dict[str, Any]) -> str:
     """A name or CFF command in words, with what tells it from another one of its kind."""
+    if op_id == REBUILD:
+        return "Rebuild"
     if op_id == "cff.del-names":
         names = ", ".join(cff_names.TITLES[k] for k, v in options.items() if v)
         return f"Delete {names} (CFF)"
@@ -1304,13 +1313,17 @@ def preview(path: Path, tab: str, edits: FontEdits) -> Preview:
         cff = _cff_names(font, edits)
         messages: list[str] = []
         for op_id, params in edits.calls():
+            if op_id == REBUILD:
+                # It takes seconds and changes no value.
+                continue
             if op_id in edits.recalcs and not RECALCS[op_id].again:
                 RECALCS[op_id].put(font, edits.recalcs[op_id])
             else:
                 done = _run(font, op_id, params)
                 if op_id not in edits.recalcs:
                     messages.extend(done)
-        return Preview(_read_tab(font, tab), messages, _modified(font, cff))
+        modified = edits.rebuilds() or _modified(font, cff)
+        return Preview(_read_tab(font, tab), messages, modified)
     finally:
         font.close()
 
@@ -1360,7 +1373,7 @@ def write_font(path: Path, edits: FontEdits, options: SaveOptions, stamp: bool =
                 return {"status": "failed", "messages": messages, "out_file": ""}
         # The tables compared with the font as it was read: commands that undo each other leave
         # it unchanged.
-        if not _modified(font, cff):
+        if not edits.rebuilds() and not _modified(font, cff):
             return {"status": "unchanged", "messages": messages, "out_file": ""}
         out_file = save_font(font, options)
         return {"status": "saved", "messages": messages, "out_file": str(out_file)}

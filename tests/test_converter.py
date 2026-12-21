@@ -448,3 +448,30 @@ def test_api_lists_and_extracts_collections(fonts_folder: Path) -> None:
         "SourceSans3-Regular.otf",
         "SourceSans3-It.otf",
     ]
+
+
+def test_tricky_names_are_planned_as_the_lib_writes_them(tmp_path: Path) -> None:
+    # A dot in the name, a number at its end, an upper-case extension (lib.utils.output_files).
+    for name in ("Font 1.5 Regular.ttf", "Plex#2.ttf", "UPPER.TTF"):
+        shutil.copy(FIXTURES / "IBMPlexSans-Bold.ttf", tmp_path / name)
+    shutil.copy(FIXTURES / "IBMPlexSans-Bold.ttf", tmp_path / "Plex.ttf")
+    ws = open_workspace(tmp_path)
+    out = tmp_path / "out"
+    for entry in ws.fonts:
+        font = Font(entry.path)
+        for output_dir in (None, out):
+            expected = convert.converted_file_path(
+                font, ".otf", output_dir=converter.output_folder(entry, output_dir)
+            )
+            assert converter.output_file(entry, "otf", output_dir, True) == expected
+        font.close()
+    names = {e.file: converter.output_file(e, "otf", None, True).name for e in ws.fonts}
+    assert names["Font 1.5 Regular.ttf"] == "Font 1.5 Regular.otf"
+    assert names["Plex#2.ttf"] == "Plex#2.otf"
+
+    entry = next(e for e in ws.fonts if e.file == "Font 1.5 Regular.ttf")
+    web = converter.bind_options("web", {})
+    result = converter.convert_font(entry, "web", web, out)
+    assert result["status"] == "converted", result
+    assert result["out_files"] == converter.plan_font(entry, "web", out, True, web)["out_files"]
+    assert Path(result["out_files"][0]).name == "Font 1.5 Regular.ttf.woff2"

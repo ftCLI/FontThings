@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
-import { NumberField } from "@/components/number-field"
+import { NumberField, limitsText } from "@/components/number-field"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
@@ -777,12 +777,7 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
       {o.label}
       {o.experimental && <Badge variant="attention">Experimental</Badge>}
       {o.type !== "choice" && !o.segmented && (
-        <span className="text-xs font-normal text-muted-foreground">
-          {o.optional ? "empty, or " : ""}
-          {o.min} to {o.max}
-          {o.steps.length > 0 && " · ↑ ↓ for the usual values"}
-          {o.increment !== null && ` · ↑ ↓ by ${o.increment}`}
-        </span>
+        <span className="text-xs font-normal text-muted-foreground">{limitsText(o)}</span>
       )}
     </span>
   )
@@ -834,14 +829,7 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
   )
 }
 
-/** The usual values closest to `n`, below and above it ("1000 or 1024"). */
-function nearest(steps: number[], n: number) {
-  const below = [...steps].reverse().find((v) => v < n)
-  const above = steps.find((v) => v > n)
-  return [below, above].filter((v) => v !== undefined).join(" or ")
-}
-
-/** A number of the options (NumberField): out of the usual values (units per em), it says which are usual. */
+/** A number of the options (NumberField, which says when it is out of the usual values). */
 function OptionNumber(props: { option: ConvertOption; value: number | null; disabled: boolean; note: string | null; onChange: (value: unknown) => void }) {
   const { option: o } = props
   return (
@@ -855,11 +843,6 @@ function OptionNumber(props: { option: ConvertOption; value: number | null; disa
       className="w-28"
       onChange={props.onChange}
     >
-      {props.value !== null && o.steps.length > 0 && !o.steps.includes(props.value) && (
-        <span className="flex items-center gap-1 text-xs text-attention" title={`The usual values: ${o.steps.join(", ")}`}>
-          <AlertIcon className="size-3.5" /> Not a standard value: usually {nearest(o.steps, props.value)}
-        </span>
-      )}
       {props.note && <span className="text-xs text-muted-foreground">{props.note}</span>}
     </NumberField>
   )

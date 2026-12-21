@@ -14,6 +14,7 @@ import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
 import { MetricsTool } from "@/tools/MetricsTool"
 import { FilesTool } from "@/tools/FilesTool"
+import { OutlinesTool } from "@/tools/OutlinesTool"
 import { SpecimenTool } from "@/tools/SpecimenTool"
 import { FontsTool } from "@/tools/FontsTool"
 import { NamingTool } from "@/tools/NamingTool"
@@ -177,6 +178,8 @@ export default function App() {
                 <FixTool folder={folder} onChanged={refresh} onError={showError} />
               ) : current.id === "metrics" ? (
                 <MetricsTool folder={folder} onChanged={refresh} onShowLog={showLog} />
+              ) : current.id === "outlines" ? (
+                <OutlinesTool folder={folder} onChanged={refresh} onShowLog={showLog} />
               ) : current.id === "files" ? (
                 <FilesTool folder={folder} onChanged={refresh} onShowLog={showLog} />
               ) : current.id === "naming" ? (

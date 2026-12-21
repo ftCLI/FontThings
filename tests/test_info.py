@@ -636,3 +636,22 @@ def test_the_operations_run_in_order() -> None:
         "os2.recalc-avg-width",
         "os2.set-attrs",
     ]
+
+
+def test_a_rebuild_waits_for_write_and_compiles_every_table(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    before = path.read_bytes()
+    app = _open(fonts_folder)
+    state = app.info_rebuild("OS/2", [SOURCE_REGULAR])
+    assert state["outcome"] == {"changed": 1, "total": 1}
+    assert state["undo"] == {"kind": "command", "title": "Rebuild", "fonts": 1}
+    assert _rows(state)[SOURCE_REGULAR]["modified"]
+    # A second one is no edit.
+    assert app.info_rebuild("OS/2", [SOURCE_REGULAR])["outcome"]["changed"] == 0
+    assert [c["title"] for c in app.info_changes()] == ["Rebuild"]
+    assert app.info_undo("OS/2")["pending"] == 0
+    app.info_redo("OS/2")
+    app.info_write("OS/2")
+    _wait(app)
+    assert path.read_bytes() != before
+    assert app.info_state("OS/2")["pending"] == 0

@@ -154,6 +154,11 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   only compare values Fonts has read, as they are after the edits that
   wait; what needs the glyphs stays in Fix. A new check is a function of
   `problems.find` with its title in `TITLES`.
+- Rebuild (`ftcli font rebuild`, `info.REBUILD`, `info_rebuild`) waits as
+  the commands do, in the row menu and with the selection: every table is
+  compiled again when the font is written. It changes no value Fonts shows,
+  so the previews leave it out and the font counts as changed; a font
+  already waiting for one doesn't get a second.
 - The fix of the style flags is `ftcli fix fs-selection` as a
   recalculation (`info.STYLE_FLAGS`): it is also in the Recalculate menu.
 - The commands of a row are in its right-click menu and behind the "⋯"
@@ -176,6 +181,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   dialog (the options of the Converter, the parameters of Fix and of
   the dialogs of Fonts) is a `NumberField` (`components/number-field.tsx`):
   the same rules, from `lib/typed.ts` (`limits`, `typedProblem`).
+  It is laid out as Primer's FormControl, like the options of the Converter:
+  the label in semibold over the field, with its limits next to it
+  (`limitsText`), and the help under it; the parameters of Fix and of
+  Outlines and glyphs use the same `ParamInput`.
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
@@ -231,6 +240,39 @@ languages, Typst for the PDF), which FontThings depends on.
   the one of the last Export (`fontthings.specimen.folder:<path>`).
 - The scan of the folder skips the web fonts of a specimen in a
   subfolder (`<family>/fonts/` next to its `index.html`: `in_specimen`).
+
+## The Outlines and glyphs tool
+
+The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
+`font correct-contours`, `otf check-outlines`, `font simplify-contours`,
+`font add-extremes`, `otf round-coordinates`, `font remove-glyphs`,
+`cmap rebuild`, `cmap drop-mac`, `font set-production-names`,
+`font sort-glyphs`, `ttf scale-upm`) from the operations catalog
+(`outlines.py`, the `outlines_*` methods of `api.py`), as Fix: a list of
+commands, grouped (Contours, Glyphs, Units per em), each checked on copies
+in memory.
+
+- The fonts are filtered as in the other tools (the filter field, the
+  Format menu): Check and Apply act on the fonts shown.
+- Check runs only the commands checked, on the fonts shown, and only where
+  they were not checked yet (`outlines_check(op_ids, font_ids)`; "Check
+  again" runs them all again): the checks made before stay, by font and
+  command. It says, per command, in how many fonts it changes something,
+  and what: the glyphs whose outlines differ (`_outlines`, RecordingPen),
+  the glyphs removed, the names that change, the new units per em. A
+  command whose values change loses its check alone ("changed: check
+  again", `changed`); a font written by a tool loses its own.
+- Apply is never disabled: with no command checked it says so; the fonts
+  where a chosen command was not checked go too (the command runs, only a
+  font it changes is saved), and the dialog says so, with "Check first".
+- The panel draws a glyph Now and After, with its points (the new ones in
+  `attention`); a chip of a glyph draws it (`outlines_glyph`, a few kept).
+- Apply runs the commands chosen in the order of the list and saves each
+  font once. Saved over the fonts, it is one step of Undo and Redo (the
+  bytes before and after are kept, at most 10 steps); a font changed
+  since can't be put back. Copies (default `<folder>/outlines`) are no
+  step. The dialog warns when Contours commands meet hinted fonts and when
+  Fonts has edits waiting.
 
 ## Rules every tool follows
 
