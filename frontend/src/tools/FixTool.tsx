@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
-import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
+import { FontTable, useFontTable } from "@/components/font-table"
 import { JobBar } from "@/components/job-bar"
 import { ParamInput } from "@/components/param-input"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
@@ -93,8 +93,6 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
   const [state, setState] = useState<FixState | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [focusFix, setFocusFix] = useState<string | null>(null)
-  const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [focusId, setFocusId] = useState<number | null>(null)
   const [filter, setFilter] = useState("")
   const [kinds, setKinds] = useState<Set<string>>(new Set())
   const [axes, setAxes] = useState<"variable" | "static" | null>(null)
@@ -151,7 +149,6 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     setChosen(new Set(state.catalog.filter((f) => fontsNeeding(f.id).length > 0).map((f) => f.id)))
   }, [state, fontsNeeding])
 
-  const byId = useMemo(() => new Map(folder.fonts.map((f) => [f.id, f])), [folder.fonts])
   const shown = useMemo(() => {
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
     return folder.fonts
@@ -171,81 +168,15 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     return [...by].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([key, fonts]) => ({ key, fonts }))
   }, [shown, groupBy])
   const rows = useMemo(() => groups.flatMap((g) => g.fonts), [groups])
-  const focused = rows.find((f) => f.id === focusId) ?? null
+  const table = useFontTable({ all: folder.fonts, rows })
+  const { selectedIds } = table
   const fixFocused = fixes.find((f) => f.id === focusFix) ?? null
 
-  const selectedIds = [...selected].filter((id) => byId.has(id))
   // The fonts the fixes go to: the selected ones, or with none selected all those shown, where a chosen fix is needed.
   const target = (selectedIds.length ? selectedIds : rows.map((f) => f.id)).filter((id) => [...chosen].some((fix) => resultOf(id, fix)?.status === "needed"))
 
-  const select = (ids: number[], on: boolean) => {
-    const next = new Set(selectedIds)
-    for (const id of ids) {
-      if (on) next.add(id)
-      else next.delete(id)
-    }
-    setSelected(next)
-  }
-  // The table and its keys, as in the other tools.
-  const list = useRef<HTMLDivElement>(null)
-  const anchor = useRef<number | null>(null)
-  const ranged = useRef(false)
-  const between = (a: number, b: number) => {
-    const [from, to] = [rows.findIndex((f) => f.id === a), rows.findIndex((f) => f.id === b)]
-    return from < 0 || to < 0 ? [b] : rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((f) => f.id)
-  }
-  const move = (step: number, extend = false) => {
-    if (!rows.length) return
-    const at = focused ? rows.findIndex((f) => f.id === focused.id) : -1
-    const next = rows[Math.min(rows.length - 1, Math.max(0, at + step))]
-    if (extend) {
-      anchor.current ??= focused?.id ?? next.id
-      setSelected(new Set(between(anchor.current, next.id)))
-    }
-    setFocusId(next.id)
-    list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
-  }
-  const onListKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const at = e.target as HTMLElement
-    if (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.closest('[role="menu"]')) return
-    const inList = at === e.currentTarget
-    const done = () => {
-      e.preventDefault()
-      if (!inList) e.currentTarget.focus()
-    }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      done()
-      if (!e.shiftKey) anchor.current = null
-      move(e.key === "ArrowDown" ? 1 : -1, e.shiftKey)
-    } else if (e.key === "Home" || e.key === "End") {
-      done()
-      if (!e.shiftKey) anchor.current = null
-      move(e.key === "Home" ? -rows.length : rows.length, e.shiftKey)
-    } else if (e.key.toLowerCase() === "a" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
-      done()
-      setSelected(new Set(rows.map((f) => f.id)))
-    } else if (e.key === "Escape" && (selected.size || focusFix)) {
-      done()
-      anchor.current = null
-      if (selected.size) setSelected(new Set())
-      else setFocusFix(null)
-    } else if (inList && focused && e.key === "Enter") {
-      done()
-      showPanel(true)
-    } else if (inList && focused && e.key === " ") {
-      done()
-      anchor.current = focused.id
-      select([focused.id], !selectedIds.includes(focused.id))
-    }
-  }
-
-  const widths = useColumnWidths("fontthings.fix.widths", { file: 260, needed: 420 })
-  const template = { gridTemplateColumns: gridColumns([40, widths.width("file"), widths.width("needed")]) }
-
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the fixes…</div>
   const unchecked = state.results && !state.stale ? state.unchecked.length : 0
-  const allShown = rows.length > 0 && rows.every((f) => selectedIds.includes(f.id))
-  const someShown = rows.some((f) => selectedIds.includes(f.id))
   const applyLabel = `Apply ${plural(chosen.size, "fix", "fixes")} to ${plural(target.length, "font")}`
   const checkButton = running ? null : !state.results ? (
     <Button variant="primary" disabled={!folder.fonts.length} onClick={() => call(() => api.fixCheck())}>
@@ -319,37 +250,17 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
       )}
 
       <div className="flex min-h-0 flex-1">
-        <div ref={list} tabIndex={0} onKeyDown={onListKey} className="group/list min-w-0 flex-1 overflow-auto outline-none" role="grid" aria-label="Fonts">
-          <div className="sticky top-0 z-10 grid" style={template}>
-            <div className={cn(headerRowClass, "col-span-full grid")} style={template}>
-              <div className="grid place-items-center">
-                <Checkbox
-                  checked={allShown ? true : someShown ? "indeterminate" : false}
-                  disabled={!rows.length}
-                  onCheckedChange={() => select(rows.map((f) => f.id), !allShown)}
-                  aria-label="Select all fonts shown"
-                />
-              </div>
-              {selectedIds.length ? (
-                <div className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
-                  <span className="font-semibold whitespace-nowrap">{selectedIds.length} selected</span>
-                  <Button variant="invisible" size="sm" className="mr-1 shrink-0 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
-                    <XIcon />
-                  </Button>
-                  <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => call(() => api.fixCheck(selectedIds))} title="Run every fix on copies of the selected fonts in memory">
-                    <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
-                  </Button>
-                  <Button variant="invisible" className="shrink-0" disabled={running || !state.results || !chosen.size || !target.length} onClick={() => setApplyOpen(true)}>
-                    <ToolsIcon /> {applyLabel}…
-                  </Button>
-                </div>
-              ) : (
-                <>
-                  <HeaderCell line="right" resize={widths.resize("file")}>
-                    File
-                  </HeaderCell>
-                  {fixFocused ? (
-                    <HeaderCell line="none" title="What this fix changes in each font. Esc shows every fix again.">
+        <FontTable
+          table={table}
+          columns={[
+            { id: "file", title: "File", width: 260 },
+            fixFocused
+              ? {
+                  id: "needed",
+                  width: 420,
+                  end: true,
+                  tip: "What this fix changes in each font. Esc shows every fix again.",
+                  title: (
                       <span className="flex min-w-0 items-center gap-1 text-foreground">
                         <span className="truncate">{fixFocused.title}</span>
                         <Button
@@ -366,18 +277,68 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
                           <XIcon />
                         </Button>
                       </span>
-                    </HeaderCell>
-                  ) : (
-                    <HeaderCell line="none" title="The fixes each font needs; those not chosen are grey">
-                      Fixes needed
-                    </HeaderCell>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-          {rows.length === 0 && (
-            <div className="px-4 py-6 text-muted-foreground">
+                  ),
+                }
+              : { id: "needed", title: "Fixes needed", width: 420, end: true, tip: "The fixes each font needs; those not chosen are grey" },
+          ]}
+          widthsKey="fontthings.fix.widths"
+          commands={
+            <>
+              <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => call(() => api.fixCheck(selectedIds))} title="Run every fix on copies of the selected fonts in memory">
+                <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
+              </Button>
+              <Button variant="invisible" className="shrink-0" disabled={running || !state.results || !chosen.size || !target.length} onClick={() => setApplyOpen(true)}>
+                <ToolsIcon /> {applyLabel}…
+              </Button>
+            </>
+          }
+          onOpen={() => showPanel(true)}
+          onEscape={() => {
+            if (!focusFix) return false
+            setFocusFix(null)
+            return true
+          }}
+          groups={
+            groupBy === "none"
+              ? undefined
+              : groups.map((g) => {
+                  const checked = g.fonts.filter((f) => state.results?.[String(f.id)]).length
+                  const toFix = g.fonts.filter((f) => neededBy(f.id).length > 0).length
+                  const root = folder.path.split(/[\\/]/).pop() ?? ""
+                  const name = groupBy === "folder" ? (g.key ? `${root}/${g.key}` : root) : g.key || "No family name"
+                  return {
+                    ...g,
+                    label: `Select ${name}`,
+                    title: (
+                      <>
+                        {groupBy === "folder" && <FileDirectoryIcon className="shrink-0 text-muted-foreground" />}
+                        <span className="truncate font-semibold" title={name}>
+                          {name}
+                        </span>
+                      </>
+                    ),
+                    note: [plural(g.fonts.length, "font"), toFix ? `${toFix} to fix` : checked ? "nothing to fix" : "", state.results && checked < g.fonts.length ? `${g.fonts.length - checked} not checked` : ""].filter(Boolean).join(" · "),
+                  }
+                })
+          }
+          cells={(f) => (
+            <FontCells
+              font={f}
+              name={groupBy === "folder" ? nameOf(f) : f.file}
+              checked={Boolean(state.results?.[String(f.id)])}
+              needed={neededBy(f.id)}
+              chosen={chosen}
+              focusFix={fixFocused}
+              result={fixFocused ? resultOf(f.id, fixFocused.id) : undefined}
+              error={fixes.some((x) => resultOf(f.id, x.id)?.status === "error")}
+              onFix={(id) => {
+                setFocusFix(id)
+                showPanel(true)
+              }}
+            />
+          )}
+          empty={
+            <>
               {folder.fonts.length ? (onlyToFix ? "No font shown needs a fix." : "No font shown.") : "The folder has no fonts."}{" "}
               {folder.fonts.length > 0 && (
                 <button
@@ -393,62 +354,9 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
                   Show every font
                 </button>
               )}
-            </div>
-          )}
-          {groups.map((g) => {
-            const notChecked = (fonts: FontFile[]) => (state.results ? fonts.filter((f) => !state.results?.[String(f.id)]).length : 0)
-            const toFix = g.fonts.filter((f) => neededBy(f.id).length > 0).length
-            return (
-              <div key={g.key}>
-                {groupBy !== "none" && <GroupRow
-                  template={template}
-                  folder={groupBy === "folder"}
-                  root={folder.path.split(/[\\/]/).pop() ?? ""}
-                  name={g.key}
-                  ids={g.fonts.map((f) => f.id)}
-                  note={[toFix ? `${toFix} to fix` : g.fonts.some((f) => state.results?.[String(f.id)]) ? "nothing to fix" : "", notChecked(g.fonts) ? `${notChecked(g.fonts)} not checked` : ""].filter(Boolean).join(" · ")}
-                  selected={selected}
-                  onSelect={select}
-                />}
-                {g.fonts.map((f) => (
-                  <FontRow
-                    key={f.id}
-                    font={f}
-                    name={groupBy === "folder" ? nameOf(f) : f.file}
-                    template={template}
-                    checked={Boolean(state.results?.[String(f.id)])}
-                    needed={neededBy(f.id)}
-                    chosen={chosen}
-                    focusFix={fixFocused}
-                    result={fixFocused ? resultOf(f.id, fixFocused.id) : undefined}
-                    error={fixes.some((x) => resultOf(f.id, x.id)?.status === "error")}
-                    selected={selectedIds.includes(f.id)}
-                    focused={focused?.id === f.id}
-                    onFix={(id) => {
-                      setFocusFix(id)
-                      showPanel(true)
-                    }}
-                    onClick={(e) => {
-                      setFocusId(f.id)
-                      if ((e.target as HTMLElement).closest("button,input,[role=checkbox]")) return
-                      if (e.shiftKey && anchor.current !== null) select(between(anchor.current, f.id), true)
-                      else if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                        select([f.id], !selectedIds.includes(f.id))
-                        anchor.current = f.id
-                      }
-                    }}
-                    onCheckCapture={(shift) => (ranged.current = shift)}
-                    onCheck={(on) => {
-                      select(ranged.current && anchor.current !== null ? between(anchor.current, f.id) : [f.id], on)
-                      if (!ranged.current || anchor.current === null) anchor.current = f.id
-                      ranged.current = false
-                    }}
-                  />
-                ))}
-              </div>
-            )
-          })}
-        </div>
+            </>
+          }
+        />
         {panelOpen && (
           <FixesPanel
             state={state}
@@ -496,70 +404,23 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
   )
 }
 
-/** The row of a group (a family, or a folder with its path): its fonts, how many need a fix; its check box selects them all. */
-function GroupRow(props: { template: React.CSSProperties; folder: boolean; root: string; name: string; ids: number[]; note: string; selected: Set<number>; onSelect: (ids: number[], on: boolean) => void }) {
-  const title = props.folder ? (props.name ? `${props.root}/${props.name}` : props.root) : props.name || "No family name"
-  const on = props.ids.filter((id) => props.selected.has(id)).length
-  return (
-    <div className="grid h-9 items-center border-b bg-muted" style={props.template}>
-      <div className="grid h-full place-items-center">
-        <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${title}`} />
-      </div>
-      <div className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
-        {props.folder && <FileDirectoryIcon className="shrink-0 text-muted-foreground" />}
-        <span className="truncate font-semibold" title={title}>
-          {title}
-        </span>
-        <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-          {plural(props.ids.length, "font")}
-          {props.note && ` · ${props.note}`}
-        </span>
-      </div>
-    </div>
-  )
-}
-
-/**
- * A font: the fixes it needs (a click on one opens it in the panel), or, with a fix opened, what
- * that fix changes in it. A font the opened fix doesn't touch is grey.
- */
-function FontRow(props: {
+/** The cells of a font: its file, and the fixes it needs or what the fix opened does to it. */
+function FontCells(props: {
   font: FontFile
   /** The file as the row shows it: its name alone when the group is its folder. */
   name: string
-  template: React.CSSProperties
   checked: boolean
   needed: Fix[]
   chosen: Set<string>
   focusFix: Fix | null
   result: FixResult | undefined
   error: boolean
-  selected: boolean
-  focused: boolean
   onFix: (id: string) => void
-  onClick: (e: React.MouseEvent) => void
-  onCheckCapture: (shift: boolean) => void
-  onCheck: (on: boolean) => void
 }) {
   const { font: f, result } = props
   const untouched = props.checked && (props.focusFix ? result?.status !== "needed" && result?.status !== "error" : props.needed.length === 0)
   return (
-    <div
-      data-font={f.id}
-      onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-      onClick={props.onClick}
-      className={cn(
-        "group relative grid h-9 items-center border-b hover:bg-accent",
-        props.selected && "bg-selection hover:bg-selection",
-        props.focused && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
-        props.focused &&
-          "after:pointer-events-none after:absolute after:inset-0 group-focus-visible/list:after:outline-2 group-focus-visible/list:after:-outline-offset-2 group-focus-visible/list:after:outline-ring group-focus-visible/list:after:outline-solid",
-      )}
-      style={props.template}
-    >
-      <div className="grid h-full place-items-center" onClickCapture={(e) => props.onCheckCapture(e.shiftKey)} onClick={(e) => e.stopPropagation()}>
-        <Checkbox checked={props.selected} onCheckedChange={(v) => props.onCheck(v === true)} aria-label="Select this font" />
-      </div>
+    <>
       <span className="flex min-w-0 items-center gap-1.5 px-3">
         <span className={cn("truncate", untouched && "text-muted-foreground")} title={f.file}>
           {props.name}
@@ -595,7 +456,7 @@ function FontRow(props: {
           ))
         )}
       </span>
-    </div>
+    </>
   )
 }
 

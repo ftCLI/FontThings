@@ -1,0 +1,282 @@
+import { useRef, useState } from "react"
+import { XIcon } from "@primer/octicons-react"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
+import { cn } from "@/lib/utils"
+
+/** A column of the table of the fonts: the check boxes come before the first one. */
+export type FontColumn = {
+  id: string
+  title: React.ReactNode
+  /** The width it starts with, in px. */
+  width: number
+  /** The tooltip of the title. */
+  tip?: string
+  /** Numbers: the title on the right, as the values. */
+  numeric?: boolean
+  /** It takes the room left (one column at most). */
+  fill?: boolean
+  /** The last column of a table whose columns end where the table ends: no line, no width to drag. */
+  end?: boolean
+}
+
+/** A group of rows (a family, a folder) with the row that comes before them. */
+export type FontGroup<F> = {
+  key: string
+  fonts: F[]
+  /** What the check box of the group selects, for a screen reader: "Select IBM Plex Sans". */
+  label: string
+  title: React.ReactNode
+  /** After the title, in small grey text: "3 fonts · 2 to fix". */
+  note?: React.ReactNode
+}
+
+export type FontSort = { id: string; desc: boolean }
+
+/**
+ * The selection and the font shown of a table of fonts, with the rules every tool follows: a
+ * click shows a font, the check box, Ctrl+click and Shift+click select, the arrows move.
+ *
+ * `all` are the fonts the tool knows (a selected font that a filter hides stays selected), `rows`
+ * the ones shown, in the order of the table; `selectable` says which fonts can be selected at all.
+ */
+export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[]; selectable?: (id: number) => boolean }) {
+  const { all, rows } = p
+  const can = p.selectable ?? yes
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [focusId, setFocusId] = useState<number | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  // Where a range starts, and whether the check box was clicked with Shift.
+  const anchor = useRef<number | null>(null)
+  const ranged = useRef(false)
+
+  const known = new Set(all.map((f) => f.id))
+  const selectedIds = [...selected].filter((id) => known.has(id) && can(id))
+  const isSelected = (id: number) => selected.has(id) && known.has(id) && can(id)
+  const focused = rows.find((f) => f.id === focusId) ?? rows[0] ?? null
+
+  const select = (ids: number[], on: boolean) => {
+    const next = new Set(selectedIds)
+    for (const id of ids.filter(can)) {
+      if (on) next.add(id)
+      else next.delete(id)
+    }
+    setSelected(next)
+  }
+  const clear = () => {
+    anchor.current = null
+    setSelected(new Set())
+  }
+  const between = (a: number, b: number) => {
+    const [from, to] = [rows.findIndex((f) => f.id === a), rows.findIndex((f) => f.id === b)]
+    return from < 0 || to < 0 ? [b] : rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((f) => f.id)
+  }
+  const move = (step: number, extend = false) => {
+    if (!rows.length) return
+    const at = focused ? rows.findIndex((f) => f.id === focused.id) : -1
+    const next = rows[Math.min(rows.length - 1, Math.max(0, at + step))]
+    if (extend) {
+      anchor.current ??= focused?.id ?? next.id
+      setSelected(new Set(between(anchor.current, next.id).filter(can)))
+    }
+    setFocusId(next.id)
+    list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
+  }
+  return { rows, selected, setSelected, selectedIds, isSelected, focused, setFocusId, select, clear, between, move, can, list, anchor, ranged }
+}
+const yes = () => true
+
+export type FontTableState<F extends { id: number }> = ReturnType<typeof useFontTable<F>>
+
+/**
+ * The table of the fonts of a tool: Primer's DataTable header (titles that sort and drag their
+ * width), the rows of the fonts with their check box, by group when the tool groups them, and the
+ * keyboard. With fonts selected their commands take the place of the column titles.
+ */
+export function FontTable<F extends { id: number }>(props: {
+  table: FontTableState<F>
+  columns: FontColumn[]
+  /** The key the widths of the columns are remembered with. */
+  widthsKey: string
+  sort?: FontSort
+  onSort?: (id: string) => void
+  /** The commands of the selection, after "N selected" and its ✕. */
+  commands?: React.ReactNode
+  /** The rows by group; without it the fonts of the table, one after the other. */
+  groups?: FontGroup<F>[]
+  /** The cells of a font, one per column. */
+  cells: (font: F) => React.ReactNode
+  /** Why the check box of a font that can't be selected is off. */
+  whyNot?: (font: F) => string | undefined
+  /** What the table says with no font to show. */
+  empty: React.ReactNode
+  /** Enter on the font shown: the tool opens its panel. */
+  onOpen?: () => void
+  /** Esc with nothing selected: true when the tool did something with it. */
+  onEscape?: () => boolean
+}) {
+  const t = props.table
+  const { rows, selectedIds, focused } = t
+  const columns = props.columns
+  const widths = useColumnWidths(props.widthsKey, Object.fromEntries(columns.map((c) => [c.id, c.width])))
+  const template = { gridTemplateColumns: gridColumns([40, ...columns.map((c) => (c.fill ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
+
+  const selectable = rows.filter((f) => t.can(f.id))
+  const allShown = selectable.length > 0 && selectable.every((f) => t.isSelected(f.id))
+  const someShown = selectable.some((f) => t.isSelected(f.id))
+
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const at = e.target as HTMLElement
+    if (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.closest('[role="menu"]')) return
+    const inList = at === e.currentTarget
+    const done = () => {
+      e.preventDefault()
+      if (!inList) e.currentTarget.focus()
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      done()
+      if (!e.shiftKey) t.anchor.current = null
+      t.move(e.key === "ArrowDown" ? 1 : -1, e.shiftKey)
+    } else if (e.key === "Home" || e.key === "End") {
+      done()
+      if (!e.shiftKey) t.anchor.current = null
+      t.move(e.key === "Home" ? -rows.length : rows.length, e.shiftKey)
+    } else if (e.key.toLowerCase() === "a" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      done()
+      t.setSelected(new Set(selectable.map((f) => f.id)))
+    } else if (e.key === "Escape" && t.selected.size) {
+      done()
+      t.clear()
+    } else if (e.key === "Escape" && props.onEscape?.()) {
+      done()
+    } else if (inList && focused && e.key === "Enter" && props.onOpen) {
+      done()
+      props.onOpen()
+    } else if (inList && focused && e.key === " ") {
+      done()
+      t.anchor.current = focused.id
+      t.select([focused.id], !t.isSelected(focused.id))
+    }
+  }
+
+  const row = (f: F) => {
+    const on = t.isSelected(f.id)
+    const can = t.can(f.id)
+    return (
+      <div
+        key={f.id}
+        data-font={f.id}
+        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+        onClick={(e) => {
+          t.setFocusId(f.id)
+          if ((e.target as HTMLElement).closest("button,input,[role=checkbox]")) return
+          if (e.shiftKey && t.anchor.current !== null) t.select(t.between(t.anchor.current, f.id), true)
+          else if (e.ctrlKey || e.metaKey || e.shiftKey) {
+            t.select([f.id], !on)
+            t.anchor.current = f.id
+          }
+        }}
+        className={cn(
+          "group relative grid h-9 items-center border-b hover:bg-accent",
+          on && "bg-selection hover:bg-selection",
+          focused?.id === f.id && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
+          focused?.id === f.id &&
+            "after:pointer-events-none after:absolute after:inset-0 group-focus-visible/list:after:outline-2 group-focus-visible/list:after:-outline-offset-2 group-focus-visible/list:after:outline-ring group-focus-visible/list:after:outline-solid",
+        )}
+        style={template}
+      >
+        <div
+          className="grid h-full place-items-center"
+          onClickCapture={(e) => {
+            t.ranged.current = e.shiftKey
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Checkbox
+            checked={on}
+            disabled={!can}
+            title={can ? undefined : props.whyNot?.(f)}
+            onCheckedChange={(v) => {
+              t.select(t.ranged.current && t.anchor.current !== null ? t.between(t.anchor.current, f.id) : [f.id], v === true)
+              if (!t.ranged.current || t.anchor.current === null) t.anchor.current = f.id
+              t.ranged.current = false
+            }}
+            aria-label="Select this font"
+          />
+        </div>
+        {props.cells(f)}
+      </div>
+    )
+  }
+
+  return (
+    <div ref={t.list} tabIndex={0} onKeyDown={onKey} className="group/list min-w-0 flex-1 overflow-auto outline-none" role="grid" aria-label="Fonts">
+      <div className="sticky top-0 z-10 grid" style={template}>
+        <div className={cn(headerRowClass, "col-span-full grid")} style={template}>
+          <div className="grid place-items-center">
+            <Checkbox
+              checked={allShown ? true : someShown ? "indeterminate" : false}
+              disabled={!selectable.length}
+              onCheckedChange={() => t.select(selectable.map((f) => f.id), !allShown)}
+              aria-label="Select all fonts shown"
+            />
+          </div>
+          {selectedIds.length ? (
+            // The commands of the selection take the place of the column titles.
+            <div className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
+              <span className="font-semibold whitespace-nowrap">{selectedIds.length} selected</span>
+              <Button variant="invisible" size="sm" className="mr-1 shrink-0 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={t.clear}>
+                <XIcon />
+              </Button>
+              {props.commands}
+            </div>
+          ) : (
+            columns.map((c) => {
+              const sort = props.onSort
+              return (
+                <HeaderCell
+                  key={c.id}
+                  align={c.numeric ? "end" : undefined}
+                  title={c.tip}
+                  line={c.end ? "none" : "right"}
+                  sorted={sort && props.sort?.id === c.id && (props.sort.desc ? "desc" : "asc")}
+                  onSort={sort && (() => sort(c.id))}
+                  resize={c.end ? undefined : widths.resize(c.id)}
+                >
+                  {c.title}
+                </HeaderCell>
+              )
+            })
+          )}
+        </div>
+      </div>
+      {rows.length === 0 && <div className="px-4 py-6 text-muted-foreground">{props.empty}</div>}
+      {props.groups
+        ? props.groups.map((g) => {
+            const ids = g.fonts.map((f) => f.id).filter(t.can)
+            const on = ids.filter(t.isSelected).length
+            return (
+              <div key={g.key}>
+                <div className="grid h-9 items-center border-b bg-muted" style={template}>
+                  <div className="grid h-full place-items-center">
+                    <Checkbox checked={ids.length > 0 && on === ids.length ? true : on ? "indeterminate" : false} disabled={!ids.length} onCheckedChange={(v) => t.select(ids, v === true)} aria-label={g.label} />
+                  </div>
+                  <div className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
+                    {g.title}
+                    {g.note && <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{g.note}</span>}
+                  </div>
+                </div>
+                {g.fonts.map(row)}
+              </div>
+            )
+          })
+        : rows.map(row)}
+    </div>
+  )
+}
+
+/** A sort that a click on its own title turns over, and a click on another title starts upward. */
+export function nextSort<S extends FontSort>(now: S, id: S["id"]): S {
+  return { ...now, id, desc: now.id === id ? !now.desc : false }
+}

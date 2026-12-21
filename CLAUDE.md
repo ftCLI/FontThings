@@ -86,6 +86,13 @@ hand. Each proposal lists the components it reuses.
   warned when off them) or `increment` for the arrow keys. In a dialog,
   `onEnter` runs the command and `onProblem` keeps it from running while
   the text typed is wrong.
+- `FontTable` and `useFontTable` (`font-table.tsx`): the table of the fonts
+  of a tool (Fix, Vertical metrics, Converter, Rename and organize): File
+  and one or two columns of the tool (`columns`, `cells`), the rows by
+  group when the tool groups them (`groups`: a family, a folder), the
+  check boxes, the keyboard and the commands of the selection in the
+  header (`commands`). A tool gives its columns and never builds the rows
+  by hand. Fonts and Naming keep a table of their own for now.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog (Fix, Outlines and glyphs), from its json (`_param_json`).
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
@@ -209,6 +216,29 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
+
+## The Fix tool
+
+The `fix` commands of foundrytools-cli, from the operations catalog (the
+`fix_*` methods of `api.py`): the fonts in a `FontTable`, the fixes in the
+panel on the right, each checked on copies of the fonts in memory.
+
+- The table has File and "Fixes needed": a label per fix the font needs
+  (`attention` when the fix is chosen, grey when not). A click on a label,
+  or on a fix in the panel, turns the column into what that fix does to
+  each font (`focusFix`); the fonts it leaves alone are grey. The ✕ of the
+  title, or Esc, shows every fix again.
+- "Group by" (`GroupByMenu`): Family, Folder (one level, with the path of
+  the folder; the default when the fonts are in subfolders) or no groups.
+- Check runs on every font, or on the selected ones (`fix_check(font_ids)`):
+  the fonts left out stay "Not checked" (`unchecked` of the state), the
+  results of the others stay while the options are the same. The button
+  then checks only the fonts not checked.
+- The panel groups the fixes in one level (`GROUPS`), the needed ones
+  first; a group where nothing is needed is closed. "Find a fix" filters
+  them. A fix opened shows its options and what it does.
+- Apply goes to the selected fonts, or to those shown, where a chosen fix
+  is needed.
 
 ## The Rename and organize tool
 
