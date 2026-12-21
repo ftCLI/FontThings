@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertIcon,
   CheckCircleIcon,
+  CheckIcon,
   ChecklistIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   DashIcon,
+  FileDirectoryIcon,
+  RowsIcon,
   SearchIcon,
+  TriangleDownIcon,
   SidebarCollapseIcon,
   SyncIcon,
   ToolsIcon,
@@ -25,8 +29,44 @@ import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { api, type Fix, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
+
+type GroupBy = "family" | "folder" | "none"
+const GROUP_BY: { id: GroupBy; title: string }[] = [
+  { id: "family", title: "Family" },
+  { id: "folder", title: "Folder" },
+  { id: "none", title: "No groups" },
+]
+/** The folder of a font, relative to the open one ("" for the open folder itself). */
+const folderOf = (f: FontFile) => (f.file.includes("/") ? f.file.slice(0, f.file.lastIndexOf("/")) : "")
+const nameOf = (f: FontFile) => f.file.slice(f.file.lastIndexOf("/") + 1)
+
+/** Primer's ActionMenu with a single choice: how the rows of the table are grouped. */
+function GroupByMenu(props: { value: GroupBy; folders: number; onChange: (g: GroupBy) => void }) {
+  const current = GROUP_BY.find((g) => g.id === props.value)!
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button aria-label={`Group by: ${current.title}`} title="Group the fonts by family, by the folder they are in, or not at all">
+          <RowsIcon /> <span className="max-[1199px]:hidden">Group by:</span> <span className="font-semibold">{current.title}</span>
+          <TriangleDownIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuLabel>Group by</DropdownMenuLabel>
+        {GROUP_BY.map((g) => (
+          <DropdownMenuItem key={g.id} onSelect={() => props.onChange(g.id)}>
+            <CheckIcon className={cn("text-foreground", g.id !== props.value && "invisible")} />
+            <span className="flex-1">{g.title}</span>
+            {g.id === "folder" && <Counter>{props.folders}</Counter>}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -58,6 +98,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
   const [filter, setFilter] = useState("")
   const [kinds, setKinds] = useState<Set<string>>(new Set())
   const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  const [groupBy, setGroupBy] = useState<GroupBy>(() => (localStorage.getItem("fontthings.fix.group") as GroupBy | null) ?? (folder.fonts.some((f) => f.file.includes("/")) ? "folder" : "family"))
   const [onlyToFix, setOnlyToFix] = useState(() => localStorage.getItem("fontthings.fix.only") === "1")
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.fix.panel-open") !== "0")
   const showPanel = (open: boolean) => {
@@ -119,12 +160,16 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
       .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
       .sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }))
   }, [folder.fonts, filter, onlyToFix, kinds, axes, state, neededBy])
-  // The families, with their fonts shown: the rows of the table.
+  // The groups (families, folders, or one group of all), with their fonts shown: the rows of the table.
   const groups = useMemo(() => {
-    const families = new Map<string, FontFile[]>()
-    for (const f of shown) families.set(f.family, [...(families.get(f.family) ?? []), f])
-    return [...families].sort(([a], [b]) => a.localeCompare(b)).map(([family, fonts]) => ({ family, fonts }))
-  }, [shown])
+    if (groupBy === "none") return [{ key: "", fonts: shown }]
+    const by = new Map<string, FontFile[]>()
+    for (const f of shown) {
+      const key = groupBy === "folder" ? folderOf(f) : f.family
+      by.set(key, [...(by.get(key) ?? []), f])
+    }
+    return [...by].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([key, fonts]) => ({ key, fonts }))
+  }, [shown, groupBy])
   const rows = useMemo(() => groups.flatMap((g) => g.fonts), [groups])
   const focused = rows.find((f) => f.id === focusId) ?? null
   const fixFocused = fixes.find((f) => f.id === focusFix) ?? null
@@ -224,6 +269,14 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
         </div>
         <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <GroupByMenu
+          value={groupBy}
+          folders={new Set(folder.fonts.map(folderOf)).size}
+          onChange={(g) => {
+            setGroupBy(g)
+            localStorage.setItem("fontthings.fix.group", g)
+          }}
+        />
         <ToggleSwitch
           className="ml-2"
           checked={onlyToFix}
@@ -342,19 +395,22 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           {groups.map((g) => {
             const toFix = g.fonts.filter((f) => neededBy(f.id).length > 0).length
             return (
-              <div key={g.family}>
-                <FamilyRow
+              <div key={g.key}>
+                {groupBy !== "none" && <GroupRow
                   template={template}
-                  name={g.family}
+                  folder={groupBy === "folder"}
+                  root={folder.path.split(/[\\/]/).pop() ?? ""}
+                  name={g.key}
                   ids={g.fonts.map((f) => f.id)}
                   note={state.results ? (toFix ? `${toFix} to fix` : "nothing to fix") : ""}
                   selected={selected}
                   onSelect={select}
-                />
+                />}
                 {g.fonts.map((f) => (
                   <FontRow
                     key={f.id}
                     font={f}
+                    name={groupBy === "folder" ? nameOf(f) : f.file}
                     template={template}
                     checked={Boolean(state.results)}
                     needed={neededBy(f.id)}
@@ -435,16 +491,20 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
   )
 }
 
-/** The row of a family: its name, its fonts, how many need a fix; its check box selects them all. */
-function FamilyRow(props: { template: React.CSSProperties; name: string; ids: number[]; note: string; selected: Set<number>; onSelect: (ids: number[], on: boolean) => void }) {
+/** The row of a group (a family, or a folder with its path): its fonts, how many need a fix; its check box selects them all. */
+function GroupRow(props: { template: React.CSSProperties; folder: boolean; root: string; name: string; ids: number[]; note: string; selected: Set<number>; onSelect: (ids: number[], on: boolean) => void }) {
+  const title = props.folder ? (props.name ? `${props.root}/${props.name}` : props.root) : props.name || "No family name"
   const on = props.ids.filter((id) => props.selected.has(id)).length
   return (
     <div className="grid h-9 items-center border-b bg-muted" style={props.template}>
       <div className="grid h-full place-items-center">
-        <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${props.name || "the fonts with no family name"}`} />
+        <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${title}`} />
       </div>
       <div className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
-        <span className="truncate font-semibold">{props.name || "No family name"}</span>
+        {props.folder && <FileDirectoryIcon className="shrink-0 text-muted-foreground" />}
+        <span className="truncate font-semibold" title={title}>
+          {title}
+        </span>
         <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
           {plural(props.ids.length, "font")}
           {props.note && ` · ${props.note}`}
@@ -460,6 +520,8 @@ function FamilyRow(props: { template: React.CSSProperties; name: string; ids: nu
  */
 function FontRow(props: {
   font: FontFile
+  /** The file as the row shows it: its name alone when the group is its folder. */
+  name: string
   template: React.CSSProperties
   checked: boolean
   needed: Fix[]
@@ -495,7 +557,7 @@ function FontRow(props: {
       </div>
       <span className="flex min-w-0 items-center gap-1.5 px-3">
         <span className={cn("truncate", untouched && "text-muted-foreground")} title={f.file}>
-          {f.file}
+          {props.name}
         </span>
         {props.error && (
           <span className="grid shrink-0 place-items-center text-destructive" role="img" aria-label="A fix failed" title="A fix failed in this font: open it in the panel to see why">
