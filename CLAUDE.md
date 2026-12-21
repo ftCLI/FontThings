@@ -93,6 +93,20 @@ hand. Each proposal lists the components it reuses.
   check boxes, the keyboard and the commands of the selection in the
   header (`commands`). A tool gives its columns and never builds the rows
   by hand. Fonts and Naming keep a table of their own for now.
+- `FontViewProvider`, `useFontView`, `FontFilters` and `useFontGroups`
+  (`font-view.tsx`): what the tools share about the fonts of the open
+  folder, so that a tool opened after another shows the same fonts,
+  selected the same way: the filter field and the Format menu
+  (`FontFilters`, `matches`), "Group by" (Family, Folder, No groups:
+  `useFontGroups`), the fonts selected and the one shown. A tool never
+  keeps a filter or a selection of fonts of its own (Naming and Specimen
+  still do). A tool that can't
+  select some fonts (the Converter: the ones it can't convert) counts
+  and acts on the others ("2 selected of 3") and leaves them all
+  selected for the other tools. When the folder is read again the
+  selection follows the files, not their numbers. Vertical metrics
+  always groups by family (its values are the family's); Fonts shares
+  the filter and the selection and keeps its own "Group by family".
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog (Fix, Outlines and glyphs), from its json (`_param_json`).
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
@@ -228,8 +242,9 @@ panel on the right, each checked on copies of the fonts in memory.
   or on a fix in the panel, turns the column into what that fix does to
   each font (`focusFix`); the fonts it leaves alone are grey. The ✕ of the
   title, or Esc, shows every fix again.
-- "Group by" (`GroupByMenu`): Family, Folder (one level, with the path of
-  the folder; the default when the fonts are in subfolders) or no groups.
+- "Group by" (of `FontFilters`, shared with the other tools): Family,
+  Folder (one level, with the path of the folder; the default when the
+  fonts are in subfolders) or no groups.
 - Check runs on every font, or on the selected ones (`fix_check(font_ids)`):
   the fonts left out stay "Not checked" (`unchecked` of the state), the
   results of the others stay while the options are the same. The button

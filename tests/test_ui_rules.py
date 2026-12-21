@@ -25,6 +25,7 @@ HAND_MADE = {
     r"\binputMode=": "a number typed in an Input: use NumberField",
     r"Overwrite the fonts": "where to write: use OutputTarget",
     r"\bdata-font=": "a table of fonts: use FontTable (components/font-table.tsx)",
+    r"Filter by file": "the filter of the fonts: use FontFilters (components/font-view.tsx)",
 }
 #: The table's cells type their values in EditBox (Cell.tsx), the other way of typing a number.
 #: Fonts edits its cells in place and Naming is also Font Naming Assistant: tables of their own.
@@ -32,6 +33,8 @@ ALLOWED = {
     ("info/Cell.tsx", r"\binputMode="),
     ("FontsTool.tsx", r"\bdata-font="),
     ("NamingTool.tsx", r"\bdata-font="),
+    ("FontsTool.tsx", r"Filter by file"),
+    ("NamingTool.tsx", r"Filter by file"),
 }
 
 

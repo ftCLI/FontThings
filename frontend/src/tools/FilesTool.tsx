@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, ArrowRightIcon, FileMovedIcon, RedoIcon, SearchIcon, SidebarCollapseIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, FileMovedIcon, RedoIcon, SidebarCollapseIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FontTable, nextSort, useFontTable } from "@/components/font-table"
-import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
-import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
+import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { api, type FilesOptions, type FilesReport, type FilesState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -52,9 +51,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   const [state, setState] = useState<FilesState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [mode, setModeState] = useState<Mode>(() => (localStorage.getItem("fontthings.files.mode") === "dates" ? "dates" : "names"))
-  const [filter, setFilter] = useState("")
-  const [kinds, setKinds] = useState<Set<string>>(new Set())
-  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  const view = useFontView()
   const [onlyChanged, setOnlyChanged] = useState(() => localStorage.getItem("fontthings.files.only") === "1")
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.files.panel-open") !== "0")
   const [confirm, setConfirm] = useState<number[] | null>(null)
@@ -64,7 +61,6 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   const setMode = (m: Mode) => {
     setModeState(m)
     localStorage.setItem("fontthings.files.mode", m)
-    setSelected(new Set())
     setSortBy({ id: "file", desc: false })
   }
   const showPanel = (open: boolean) => {
@@ -101,17 +97,8 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
     (id: number) => (mode === "names" ? !nothingOn && state?.plan[String(id)]?.status === "move" : state?.dates[String(id)]?.status === "move"),
     [mode, state, nothingOn],
   )
-  // A new plan (other options, other fonts): the fonts that no longer change drop out of the selection.
-  useEffect(() => {
-    setSelected((sel) => {
-      const kept = [...sel].filter(changes)
-      return kept.length === sel.size ? sel : new Set(kept)
-    })
-  }, [changes])
-
   const columns = COLUMNS[mode]
   const fonts = useMemo(() => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
     const text = (f: FontFile, key: string) => {
       const p = state?.plan[String(f.id)]
       const d = state?.dates[String(f.id)]
@@ -122,13 +109,14 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
     }
     return folder.fonts
       .filter((f) => !onlyChanged || changes(f.id))
-      .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
-      .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
+      .filter(view.matches)
       .sort((a, b) => (sortBy.desc ? -1 : 1) * text(a, sortBy.id).localeCompare(text(b, sortBy.id), undefined, { numeric: true }) || a.file.localeCompare(b.file))
-  }, [folder.fonts, filter, onlyChanged, kinds, axes, changes, sortBy, state, mode])
+  }, [folder.fonts, view.matches, onlyChanged, changes, sortBy, state, mode])
 
-  const table = useFontTable({ all: folder.fonts, rows: fonts, selectable: changes })
-  const { focused, selectedIds, setSelected } = table
+  const { groups, rows: ordered, fileOf } = useFontGroups(fonts)
+  // The selection is the one of the other tools: here only the fonts that change count.
+  const table = useFontTable({ all: folder.fonts, rows: ordered, selectable: changes })
+  const { focused, selectedIds } = table
   const chosen = (selectedIds.length ? selectedIds : fonts.map((f) => f.id)).filter(changes)
   const taken = mode === "names" && !nothingOn ? fonts.filter((f) => state?.plan[String(f.id)]?.status === "exists").length : 0
   const verb = !options || mode === "dates" ? "" : options.rename && options.folders ? "Rename and move" : options.rename ? "Rename" : "Move"
@@ -142,7 +130,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
       const s = await api.filesApply(mode, ids)
       setState(s)
       setError(null)
-      setSelected(new Set())
+      view.setSelected(new Set())
       onChanged()
       if (s.report) setToast(outcome(s.report))
     } catch (e) {
@@ -203,11 +191,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
           ))}
         </div>
         <div className="mx-2 h-5 w-px shrink-0 bg-border" />
-        <div className="relative w-72 min-w-28 shrink">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
-        </div>
-        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <FontFilters fonts={folder.fonts} group />
         <ToggleSwitch
           className="ml-2"
           checked={onlyChanged}
@@ -221,10 +205,10 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
         <div className="flex-1" />
         {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
         <Button aria-label="Undo" disabled={busy || Boolean(blocked) || !state.undo} onClick={() => travel(true)} title={state.undo ? `Undo: ${state.undo} (Ctrl+Z)` : "Nothing to undo"}>
-          <UndoIcon /> <span className="max-[1199px]:hidden">Undo</span>
+          <UndoIcon /> <span className="max-[1439px]:hidden">Undo</span>
         </Button>
         <Button aria-label="Redo" disabled={busy || Boolean(blocked) || !state.redo} onClick={() => travel(false)} title={state.redo ? `Redo: ${state.redo} (Ctrl+Y)` : "Nothing to redo"}>
-          <RedoIcon /> <span className="max-[1199px]:hidden">Redo</span>
+          <RedoIcon /> <span className="max-[1439px]:hidden">Redo</span>
         </Button>
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
@@ -257,7 +241,9 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
               <FileMovedIcon /> {action}
             </Button>
           }
+          whyOthers={(n) => `${plural(n, "selected font")} ${n === 1 ? "doesn't" : "don't"} change`}
           whyNot={(f) => unchangedText(f.id)}
+          groups={groups?.map((g) => ({ ...g, note: plural(g.fonts.length, "font") }))}
           onOpen={() => showPanel(true)}
           empty={
             <>
@@ -266,9 +252,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
                 <button
                   className="text-primary hover:underline"
                   onClick={() => {
-                    setFilter("")
-                    setKinds(new Set())
-                    setAxes(null)
+                    view.clearFilters()
                     setOnlyChanged(false)
                     localStorage.setItem("fontthings.files.only", "0")
                   }}
@@ -286,7 +270,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
             return (
               <>
                 <span className={cn("truncate px-3", grey)} title={f.file}>
-                  {f.file}
+                  {fileOf(f)}
                 </span>
                 {mode === "names" ? (
                   <>

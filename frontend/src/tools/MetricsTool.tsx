@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertIcon, CheckCircleIcon, SearchIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
-import { Input } from "@/components/ui/input"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
-import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
+import { FontFilters, useFontView } from "@/components/font-view"
 import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import {
   api,
@@ -100,9 +99,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<MetricsState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [filter, setFilter] = useState("")
-  const [kinds, setKinds] = useState<Set<string>>(new Set())
-  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  const view = useFontView()
   const [onlyChanging, setOnlyChanging] = useState(() => localStorage.getItem("fontthings.metrics.only") === "1")
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.metrics.panel-open") !== "0")
   const showPanel = (open: boolean) => {
@@ -160,12 +157,10 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
 
   const byId = useMemo(() => new Map(folder.fonts.map((f) => [f.id, f])), [folder.fonts])
   const shown = useMemo(() => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
     const dir = sortBy.desc ? -1 : 1
     return folder.fonts
       .filter((f) => !onlyChanging || changes(f.id))
-      .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
-      .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
+      .filter(view.matches)
       .sort((a, b) => {
         const by =
           sortBy.id === "file"
@@ -173,7 +168,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
             : sortValue(planOf(a.id), sortBy.id) - sortValue(planOf(b.id), sortBy.id)
         return dir * by || a.file.localeCompare(b.file)
       })
-  }, [folder.fonts, filter, onlyChanging, changes, kinds, axes, sortBy, planOf])
+  }, [folder.fonts, view.matches, onlyChanging, changes, sortBy, planOf])
 
   // The families, in the order of the plan, with their fonts shown: the rows of the table.
   const groups = useMemo(() => {
@@ -215,11 +210,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           ))}
         </div>
         <div className="mx-2 h-5 w-px shrink-0 bg-border" />
-        <div className="relative w-72 min-w-28 shrink">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
-        </div>
-        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <FontFilters fonts={folder.fonts} />
         <ToggleSwitch
           className="ml-2"
           checked={onlyChanging}
@@ -279,9 +270,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
                 <button
                   className="text-primary hover:underline"
                   onClick={() => {
-                    setFilter("")
-                    setKinds(new Set())
-                    setAxes(null)
+                    view.clearFilters()
                     setOnlyChanging(false)
                     localStorage.setItem("fontthings.metrics.only", "0")
                   }}

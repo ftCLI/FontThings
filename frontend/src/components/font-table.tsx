@@ -1,8 +1,9 @@
-import { useRef, useState } from "react"
+import { useRef } from "react"
 import { XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
+import { useFontView } from "@/components/font-view"
 import { cn } from "@/lib/utils"
 
 /** A column of the table of the fonts: the check boxes come before the first one. */
@@ -36,7 +37,9 @@ export type FontSort = { id: string; desc: boolean }
 
 /**
  * The selection and the font shown of a table of fonts, with the rules every tool follows: a
- * click shows a font, the check box, Ctrl+click and Shift+click select, the arrows move.
+ * click shows a font, the check box, Ctrl+click and Shift+click select, the arrows move. The
+ * selection is the one of FontViewProvider, the same in every tool: a tool counts and acts on the
+ * selected fonts it can select, and leaves the others selected for the other tools.
  *
  * `all` are the fonts the tool knows (a selected font that a filter hides stays selected), `rows`
  * the ones shown, in the order of the table; `selectable` says which fonts can be selected at all.
@@ -44,8 +47,8 @@ export type FontSort = { id: string; desc: boolean }
 export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[]; selectable?: (id: number) => boolean }) {
   const { all, rows } = p
   const can = p.selectable ?? yes
-  const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [focusId, setFocusId] = useState<number | null>(null)
+  // Shared by the tools: the fonts selected in one are selected in the others.
+  const { selected, setSelected, focusId, setFocusId } = useFontView()
   const list = useRef<HTMLDivElement>(null)
   // Where a range starts, and whether the check box was clicked with Shift.
   const anchor = useRef<number | null>(null)
@@ -57,17 +60,20 @@ export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[];
   const focused = rows.find((f) => f.id === focusId) ?? rows[0] ?? null
 
   const select = (ids: number[], on: boolean) => {
-    const next = new Set(selectedIds)
+    const next = new Set(selected)
     for (const id of ids.filter(can)) {
       if (on) next.add(id)
       else next.delete(id)
     }
     setSelected(next)
   }
+  // The selected fonts this tool can't select, or doesn't know: they stay selected for the others.
+  const kept = () => [...selected].filter((id) => !known.has(id) || !can(id))
   const clear = () => {
     anchor.current = null
     setSelected(new Set())
   }
+  const selectAll = (ids: number[]) => setSelected(new Set([...kept(), ...ids.filter(can)]))
   const between = (a: number, b: number) => {
     const [from, to] = [rows.findIndex((f) => f.id === a), rows.findIndex((f) => f.id === b)]
     return from < 0 || to < 0 ? [b] : rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((f) => f.id)
@@ -78,12 +84,12 @@ export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[];
     const next = rows[Math.min(rows.length - 1, Math.max(0, at + step))]
     if (extend) {
       anchor.current ??= focused?.id ?? next.id
-      setSelected(new Set(between(anchor.current, next.id).filter(can)))
+      setSelected(new Set([...kept(), ...between(anchor.current, next.id).filter(can)]))
     }
     setFocusId(next.id)
     list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
   }
-  return { rows, selected, setSelected, selectedIds, isSelected, focused, setFocusId, select, clear, between, move, can, list, anchor, ranged }
+  return { all, rows, selected, setSelected, selectAll, selectedIds, isSelected, focused, setFocusId, select, clear, between, move, can, list, anchor, ranged }
 }
 const yes = () => true
 
@@ -109,6 +115,8 @@ export function FontTable<F extends { id: number }>(props: {
   cells: (font: F) => React.ReactNode
   /** Why the check box of a font that can't be selected is off. */
   whyNot?: (font: F) => string | undefined
+  /** With fonts selected in another tool that this one can't select: why, for the tooltip of "of N". */
+  whyOthers?: (n: number) => string
   /** What the table says with no font to show. */
   empty: React.ReactNode
   /** Enter on the font shown: the tool opens its panel. */
@@ -122,6 +130,8 @@ export function FontTable<F extends { id: number }>(props: {
   const widths = useColumnWidths(props.widthsKey, Object.fromEntries(columns.map((c) => [c.id, c.width])))
   const template = { gridTemplateColumns: gridColumns([40, ...columns.map((c) => (c.fill ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
 
+  // Fonts selected in another tool that this one can't select: they are counted, not acted on.
+  const others = t.all.filter((f) => t.selected.has(f.id) && !t.can(f.id)).length
   const selectable = rows.filter((f) => t.can(f.id))
   const allShown = selectable.length > 0 && selectable.every((f) => t.isSelected(f.id))
   const someShown = selectable.some((f) => t.isSelected(f.id))
@@ -144,8 +154,8 @@ export function FontTable<F extends { id: number }>(props: {
       t.move(e.key === "Home" ? -rows.length : rows.length, e.shiftKey)
     } else if (e.key.toLowerCase() === "a" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
       done()
-      t.setSelected(new Set(selectable.map((f) => f.id)))
-    } else if (e.key === "Escape" && t.selected.size) {
+      t.selectAll(selectable.map((f) => f.id))
+    } else if (e.key === "Escape" && selectedIds.length) {
       done()
       t.clear()
     } else if (e.key === "Escape" && props.onEscape?.()) {
@@ -226,6 +236,11 @@ export function FontTable<F extends { id: number }>(props: {
             // The commands of the selection take the place of the column titles.
             <div className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
               <span className="font-semibold whitespace-nowrap">{selectedIds.length} selected</span>
+              {others > 0 && (
+                <span className="whitespace-nowrap text-muted-foreground" title={props.whyOthers?.(others) ?? `${others} more selected: not for this tool`}>
+                  of {selectedIds.length + others}
+                </span>
+              )}
               <Button variant="invisible" size="sm" className="mr-1 shrink-0 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={t.clear}>
                 <XIcon />
               </Button>

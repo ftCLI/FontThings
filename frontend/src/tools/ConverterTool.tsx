@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SearchIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -13,7 +13,7 @@ import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
-import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
+import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -61,10 +61,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   const [output, setOutputState] = useState<Output>(readOutput)
   const [save, setSave] = useSaveChoices()
   const [plan, setPlan] = useState<Record<string, ConvertPlan>>({})
-  const [filter, setFilter] = useState("")
-  // The quick filters of the Format menu, as in Fonts: the kinds of file checked (none = all), variable or static only.
-  const [kinds, setKinds] = useState<Set<string>>(new Set())
-  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  const view = useFontView()
   // The panel of the options opens and closes as Details in Fonts.
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.converter.panel-open") !== "0")
   const showPanel = (open: boolean) => {
@@ -145,15 +142,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   }, [toast])
 
   const convertible = useCallback((id: number) => plan[String(id)]?.status === "ok", [plan])
-  // A new plan (another target, output or folder): the fonts that can't be converted drop out of the selection.
-  useEffect(() => {
-    setSelected((sel) => {
-      const kept = [...sel].filter(convertible)
-      return kept.length === sel.size ? sel : new Set(kept)
-    })
-  }, [convertible])
   const fonts = useMemo(() => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
     const text = (f: FontFile, key: SortKey) => {
       if (key !== "becomes") return String(f[key])
       const p = plan[String(f.id)]
@@ -161,13 +150,14 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     }
     return rows
       .filter((f) => !onlyConvertible || convertible(f.id))
-      .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
-      .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
+      .filter(view.matches)
       .sort((a, b) => (sortBy.desc ? -1 : 1) * text(a, sortBy.id).localeCompare(text(b, sortBy.id), undefined, { numeric: true }) || a.file.localeCompare(b.file))
-  }, [rows, filter, onlyConvertible, kinds, axes, convertible, sortBy, plan])
+  }, [rows, view.matches, onlyConvertible, convertible, sortBy, plan])
 
-  const table = useFontTable({ all: rows, rows: fonts, selectable: convertible })
-  const { focused, selectedIds, setSelected } = table
+  const { groups, rows: ordered, fileOf } = useFontGroups(fonts)
+  // The selection is the one of the other tools: here only the fonts that can be converted to the target count.
+  const table = useFontTable({ all: rows, rows: ordered, selectable: convertible })
+  const { focused, selectedIds } = table
   // The fonts converted: the selected ones that can be, or with none selected all those shown that can be.
   // Only the fonts that can be converted to the target can be selected: the others, after a change of target, drop out.
   const chosen = (selectedIds.length ? selectedIds : fonts.map((f) => f.id)).filter(convertible)
@@ -218,11 +208,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           ))}
         </div>
         <div className="mx-2 h-5 w-px shrink-0 bg-border" />
-        <div className="relative w-72 min-w-28 shrink">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
-        </div>
-        <FormatMenu fonts={rows} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <FontFilters fonts={rows} group />
         <ToggleSwitch
           className="ml-2"
           checked={onlyConvertible}
@@ -274,10 +260,12 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
               <ArrowSwitchIcon /> {convertLabel}
             </Button>
           }
+          whyOthers={(n) => `${plural(n, "selected font")} can't be converted to ${target.title}`}
           whyNot={(f) => {
             const p = plan[String(f.id)]
             return p?.status === "n/a" ? `${p.reason}: it can't be converted to ${target.title}` : undefined
           }}
+          groups={groups?.map((g) => ({ ...g, note: plural(g.fonts.length, "font") }))}
           onOpen={() => showPanel(true)}
           empty={
             <>
@@ -286,9 +274,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                 <button
                   className="text-primary hover:underline"
                   onClick={() => {
-                    setFilter("")
-                    setKinds(new Set())
-                    setAxes(null)
+                    view.clearFilters()
                     setOnlyConvertible(false)
                     localStorage.setItem("fontthings.converter.only", "0")
                   }}
@@ -304,7 +290,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
             return (
               <>
                 <span className={cn("truncate px-3", !ok && "text-muted-foreground")} title={f.file}>
-                  {f.file}
+                  {fileOf(f)}
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5 px-3">
                   {!p ? null : p.status === "ok" ? (
