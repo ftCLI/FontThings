@@ -9,7 +9,8 @@ import { Radio } from "@/components/ui/radio"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
-import { NumberField } from "@/components/number-field"
+import { NumberField, limitsText } from "@/components/number-field"
+import { ChoiceField, FormField } from "@/components/form-field"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import {
@@ -710,15 +711,9 @@ function MetricsPanel(props: {
               {(["ascender", "descender", "line_gap"] as const).map((name) => {
                 const l = { kind: "int" as const, min: name === "line_gap" ? 0 : -32768, max: name === "descender" ? 0 : 32767, empty: "from the method" }
                 return (
-                  <label key={name} className="grid gap-1" title={`--${name.replace("_", "-")}`}>
-                    <span className="flex items-center gap-2 font-semibold">
-                      {name === "line_gap" ? "Line gap" : name[0].toUpperCase() + name.slice(1)}
-                      <span className="text-xs font-normal text-muted-foreground">
-                        empty, or {l.min} to {l.max}
-                      </span>
-                    </span>
+                  <FormField key={name} label={name === "line_gap" ? "Line gap" : name[0].toUpperCase() + name.slice(1)} limits={limitsText({ ...l, optional: true })} title={`--${name.replace("_", "-")}`}>
                     <NumberField limits={l} value={manualOf(name)} disabled={props.running} placeholder="From the method" className="w-40" aria-label={name} onChange={(v) => props.onManual(family.key, name, v)} />
-                  </label>
+                  </FormField>
                 )
               })}
             </div>
@@ -734,10 +729,7 @@ function MetricsPanel(props: {
           </div>
           <p className="mb-3 text-xs text-muted-foreground">{state.methods.find((m) => m.id === options.method)?.help}</p>
           <div className="grid gap-3">
-            <label className="grid gap-1" title="--min-line-height">
-              <span className={cn("flex items-center gap-2 font-semibold", !gf && "text-muted-foreground")}>
-                Minimum line height <span className="text-xs font-normal text-muted-foreground">0 to 3 · ↑ ↓ by 0.05</span>
-              </span>
+            <FormField label="Minimum line height" limits={limitsText({ min: 0, max: 3, increment: 0.05 })} disabled={!gf} title="--min-line-height">
               <NumberField
                 limits={{ kind: "float", min: 0, max: 3 }}
                 value={options.min_line_height}
@@ -751,14 +743,13 @@ function MetricsPanel(props: {
                   {gf ? (options.min_line_height ? `${percent(options.min_line_height)} of the em; 0 keeps the values measured` : "Off: the values measured") : "Only with Google Fonts"}
                 </span>
               </NumberField>
-            </label>
-            <label className="flex items-start gap-2.5" title="--single-family">
-              <Checkbox className="mt-0.5" checked={options.single_family} disabled={props.running} onCheckedChange={(v) => props.onOption("single_family", v === true)} />
-              <span className="min-w-0">
-                <span>All the fonts are one family</span>
-                <span className="block text-xs text-muted-foreground">By default the fonts are grouped by their typographic family name (name ID 16, or 1).</span>
-              </span>
-            </label>
+            </FormField>
+            <ChoiceField
+              control={<Checkbox className="mt-0.5" checked={options.single_family} disabled={props.running} onCheckedChange={(v) => props.onOption("single_family", v === true)} />}
+              label="All the fonts are one family"
+              help="By default the fonts are grouped by their typographic family name (name ID 16, or 1)."
+              title="--single-family"
+            />
           </div>
         </section>
 

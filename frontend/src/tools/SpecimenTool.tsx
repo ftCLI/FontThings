@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { AlertIcon, BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SyncIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ChoiceField, FormField } from "@/components/form-field"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
@@ -257,15 +258,12 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
             <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sections</h3>
             <div className="grid gap-2">
               {state.sections.map((id) => (
-                <label key={id} className="flex items-start gap-2.5">
-                  <Checkbox className="mt-0.5" checked={sections.includes(id)} onCheckedChange={(v) => toggle(id, v === true)} />
-                  <span className="min-w-0">
-                    {SECTIONS[id]?.title ?? id}
-                    <span className="block text-xs text-muted-foreground">
-                      {id === "languages" && !state.languages ? "Needs Hyperglot: install foundrytools-cli[specimen]" : SECTIONS[id]?.hint}
-                    </span>
-                  </span>
-                </label>
+                <ChoiceField
+                  key={id}
+                  control={<Checkbox className="mt-0.5" checked={sections.includes(id)} onCheckedChange={(v) => toggle(id, v === true)} />}
+                  label={SECTIONS[id]?.title ?? id}
+                  help={id === "languages" && !state.languages ? "Needs Hyperglot: install foundrytools-cli[specimen]" : SECTIONS[id]?.hint}
+                />
               ))}
             </div>
             <p className="mt-2 text-xs text-muted-foreground">For the web page: the PDF has all its sections.</p>
@@ -398,42 +396,15 @@ function ExportDialog(props: {
         <DialogBody className="grid gap-3">
           <div className="grid gap-2">
             <span className="font-semibold">What to save</span>
-            <label className="flex items-start gap-2.5">
-              <Checkbox className="mt-0.5" checked={web} disabled={running} onCheckedChange={(v) => setWeb(v === true)} />
-              <span>
-                Web page
-                <span className="block text-xs text-muted-foreground">index.html and the fonts in WOFF2, ready for any web host.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5" title={state.pdf ? undefined : "Needs Typst: install foundrytools-cli[specimen]"}>
-              <Checkbox className="mt-0.5" checked={pdf && state.pdf} disabled={running || !state.pdf} onCheckedChange={(v) => setPdf(v === true)} />
-              <span className={cn(!state.pdf && "text-muted-foreground")}>
-                PDF
-                <span className="block text-xs text-muted-foreground">
-                  {state.pdf ? "A technical document: glyph map, features, character sets, tables, vertical metrics." : "Needs Typst: install foundrytools-cli[specimen]"}
-                </span>
-              </span>
-            </label>
+            <ChoiceField control={<Checkbox className="mt-0.5" checked={web} disabled={running} onCheckedChange={(v) => setWeb(v === true)} />} label="Web page" help="index.html and the fonts in WOFF2, ready for any web host." />
+            <ChoiceField control={<Checkbox className="mt-0.5" checked={pdf && state.pdf} disabled={running || !state.pdf} onCheckedChange={(v) => setPdf(v === true)} />} label="PDF" help={state.pdf ? "A technical document: glyph map, features, character sets, tables, vertical metrics." : "Needs Typst: install foundrytools-cli[specimen]"} disabled={!state.pdf} title={state.pdf ? undefined : "Needs Typst: install foundrytools-cli[specimen]"} />
           </div>
           <div className="grid gap-2 border-t pt-3">
             <span className="font-semibold">Specimens</span>
-            <label className="flex items-start gap-2.5" title="ftcli utils build-specimen">
-              <Radio className="mt-0.5" name="specimen-groups" checked={!perFont} disabled={running} onChange={() => setPerFont(false)} />
-              <span>
-                One for the family
-                <span className="block text-xs text-muted-foreground">Every style in one page and one PDF; the glyphs, features and tables of the PDF are those of the regular style.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5" title="ftcli utils build-specimen --per-font">
-              <Radio className="mt-0.5" name="specimen-groups" checked={perFont} disabled={running} onChange={() => setPerFont(true)} />
-              <span>
-                One per font
-                <span className="block text-xs text-muted-foreground">A page and a PDF for each font chosen, in a folder named after its file.</span>
-              </span>
-            </label>
+            <ChoiceField control={<Radio className="mt-0.5" name="specimen-groups" checked={!perFont} disabled={running} onChange={() => setPerFont(false)} />} label="One for the family" help="Every style in one page and one PDF; the glyphs, features and tables of the PDF are those of the regular style." title="ftcli utils build-specimen" />
+            <ChoiceField control={<Radio className="mt-0.5" name="specimen-groups" checked={perFont} disabled={running} onChange={() => setPerFont(true)} />} label="One per font" help="A page and a PDF for each font chosen, in a folder named after its file." title="ftcli utils build-specimen --per-font" />
           </div>
-          <label className="grid gap-1 border-t pt-3">
-            <span className="font-semibold">Folder</span>
+          <FormField label="Folder" className="border-t pt-3">
             <div className="flex gap-2">
               <Input className="font-mono text-xs" value={folder} disabled={running} onChange={(e) => setFolder(e.target.value)} aria-label="Folder" />
               <Button
@@ -446,42 +417,19 @@ function ExportDialog(props: {
                 Browse…
               </Button>
             </div>
-          </label>
+          </FormField>
           <div className={cn("grid gap-2 border-t pt-3", !web && "opacity-60")}>
             <span className="font-semibold">Fonts of the web page</span>
-            <label className="flex items-start gap-2.5">
-              <Radio className="mt-0.5" name="specimen-fonts" checked={!subset} disabled={running || !web} onChange={() => setSubset(false)} />
-              <span>
-                Whole fonts
-                <span className="block text-xs text-muted-foreground">Every glyph shows, and anyone can save the WOFF2 from the page.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5">
-              <Radio className="mt-0.5" name="specimen-fonts" checked={subset} disabled={running || !web} onChange={() => setSubset(true)} />
-              <span>
-                Only what the page shows
-                <span className="block text-xs text-muted-foreground">Subset to the characters of the page and the glyphs their features reach; typed text outside them falls back.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5" title="ftcli converter ft2wf --obfuscate-names">
-              <Checkbox className="mt-0.5" checked={obfuscate} disabled={running || !web} onCheckedChange={(v) => setObfuscate(v === true)} />
-              <span>
-                Hide the names
-                <span className="block text-xs text-muted-foreground">As ft2wf --obfuscate-names: a font saved from the page can't be installed with its name.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5" title="ftcli utils build-specimen --no-glyph-view, when off">
-              <Checkbox className="mt-0.5" checked={glyphView} disabled={running || !web} onCheckedChange={(v) => setGlyphView(v === true)} />
-              <span>
-                Glyph view
-                <span className="block text-xs text-muted-foreground">The outlines of every glyph: points, components, anchors. Without it the page is about four times lighter.</span>
-              </span>
-            </label>
+            <ChoiceField control={<Radio className="mt-0.5" name="specimen-fonts" checked={!subset} disabled={running || !web} onChange={() => setSubset(false)} />} label="Whole fonts" help="Every glyph shows, and anyone can save the WOFF2 from the page." />
+            <ChoiceField control={<Radio className="mt-0.5" name="specimen-fonts" checked={subset} disabled={running || !web} onChange={() => setSubset(true)} />} label="Only what the page shows" help="Subset to the characters of the page and the glyphs their features reach; typed text outside them falls back." />
+            <ChoiceField control={<Checkbox className="mt-0.5" checked={obfuscate} disabled={running || !web} onCheckedChange={(v) => setObfuscate(v === true)} />} label="Hide the names" help="As ft2wf --obfuscate-names: a font saved from the page can't be installed with its name." title="ftcli converter ft2wf --obfuscate-names" />
+            <ChoiceField control={<Checkbox className="mt-0.5" checked={glyphView} disabled={running || !web} onCheckedChange={(v) => setGlyphView(v === true)} />} label="Glyph view" help="The outlines of every glyph: points, components, anchors. Without it the page is about four times lighter." title="ftcli utils build-specimen --no-glyph-view, when off" />
           </div>
-          <label className="flex items-center gap-2.5 border-t pt-3">
-            <Checkbox checked={zip} disabled={running} onCheckedChange={(v) => setZip(v === true)} />
-            {perFont ? "Also save each one as a ZIP" : "Also save it as a ZIP"}
-          </label>
+          <ChoiceField
+            className="border-t pt-3"
+            control={<Checkbox className="mt-0.5" checked={zip} disabled={running} onCheckedChange={(v) => setZip(v === true)} />}
+            label={perFont ? "Also save each one as a ZIP" : "Also save it as a ZIP"}
+          />
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
