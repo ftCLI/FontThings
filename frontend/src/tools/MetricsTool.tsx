@@ -5,17 +5,15 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 import { Input } from "@/components/ui/input"
-import { Radio } from "@/components/ui/radio"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
-import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
+import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import {
   api,
-  isBrowserMode,
   type FontFile,
   type Folder,
   type MetricsFamily,
@@ -794,14 +792,6 @@ function WriteDialog(props: {
       .then((w) => setWaiting(w.filter((f) => files.has(f))))
       .catch(() => setWaiting([]))
   }, [open, folder, fontIds])
-  const browse = async () => {
-    try {
-      const picked = await api.pickOutputFolder()
-      if (picked) setOutputDir(picked)
-    } catch (e) {
-      props.onError(message(e))
-    }
-  }
   return (
     <Dialog open={open} onOpenChange={props.onOpenChange}>
       <DialogContent className="sm:max-w-xl">
@@ -818,22 +808,7 @@ function WriteDialog(props: {
               </span>
             </DialogMessage>
           )}
-          <label className="flex items-center gap-2.5">
-            <Radio name="metrics-target" checked={!copies} onChange={() => setCopies(false)} />
-            Overwrite the fonts
-          </label>
-          <label className="flex items-center gap-2.5">
-            <Radio name="metrics-target" checked={copies} onChange={() => setCopies(true)} />
-            Save copies in a folder (the subfolders are kept)
-          </label>
-          <div className="ml-6.5 flex gap-2">
-            <Input className="font-mono text-xs" value={outputDir} disabled={!copies} onChange={(e) => setOutputDir(e.target.value)} />
-            {!isBrowserMode() && (
-              <Button disabled={!copies} onClick={browse}>
-                Browse…
-              </Button>
-            )}
-          </div>
+          <OutputTarget copies={copies} onCopies={setCopies} folder={outputDir} onFolder={setOutputDir} onError={props.onError} copiesNote="the subfolders are kept" />
           <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
         </DialogBody>
         <DialogFooter>

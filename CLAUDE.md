@@ -83,12 +83,15 @@ hand. Each proposal lists the components it reuses.
   `ChoiceField` = a Checkbox or a Radio with its label and help.
 - `NumberField` (`number-field.tsx`): every typed number, with
   `limitsText` for the limits of its FormField, `steps` (usual values,
-  warned when off them) or `increment` for the arrow keys.
+  warned when off them) or `increment` for the arrow keys. In a dialog,
+  `onEnter` runs the command and `onProblem` keeps it from running while
+  the text typed is wrong.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog (Fix, Outlines and glyphs), from its json (`_param_json`).
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
-  `SaveChoicesFields` (`save-options.tsx`): how fonts are saved.
+  `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
+  write dialog saves the fonts (over them or copies in a folder) and how.
 - `components/ui`: the Primer twins listed above.
 
 ## The Fonts tool

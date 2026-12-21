@@ -18,7 +18,14 @@ HAND_MADE = {
     r'<label[^>]*className="[^"]*\bgrid gap-1\b': "a label over its field: use FormField",
     r'className="[^"]*\bflex items-start gap-2\.5\b': "a box and its help: use ChoiceField",
     r"text-xs font-normal text-muted-foreground": "limits next to a label: FormField's limits",
+    r'<label className="flex[^"]*items-center[^"]*">\s*<(?:Radio|Checkbox)\b': (
+        "a box and its label: use ChoiceField"
+    ),
+    r"\binputMode=": "a number typed in an Input: use NumberField",
+    r"Overwrite the fonts": "where to write: use OutputTarget",
 }
+#: The table's cells type their values in EditBox (Cell.tsx), the other way of typing a number.
+ALLOWED = {("info/Cell.tsx", r"\binputMode=")}
 
 
 def _files() -> list[Path]:
@@ -31,6 +38,7 @@ def test_fields_use_the_shared_components(path: Path) -> None:
     found = [
         f"line {text.count(chr(10), 0, m.start()) + 1}: {why}"
         for pattern, why in HAND_MADE.items()
+        if (path.relative_to(TOOLS).as_posix(), pattern) not in ALLOWED
         for m in re.finditer(pattern, text)
     ]
     if "<NumberField" in text and "FormField" not in text:

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { AlertIcon } from "@primer/octicons-react"
 import { Input } from "@/components/ui/input"
 import { typedProblem, type Limits } from "@/lib/typed"
@@ -19,11 +19,16 @@ export function NumberField(props: {
   steps?: number[]
   increment?: number | null
   placeholder?: string
+  autoFocus?: boolean
   className?: string
   "aria-label"?: string
   /** Under the field when nothing is wrong (a usual value, what it is in the font). */
   children?: React.ReactNode
   onChange: (value: number | null) => void
+  /** Enter with a right value: it is sent first, then given here (a dialog runs its command). */
+  onEnter?: (value: number | null) => void
+  /** The text typed can't be sent (a dialog can't run until it is right or Esc takes it back). */
+  onProblem?: (problem: boolean) => void
 }) {
   const { limits: l } = props
   const float = l.kind === "float"
@@ -40,17 +45,32 @@ export function NumberField(props: {
   const unchanged = t === show(props.value)
   const problem = unchanged ? null : typedProblem(l, t)
   const wrong = problem && (problem.sure || tried) ? problem.reason : null
+  // Told only when it changes: the callback of a dialog is a new function at every render.
+  const onProblem = useRef(props.onProblem)
+  onProblem.current = props.onProblem
+  const blocked = problem !== null
+  useEffect(() => {
+    onProblem.current?.(blocked)
+  }, [blocked])
   const send = (n: number | null) => {
     setTried(false)
     setText(show(n))
     if (n !== props.value) props.onChange(n)
+    return n
   }
-  const commit = () => {
-    if (unchanged) return setText(show(props.value))
-    if (problem) return setTried(true)
+  /** The value sent, or undefined when the text can't be one. */
+  const commit = (): number | null | undefined => {
+    if (unchanged) {
+      setText(show(props.value))
+      return props.value
+    }
+    if (problem) {
+      setTried(true)
+      return undefined
+    }
     if (t === "") return send(null)
     const n = Number(t.replace(",", "."))
-    send(float ? Math.round(n * 100) / 100 : n)
+    return send(float ? Math.round(n * 100) / 100 : n)
   }
   const step = (up: boolean) => {
     const now = Number(t.replace(",", "."))
@@ -72,12 +92,13 @@ export function NumberField(props: {
         className={cn("text-right tabular-nums", wrong && "border-danger-border", props.className)}
         value={text}
         placeholder={props.placeholder}
+        autoFocus={props.autoFocus}
         disabled={props.disabled}
         aria-label={props["aria-label"]}
         aria-invalid={wrong ? true : undefined}
         aria-describedby={wrong ? note : undefined}
         onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
+        onBlur={() => void commit()}
         onKeyDown={(e) => {
           if ((e.key === "ArrowUp" || e.key === "ArrowDown") && (props.steps?.length || props.increment)) {
             e.preventDefault()
@@ -85,7 +106,8 @@ export function NumberField(props: {
           }
           if (e.key === "Enter") {
             e.preventDefault()
-            commit()
+            const value = commit()
+            if (value !== undefined) props.onEnter?.(value)
           }
           if (e.key === "Escape" && !unchanged) {
             // Only the field: a dialog stays open.

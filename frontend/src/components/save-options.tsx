@@ -1,5 +1,10 @@
-import { useState } from "react"
+import { useId, useState } from "react"
+import { ChoiceField } from "@/components/form-field"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { Radio } from "@/components/ui/radio"
+import { api, isBrowserMode } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 /** How the write dialogs save the fonts; one choice for all the tools, remembered. */
@@ -40,15 +45,63 @@ export function useSaveChoices(): [SaveChoices, (patch: Partial<SaveChoices>) =>
 export function SaveChoicesFields(props: { value: SaveChoices; onChange: (patch: Partial<SaveChoices>) => void; className?: string; disabled?: boolean }) {
   return (
     <div className={cn("grid gap-3", props.className)}>
-      <label className={cn("flex items-center gap-2.5", props.disabled && "text-muted-foreground")}>
-        <Checkbox checked={props.value.reorderTables} disabled={props.disabled} onCheckedChange={(v) => props.onChange({ reorderTables: v === true })} />
-        Order the tables as the OpenType specification recommends
-      </label>
-      <label className={cn("flex items-center gap-2.5", props.disabled && "text-muted-foreground")}>
-        <Checkbox checked={props.value.stamp} disabled={props.disabled} onCheckedChange={(v) => props.onChange({ stamp: v === true })} />
-        Update the modified date of the fonts written
-        <span className="text-muted-foreground">head.modified</span>
-      </label>
+      <ChoiceField
+        control={<Checkbox className="mt-0.5" checked={props.value.reorderTables} disabled={props.disabled} onCheckedChange={(v) => props.onChange({ reorderTables: v === true })} />}
+        label="Order the tables as the OpenType specification recommends"
+        disabled={props.disabled}
+      />
+      <ChoiceField
+        control={<Checkbox className="mt-0.5" checked={props.value.stamp} disabled={props.disabled} onCheckedChange={(v) => props.onChange({ stamp: v === true })} />}
+        label={
+          <>
+            Update the modified date of the fonts written <span className="text-muted-foreground">head.modified</span>
+          </>
+        }
+        disabled={props.disabled}
+      />
+    </div>
+  )
+}
+
+/**
+ * Where a write dialog saves the fonts: over them, or copies in a folder (typed or chosen with
+ * Browse…, which the browser can't open). The same two radios in every write dialog.
+ */
+export function OutputTarget(props: {
+  copies: boolean
+  onCopies: (copies: boolean) => void
+  folder: string
+  onFolder: (folder: string) => void
+  onError: (message: string) => void
+  /** What the copies keep, after "Save copies in a folder". */
+  copiesNote?: string
+  disabled?: boolean
+}) {
+  const name = useId()
+  const browse = async () => {
+    try {
+      const picked = await api.pickOutputFolder()
+      if (picked) props.onFolder(picked)
+    } catch (e) {
+      props.onError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <div className="grid gap-3" role="radiogroup" aria-label="Where to save">
+      <ChoiceField control={<Radio className="mt-0.5" name={name} checked={!props.copies} disabled={props.disabled} onChange={() => props.onCopies(false)} />} label="Overwrite the fonts" disabled={props.disabled} />
+      <ChoiceField
+        control={<Radio className="mt-0.5" name={name} checked={props.copies} disabled={props.disabled} onChange={() => props.onCopies(true)} />}
+        label={`Save copies in a folder${props.copiesNote ? ` (${props.copiesNote})` : ""}`}
+        disabled={props.disabled}
+      />
+      <div className="ml-6.5 flex gap-2">
+        <Input className="font-mono text-xs" value={props.folder} disabled={!props.copies || props.disabled} aria-label="Folder of the copies" onChange={(e) => props.onFolder(e.target.value)} />
+        {!isBrowserMode() && (
+          <Button disabled={!props.copies || props.disabled} onClick={() => void browse()}>
+            Browse…
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
