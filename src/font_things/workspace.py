@@ -180,6 +180,15 @@ def read_collection_file(path: Path, folder: Path) -> CollectionFile:
         collection.close()
 
 
+def in_specimen(path: Path, root: Path) -> bool:
+    """
+    Whether a file is a web font of a specimen in a subfolder (``<family>/fonts/`` next to its
+    ``index.html``, as Specimen and ``ftcli utils build-specimen`` save them): not a font to edit.
+    """
+    fonts = path.parent
+    return fonts != root and fonts.name == "fonts" and (fonts.parent / "index.html").is_file()
+
+
 def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
     """Find the fonts of a folder, and of its subfolders with ``recursive``. Nothing is written."""
     root = Path(folder).expanduser().resolve()
@@ -187,6 +196,8 @@ def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
         raise NotADirectoryError(f"Not a folder: {folder}")
     workspace = Workspace(root, recursive)
     for path in sorted(iter_files((root,), recursive), key=lambda p: p.as_posix().lower()):
+        if in_specimen(path, root):
+            continue
         if path.suffix.lower() in COLLECTION_SUFFIXES:
             try:
                 workspace.collections.append(read_collection_file(path, root))

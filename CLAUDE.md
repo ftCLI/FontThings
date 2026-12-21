@@ -201,6 +201,37 @@ fonts).
   read again (with its subfolders when fonts went into them) and the
   project of Naming (`fonts_data.json`) follows the new paths.
 
+## The Specimen tool
+
+`ftcli utils build-specimen` on a family of the open folder, from
+`lib.specimen` of foundrytools-cli (`specimen.py`, the `specimen_*`
+methods of `api.py`); it needs the `specimen` extra (Hyperglot for the
+languages, Typst for the PDF), which FontThings depends on.
+
+- The preview is the page Export saves: built only when asked ("Build the
+  preview": it can take a while, and Export doesn't need it), once per family
+  (again, when asked, after its files change; `build` of `specimen_preview`)
+  in a temporary folder served on 127.0.0.1
+  (`PreviewServer`). The fonts, the sample text, the sections and the
+  theme of the panel change it through its address (`?fonts=&sample=
+  &sections=&theme=`), without building it again.
+- It shows the font files: edits waiting in Fonts are not in it.
+- Export saves the web page, the PDF or both in
+  `<folder>/<family>/` (by default `specimen` in the open folder, as the
+  CLI; `ftCLI_files` is the assistant's), and a ZIP when asked. "One per
+  font" (`per_font`, as `--per-font`) saves one specimen per font chosen, in
+  `<folder>/<file name>/`. The sections chosen go in
+  the settings of the page (`with_sections`); the PDF has all of them.
+- Export leaves `specimen.json` in the folder of each specimen (`write_record`:
+  hashes of the paths of its fonts, a stamp of their sizes and dates, the
+  options; no file name, and not in the ZIP). When the fonts changed since,
+  a bar over the preview says the exported specimen is older than its fonts:
+  Update makes it again with those options, Update all every one of the
+  folder (`specimen_exported`, `specimen_update`). The folder looked at is
+  the one of the last Export (`fontthings.specimen.folder:<path>`).
+- The scan of the folder skips the web fonts of a specimen in a
+  subfolder (`<family>/fonts/` next to its `index.html`: `in_specimen`).
+
 ## Rules every tool follows
 
 What one tool does, the others do the same way: Fonts and Naming follow

@@ -26,19 +26,26 @@ if not (HERE.parent / "src" / "font_things" / "web" / "index.html").is_file():
     sys.exit("The interface is not built: run `npm ci && npm run build` in frontend/.")
 
 # Modules that foundrytools-cli and fontTools can import but the app never needs. fontTools falls
-# back to the standard library for lxml (XML) and unicodedata2 (Unicode data); brotli and zopfli
-# are only for WOFF/WOFF2, pyclipper only for booleanOperations (UFO overlap removal).
-EXCLUDES = ["lxml", "brotli", "_brotli", "zopfli", "pyclipper", "unicodedata2", "tkinter"]
+# back to the standard library for lxml (XML) and unicodedata2 (Unicode data); zopfli is only an
+# option of WOFF, pyclipper only for booleanOperations (UFO overlap removal). brotli stays: the
+# Converter (Web) and the Specimen write WOFF2.
+EXCLUDES = ["lxml", "zopfli", "pyclipper", "unicodedata2", "tkinter"]
 
 datas = [
     # names_to_unicodes.json and the other glyph-name data: read when the lib is imported.
     *collect_data_files("foundrytools_cli"),
     # The built interface (web/).
     *collect_data_files("font_things"),
+    # The languages of the Specimen: Hyperglot reads its data (YAML) from its package, and loads
+    # its checks from their .py files there.
+    *collect_data_files("hyperglot"),
+    *collect_data_files("hyperglot", include_py_files=True, subdir="checks"),
 ]
 
 # The operations catalog (Fix tool) imports its modules by name, so the analysis can't see them.
 hiddenimports = collect_submodules("foundrytools_cli.lib.operations")
+# Hyperglot loads its checks by name.
+hiddenimports += collect_submodules("hyperglot")
 
 a = Analysis(
     [str(HERE / ("smoke.py" if SMOKE else "launch.py"))],

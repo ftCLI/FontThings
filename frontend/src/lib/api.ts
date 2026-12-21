@@ -320,6 +320,33 @@ export type FilesOptions = { rename: boolean; source: number; folders: boolean; 
 export type FilesMove = { to: string; status: "move" | "same" | "exists"; reason?: string; note?: string }
 export type FilesDates = { modified_now: string; created_now: string | null; modified: string; created: string; status: "move" | "same" }
 export type FilesReport = { mode: "names" | "dates"; changed: number; total: number; failed: number; what: string }
+export type SpecimenState = {
+  families: { name: string; fonts: number[] }[]
+  sections: string[]
+  /** Where Export saves by default: specimen in the open folder, as the CLI. */
+  folder: string
+  /** Typst and Hyperglot are there: the PDF and the languages. */
+  pdf: boolean
+  languages: boolean
+  exporting: boolean
+}
+
+/** A specimen Export left in a folder; outdated when its fonts changed since. */
+export type SpecimenExported = { name: string; family: string; per_font: boolean; fonts: number[]; outdated: boolean }
+export type SpecimenExportOptions = {
+  web: boolean
+  pdf: boolean
+  sections: string[]
+  sample_text: string
+  theme: "light" | "dark"
+  glyph_view: boolean
+  subset: boolean
+  obfuscate_names: boolean
+  /** One specimen per font, named after its file (ftcli --per-font). */
+  per_font?: boolean
+  zip: boolean
+}
+
 export type FilesState = {
   options: FilesOptions
   sources: { id: number; title: string; help: string }[]
@@ -415,6 +442,16 @@ export const api = {
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
+  specimenState: () => call<SpecimenState>("specimen_state"),
+  /** The address of the preview of a family: built when `build` (and again when its fonts change); without it only one built before and still current, else null. */
+  specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
+  specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
+  specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
+    call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),
+  /** The specimens exported in a folder from the fonts of the open one. */
+  specimenExported: (folder: string) => call<{ folder: string; specimens: SpecimenExported[] }>("specimen_exported", folder),
+  /** Make again the specimens whose fonts changed (all, or those named), as they were exported. */
+  specimenUpdate: (folder: string, names?: string[]) => call<{ updated: string[]; saved: string[]; outcome: string }>("specimen_update", folder, names ?? null),
   filesState: () => call<FilesState>("files_state"),
   filesSetOption: (name: string, value: unknown) => call<FilesState>("files_set_option", name, value),
   filesReset: () => call<FilesState>("files_reset"),
