@@ -346,10 +346,11 @@ class Api:
             self._fix_stale = self._fix_results is not None
             return self._fix_state()
 
-    def fix_check(self) -> Json:
+    def fix_check(self, font_ids: list[int] | None = None) -> Json:
         """
-        Check the fonts with every fix, in a thread (see :meth:`fix_state`): only the fonts that
-        another tool wrote after the last check, when there are some and the parameters did not
+        Check the fonts with every fix, in a thread (see :meth:`fix_state`): ``font_ids`` (the
+        fonts selected) when given; else only the fonts not checked (written by another tool
+        after the last check, or left out of it), when there are some and the parameters did not
         change; otherwise every font of the folder. The page starts it: nothing checks the fonts
         by itself, but the fonts that a fix saves over the originals.
         """
@@ -360,7 +361,11 @@ class Api:
             unchecked = (
                 self._fix_unchecked and self._fix_results is not None and not self._fix_stale
             )
-            self._start_check(sorted(self._fix_unchecked) if unchecked else None)
+            if font_ids is not None:
+                n = len(self._require().fonts)
+                self._start_check(sorted({i for i in font_ids if 0 <= i < n}), only=True)
+            else:
+                self._start_check(sorted(self._fix_unchecked) if unchecked else None)
             return self._fix_state()
 
     def fix_apply(
@@ -431,18 +436,24 @@ class Api:
     def pick_output_folder(self) -> str | None:
         return self._folder_dialog() if self._folder_dialog is not None else None
 
-    def _start_check(self, font_ids: list[int] | None = None) -> None:
+    def _start_check(self, font_ids: list[int] | None = None, only: bool = False) -> None:
         """
         Check every font, or only ``font_ids`` when the last check is still valid for the others
-        (same parameters): their results are kept.
+        (same parameters): their results are kept. With ``only`` (the fonts selected), only
+        ``font_ids`` are checked anyway: when the last check no longer holds, the others count as
+        not checked.
         """
         ws = self._require()
         if self._fix_job is not None and self._fix_job.kind == "check":
             self._fix_job.cancel()
         params = self._fix_params
-        partial = font_ids is not None and self._fix_results is not None and not self._fix_stale
-        kept = dict(self._fix_results or {}) if partial else {}
-        ids = font_ids if partial and font_ids is not None else range(len(ws.fonts))
+        valid = self._fix_results is not None and not self._fix_stale
+        ids = font_ids if font_ids is not None and (valid or only) else range(len(ws.fonts))
+        kept = (
+            {k: v for k, v in (self._fix_results or {}).items() if k not in set(ids)}
+            if valid
+            else {}
+        )
         fonts = [(i, ws.fonts[i]) for i in ids]
 
         def work(item: tuple[int, FontFile]) -> Json:
@@ -454,10 +465,7 @@ class Api:
                     return
                 self._fix_results = kept | {r["id"]: r["report"] for r in job.results}
                 self._fix_stale = False
-                if partial:
-                    self._fix_unchecked -= {r["id"] for r in job.results}
-                else:
-                    self._fix_unchecked = set()
+                self._fix_unchecked = set(range(len(ws.fonts))) - set(self._fix_results)
 
         self._fix_job = Job("check", fonts, work, done, name=_file_of).start()
 

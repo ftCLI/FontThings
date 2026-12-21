@@ -155,7 +155,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
   const shown = useMemo(() => {
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
     return folder.fonts
-      .filter((f) => !onlyToFix || !state?.results || neededBy(f.id).length > 0)
+      .filter((f) => !onlyToFix || !state?.results?.[String(f.id)] || neededBy(f.id).length > 0)
       .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
       .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
       .sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }))
@@ -248,15 +248,15 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
   const someShown = rows.some((f) => selectedIds.includes(f.id))
   const applyLabel = `Apply ${plural(chosen.size, "fix", "fixes")} to ${plural(target.length, "font")}`
   const checkButton = running ? null : !state.results ? (
-    <Button variant="primary" disabled={!folder.fonts.length} onClick={() => call(api.fixCheck)}>
+    <Button variant="primary" disabled={!folder.fonts.length} onClick={() => call(() => api.fixCheck())}>
       <ChecklistIcon /> Check {plural(folder.fonts.length, "font")}
     </Button>
   ) : unchecked ? (
-    <Button variant="primary" onClick={() => call(api.fixCheck)}>
-      <SyncIcon /> Check {plural(unchecked, "changed font")}
+    <Button variant="primary" onClick={() => call(() => api.fixCheck())}>
+      <SyncIcon /> Check {plural(unchecked, "font")} not checked
     </Button>
   ) : (
-    <Button variant={state.stale ? "primary" : "default"} onClick={() => call(api.fixCheck)} title="Run every fix again on copies of the fonts in memory">
+    <Button variant={state.stale ? "primary" : "default"} onClick={() => call(() => api.fixCheck())} title="Run every fix again on copies of the fonts in memory">
       <SyncIcon /> <span className="max-[1199px]:hidden">Check again</span>
     </Button>
   )
@@ -314,7 +314,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
             ? "Not checked yet. The check runs every fix on copies of the fonts in memory: nothing is written until you apply."
             : state.stale
               ? "Some options changed after the last check: check again to see their effect."
-              : `${plural(unchecked, "font was", "fonts were")} written by another tool after the last check: check ${unchecked === 1 ? "it" : "them"} again.`}
+              : `${plural(unchecked, "font is", "fonts are")} not checked: left out of the last check, or written by another tool after it.`}
         </div>
       )}
 
@@ -335,6 +335,9 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
                   <span className="font-semibold whitespace-nowrap">{selectedIds.length} selected</span>
                   <Button variant="invisible" size="sm" className="mr-1 shrink-0 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
                     <XIcon />
+                  </Button>
+                  <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => call(() => api.fixCheck(selectedIds))} title="Run every fix on copies of the selected fonts in memory">
+                    <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
                   </Button>
                   <Button variant="invisible" className="shrink-0" disabled={running || !state.results || !chosen.size || !target.length} onClick={() => setApplyOpen(true)}>
                     <ToolsIcon /> {applyLabel}…
@@ -393,6 +396,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
             </div>
           )}
           {groups.map((g) => {
+            const notChecked = (fonts: FontFile[]) => (state.results ? fonts.filter((f) => !state.results?.[String(f.id)]).length : 0)
             const toFix = g.fonts.filter((f) => neededBy(f.id).length > 0).length
             return (
               <div key={g.key}>
@@ -402,7 +406,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
                   root={folder.path.split(/[\\/]/).pop() ?? ""}
                   name={g.key}
                   ids={g.fonts.map((f) => f.id)}
-                  note={state.results ? (toFix ? `${toFix} to fix` : "nothing to fix") : ""}
+                  note={[toFix ? `${toFix} to fix` : g.fonts.some((f) => state.results?.[String(f.id)]) ? "nothing to fix" : "", notChecked(g.fonts) ? `${notChecked(g.fonts)} not checked` : ""].filter(Boolean).join(" · ")}
                   selected={selected}
                   onSelect={select}
                 />}
@@ -412,7 +416,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
                     font={f}
                     name={groupBy === "folder" ? nameOf(f) : f.file}
                     template={template}
-                    checked={Boolean(state.results)}
+                    checked={Boolean(state.results?.[String(f.id)])}
                     needed={neededBy(f.id)}
                     chosen={chosen}
                     focusFix={fixFocused}
@@ -449,7 +453,8 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           <FixesPanel
             state={state}
             fixes={fixes}
-            fontCount={folder.fonts.length}
+            fontCount={Object.keys(state.results ?? {}).length}
+            total={folder.fonts.length}
             fontsNeeding={fontsNeeding}
             chosen={chosen}
             onChosen={setChosen}
@@ -618,6 +623,8 @@ function FixesPanel(props: {
   state: FixState
   fixes: Fix[]
   fontCount: number
+  /** The fonts of the folder: more than fontCount when some are not checked. */
+  total: number
   fontsNeeding: (fixId: string) => number[]
   chosen: Set<string>
   onChosen: (s: Set<string>) => void
@@ -699,6 +706,7 @@ function FixesPanel(props: {
                     state={state}
                     count={checked ? count(fix) : null}
                     fontCount={props.fontCount}
+                    total={props.total}
                     chosen={chosen.has(fix.id)}
                     open={props.focus?.id === fix.id}
                     running={props.running}
@@ -722,6 +730,8 @@ function FixItem(props: {
   state: FixState
   count: number | null
   fontCount: number
+  /** The fonts of the folder: more than fontCount when some are not checked. */
+  total: number
   chosen: boolean
   open: boolean
   running: boolean
@@ -754,7 +764,7 @@ function FixItem(props: {
           {errors > 0 && <Badge variant="danger">{plural(errors, "error")}</Badge>}
           {count === null ? null : count > 0 ? (
             <Badge variant="attention">
-              {count} of {props.fontCount}
+              {count} of {props.fontCount}{props.fontCount < props.total ? " checked" : ""}
             </Badge>
           ) : (
             errors === 0 && <CheckCircleIcon className="text-success" aria-label="Nothing to fix" />
