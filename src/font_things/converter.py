@@ -13,11 +13,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fontTools.misc.cliTools import makeOutputFileName
 from fontTools.ttLib import TTCollection
 from foundrytools_cli.lib import convert
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.css_builder import CSS_FILE_NAME, WebFontEntry, write_css_kits
+from foundrytools_cli.lib.utils.output_files import output_file as lib_output_file
 from pathvalidate import sanitize_filename
 
 from font_things import jobs
@@ -27,7 +27,8 @@ Json = dict[str, Any]
 Options = dict[str, Any]
 
 #: The extensions the lib takes away from a name before it adds a new one as a suffix.
-_EXTENSIONS = (".otf", ".ttf", ".woff2", ".woff")
+_OUTLINES_EXTENSIONS = (".otf", ".ttf")
+_WEB_EXTENSIONS = (".woff2", ".woff")
 
 
 @dataclass(frozen=True)
@@ -519,6 +520,29 @@ def output_folder(entry: FontFile | CollectionFile, output_dir: Path | None) -> 
     return output_dir / Path(entry.file).parent
 
 
+def _named_file(file: Path, folder: Path, extension: str, suffix: str, overwrite: bool) -> Path:
+    """
+    The file :meth:`foundrytools_cli.lib.core.font.Font.get_file_path` gives, without reading the
+    font: the extensions that earlier conversions put at the end of the name are removed (all of
+    them with a suffix, one of the outlines when the new extension is one too), a dot elsewhere is
+    part of the name, and a file saved in place keeps its name when only the case differs.
+    """
+    stem = file.stem
+    removable: tuple[str, ...] = ()
+    if suffix:
+        removable = _OUTLINES_EXTENSIONS + _WEB_EXTENSIONS
+    elif extension in _OUTLINES_EXTENSIONS:
+        removable = _OUTLINES_EXTENSIONS
+    while ext := next((e for e in removable if stem.lower().endswith(e)), None):
+        stem = stem[: -len(ext)]
+        if not suffix:
+            break
+    out = lib_output_file(stem, folder, extension, suffix=suffix, overwrite=overwrite)
+    if overwrite and out.parent == file.parent and out.name.lower() == file.name.lower():
+        return file
+    return out
+
+
 def output_file(entry: FontFile, target_id: str, output_dir: Path | None, overwrite: bool) -> Path:
     """
     The file a font becomes, without reading it: what
@@ -530,18 +554,8 @@ def output_file(entry: FontFile, target_id: str, output_dir: Path | None, overwr
     new = target(target_id).extension
     folder = output_folder(entry, output_dir)
     if entry.flavor:
-        extension, suffix = f".{entry.flavor}", new
-        name = entry.path.stem + extension
-        for ext in _EXTENSIONS:
-            name = name.replace(ext, "")
-    else:
-        extension, suffix = new, ""
-        name = entry.path.stem + new
-    return Path(
-        makeOutputFileName(
-            name, outputDir=str(folder), extension=extension, overWrite=overwrite, suffix=suffix
-        )
-    )
+        return _named_file(entry.path, folder, f".{entry.flavor}", new, overwrite)
+    return _named_file(entry.path, folder, new, "", overwrite)
 
 
 def _sfnt_extension(entry: FontFile) -> str:
@@ -560,24 +574,12 @@ def web_files(
     folder = output_folder(entry, output_dir)
     stem = entry.obfuscated if options.get("obfuscate_names") else entry.path.stem
     files = []
+    source = entry.path.with_name(stem + entry.path.suffix)
     for flavor in WEB_FORMATS:
-        if not options.get(flavor):
-            continue
-        extension = f".{flavor}"
-        name = stem + extension
-        for ext in _EXTENSIONS:
-            name = name.replace(ext, "")
-        files.append(
-            Path(
-                makeOutputFileName(
-                    name,
-                    outputDir=str(folder),
-                    extension=extension,
-                    overWrite=overwrite,
-                    suffix=_sfnt_extension(entry),
-                )
+        if options.get(flavor):
+            files.append(
+                _named_file(source, folder, f".{flavor}", _sfnt_extension(entry), overwrite)
             )
-        )
     return files
 
 
@@ -587,18 +589,8 @@ def desktop_file(entry: FontFile, output_dir: Path | None, overwrite: bool) -> P
     the extension of the outlines that a conversion to web put before it (``font.ttf.woff2`` →
     ``font.ttf``, not ``font.ttf.ttf`` as ``ftcli converter wf2ft`` gives).
     """
-    name = entry.path.name
-    for ext in (f".{entry.flavor}", ".ttf", ".otf"):
-        name = name.removesuffix(ext)
-    extension = _sfnt_extension(entry)
-    return Path(
-        makeOutputFileName(
-            name + extension,
-            outputDir=str(output_folder(entry, output_dir)),
-            extension=extension,
-            overWrite=overwrite,
-        )
-    )
+    folder = output_folder(entry, output_dir)
+    return _named_file(entry.path, folder, _sfnt_extension(entry), "", overwrite)
 
 
 def collection_files(entry: CollectionFile, output_dir: Path | None, overwrite: bool) -> list[Path]:
@@ -613,14 +605,10 @@ def collection_files(entry: CollectionFile, output_dir: Path | None, overwrite: 
     for ps_name, outlines in zip(entry.ps_names, entry.outlines, strict=True):
         stem = sanitize_filename(ps_name)
         extension = ".otf" if outlines == "PostScript" else ".ttf"
-        out = Path(
-            makeOutputFileName(
-                stem, outputDir=str(folder), overWrite=overwrite, extension=extension
-            )
-        )
+        out = lib_output_file(stem, folder, extension, overwrite=overwrite)
         if out in files:
             # The lib saves a font before it names the next, so the name of one before is taken:
-            # the first number free, as makeOutputFileName gives it.
+            # the first number free, as output_file gives it.
             number = 1
             while (out := folder / f"{stem}#{number}{extension}") in files or out.exists():
                 number += 1
