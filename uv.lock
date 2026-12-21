@@ -753,7 +753,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "foundrytools-cli", extras = ["specimen"], specifier = ">=3.8.3,<4" },
+    { name = "foundrytools-cli", extras = ["specimen"], specifier = ">=3.9.0,<4" },
     { name = "pywebview", specifier = ">=6.2,<7" },
 ]
 
@@ -892,7 +892,7 @@ woff = [
 
 [[package]]
 name = "foundrytools-cli"
-version = "3.8.3"
+version = "3.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "afdko" },
@@ -909,9 +909,9 @@ dependencies = [
     { name = "ufolib2" },
     { name = "win32-setctime", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/36/30/80af1e5e2fec7c429edbc3f036bb15869f164f9dc5b251d9bbf2c0d8453b/foundrytools_cli-3.8.3.tar.gz", hash = "sha256:1e5f8fbe875db426a149212b46e5b1bfa7312ce7f537a8983562ce4684c56a2e", size = 732994, upload-time = "2026-12-21T15:53:06.693Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f7/0a/6a8402c4fbfc6706fcaa028e4d7a049cd60625e80e002c74425cf70aaed2/foundrytools_cli-3.9.0.tar.gz", hash = "sha256:6b199ca1925d6d0a07db2560c1d76f499aedc33e308ab0534459224ddcbc8324", size = 736790, upload-time = "2026-12-21T20:49:32.881Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6b/57/59dcef094195dd561be0be56b96fec8c7711c5ca69151eb233e57ea663fa/foundrytools_cli-3.8.3-py3-none-any.whl", hash = "sha256:5e6c8bf482d61b5bc5254b174bc427801badc5124540d16fb01a8a3aef5c30f0", size = 786537, upload-time = "2026-12-21T15:53:05.435Z" },
+    { url = "https://files.pythonhosted.org/packages/72/b5/9738deec6f6ac42a9be92e327f933963ff1eb598dc681feae7d89bce6f81/foundrytools_cli-3.9.0-py3-none-any.whl", hash = "sha256:bb4e18666a6430cb240a2812213fadc3989207cf0d0c972eab9cc35df23ed011", size = 791953, upload-time = "2026-12-21T20:49:31.833Z" },
 ]
 
 [package.optional-dependencies]
