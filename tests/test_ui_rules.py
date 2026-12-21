@@ -16,7 +16,7 @@ SKIPPED = {"naming"}
 #: Hand-made copies of FormField and ChoiceField, and what to use instead.
 HAND_MADE = {
     r'<label[^>]*className="[^"]*\bgrid gap-1\b': "a label over its field: use FormField",
-    r'className="[^"]*\bflex items-start gap-2\.5\b': "a check box or a radio and its help: ChoiceField",
+    r'className="[^"]*\bflex items-start gap-2\.5\b': "a box and its help: use ChoiceField",
     r"text-xs font-normal text-muted-foreground": "limits next to a label: FormField's limits",
 }
 
