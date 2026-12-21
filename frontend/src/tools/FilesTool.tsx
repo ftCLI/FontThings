@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertIcon, ArrowRightIcon, FileMovedIcon, RedoIcon, SearchIcon, SidebarCollapseIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ChoiceField, FormField } from "@/components/form-field"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 import { Input } from "@/components/ui/input"
@@ -638,8 +639,7 @@ function FilesPanel(props: { state: FilesState; mode: Mode; font: FontFile | nul
               <ToggleSwitch className="w-full justify-between" checked={o.rename} disabled={props.busy} onCheckedChange={(v) => props.onOption("rename", v)}>
                 <span className="font-semibold">Rename the files</span>
               </ToggleSwitch>
-              <label className="mt-3 grid gap-1" title="font-renamer -s">
-                <span className={cn("font-semibold", !o.rename && "text-muted-foreground")}>Name from</span>
+              <FormField className="mt-3" label="Name from" disabled={!o.rename} title="font-renamer -s" help={`${source?.help}. A variable font is always named Family[axes].`}>
                 <Select value={String(o.source)} disabled={!o.rename || props.busy} onChange={(e) => props.onOption("source", Number(e.target.value))}>
                   {state.sources.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -647,8 +647,7 @@ function FilesPanel(props: { state: FilesState; mode: Mode; font: FontFile | nul
                     </option>
                   ))}
                 </Select>
-                <span className="text-xs text-muted-foreground">{source?.help}. A variable font is always named Family[axes].</span>
-              </label>
+              </FormField>
             </section>
             <section className="mt-5 border-t pt-4">
               <ToggleSwitch className="w-full justify-between" checked={o.folders} disabled={props.busy} onCheckedChange={(v) => props.onOption("folders", v)}>
@@ -657,21 +656,22 @@ function FilesPanel(props: { state: FilesState; mode: Mode; font: FontFile | nul
               <p className="mt-1 text-xs text-muted-foreground">A folder for each family, in the open folder. Also by:</p>
               <div className="mt-3 grid gap-2.5">
                 {FOLDER_OPTIONS.map((f) => (
-                  <label key={f.key} className="flex items-start gap-2.5" title={f.flag}>
-                    <Checkbox className="mt-0.5" checked={o[f.key]} disabled={!o.folders || props.busy} onCheckedChange={(v) => props.onOption(f.key, v === true)} />
-                    <span>
-                      <span className={cn(!o.folders && "text-muted-foreground")}>{f.label}</span>
-                      <span className="block text-xs text-muted-foreground">{f.help}</span>
-                    </span>
-                  </label>
+                  <ChoiceField
+                    key={f.key}
+                    control={<Checkbox className="mt-0.5" checked={o[f.key]} disabled={!o.folders || props.busy} onCheckedChange={(v) => props.onOption(f.key, v === true)} />}
+                    label={f.label}
+                    help={f.help}
+                    disabled={!o.folders}
+                    title={f.flag}
+                  />
                 ))}
-                <label className="mt-1 flex items-start gap-2.5 border-t pt-3" title="-d">
-                  <Checkbox className="mt-0.5" checked={o.delete_empty} disabled={props.busy} onCheckedChange={(v) => props.onOption("delete_empty", v === true)} />
-                  <span>
-                    Delete the folders left empty
-                    <span className="block text-xs text-muted-foreground">Only inside the open folder</span>
-                  </span>
-                </label>
+                <ChoiceField
+                  className="mt-1 border-t pt-3"
+                  control={<Checkbox className="mt-0.5" checked={o.delete_empty} disabled={props.busy} onCheckedChange={(v) => props.onOption("delete_empty", v === true)} />}
+                  label="Delete the folders left empty"
+                  help="Only inside the open folder"
+                  title="-d"
+                />
               </div>
             </section>
             <div className="mt-4 flex justify-end">

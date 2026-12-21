@@ -12,7 +12,7 @@ import { Radio } from "@/components/ui/radio"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { api, isBrowserMode, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesResult, type OutlinesState } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { ParamInput } from "./FixTool"
+import { ParamInput } from "@/components/param-input"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))

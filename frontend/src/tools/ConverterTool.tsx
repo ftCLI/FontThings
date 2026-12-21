@@ -12,6 +12,7 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
+import { ChoiceField, FormField } from "@/components/form-field"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
@@ -758,42 +759,39 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
   const why = props.why && <span className="block text-xs text-muted-foreground">{props.why}</span>
   if (o.type === "bool")
     return (
-      <label className="flex items-start gap-2.5" title={o.flag}>
-        <Checkbox className="mt-0.5" checked={props.value === true} disabled={props.disabled} onCheckedChange={(v) => props.onChange(v === true)} />
-        <span className="min-w-0">
-          <span className={cn(props.disabled && "text-muted-foreground")}>{o.label}</span>
-          {why}
-          <span className="block text-xs text-muted-foreground">{o.help}</span>
-          {o.attention && props.value === true && (
-            <span className="mt-1 flex gap-1.5 text-xs text-attention">
-              <AlertIcon className="mt-px size-3 shrink-0" /> {o.attention}
-            </span>
-          )}
-        </span>
-      </label>
+      <ChoiceField
+        control={<Checkbox className="mt-0.5" checked={props.value === true} disabled={props.disabled} onCheckedChange={(v) => props.onChange(v === true)} />}
+        label={o.label}
+        disabled={props.disabled}
+        title={o.flag}
+      >
+        {why}
+        <span className="block text-xs text-muted-foreground">{o.help}</span>
+        {o.attention && props.value === true && (
+          <span className="mt-1 flex gap-1.5 text-xs text-attention">
+            <AlertIcon className="mt-px size-3 shrink-0" /> {o.attention}
+          </span>
+        )}
+      </ChoiceField>
     )
-  const title = (
-    <span className={cn("flex items-center gap-2 font-semibold", props.disabled && "text-muted-foreground")}>
-      {o.label}
-      {o.experimental && <Badge variant="attention">Experimental</Badge>}
-      {o.type !== "choice" && !o.segmented && (
-        <span className="text-xs font-normal text-muted-foreground">{limitsText(o)}</span>
-      )}
-    </span>
-  )
-  const extra = (
-    <>
-      {why}
-      {o.segmented && props.note && !props.why && <span className="text-xs text-muted-foreground">{props.note}</span>}
-      <span className="text-xs text-muted-foreground">{o.help}</span>
-    </>
-  )
+  const field = {
+    label: o.label,
+    badge: o.experimental ? <Badge variant="attention">Experimental</Badge> : undefined,
+    disabled: props.disabled,
+    title: o.flag,
+    help: (
+      <>
+        {why}
+        {o.segmented && props.note && !props.why && <span className="text-xs text-muted-foreground">{props.note}</span>}
+        <span className="text-xs text-muted-foreground">{o.help}</span>
+      </>
+    ),
+  }
   if (o.segmented) {
     // A few whole numbers, or the choices of a "choice".
     const values: (number | string)[] = o.type === "choice" ? Object.keys(o.choices) : Array.from({ length: (o.max ?? 0) - (o.min ?? 0) + 1 }, (_, i) => (o.min ?? 0) + i)
     return (
-      <div className="grid gap-1" title={o.flag}>
-        {title}
+      <FormField {...field} as="div">
         <div className="segmented w-fit" role="radiogroup" aria-label={o.label}>
           {values.map((v) => {
             const label = o.type === "choice" ? o.choices[String(v)] : (o.labels[String(v)] ?? String(v))
@@ -806,13 +804,11 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
             )
           })}
         </div>
-        {extra}
-      </div>
+      </FormField>
     )
   }
   return (
-    <label className="grid gap-1" title={o.flag}>
-      {title}
+    <FormField {...field} limits={o.type === "choice" ? undefined : limitsText(o)}>
       {o.type === "choice" ? (
         <Select value={String(props.value)} disabled={props.disabled} onChange={(e) => props.onChange(e.target.value)}>
           {Object.entries(o.choices).map(([value, label]) => (
@@ -824,8 +820,7 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
       ) : (
         <OptionNumber option={o} value={props.value as number | null} disabled={props.disabled} note={props.why ? null : props.note} onChange={props.onChange} />
       )}
-      {extra}
-    </label>
+    </FormField>
   )
 }
 

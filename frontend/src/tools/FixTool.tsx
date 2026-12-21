@@ -4,11 +4,10 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { JobBar } from "@/components/job-bar"
-import { NumberField, limitsText } from "@/components/number-field"
+import { ParamInput } from "@/components/param-input"
 import { SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Select } from "@/components/ui/select"
 import { Radio } from "@/components/ui/radio"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { api, isBrowserMode, type Fix, type FixParam, type FixReport, type FixResult, type FixState, type Folder } from "@/lib/api"
@@ -244,106 +243,6 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <div className="sticky top-0 z-10 border-b bg-muted px-4 py-1.5 text-xs font-semibold text-muted-foreground">{children}</div>
 }
 
-/**
- * A parameter of a fix or a command, as the options of the Converter (Primer's FormControl): a check
- * box with its label and help, or the label in semibold over the field (a menu of choices, a number
- * with its limits, names), with the help under it.
- */
-export function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
-  const { param: p } = props
-  const label = p.label || p.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
-  const help = p.help ? <span className="text-xs text-muted-foreground">{p.help}</span> : null
-  if (p.type === "bool")
-    return (
-      <label className="flex items-start gap-2.5" title={p.flag}>
-        <Checkbox className="mt-0.5" checked={props.value === true} disabled={props.disabled} onCheckedChange={(v) => props.onChange(v === true)} />
-        <span className="min-w-0">
-          <span className={cn(props.disabled && "text-muted-foreground")}>{label}</span>
-          {p.help && <span className="block text-xs text-muted-foreground">{p.help}</span>}
-        </span>
-      </label>
-    )
-  // A small integer range is a choice too (italic-angle --mode 1-3).
-  const choices = p.choices ?? (p.type === "int" && p.min !== null && p.max !== null && p.max - p.min <= 5 ? range(p.min, p.max) : null)
-  const number = !choices && (p.type === "int" || p.type === "float")
-  const title = (
-    <span className={cn("flex items-center gap-2 font-semibold", props.disabled && "text-muted-foreground")}>
-      {label}
-      {number && <span className="text-xs font-normal text-muted-foreground">{limitsText(p)}</span>}
-    </span>
-  )
-  if (p.type === "str" && !p.choices)
-    return (
-      <label className="grid gap-1" title={p.flag}>
-        {title}
-        <NamesInput {...props} label={label} />
-        {help}
-      </label>
-    )
-  return (
-    <label className="grid gap-1" title={p.flag}>
-      {title}
-      {choices ? (
-        <>
-          <Select className="w-fit" value={String(props.value)} disabled={props.disabled} onChange={(e) => props.onChange(p.type === "int" ? Number(e.target.value) : e.target.value)}>
-            {choices.map((c) => (
-              <option key={String(c)} value={String(c)}>
-                {p.choice_labels[String(c)] ? `${c}: ${p.choice_labels[String(c)]}` : String(c)}
-              </option>
-            ))}
-          </Select>
-          {/* The menu already says what each value means. */}
-          {Object.keys(p.choice_labels).length === 0 && help}
-        </>
-      ) : (
-        <NumberField
-          limits={{ kind: p.type === "int" ? "int" : "float", min: p.min, max: p.max }}
-          value={props.value as number | null}
-          disabled={props.disabled}
-          steps={p.steps}
-          increment={p.increment}
-          className="w-28"
-          aria-label={label}
-          onChange={props.onChange}
-        >
-          {help}
-        </NumberField>
-      )}
-    </label>
-  )
-}
-
-/** Names typed separated by spaces (a list), or one text; set when the field is left or Enter. */
-function NamesInput(props: { label: string; param: FixParam; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
-  const { param: p } = props
-  const shown = Array.isArray(props.value) ? props.value.join(" ") : props.value == null ? "" : String(props.value)
-  const [text, setText] = useState(shown)
-  useEffect(() => {
-    setText(shown)
-  }, [shown])
-  const commit = () => {
-    if (text.trim() === shown) return
-    const words = text.split(/\s+/).filter(Boolean)
-    props.onChange(p.multiple ? (words.length ? words : null) : text.trim() || null)
-  }
-  return (
-    <Input
-      className="w-full max-w-md font-mono text-xs"
-      value={text}
-      disabled={props.disabled}
-      placeholder={p.multiple ? "*.alt01 a.ss02" : ""}
-      aria-label={props.label}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") commit()
-        if (e.key === "Escape") setText(shown)
-      }}
-    />
-  )
-}
-
-const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
 
 
 /** The focused fix: what it does, and what the check found in each font. */

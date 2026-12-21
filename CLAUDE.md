@@ -70,6 +70,27 @@ and copy its sizes, colors and states. Don't invent new styles.
   `size={24}` for a large one (start screen) so it uses the 24 px
   drawing. Don't add lucide icons.
 
+## Shared components: reuse, don't rebuild
+
+Before writing a control, find the same control in another tool and use
+its component. If it has none, make one in `frontend/src/components` and
+use it in every tool that needs it. Never copy a layout so it only looks
+the same. `tests/test_ui_rules.py` fails when a tool builds a field by
+hand. Each proposal lists the components it reuses.
+
+- `FormField` (`form-field.tsx`) = Primer's FormControl: the label in
+  semibold over the field, `limits` next to it, `help` under it.
+  `ChoiceField` = a Checkbox or a Radio with its label and help.
+- `NumberField` (`number-field.tsx`): every typed number, with
+  `limitsText` for the limits of its FormField, `steps` (usual values,
+  warned when off them) or `increment` for the arrow keys.
+- `ParamInput` (`param-input.tsx`): a parameter of the operations
+  catalog (Fix, Outlines and glyphs), from its json (`_param_json`).
+- `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
+  field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
+  `SaveChoicesFields` (`save-options.tsx`): how fonts are saved.
+- `components/ui`: the Primer twins listed above.
+
 ## The Fonts tool
 
 Fonts shows and edits the values of the font tables (OS/2, hhea, post,
@@ -181,10 +202,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   dialog (the options of the Converter, the parameters of Fix and of
   the dialogs of Fonts) is a `NumberField` (`components/number-field.tsx`):
   the same rules, from `lib/typed.ts` (`limits`, `typedProblem`).
-  It is laid out as Primer's FormControl, like the options of the Converter:
-  the label in semibold over the field, with its limits next to it
-  (`limitsText`), and the help under it; the parameters of Fix and of
-  Outlines and glyphs use the same `ParamInput`.
+  It sits in a `FormField` (see Shared components).
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
@@ -326,7 +344,8 @@ ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
   Promise in WebView2, and React then calls it as a cleanup.
 - Python: `uv run ruff format`, `uv run ruff check .`, `uv run mypy src`;
   tests with `uv run pytest`. Frontend: `npm run typecheck` in `frontend`.
-- Don't run `prettier --write` on the whole frontend.
+- Don't run `prettier`: the repo has no config, and its defaults rewrite
+  whole files (semicolons, 80 columns). Match the style by hand.
 - An icon inside a menu item needs a `text-` class of its own: the
   menu colors every svg without one muted (and sizes it 16 px).
 - Change foundrytools-cli only when the change is also useful to the

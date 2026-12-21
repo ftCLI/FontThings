@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ChoiceField, FormField } from "@/components/form-field"
+import { limitsText } from "@/components/number-field"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
@@ -222,61 +224,64 @@ export function OpDialog(props: {
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-4">
-          {op?.params.map((p, i) => (
-            <div key={p.name} className="grid gap-1.5">
-              {p.kind === "bool" ? (
-                <label className="flex items-center gap-2">
-                  <Checkbox checked={values[p.name] === true} onCheckedChange={(v) => set(p.name, v === true)} />
-                  <span className="font-medium">{p.label}</span>
-                </label>
-              ) : (
-                <span className="font-medium">{p.label}</span>
-              )}
-              {p.kind === "choice" ? (
-                <div className="grid gap-1" role="radiogroup" aria-label={p.label}>
-                  {[[null, p.empty || "Default"] as [number | null, string], ...p.choices].map(([value, label]) => {
-                    return (
-                      <label key={String(value)} className="flex h-7 w-fit cursor-pointer items-center gap-2">
-                        <Radio name={p.name} checked={values[p.name] === value} onChange={() => set(p.name, value)} />
-                        {label}
-                      </label>
-                    )
-                  })}
-                </div>
-              ) : p.name === "skip_name_ids" && props.nameIds && !showSkip && !String(values[p.name] ?? "").trim() ? (
-                <button className="w-fit text-left text-accent-text hover:underline" onClick={() => setShowSkip(true)}>
-                  Choose names to leave as they are…
-                </button>
-              ) : ID_LISTS.includes(p.name) && props.nameIds ? (
-                <NameIdPicker value={String(values[p.name] ?? "")} nameIds={props.nameIds} fontIds={props.fontIds} onChange={(v) => set(p.name, v)} />
-              ) : p.name === "name_id" && props.nameIds ? (
-                <NameIdField value={String(values[p.name] ?? "")} nameIds={props.nameIds} fontIds={props.fontIds} onChange={(v) => set(p.name, v)} onEnter={run} />
-              ) : p.kind !== "bool" ? (
-                <Input
-                  autoFocus={i === 0}
-                  className={cn("font-mono text-xs", p.kind === "text" || p.kind === "list" ? "w-full" : "w-48")}
-                  value={String(values[p.name] ?? "")}
-                  placeholder={p.empty || undefined}
-                  inputMode={p.kind === "int" ? "numeric" : p.kind === "float" ? "decimal" : undefined}
-                  onChange={(e) => set(p.name, e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && run()}
-                  aria-invalid={Boolean(problem(p))}
-                />
-              ) : null}
-              <span className="text-xs text-muted-foreground">
-                {problem(p) ? (
-                  <span className="text-destructive">{problem(p)}</span>
-                ) : p.name === "name_id" && !props.nameIds && typeof values[p.name] === "string" && idNames(values[p.name] as string) ? (
-                  idNames(values[p.name] as string)
+          {op?.params.map((p, i) =>
+            p.kind === "bool" ? (
+              <ChoiceField
+                key={p.name}
+                control={<Checkbox className="mt-0.5" checked={values[p.name] === true} onCheckedChange={(v) => set(p.name, v === true)} />}
+                label={p.label}
+                help={helpOf(op, p)}
+              />
+            ) : (
+              <FormField
+                key={p.name}
+                as="div"
+                label={p.label}
+                limits={p.kind === "int" || p.kind === "float" ? limitsText(p) : undefined}
+              >
+                {p.kind === "choice" ? (
+                  <div className="grid gap-1" role="radiogroup" aria-label={p.label}>
+                    {[[null, p.empty || "Default"] as [number | null, string], ...p.choices].map(([value, label]) => {
+                      return (
+                        <label key={String(value)} className="flex h-7 w-fit cursor-pointer items-center gap-2">
+                          <Radio name={p.name} checked={values[p.name] === value} onChange={() => set(p.name, value)} />
+                          {label}
+                        </label>
+                      )
+                    })}
+                  </div>
+                ) : p.name === "skip_name_ids" && props.nameIds && !showSkip && !String(values[p.name] ?? "").trim() ? (
+                  <button className="w-fit text-left text-accent-text hover:underline" onClick={() => setShowSkip(true)}>
+                    Choose names to leave as they are…
+                  </button>
+                ) : ID_LISTS.includes(p.name) && props.nameIds ? (
+                  <NameIdPicker value={String(values[p.name] ?? "")} nameIds={props.nameIds} fontIds={props.fontIds} onChange={(v) => set(p.name, v)} />
+                ) : p.name === "name_id" && props.nameIds ? (
+                  <NameIdField value={String(values[p.name] ?? "")} nameIds={props.nameIds} fontIds={props.fontIds} onChange={(v) => set(p.name, v)} onEnter={run} />
                 ) : (
-                  <>
-                    {helpOf(op!, p)}
-                    {p.kind !== "choice" && p.min !== null && p.max !== null && ` From ${p.min} to ${p.max}.`}
-                  </>
+                  <Input
+                    autoFocus={i === 0}
+                    className={cn("font-mono text-xs", p.kind === "text" || p.kind === "list" ? "w-full" : "w-48")}
+                    value={String(values[p.name] ?? "")}
+                    placeholder={p.empty || undefined}
+                    inputMode={p.kind === "int" ? "numeric" : p.kind === "float" ? "decimal" : undefined}
+                    onChange={(e) => set(p.name, e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && run()}
+                    aria-invalid={Boolean(problem(p))}
+                  />
                 )}
-              </span>
-            </div>
-          ))}
+                <span className="text-xs text-muted-foreground">
+                  {problem(p) ? (
+                    <span className="text-destructive">{problem(p)}</span>
+                  ) : p.name === "name_id" && !props.nameIds && typeof values[p.name] === "string" && idNames(values[p.name] as string) ? (
+                    idNames(values[p.name] as string)
+                  ) : (
+                    helpOf(op!, p)
+                  )}
+                </span>
+              </FormField>
+            ),
+          )}
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
