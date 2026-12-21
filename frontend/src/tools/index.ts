@@ -57,7 +57,7 @@ export const SECTIONS: Section[] = [
     title: "Edit",
     tools: [
       { id: "naming", title: "Naming", summary: "Font Naming Assistant", icon: TypographyIcon, commands: ["assistant init", "assistant ui", "assistant commit"], ready: true },
-      { id: "outlines", title: "Outlines and glyphs", summary: "Contours, glyphs, cmap", icon: PencilIcon, commands: ["font", "cmap", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: false },
+      { id: "outlines", title: "Outlines and glyphs", summary: "Contours, glyphs, cmap", icon: PencilIcon, commands: ["font", "cmap", "otf check-outlines", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: true },
       { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },
     ],
   },

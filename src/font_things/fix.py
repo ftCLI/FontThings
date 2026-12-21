@@ -122,6 +122,7 @@ def _param_json(param: Any) -> Json:
         "max": param.max,
         "help": _plain(param.help),
         "flag": param.cli_flags[-1],
+        "multiple": param.multiple,
     }
 
 

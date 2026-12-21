@@ -43,6 +43,10 @@ export type FixParam = {
   help: string
   /** The command line option (--mode). */
   flag: string
+  /** A list of values (a list of names, typed separated by spaces). */
+  multiple: boolean
+  /** How the page names it, when its name alone does not say it. */
+  label?: string
 }
 /** `description`: paragraphs; the items of a list start with "• ". */
 export type Fix = { id: string; name: string; title: string; summary: string; description: string[]; scope: string[]; params: FixParam[] }
@@ -68,6 +72,39 @@ export type FixState = {
   job: Job | null
   report: FixReport | null
 }
+/** Outlines and glyphs: a command of the catalog, with the group of the list it is in. */
+export type OutlinesCommand = {
+  id: string
+  group: string
+  title: string
+  /** The command line: "font correct-contours". */
+  cli: string
+  /** What an item of the check is: "glyph" (drawn), "mapping", "subtable", "name", "font". */
+  unit: string
+  summary: string
+  description: string[]
+  scope: string[]
+  params: FixParam[]
+}
+/** "missing": the command needs a value (`reason`) before it can run. */
+export type OutlinesResult = { status: "needed" | "ok" | "n/a" | "missing" | "error"; reason?: string; messages: string[]; items: string[] }
+export type OutlinesReport = FixReport & { total: number; overwrite: boolean }
+export type OutlinesState = {
+  catalog: OutlinesCommand[]
+  params: Record<string, Record<string, unknown>>
+  results: Record<string, Record<string, OutlinesResult>> | null
+  stale: boolean
+  unchecked: number[]
+  job: Job | null
+  report: OutlinesReport | null
+  /** What Undo and Redo take back, or null. */
+  undo: string | null
+  redo: string | null
+  /** Fonts with edits waiting in Fonts. */
+  waiting: number
+}
+export type GlyphDrawing = { d: string; pts: [number, number, number][]; adv: number }
+export type GlyphDrawings = { glyph: string; before: GlyphDrawing | null; after: GlyphDrawing | null; upm: number }
 /** Font info: a value of a table, shown in a column. */
 export type InfoColumn = {
   key: string
@@ -442,6 +479,17 @@ export const api = {
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
+  outlinesState: () => call<OutlinesState>("outlines_state"),
+  outlinesSetParam: (op: string, name: string, value: unknown) => call<OutlinesState>("outlines_set_param", op, name, value),
+  outlinesResetParams: () => call<OutlinesState>("outlines_reset_params"),
+  outlinesCheck: () => call<OutlinesState>("outlines_check"),
+  outlinesGlyph: (fontId: number, op: string, glyph: string) => call<GlyphDrawings>("outlines_glyph", fontId, op, glyph),
+  outlinesApply: (ops: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
+    call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp),
+  outlinesUndo: () => call<OutlinesState>("outlines_undo"),
+  outlinesRedo: () => call<OutlinesState>("outlines_redo"),
+  outlinesPause: (paused: boolean) => call<OutlinesState>("outlines_pause", paused),
+  outlinesCancel: () => call<OutlinesState>("outlines_cancel"),
   specimenState: () => call<SpecimenState>("specimen_state"),
   /** The address of the preview of a family: built when `build` (and again when its fonts change); without it only one built before and still current, else null. */
   specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
@@ -480,6 +528,7 @@ export const api = {
   convertCancel: () => call<ConvertState>("convert_cancel"),
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
+  infoRebuild: (tab: string, fontIds: number[]) => call<InfoState>("info_rebuild", tab, fontIds),
   infoUndo: (tab: string) => call<InfoState>("info_undo", tab),
   infoRedo: (tab: string) => call<InfoState>("info_redo", tab),
   infoChanges: () => call<InfoChange[]>("info_changes"),

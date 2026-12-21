@@ -727,6 +727,20 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       })
       .catch(fail)
   }
+  /** Rebuild the fonts when they are written (ftcli font rebuild): every table compiled again. */
+  const rebuild = (ids: number[]) =>
+    api
+      .infoRebuild("OS/2", ids)
+      .then((s) => {
+        const o = s.outcome
+        if (o) {
+          const how = o.changed === 0 ? (o.total === 1 ? "this font is already rebuilt when written" : "these fonts are already rebuilt when written") : o.total === 1 ? "done, it waits for Write" : `${o.changed} of ${o.total} fonts, they wait for Write`
+          setToast({ text: `Rebuild: ${how}`, error: false, undo: o.changed > 0 })
+        }
+        return load()
+      })
+      .catch(fail)
+  const rebuildHint = "Compile every table again when writing, as ftcli font rebuild: it can fix tables that opening and saving keep as they are"
   const run = (tab: string, op: InfoOp, ids: number[]) => {
     if (op.params.length && !op.preset) return setDialog({ tab, op, ids })
     start(tab, op, ids, op.preset ?? {})
@@ -1032,7 +1046,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       ["Embedding", m.embedding],
     ]
     const room = barWidth - (hidden > 0 ? 90 : 0)
-    const fit = !barWidth || room >= 640 ? groups.length + 1 : room >= 500 ? 3 : room >= 400 ? 2 : 1
+    const fit = !barWidth || room >= 740 ? groups.length + 1 : room >= 500 ? 3 : room >= 400 ? 2 : 1
     return (
       <div className="flex min-w-0 items-center gap-1">
         <span className="font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
@@ -1051,9 +1065,14 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         )}
         {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
         {fit > groups.length ? (
-          <Button variant="invisible" className="shrink-0" onClick={() => reset(selectedIds)}>
-            <UndoIcon /> Reset
-          </Button>
+          <>
+            <Button variant="invisible" className="shrink-0" title={rebuildHint} onClick={() => void rebuild(selectedIds)}>
+              Rebuild
+            </Button>
+            <Button variant="invisible" className="shrink-0" onClick={() => reset(selectedIds)}>
+              <UndoIcon /> Reset
+            </Button>
+          </>
         ) : (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -1069,6 +1088,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                 </DropdownMenuSub>
               ))}
               <DropdownMenuSeparator />
+              <DropdownMenuItem title={rebuildHint} onSelect={() => void rebuild(selectedIds)}>
+                Rebuild
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => reset(selectedIds)}>Reset the edits</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -1355,6 +1377,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                       <ContextMenuSubTrigger>Embedding</ContextMenuSubTrigger>
                       <ContextMenuSubContent>{m.embedding}</ContextMenuSubContent>
                     </ContextMenuSub>
+                    <ContextMenuItem title={rebuildHint} onSelect={() => void rebuild(targets(f.id))}>
+                      Rebuild
+                    </ContextMenuItem>
                     <ContextMenuSeparator />
                     <ContextMenuItem onSelect={() => setPanelOpen(true)}>Show details</ContextMenuItem>
                     <ContextMenuItem disabled={!rowChanged} onSelect={() => reset(targets(f.id))}>
@@ -1559,10 +1584,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   )
 }
 
-/** What the edits change: the values, and the fonts where only names or commands change. */
+/** What the edits change: the values, and the fonts where only names or commands (Rebuild) change. */
 function changesText(values: number, fonts: number, writable: number): string {
   const others = Math.max(0, writable - fonts)
-  const parts = [values ? `${plural(values, "value")} changed in ${plural(fonts, "font")}` : "", others ? (values ? `names in ${plural(others, "more font")}` : `names changed in ${plural(others, "font")}`) : ""]
+  const parts = [values ? `${plural(values, "value")} changed in ${plural(fonts, "font")}` : "", others ? (values ? `${plural(others, "more font")} changed` : `${plural(others, "font")} changed`) : ""]
   const text = parts.filter(Boolean).join(", ")
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "No changes"
 }

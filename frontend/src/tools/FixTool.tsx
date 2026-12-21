@@ -244,10 +244,10 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <div className="sticky top-0 z-10 border-b bg-muted px-4 py-1.5 text-xs font-semibold text-muted-foreground">{children}</div>
 }
 
-/** A parameter of a fix: a check box, a menu of choices or a number. */
-function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
+/** A parameter of a fix or a command: a check box, a menu of choices, a number or names. */
+export function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
   const { param: p } = props
-  const label = p.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
+  const label = p.label || p.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
   if (p.type === "bool")
     return (
       <label className="flex items-center gap-2" title={p.help}>
@@ -255,6 +255,7 @@ function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean;
         {label}
       </label>
     )
+  if (p.type === "str" && !p.choices) return <NamesInput label={label} {...props} />
   // A small integer range is a choice too (italic-angle --mode 1-3).
   const choices = p.choices ?? (p.type === "int" && p.min !== null && p.max !== null && p.max - p.min <= 5 ? range(p.min, p.max) : null)
   return (
@@ -284,6 +285,38 @@ function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean;
           />
         </span>
       )}
+    </label>
+  )
+}
+
+/** Names typed separated by spaces (a list), or one text; set when the field is left or Enter. */
+function NamesInput(props: { label: string; param: FixParam; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
+  const { param: p } = props
+  const shown = Array.isArray(props.value) ? props.value.join(" ") : props.value == null ? "" : String(props.value)
+  const [text, setText] = useState(shown)
+  useEffect(() => {
+    setText(shown)
+  }, [shown])
+  const commit = () => {
+    if (text.trim() === shown) return
+    const words = text.split(/\s+/).filter(Boolean)
+    props.onChange(p.multiple ? (words.length ? words : null) : text.trim() || null)
+  }
+  return (
+    <label className="flex items-center gap-2" title={p.help}>
+      <span className="text-muted-foreground">{props.label}</span>
+      <Input
+        className="w-56 font-mono text-xs"
+        value={text}
+        disabled={props.disabled}
+        placeholder={p.multiple ? "*.alt01 a.ss02" : ""}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit()
+          if (e.key === "Escape") setText(shown)
+        }}
+      />
     </label>
   )
 }
