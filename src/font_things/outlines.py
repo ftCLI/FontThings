@@ -22,6 +22,7 @@ from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, get_operation
 
 from font_things import jobs
+from font_things.converter import UPM_STEPS
 from font_things.fix import _paragraphs, _param_json, _scope, _summary
 
 Json = dict[str, Any]
@@ -75,6 +76,10 @@ LABELS = {
     ("otf.round-coordinates", "drop_hinting_data"): "Drop the hinting data",
     ("ttf.scale-upm", "target_upm"): "Units per em",
 }
+#: The usual values of a number, which its arrow keys go to (as the units per em of the Converter).
+STEPS: dict[tuple[str, str], Json] = {
+    ("ttf.scale-upm", "target_upm"): {"steps": list(UPM_STEPS), "increment": None}
+}
 #: The parameters the page does not show (``-gid``: the IDs change with every edit).
 HIDDEN = {("font.remove-glyphs", "glyph_ids")}
 #: The values the tool starts with, where they differ from the command line's.
@@ -107,7 +112,13 @@ def catalog() -> list[Json]:
         for p in op.params:
             if (c.id, p.name) in HIDDEN:
                 continue
-            params.append({**_param_json(p), "label": LABELS.get((c.id, p.name), "")})
+            params.append(
+                {
+                    **_param_json(p),
+                    "label": LABELS.get((c.id, p.name), ""),
+                    **STEPS.get((c.id, p.name), {}),
+                }
+            )
         out.append(
             {
                 "id": c.id,

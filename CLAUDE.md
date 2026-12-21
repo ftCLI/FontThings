@@ -181,6 +181,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   dialog (the options of the Converter, the parameters of Fix and of
   the dialogs of Fonts) is a `NumberField` (`components/number-field.tsx`):
   the same rules, from `lib/typed.ts` (`limits`, `typedProblem`).
+  It is laid out as Primer's FormControl, like the options of the Converter:
+  the label in semibold over the field, with its limits next to it
+  (`limitsText`), and the help under it; the parameters of Fix and of
+  Outlines and glyphs use the same `ParamInput`.
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
