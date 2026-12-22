@@ -2,8 +2,10 @@
 The rules of CLAUDE.md that a test can check in the code of the page: a tool builds its fields
 with the shared components (``components/form-field.tsx``, ``components/number-field.tsx``),
 its table of fonts with ``components/font-table.tsx``, its list of commands with
-``components/operations-panel.tsx`` and its Undo and Redo with ``components/undo-redo.tsx``,
-never with a layout of its own that only looks the same.
+``components/operations-panel.tsx``, its Undo and Redo with ``components/undo-redo.tsx`` and
+its write dialog with ``components/write-dialog.tsx``, never with a layout of its own that only
+looks the same. And the button of a command is never disabled for having nothing to do: the
+dialog it opens says what is missing.
 """
 
 import re
@@ -29,6 +31,7 @@ HAND_MADE = {
     r"Filter by file": "the filter of the fonts: use FontFilters (components/font-view.tsx)",
     r"<ParamInput\b": "the options of a command: use OperationsPanel (operations-panel.tsx)",
     r"<RedoIcon\b": "the Undo and Redo buttons: use UndoRedo (components/undo-redo.tsx)",
+    r"<OutputTarget\b": "the dialog of a write: use WriteDialog (components/write-dialog.tsx)",
 }
 #: The table's cells type their values in EditBox (Cell.tsx), the other way of typing a number.
 #: Fonts edits its cells in place and Naming is also Font Naming Assistant: tables of their own.
@@ -57,4 +60,44 @@ def test_fields_use_the_shared_components(path: Path) -> None:
         found.append("a NumberField without FormField: put it in a FormField, with its limits")
     if "<FontTable" in text and "<FontCell" not in text:
         found.append("the cells of a FontTable: a FontCell each, or a screen reader finds none")
+    assert not found, "\n".join(found)
+
+
+#: What may disable the button of a command: its own work that runs, and nothing else.
+RUNNING = r"(?:props\.)?(?:running|busy|working|isWriting|updating)"
+
+
+def _opening_tags(text: str, name: str) -> list[tuple[int, str]]:
+    """The opening tags of a component, with their line (a ``>`` inside ``{...}`` ends none)."""
+    tags = []
+    for m in re.finditer(rf"<{name}\b", text):
+        depth, end = 0, m.end()
+        while end < len(text) and (depth or text[end] != ">"):
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            end += 1
+        tags.append((text.count("\n", 0, m.start()) + 1, text[m.start() : end]))
+    return tags
+
+
+@pytest.mark.parametrize(
+    "path", sorted(TOOLS.rglob("*.tsx")), ids=lambda p: str(p.relative_to(TOOLS))
+)
+def test_a_command_is_not_disabled_for_having_nothing_to_do(path: Path) -> None:
+    """
+    Primer (Saving, Forms): the button of the main command stays enabled, and says what is
+    missing when clicked (``Missing`` of ``components/write-dialog.tsx``, a note under the
+    field). Only its own work that runs disables it.
+    """
+    found = []
+    for line, tag in _opening_tags(path.read_text(encoding="utf-8"), "Button"):
+        if 'variant="primary"' not in tag:
+            continue
+        if re.search(r"\bdisabled(?!=)", tag):
+            found.append(f"line {line}: a primary button that is always disabled")
+        for m in re.finditer(r"\bdisabled=\{(.*?)\}(?=\s|$)", tag, re.S):
+            if not re.fullmatch(rf"{RUNNING}(?: \|\| {RUNNING})*", m.group(1).strip()):
+                found.append(
+                    f"line {line}: disabled={{{m.group(1)}}}: keep the button enabled and say "
+                    "what is missing when it is clicked (Missing, MissingDialog)"
+                )
     assert not found, "\n".join(found)

@@ -38,6 +38,10 @@ and copy its sizes, colors and states. Don't invent new styles.
   - Dialog = Dialog: DialogHeader (title 14 px semibold, DialogDescription
     = 12 px subtitle, line under it, X), DialogBody (16 px), DialogFooter.
     A confirmation puts its text in DialogMessage, in the body.
+  - Banner = Banner (`info`, `success`, `warning`, `critical`: the muted
+    fill, the border and the icon of the variant): what to know before
+    going on, in a dialog over the fields it is about. No hand-made boxes
+    in a dialog.
   - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
     text, `variant="danger"` for what deletes (red only when
     highlighted).
@@ -136,7 +140,17 @@ hand. Each proposal lists the components it reuses.
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
-  write dialog saves the fonts (over them or copies in a folder) and how.
+  write saves the fonts (over them or copies in a folder) and how.
+- `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
+  fonts (Fix, Outlines and glyphs, Vertical metrics, Fonts, Naming): the
+  title, what to know first (`children` over the choice, `notes` under
+  it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
+  command on the right. A tool never builds a write dialog by hand, nor
+  uses OutputTarget itself. `Missing` (a title, a text, a button that
+  gets there) is why a command can't run yet: WriteDialog shows it in
+  the place of the choices (`missing`), `MissingDialog` alone for a
+  command without a dialog (Convert, Rename, Export); `noFontShown` is
+  the one of a filter that hides every font.
 - `components/ui`: the Primer twins listed above.
 
 ## The Fonts tool
@@ -316,7 +330,8 @@ languages, Typst for the PDF), which FontThings depends on.
   theme of the panel change it through its address (`?fonts=&sample=
   &sections=&theme=`), without building it again.
 - It shows the font files: edits waiting in Fonts are not in it.
-- Export saves the web page, the PDF or both in
+- Export is at the right of the footer, as the commands of the other
+  tools. It saves the web page, the PDF or both in
   `<folder>/<family>/` (by default `specimen` in the open folder, as the
   CLI; `ftCLI_files` is the assistant's), and a ZIP when asked. "One per
   font" (`per_font`, as `--per-font`) saves one specimen per font chosen, in
@@ -404,6 +419,15 @@ whose CLAUDE.md has the same list.
   each with a confirmation.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
+- The command of a tool (Write, Apply, Convert, Export) is at the right
+  of its footer, and is never disabled for having nothing to do: only
+  while its own work runs. Clicked, it says what is missing (`Missing`:
+  the fonts not checked, no command chosen, name collisions, a filter
+  that hides every font), with a button that gets there when a click
+  can. The same in a dialog: a value missing or wrong is said under its
+  field or in a Banner when the button is clicked. A label never counts
+  zero ("Write…", not "Write 0 changed fonts…"). `test_ui_rules.py`
+  fails on a primary Button with a `disabled` that is not its work.
 
 ## Writes that can be taken back
 

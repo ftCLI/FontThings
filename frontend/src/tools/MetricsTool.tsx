@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertIcon, CheckCircleIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
+import { Banner } from "@/components/ui/banner"
 import { FontCell, FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
@@ -11,7 +11,8 @@ import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { FontFilters, useFontView } from "@/components/font-view"
 import { UndoRedo } from "@/components/undo-redo"
-import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
+import type { SaveChoices } from "@/components/save-options"
+import { WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import {
   api,
   type FontFile,
@@ -29,7 +30,6 @@ import { cn } from "@/lib/utils"
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const percent = (n: number | null | undefined) => (n === null || n === undefined ? "" : `${Math.round(n * 100)}%`)
-const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
 
 type Planned = Extract<MetricsFont, { status: "change" | "ok" }>
 const planned = (p: MetricsFont | undefined): p is Planned => p !== undefined && p.status !== "error"
@@ -206,8 +206,33 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   const chosen = (selectedIds.length ? selectedIds : rows.map((f) => f.id)).filter(changes)
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the fonts…"}</div>
-  const writeLabel = `Write ${plural(chosen.length, "font")}`
+  // Never "Write 0 fonts…".
+  const writeLabel = chosen.length ? `Write ${plural(chosen.length, "font")}` : "Write"
   const method = state.methods.find((m) => m.id === state.options.method)
+  const scope = selectedIds.length || rows.length
+  /** Every font of the folder again: no filter, and not only the ones that change. */
+  const showAll = () => {
+    view.clearFilters()
+    setOnlyChanging(false)
+    localStorage.setItem("fontthings.metrics.only", "0")
+  }
+  /** Why Write has nothing to do: its dialog says it. */
+  const missing = ((): Missing | null => {
+    if (!folder.fonts.length) return { title: "No fonts to write", text: "The folder has no fonts." }
+    if (!plan)
+      return {
+        title: "The fonts are not measured yet",
+        text: "The vertical metrics are worked out from the glyphs of every font of a family. Measure the fonts first.",
+        action: { label: "Measure the fonts", run: () => call(api.metricsMeasure) },
+      }
+    if (!selectedIds.length && !rows.length) return noFontShown(showAll)
+    if (!chosen.length)
+      return {
+        title: "Nothing to write",
+        text: `The ${plural(scope, "font")} ${selectedIds.length ? "selected" : "shown"} ${scope === 1 ? "has" : "have"} these vertical metrics already (${method?.title ?? "the method chosen"}).`,
+      }
+    return null
+  })()
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
@@ -271,7 +296,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           sort={sortBy}
           onSort={(id) => setSortBy((s) => nextSort(s, id as SortKey))}
           commands={
-            <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length} onClick={() => setWriteOpen(true)}>
+            <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => setWriteOpen(true)}>
               <UnfoldIcon /> {writeLabel}…
             </Button>
           }
@@ -284,11 +309,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
               {folder.fonts.length > 0 && (
                 <button
                   className="text-primary hover:underline"
-                  onClick={() => {
-                    view.clearFilters()
-                    setOnlyChanging(false)
-                    localStorage.setItem("fontthings.metrics.only", "0")
-                  }}
+                  onClick={showAll}
                 >
                   Show every font
                 </button>
@@ -317,7 +338,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
             : `${plural(chosen.length, "font")} ${selectedIds.length ? "selected" : "shown"} ${chosen.length === 1 ? "changes" : "change"} · ${method?.title ?? ""}`}
         </span>
         <div className="flex-1" />
-        <Button variant="primary" disabled={running || !chosen.length} onClick={() => setWriteOpen(true)}>
+        <Button variant="primary" disabled={running} onClick={() => setWriteOpen(true)}>
           <UnfoldIcon /> {writeLabel}…
         </Button>
       </footer>
@@ -355,9 +376,10 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
         </div>
       )}
 
-      <WriteDialog
+      <MetricsWrite
         open={writeOpen}
         onOpenChange={setWriteOpen}
+        missing={missing}
         folder={folder}
         fontIds={chosen}
         method={method?.title ?? ""}
@@ -621,24 +643,21 @@ function outcome(report: MetricsReport): { text: string; error: boolean; undo: b
   return { text: parts.join(" · "), error: report.failed > 0, undo: report.saved > 0 && report.overwrite }
 }
 
-/** Where the fonts go: over the originals or as copies in a folder; a warning for the fonts with edits waiting in Fonts. */
-function WriteDialog(props: {
+/** The dialog of Write, with a warning for the fonts that have edits waiting in Fonts. */
+function MetricsWrite(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  missing: Missing | null
   folder: Folder
   fontIds: number[]
   method: string
   onWrite: (outputDir: string | null, save: SaveChoices) => void
   onError: (message: string) => void
 }) {
-  const [copies, setCopies] = useState(false)
-  const [outputDir, setOutputDir] = useState("")
-  const [save, setSave] = useSaveChoices()
   const [waiting, setWaiting] = useState<string[]>([])
   const { open, folder, fontIds } = props
   useEffect(() => {
     if (!open) return
-    setOutputDir((d) => d || joinPath(folder.path, "fixed"))
     const files = new Set(fontIds.map((id) => folder.fonts.find((f) => f.id === id)?.file))
     api
       .infoWaiting()
@@ -646,34 +665,26 @@ function WriteDialog(props: {
       .catch(() => setWaiting([]))
   }, [open, folder, fontIds])
   return (
-    <Dialog open={open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Write the vertical metrics of {plural(fontIds.length, "font")}</DialogTitle>
-          <DialogDescription>{props.method}: the values of their families, and Use typo metrics on.</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid gap-3">
-          {waiting.length > 0 && !copies && (
-            <DialogMessage className="flex gap-2 rounded-md border border-attention-border bg-attention-muted px-3 py-2">
-              <AlertIcon className="mt-0.5 shrink-0 text-attention" />
-              <span>
-                {waiting.length === 1 ? `${waiting[0]} has edits` : `${waiting.length} of these fonts have edits`} waiting in Fonts: its Write puts them on top of these values.
-              </span>
-            </DialogMessage>
-          )}
-          <OutputTarget copies={copies} onCopies={setCopies} folder={outputDir} onFolder={setOutputDir} onError={props.onError} copiesNote="the subfolders are kept" />
-          <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
-        </DialogBody>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button>Cancel</Button>
-          </DialogClose>
-          <Button variant="primary" disabled={copies && !outputDir.trim()} onClick={() => props.onWrite(copies ? outputDir.trim() : null, save)}>
-            Write
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <WriteDialog
+      open={open}
+      onOpenChange={props.onOpenChange}
+      missing={props.missing}
+      title={`Write the vertical metrics of ${plural(fontIds.length, "font")}`}
+      description={`${props.method}: the values of their families, and Use typo metrics on.`}
+      folder={folder.path}
+      copiesName="fixed"
+      action="Write"
+      notes={(copies) =>
+        waiting.length > 0 &&
+        !copies && (
+          <Banner variant="warning">
+            {waiting.length === 1 ? `${waiting[0]} has edits` : `${waiting.length} of these fonts have edits`} waiting in Fonts: its Write puts them on top of these values.
+          </Banner>
+        )
+      }
+      onWrite={props.onWrite}
+      onError={props.onError}
+    />
   )
 }
 

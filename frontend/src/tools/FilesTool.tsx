@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
+import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { api, type FilesOptions, type FilesReport, type FilesState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -56,6 +57,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   const [onlyChanged, setOnlyChanged] = useState(() => localStorage.getItem("fontthings.files.only") === "1")
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.files.panel-open") !== "0")
   const [confirm, setConfirm] = useState<number[] | null>(null)
+  const [why, setWhy] = useState<Missing | null>(null)
   const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [sortBy, setSortBy] = useState<{ id: string; desc: boolean }>({ id: "file", desc: false })
@@ -121,7 +123,9 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   const chosen = (selectedIds.length ? selectedIds : fonts.map((f) => f.id)).filter(changes)
   const taken = mode === "names" && !nothingOn ? fonts.filter((f) => state?.plan[String(f.id)]?.status === "exists").length : 0
   const verb = !options || mode === "dates" ? "" : options.rename && options.folders ? "Rename and move" : options.rename ? "Rename" : "Move"
-  const action = mode === "names" ? `${verb || "Move"} ${plural(chosen.length, "font")}` : `Set the dates of ${plural(chosen.length, "font")}`
+  // Never "Rename 0 fonts".
+  const count = chosen.length ? plural(chosen.length, "font") : "the fonts"
+  const action = mode === "names" ? `${verb || "Move"} ${count}` : `Set the dates of ${count}`
   const blocked = state?.blocked ?? null
 
   const apply = async (ids: number[]) => {
@@ -151,8 +155,31 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
 
   if (!state || !options) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the fonts…"}</div>
 
-  const canApply = !busy && !blocked && chosen.length > 0
   const whyNot = blocked ?? (nothingOn ? "Turn on Rename the files or Put them in folders" : null)
+  const scope = `${plural(selectedIds.length || fonts.length, "font")} ${selectedIds.length ? "selected" : "shown"}`
+  /** Every font of the folder again: no filter, and not only the ones that change. */
+  const showAll = () => {
+    view.clearFilters()
+    setOnlyChanged(false)
+    localStorage.setItem("fontthings.files.only", "0")
+  }
+  /** Why nothing can be applied: said by a dialog when the button is clicked. */
+  const missing = ((): Missing | null => {
+    if (!folder.fonts.length) return { title: "No fonts", text: "The folder has no fonts." }
+    if (blocked) return { variant: "warning", title: mode === "names" ? "The files can't move now" : "The dates can't change now", text: `${blocked}.` }
+    if (nothingOn)
+      return { title: "Nothing to do", text: "Turn on Rename the files or Put them in folders, in the options.", action: panelOpen ? undefined : { label: "Show the options", run: () => showPanel(true) } }
+    if (!selectedIds.length && !fonts.length) return noFontShown(showAll)
+    if (!chosen.length)
+      return mode === "names"
+        ? {
+            title: "Nothing to rename or move",
+            text: `None of the ${scope} changes its name or its folder.${taken ? ` ${taken === 1 ? "The name of 1 font is" : `The names of ${taken} fonts are`} taken: the Becomes column says by what.` : ""}`,
+          }
+        : { title: "Nothing to change", text: `The files of the ${scope} have the dates of the fonts already.` }
+    return null
+  })()
+  const start = () => (missing ? setWhy(missing) : setConfirm(chosen))
   const unchangedText = (id: number) => {
     if (mode === "dates") return "The file has the dates of the font already"
     if (nothingOn) return "Turn on Rename the files or Put them in folders"
@@ -215,7 +242,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
           sort={sortBy}
           onSort={(id) => setSortBy((s) => nextSort(s, id))}
           commands={
-            <Button variant="invisible" className="shrink-0" disabled={!canApply} title={whyNot ?? undefined} onClick={() => setConfirm(chosen)}>
+            <Button variant="invisible" className="shrink-0" disabled={busy} onClick={start}>
               <FileMovedIcon /> {action}
             </Button>
           }
@@ -229,11 +256,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
               {folder.fonts.length > 0 && (
                 <button
                   className="text-primary hover:underline"
-                  onClick={() => {
-                    view.clearFilters()
-                    setOnlyChanged(false)
-                    localStorage.setItem("fontthings.files.only", "0")
-                  }}
+                  onClick={showAll}
                 >
                   Show every font
                 </button>
@@ -305,7 +328,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
           {taken > 0 && ` · ${plural(taken, "font")} not moved: the name is taken`}
         </span>
         <div className="flex-1" />
-        <Button variant="primary" disabled={!canApply} title={whyNot ?? undefined} onClick={() => setConfirm(chosen)}>
+        <Button variant="primary" disabled={busy} onClick={start}>
           <FileMovedIcon /> {action}
         </Button>
       </footer>
@@ -349,6 +372,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
         </div>
       )}
 
+      <MissingDialog missing={why} onClose={() => setWhy(null)} />
       <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>

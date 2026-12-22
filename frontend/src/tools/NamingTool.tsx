@@ -493,6 +493,18 @@ export function NamingTool(props: {
     )
 
   const toWrite = snap.rows.filter((r) => r.checked && r.changed).length
+  /** The fonts whose names collide: on the page of the fonts, with no filter, selected and the first one in sight. */
+  const showCollisions = () => {
+    const ids = snap.rows.filter((r) => r.collision).map((r) => r.id)
+    if (!ids.length) return
+    setPage("fonts")
+    view.clearFilters()
+    setOnlyChanged(false)
+    setSelected(new Set(ids))
+    setFocusId(ids[0])
+    // After the rows are drawn again.
+    setTimeout(() => list.current?.querySelector(`[data-font="${ids[0]}"]`)?.scrollIntoView({ block: "center" }), 50)
+  }
   const skipped = snap.rows.filter((r) => !r.checked).length
   const selSkipped = selectedRows.length > 0 && selectedRows.every((r) => !r.checked)
   const familyRows = familyIds ? snap.rows.filter((r) => familyIds.includes(r.id)) : EMPTY
@@ -1000,13 +1012,13 @@ export function NamingTool(props: {
           {snap.save_error || (snap.revertable ? "Changes saved in ftCLI_files" : snap.source)}
         </span>
         <div className="flex-1" />
+        {/* Collisions or nothing to write don't turn the button off: its dialog says what is missing. */}
         <Button
           variant="primary"
           onClick={() => setWriteOpen(true)}
-          disabled={busy || isWriting || !toWrite || snap.collisions.length > 0}
-          title={snap.collisions.length ? "Solve the name collisions first." : !toWrite ? "Nothing to write." : undefined}
+          disabled={busy || isWriting}
         >
-          Write {toWrite} changed font{toWrite === 1 ? "" : "s"}…
+          {toWrite ? `Write ${toWrite} changed font${toWrite === 1 ? "" : "s"}…` : "Write…"}
         </Button>
       </footer>
 
@@ -1032,6 +1044,30 @@ export function NamingTool(props: {
         onOpenChange={setWriteOpen}
         snap={snap}
         count={toWrite}
+        missing={
+          snap.collisions.length
+            ? {
+                variant: "warning",
+                title: `${snap.collisions.length} name collision${snap.collisions.length === 1 ? "" : "s"}`,
+                text: (
+                  <>
+                    Nothing can be written while checked fonts would get the same names. Change the names of one of them, or uncheck it.
+                    <ul className="mt-1.5 max-h-32 list-disc overflow-auto pl-4 text-xs">
+                      {snap.collisions.map((c) => (
+                        <li key={c}>{c}</li>
+                      ))}
+                    </ul>
+                  </>
+                ),
+                action: { label: "Show the fonts that collide", run: showCollisions },
+              }
+            : !toWrite
+              ? {
+                  title: "Nothing to write",
+                  text: snap.rows.length ? "No checked font changes: the fonts have these names, style flags and classes already." : "The folder has no fonts.",
+                }
+              : null
+        }
         selectedIds={selectedIds}
         selectedCount={snap.rows.filter((r) => selectedIds.includes(r.id) && r.checked && r.changed).length}
         waiting={snap.rows.filter((r) => r.checked && r.changed && inFonts.includes(r.file.replace(/\\/g, "/")))}
@@ -1213,8 +1249,12 @@ function FamilyDialog(props: {
   onApply: (value: string) => void
 }) {
   const [value, setValue] = useState(props.initial)
+  // Asked with no name typed: the field says so, the button stays.
+  const [asked, setAsked] = useState(false)
   useEffect(() => {
-    if (props.open) setValue(props.initial)
+    if (!props.open) return
+    setValue(props.initial)
+    setAsked(false)
   }, [props.open, props.initial])
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -1223,7 +1263,8 @@ function FamilyDialog(props: {
           className="flex min-h-0 flex-col"
           onSubmit={(e) => {
             e.preventDefault()
-            if (value.trim()) props.onApply(value.trim())
+            if (!value.trim()) return setAsked(true)
+            props.onApply(value.trim())
             props.onOpenChange(false)
           }}
         >
@@ -1231,8 +1272,13 @@ function FamilyDialog(props: {
             <DialogTitle>Set family</DialogTitle>
             <DialogDescription>For {props.count === 1 ? "this font" : `the ${props.count} selected fonts`}.</DialogDescription>
           </DialogHeader>
-          <DialogBody>
-            <Input autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="Family name" />
+          <DialogBody className="grid gap-1">
+            <Input autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="Family name" aria-label="Family name" aria-invalid={asked && !value.trim() ? true : undefined} />
+            {asked && !value.trim() && (
+              <span role="alert" className="text-xs text-destructive">
+                Type the family name.
+              </span>
+            )}
           </DialogBody>
           <DialogFooter>
             <DialogClose asChild>
@@ -1240,7 +1286,7 @@ function FamilyDialog(props: {
                 Cancel
               </Button>
             </DialogClose>
-            <Button variant="primary" type="submit" disabled={!value.trim()}>
+            <Button variant="primary" type="submit">
               Set family
             </Button>
           </DialogFooter>

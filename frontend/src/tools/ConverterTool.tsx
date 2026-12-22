@@ -16,8 +16,9 @@ import { ChoiceField, FormField } from "@/components/form-field"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { UndoRedo } from "@/components/undo-redo"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
+import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, joinPath } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -44,7 +45,6 @@ const COLUMNS: { id: SortKey; title: string; width: number; numeric?: boolean; t
   { id: "glyphs", title: "Glyphs", width: 72, numeric: true, tip: "Number of glyphs (maxp.numGlyphs)" },
 ]
 
-const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
 
 /** The file name of a path, and the path relative to the open folder when it is in it. */
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
@@ -73,6 +73,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
   const [toast, setToast] = useState<{ text: string; error: boolean; undo?: boolean } | null>(null)
   const [confirm, setConfirm] = useState<number[] | null>(null)
+  const [why, setWhy] = useState<Missing | null>(null)
   const running = Boolean(state?.job?.running)
   const target = state?.targets.find((t) => t.id === targetId) ?? state?.targets[0]
   const outputDir = output.elsewhere && output.folder.trim() ? output.folder.trim() : null
@@ -184,11 +185,34 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     if (!target) return
     call(() => api.convertRun(target.id, ids, outputDir, output.overwrite, save.reorderTables, save.stamp))
   }
-  const start = () => (taken.length && output.overwrite ? setConfirm(chosen) : run(chosen))
   const problem = target ? state?.problems[target.id] : null
+  const showOptions = panelOpen ? undefined : { label: "Show the options", run: () => showPanel(true) }
+  /** Every font of the folder again: no filter, and not only the ones that change. */
+  const showAll = () => {
+    view.clearFilters()
+    setOnlyConvertible(false)
+    localStorage.setItem("fontthings.converter.only", "0")
+  }
+  /** Why the conversion can't start: said by a dialog when Convert is clicked. */
+  const missing = ((): Missing | null => {
+    if (!target) return null
+    if (!rows.length) return { title: "No fonts to convert", text: "The folder has no fonts." }
+    if (!selectedIds.length && !fonts.length) return noFontShown(showAll)
+    if (!chosen.length)
+      return {
+        title: "Nothing to convert",
+        text: `None of the ${plural(selectedIds.length || fonts.length, "font")} ${selectedIds.length ? "selected" : "shown"} can be converted to ${target.title}: the Becomes column says why, font by font.`,
+      }
+    if (problem) return { variant: "warning", title: "An option has a wrong value", text: problem, action: showOptions }
+    if (output.elsewhere && !outputDir)
+      return { variant: "warning", title: "No folder to convert into", text: "Type or choose the folder of the converted fonts in Output, or convert next to the originals.", action: showOptions }
+    return null
+  })()
+  const start = () => (missing ? setWhy(missing) : taken.length && output.overwrite ? setConfirm(chosen) : run(chosen))
 
   if (!state || !target) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the conversions…"}</div>
-  const convertLabel = `Convert ${plural(chosen.length, "font")} to ${target.title}`
+  // Never "Convert 0 fonts to OTF".
+  const convertLabel = chosen.length ? `Convert ${plural(chosen.length, "font")} to ${target.title}` : `Convert to ${target.title}`
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
@@ -265,7 +289,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           sort={sortBy}
           onSort={(id) => setSortBy((s) => nextSort(s, id as SortKey))}
           commands={
-            <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length || Boolean(problem)} onClick={start}>
+            <Button variant="invisible" className="shrink-0" disabled={running} onClick={start}>
               <ArrowSwitchIcon /> {convertLabel}
             </Button>
           }
@@ -282,11 +306,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
               {rows.length > 0 && (
                 <button
                   className="text-primary hover:underline"
-                  onClick={() => {
-                    view.clearFilters()
-                    setOnlyConvertible(false)
-                    localStorage.setItem("fontthings.converter.only", "0")
-                  }}
+                  onClick={showAll}
                 >
                   Show every font
                 </button>
@@ -354,7 +374,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           {outputDir ? ` · into ${outputDir}` : " · next to the originals"}
         </span>
         <div className="flex-1" />
-        <Button variant="primary" disabled={running || !chosen.length || Boolean(problem) || (output.elsewhere && !outputDir)} onClick={start}>
+        <Button variant="primary" disabled={running} onClick={start}>
           <ArrowSwitchIcon /> {convertLabel}
         </Button>
       </footer>
@@ -392,6 +412,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
         </div>
       )}
 
+      <MissingDialog missing={why} onClose={() => setWhy(null)} />
       <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

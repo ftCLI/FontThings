@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
@@ -175,10 +176,13 @@ export function OpDialog(props: {
   const [showSkip, setShowSkip] = useState(false)
   // The numbers whose text can't be sent: Run waits until they are right.
   const [wrong, setWrong] = useState<Set<string>>(new Set())
+  // The command asked with a value missing or wrong: the dialog says which, the button stays.
+  const [asked, setAsked] = useState(false)
   useEffect(() => {
     if (props.op) setValues(Object.fromEntries(props.op.params.map((p) => [p.name, initial(p)])))
     setShowSkip(false)
     setWrong(new Set())
+    setAsked(false)
   }, [props.op])
   const op = props.op
   const set = (name: string, value: Values[string]) => setValues((v) => ({ ...v, [name]: value }))
@@ -203,7 +207,10 @@ export function OpDialog(props: {
   /** Runs the command; `typed` is a value sent by Enter in the same moment, not yet in `values`. */
   const run = (typed: Values = {}) => {
     const all = { ...values, ...typed }
-    if (!op || wrong.size > 0 || !op.params.every((p) => !problem(p) && !(p.required && p.name !== "new_string" && (all[p.name] === "" || all[p.name] == null)))) return
+    if (!op || wrong.size > 0 || !op.params.every((p) => !problem(p) && !(p.required && p.name !== "new_string" && (all[p.name] === "" || all[p.name] == null)))) {
+      setAsked(true)
+      return
+    }
     const params: Record<string, unknown> = {}
     for (const p of op.params) {
       const v = all[p.name]
@@ -233,6 +240,12 @@ export function OpDialog(props: {
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-4">
+          {asked && !ready && op && (
+            <Banner variant="critical">
+              {op.params.some(missing) && <>Type a value for {op.params.filter(missing).map((p) => p.label).join(", ")}. </>}
+              {op.params.some((p) => problem(p) || wrong.has(p.name)) && <>Correct the value of {op.params.filter((p) => problem(p) || wrong.has(p.name)).map((p) => p.label).join(", ")}.</>}
+            </Banner>
+          )}
           {op?.params.map((p, i) =>
             p.kind === "bool" ? (
               <ChoiceField
@@ -311,7 +324,7 @@ export function OpDialog(props: {
           <DialogClose asChild>
             <Button>Cancel</Button>
           </DialogClose>
-          <Button variant="primary" onClick={() => run()} disabled={!ready}>
+          <Button variant="primary" onClick={() => run()}>
             {props.icon}
             {props.action}
           </Button>

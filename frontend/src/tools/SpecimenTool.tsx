@@ -3,6 +3,7 @@ import { AlertIcon, BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIc
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
+import { MissingDialog } from "@/components/write-dialog"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
@@ -41,6 +42,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   const [building, setBuilding] = useState(false)
   const [buildError, setBuildError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [noFonts, setNoFonts] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const [exported, setExported] = useState<SpecimenExported[]>([])
   const [updating, setUpdating] = useState(false)
@@ -138,155 +140,175 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   if (!families.length) return <div className="p-6 text-muted-foreground">The folder has no fonts.</div>
 
   return (
-    <div className="relative flex h-full min-h-0">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-          <Select className="w-56" value={name} onChange={(e) => chooseFamily(e.target.value)} aria-label="Family">
-            {families.map((f) => (
-              <option key={f.name}>{f.name}</option>
-            ))}
-          </Select>
-          <span className="truncate text-muted-foreground">
-            {shown.length} of {fonts.length} fonts
-          </span>
-          <div className="flex-1" />
-          <div className="segmented" role="radiogroup" aria-label="Width of the preview">
-            {(
-              [
-                ["desktop", "Desktop", DeviceDesktopIcon],
-                ["phone", "Phone", DeviceMobileIcon],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button key={id} role="radio" aria-checked={device === id} data-on={device === id} onClick={() => setDevice(id)}>
-                <span>
-                  <Icon />
-                  <span data-text={label}>{label}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-          <Button disabled={!src} title="Open the preview in the browser" onClick={() => src && void api.specimenOpen(src)}>
-            <LinkExternalIcon /> Open in browser
-          </Button>
-          <Button variant="primary" disabled={!shown.length} title={shown.length ? undefined : "Choose at least one font"} onClick={() => setExporting(true)}>
-            <DownloadIcon /> Export…
-          </Button>
-        </div>
-        {outdated.length > 0 && (
-          <div className="flex items-center gap-2 border-b border-attention-border bg-attention-muted px-4 py-2">
-            <AlertIcon className="shrink-0 text-attention" />
-            <span className="min-w-0 flex-1 truncate" title={exportFolder ?? undefined}>
-              {mine.length > 0
-                ? `The specimen of ${name} exported in ${exportFolder} is older than its fonts.`
-                : `${outdated.length} exported ${outdated.length === 1 ? "specimen is" : "specimens are"} older than ${outdated.length === 1 ? "its" : "their"} fonts (${[...new Set(outdated.map((e) => e.family))].join(", ")}).`}
-            </span>
-            {mine.length > 0 && (
-              <Button size="sm" disabled={updating} title="Export it again, with the options it was exported with" onClick={() => void update(mine)}>
-                {updating ? <SyncIcon className="animate-spin" /> : <SyncIcon />} Update
-              </Button>
-            )}
-            {outdated.length > mine.length && (
-              <Button size="sm" disabled={updating} title="Export again every specimen older than its fonts, each with its options" onClick={() => void update(outdated)}>
-                {updating && mine.length === 0 ? <SyncIcon className="animate-spin" /> : null} Update all ({outdated.length})
-              </Button>
-            )}
-          </div>
-        )}
-        <div className="relative min-h-0 flex-1 overflow-auto bg-muted p-4">
-          {buildError ? (
-            <div className="mx-auto mt-8 flex max-w-xl items-start gap-2 rounded-md border border-danger-border bg-danger-muted p-4">
-              <AlertIcon className="mt-0.5 shrink-0 text-destructive" />
-              <span className="select-text">The specimen could not be built: {buildError}</span>
+    <div className="relative flex h-full min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+            <Select className="w-56" value={name} onChange={(e) => chooseFamily(e.target.value)} aria-label="Family">
+              {families.map((f) => (
+                <option key={f.name}>{f.name}</option>
+              ))}
+            </Select>
+            <div className="flex-1" />
+            <div className="segmented" role="radiogroup" aria-label="Width of the preview">
+              {(
+                [
+                  ["desktop", "Desktop", DeviceDesktopIcon],
+                  ["phone", "Phone", DeviceMobileIcon],
+                ] as const
+              ).map(([id, label, Icon]) => (
+                <button key={id} role="radio" aria-checked={device === id} data-on={device === id} onClick={() => setDevice(id)}>
+                  <span>
+                    <Icon />
+                    <span data-text={label}>{label}</span>
+                  </span>
+                </button>
+              ))}
             </div>
-          ) : src ? (
-            <iframe key={page?.url} title={`${name} specimen`} src={src} className={cn("mx-auto block h-full rounded-md border bg-background", device === "phone" ? "w-[390px]" : "w-full")} />
-          ) : waiting && !building ? (
-            <div className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 text-center">
-              <BrowserIcon size={24} className="text-muted-foreground" />
-              <h3 className="text-base font-semibold">Preview of {name}</h3>
-              <p className="text-muted-foreground">
-                The page is built from the font files, with the outlines of every glyph: for a large family it can take a while. Export doesn't need it.
-              </p>
-              <Button onClick={buildPreview}>
-                <SyncIcon /> Build the preview
-              </Button>
-            </div>
-          ) : null}
-          {building && (
-            <div role="status" className="absolute inset-0 flex items-center justify-center gap-2 text-muted-foreground">
-              <SyncIcon className="animate-spin" /> Building the specimen of {name}…
+            <Button disabled={!src} title="Open the preview in the browser" onClick={() => src && void api.specimenOpen(src)}>
+              <LinkExternalIcon /> Open in browser
+            </Button>
+          </div>
+          {outdated.length > 0 && (
+            <div className="flex items-center gap-2 border-b border-attention-border bg-attention-muted px-4 py-2">
+              <AlertIcon className="shrink-0 text-attention" />
+              <span className="min-w-0 flex-1 truncate" title={exportFolder ?? undefined}>
+                {mine.length > 0
+                  ? `The specimen of ${name} exported in ${exportFolder} is older than its fonts.`
+                  : `${outdated.length} exported ${outdated.length === 1 ? "specimen is" : "specimens are"} older than ${outdated.length === 1 ? "its" : "their"} fonts (${[...new Set(outdated.map((e) => e.family))].join(", ")}).`}
+              </span>
+              {mine.length > 0 && (
+                <Button size="sm" disabled={updating} title="Export it again, with the options it was exported with" onClick={() => void update(mine)}>
+                  {updating ? <SyncIcon className="animate-spin" /> : <SyncIcon />} Update
+                </Button>
+              )}
+              {outdated.length > mine.length && (
+                <Button size="sm" disabled={updating} title="Export again every specimen older than its fonts, each with its options" onClick={() => void update(outdated)}>
+                  {updating && mine.length === 0 ? <SyncIcon className="animate-spin" /> : null} Update all ({outdated.length})
+                </Button>
+              )}
             </div>
           )}
+          <div className="relative min-h-0 flex-1 overflow-auto bg-muted p-4">
+            {buildError ? (
+              <div className="mx-auto mt-8 flex max-w-xl items-start gap-2 rounded-md border border-danger-border bg-danger-muted p-4">
+                <AlertIcon className="mt-0.5 shrink-0 text-destructive" />
+                <span className="select-text">The specimen could not be built: {buildError}</span>
+              </div>
+            ) : src ? (
+              <iframe key={page?.url} title={`${name} specimen`} src={src} className={cn("mx-auto block h-full rounded-md border bg-background", device === "phone" ? "w-[390px]" : "w-full")} />
+            ) : waiting && !building ? (
+              <div className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 text-center">
+                <BrowserIcon size={24} className="text-muted-foreground" />
+                <h3 className="text-base font-semibold">Preview of {name}</h3>
+                <p className="text-muted-foreground">
+                  The page is built from the font files, with the outlines of every glyph: for a large family it can take a while. Export doesn't need it.
+                </p>
+                <Button onClick={buildPreview}>
+                  <SyncIcon /> Build the preview
+                </Button>
+              </div>
+            ) : null}
+            {building && (
+              <div role="status" className="absolute inset-0 flex items-center justify-center gap-2 text-muted-foreground">
+                <SyncIcon className="animate-spin" /> Building the specimen of {name}…
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-      <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Specimen">
-        <PanelResizer width={width} onResize={setWidth} />
-        <div className="h-full overflow-y-auto px-5 py-4">
-          <h2 className="text-base font-semibold">Specimen</h2>
-          <p className="mt-1 text-muted-foreground">
-            The web page of the family, as Export saves it: it changes here as you choose. It shows the font files: edits waiting in Fonts are not in it until they are written.
-          </p>
+        <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Specimen">
+          <PanelResizer width={width} onResize={setWidth} />
+          <div className="h-full overflow-y-auto px-5 py-4">
+            <h2 className="text-base font-semibold">Specimen</h2>
+            <p className="mt-1 text-muted-foreground">
+              The web page of the family, as Export saves it: it changes here as you choose. It shows the font files: edits waiting in Fonts are not in it until they are written.
+            </p>
 
-          <section className="mt-4 border-t pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Fonts</h3>
-            <div className="grid gap-1.5">
-              {fonts.map((f) => (
-                <label key={f.id} className="flex items-center gap-2.5" title={f.file}>
-                  <Checkbox
-                    checked={!off.has(f.id)}
-                    onCheckedChange={(v) => {
-                      const next = new Set(off)
-                      if (v === true) next.delete(f.id)
-                      else next.add(f.id)
-                      setOff(next)
-                    }}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{f.style}</span>
-                  <span className="text-xs text-muted-foreground">{f.format}</span>
-                </label>
-              ))}
-            </div>
-          </section>
-
-          <section className="mt-4 border-t pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sample text</h3>
-            <Input value={sample} onChange={(e) => setSample(e.target.value)} placeholder={SAMPLE} aria-label="Sample text" />
-            <p className="mt-1 text-xs text-muted-foreground">Used by the tester, Styles and the waterfall (and the styles of the PDF). Visitors can type their own.</p>
-          </section>
-
-          <section className="mt-4 border-t pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sections</h3>
-            <div className="grid gap-2">
-              {state.sections.map((id) => (
-                <ChoiceField
-                  key={id}
-                  control={<Checkbox className="mt-0.5" checked={sections.includes(id)} onCheckedChange={(v) => toggle(id, v === true)} />}
-                  label={SECTIONS[id]?.title ?? id}
-                  help={id === "languages" && !state.languages ? "Needs Hyperglot: install foundrytools-cli[specimen]" : SECTIONS[id]?.hint}
-                />
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">For the web page: the PDF has all its sections.</p>
-          </section>
-
-          <section className="mt-4 border-t pt-4">
-            <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Page</h3>
-            <div className="flex items-center gap-3">
-              <span className="flex-1">Theme</span>
-              <div className="segmented" role="radiogroup" aria-label="Theme of the page">
-                {(["light", "dark"] as const).map((t) => (
-                  <button key={t} role="radio" aria-checked={theme === t} data-on={theme === t} onClick={() => setTheme(t)}>
-                    <span>
-                      <span data-text={t === "light" ? "Light" : "Dark"}>{t === "light" ? "Light" : "Dark"}</span>
-                    </span>
-                  </button>
+            <section className="mt-4 border-t pt-4">
+              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Fonts</h3>
+              <div className="grid gap-1.5">
+                {fonts.map((f) => (
+                  <label key={f.id} className="flex items-center gap-2.5" title={f.file}>
+                    <Checkbox
+                      checked={!off.has(f.id)}
+                      onCheckedChange={(v) => {
+                        const next = new Set(off)
+                        if (v === true) next.delete(f.id)
+                        else next.add(f.id)
+                        setOff(next)
+                      }}
+                    />
+                    <span className="min-w-0 flex-1 truncate">{f.style}</span>
+                    <span className="text-xs text-muted-foreground">{f.format}</span>
+                  </label>
                 ))}
               </div>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">The one the page opens with: visitors can switch.</p>
-          </section>
-        </div>
-      </aside>
+            </section>
+
+            <section className="mt-4 border-t pt-4">
+              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sample text</h3>
+              <Input value={sample} onChange={(e) => setSample(e.target.value)} placeholder={SAMPLE} aria-label="Sample text" />
+              <p className="mt-1 text-xs text-muted-foreground">Used by the tester, Styles and the waterfall (and the styles of the PDF). Visitors can type their own.</p>
+            </section>
+
+            <section className="mt-4 border-t pt-4">
+              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sections</h3>
+              <div className="grid gap-2">
+                {state.sections.map((id) => (
+                  <ChoiceField
+                    key={id}
+                    control={<Checkbox className="mt-0.5" checked={sections.includes(id)} onCheckedChange={(v) => toggle(id, v === true)} />}
+                    label={SECTIONS[id]?.title ?? id}
+                    help={id === "languages" && !state.languages ? "Needs Hyperglot: install foundrytools-cli[specimen]" : SECTIONS[id]?.hint}
+                  />
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">For the web page: the PDF has all its sections.</p>
+            </section>
+
+            <section className="mt-4 border-t pt-4">
+              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Page</h3>
+              <div className="flex items-center gap-3">
+                <span className="flex-1">Theme</span>
+                <div className="segmented" role="radiogroup" aria-label="Theme of the page">
+                  {(["light", "dark"] as const).map((t) => (
+                    <button key={t} role="radio" aria-checked={theme === t} data-on={theme === t} onClick={() => setTheme(t)}>
+                      <span>
+                        <span data-text={t === "light" ? "Light" : "Dark"}>{t === "light" ? "Light" : "Dark"}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">The one the page opens with: visitors can switch.</p>
+            </section>
+          </div>
+        </aside>
+      </div>
+
+      {/* The command of the tool is at the bottom right, as in the other tools. */}
+      <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
+        <span className="min-w-0 truncate text-muted-foreground" title={exportFolder ?? undefined}>
+          {shown.length} of {fonts.length} {fonts.length === 1 ? "font" : "fonts"} of {name} in the specimen
+          {exportFolder ? ` · Export saves in ${exportFolder}` : ""}
+        </span>
+        <div className="flex-1" />
+        <Button variant="primary" onClick={() => (shown.length ? setExporting(true) : setNoFonts(true))}>
+          <DownloadIcon /> Export…
+        </Button>
+      </footer>
+      <MissingDialog
+        missing={
+          noFonts
+            ? {
+                title: "No font is chosen",
+                text: `Check at least one font of ${name} in the Fonts list of the panel: the specimen shows the fonts checked.`,
+                action: { label: `Choose ${fonts.length === 1 ? "the font" : `all ${fonts.length} fonts`}`, run: () => setOff(new Set()) },
+              }
+            : null
+        }
+        onClose={() => setNoFonts(false)}
+      />
       <ExportDialog
         open={exporting}
         onOpenChange={setExporting}
@@ -306,7 +328,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
         <div
           role="status"
           className={cn(
-            "absolute bottom-6 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
+            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
             toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
           )}
         >
@@ -358,7 +380,9 @@ function ExportDialog(props: {
     setFolder(props.folder)
   }, [props.folder])
 
-  const nothing = !web && !pdf
+  const nothing = !web && !(pdf && state.pdf)
+  // Export asked with nothing to save: the choice says so, the button stays.
+  const [asked, setAsked] = useState(false)
   const run = async () => {
     setRunning(true)
     try {
@@ -398,6 +422,11 @@ function ExportDialog(props: {
             <span className="font-semibold">What to save</span>
             <ChoiceField control={<Checkbox className="mt-0.5" checked={web} disabled={running} onCheckedChange={(v) => setWeb(v === true)} />} label="Web page" help="index.html and the fonts in WOFF2, ready for any web host." />
             <ChoiceField control={<Checkbox className="mt-0.5" checked={pdf && state.pdf} disabled={running || !state.pdf} onCheckedChange={(v) => setPdf(v === true)} />} label="PDF" help={state.pdf ? "A technical document: glyph map, features, character sets, tables, vertical metrics." : "Needs Typst: install foundrytools-cli[specimen]"} disabled={!state.pdf} title={state.pdf ? undefined : "Needs Typst: install foundrytools-cli[specimen]"} />
+            {asked && nothing && (
+              <span role="alert" className="text-xs text-destructive">
+                Choose the web page{state.pdf ? ", the PDF or both" : ""}: there is nothing to save.
+              </span>
+            )}
           </div>
           <div className="grid gap-2 border-t pt-3">
             <span className="font-semibold">Specimens</span>
@@ -435,7 +464,7 @@ function ExportDialog(props: {
           <DialogClose asChild>
             <Button disabled={running}>Cancel</Button>
           </DialogClose>
-          <Button variant="primary" disabled={running || nothing} title={nothing ? "Choose the web page, the PDF or both" : undefined} onClick={() => void run()}>
+          <Button variant="primary" disabled={running} onClick={() => (nothing ? setAsked(true) : void run())}>
             {running ? (
               <>
                 <SyncIcon className="animate-spin" /> Exporting…

@@ -78,7 +78,7 @@ import { useFontView } from "@/components/font-view"
 import { UndoRedo } from "@/components/undo-redo"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
-import { WriteDialog } from "@/tools/info/WriteDialog"
+import { WriteDialog } from "@/components/write-dialog"
 import { BitsPanel } from "@/tools/info/BitsPanel"
 import { actionOf, OpDialog } from "@/tools/info/OpDialog"
 
@@ -1496,20 +1496,35 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             )}
           </>
         )}
-        <Button variant="primary" disabled={!writable || running} title={!writable ? "Nothing to write." : undefined} onClick={() => setWriteOpen(true)}>
-          Write {plural(writable, "changed font")}…
+        {/* Never disabled for having nothing to write, nor "Write 0 changed fonts…": its dialog says what is missing. */}
+        <Button variant="primary" disabled={running} onClick={() => setWriteOpen(true)}>
+          {writable ? `Write ${plural(writable, "changed font")}…` : "Write…"}
         </Button>
       </footer>
 
       <WriteDialog
         open={writeOpen}
         onOpenChange={setWriteOpen}
-        folder={folder}
-        count={writable}
-        review={data && <WriteReview fonts={folder.fonts.filter((f) => modified.all.has(f.id))} data={data} changes={changes} labelOf={labelOf} />}
+        missing={
+          writable
+            ? null
+            : {
+                title: "Nothing to write",
+                text: folder.fonts.length
+                  ? "No font has edits waiting. Change a value in the table or in the panel, or give a command to the selected fonts: the edits wait here until Write."
+                  : "The folder has no fonts.",
+              }
+        }
+        title={`Write ${plural(writable, "changed font")}`}
+        description="The edits are written with the operations of ftcli, in the same order for every font, and each font is saved once. The dialog closes at once: the progress is shown on the page, and the report in the log."
+        folder={folder.path}
+        copiesName="edited"
+        action="Write"
         onWrite={write}
         onError={(m) => setToast({ text: m, error: true })}
-      />
+      >
+        {data && <WriteReview fonts={folder.fonts.filter((f) => modified.all.has(f.id))} data={data} changes={changes} labelOf={labelOf} />}
+      </WriteDialog>
       {toast && (
         <div
           role="status"
