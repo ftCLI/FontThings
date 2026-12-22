@@ -18,7 +18,7 @@ export type FontColumn = {
   numeric?: boolean
   /** It takes the room left (one column at most). */
   fill?: boolean
-  /** The last column of a table whose columns end where the table ends: no line, no width to drag. */
+  /** The last column of a table whose columns end where the table ends: it takes the room left, with no line and no width to drag. */
   end?: boolean
 }
 
@@ -139,7 +139,7 @@ export function FontTable<F extends { id: number }>(props: {
   const uid = useId()
   const rowId = (id: number) => `${uid}font${id}`
   const widths = useColumnWidths(props.widthsKey, Object.fromEntries(columns.map((c) => [c.id, c.width])))
-  const template = { gridTemplateColumns: gridColumns([40, ...columns.map((c) => (c.fill ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
+  const template = { gridTemplateColumns: gridColumns([40, ...columns.map((c) => (c.fill || c.end ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
 
   // Fonts selected in another tool that this one can't select: they are counted, not acted on.
   const others = t.all.filter((f) => t.selected.has(f.id) && !t.can(f.id)).length

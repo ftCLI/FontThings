@@ -1729,7 +1729,7 @@ function FieldsMenu(props: {
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
-            "grid h-full w-full place-items-center border-r bg-muted text-muted-foreground shadow-[-1px_0_0_var(--border)] outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "grid h-full w-full place-items-center border-r bg-muted text-muted-foreground shadow-[-1px_0_0_var(--border)] outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
             props.hidden > 0 && "text-primary",
           )}
           title={props.hidden ? `${plural(props.hidden, "column")} hidden: show or hide columns` : props.fields ? "Add or remove columns" : "Show or hide columns"}
@@ -1815,7 +1815,7 @@ function ColumnMenu(props: {
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
-            "absolute top-1/2 z-[1] grid size-6 -translate-y-1/2 place-items-center rounded-md bg-muted text-muted-foreground opacity-0 outline-none hover:bg-button-hover hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-hover/th:opacity-100 data-[state=open]:opacity-100",
+            "absolute top-1/2 z-[1] grid size-6 -translate-y-1/2 place-items-center rounded-md bg-muted text-muted-foreground opacity-0 outline-none hover:bg-button-hover hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring group-hover/th:opacity-100 data-[state=open]:opacity-100",
             props.side === "left" ? "left-1" : "right-1.5",
           )}
           title="Column options"

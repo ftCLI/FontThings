@@ -154,7 +154,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
                   }
                 />
                 <button
-                  className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   aria-expanded={isOpen}
                   onClick={() => setOpen({ ...open, [g.title]: !isOpen })}
                 >

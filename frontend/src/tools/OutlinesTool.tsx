@@ -6,6 +6,7 @@ import { UndoRedo } from "@/components/undo-redo"
 import { OperationsPanel } from "@/components/operations-panel"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Badge, Counter } from "@/components/ui/badge"
+import { LabelGroup } from "@/components/ui/label-group"
 import { Button } from "@/components/ui/button"
 import { JobBar } from "@/components/job-bar"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
@@ -455,7 +456,7 @@ function FontCells(props: {
           </span>
         )}
       </FontCell>
-      <FontCell className="flex min-w-0 items-center gap-1 overflow-hidden px-3">
+      <FontCell className="flex min-w-0 items-center gap-1 self-stretch overflow-hidden px-3">
         {focus ? (
           <CommandEffect command={focus} result={result} />
         ) : !results ? (
@@ -463,24 +464,18 @@ function FontCells(props: {
         ) : props.changing.length === 0 ? (
           <span className="text-muted-foreground">Nothing to change</span>
         ) : (
-          props.changing.map((c) => {
-            const n = results[c.id]?.items.length ?? 0
-            return (
-              <button
-                key={c.id}
-                className="shrink-0 rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-                title={`${c.title}${unitOf(c, n) ? `: ${unitOf(c, n)}` : ""}${props.chosen.has(c.id) ? "" : " (not chosen)"}. Show what it changes in each font`}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  props.onCommand(c.id)
-                }}
-              >
-                <Badge variant={props.chosen.has(c.id) ? "attention" : "secondary"} className="hover:bg-accent">
-                  {shortTitle(c)}
-                </Badge>
-              </button>
-            )
-          })
+          <LabelGroup
+            labels={props.changing.map((c) => {
+              const n = results[c.id]?.items.length ?? 0
+              return {
+                id: c.id,
+                text: shortTitle(c),
+                variant: props.chosen.has(c.id) ? "attention" : "secondary",
+                title: `${c.title}${unitOf(c, n) ? `: ${unitOf(c, n)}` : ""}${props.chosen.has(c.id) ? "" : " (not chosen)"}. Show what it changes in each font`,
+                onSelect: () => props.onCommand(c.id),
+              }
+            })}
+          />
         )}
       </FontCell>
     </>

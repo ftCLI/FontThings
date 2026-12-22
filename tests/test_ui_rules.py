@@ -102,3 +102,24 @@ def test_a_command_is_not_disabled_for_having_nothing_to_do(path: Path) -> None:
                     "what is missing when it is clicked (Missing, MissingDialog)"
                 )
     assert not found, "\n".join(found)
+
+
+SOURCES = TOOLS.parent
+
+
+@pytest.mark.parametrize(
+    "path", sorted(SOURCES.rglob("*.tsx")), ids=lambda p: str(p.relative_to(SOURCES))
+)
+def test_a_focus_outline_is_drawn(path: Path) -> None:
+    """
+    Focus is a 2 px solid outline. Tailwind's ``outline-none`` also takes the style away, so
+    ``focus-visible:outline-2`` after it draws nothing without ``focus-visible:outline-solid``.
+    """
+    found = [
+        f"line {n}: outline-none with focus-visible:outline-2: add focus-visible:outline-solid"
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if "outline-none" in line
+        and "focus-visible:outline-2" in line
+        and "focus-visible:outline-solid" not in line
+    ]
+    assert not found, "\n".join(found)

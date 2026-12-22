@@ -34,7 +34,9 @@ and copy its sizes, colors and states. Don't invent new styles.
   - Badge = Label (small, 20 px; variants `default`, `secondary`,
     `accent`, `success`, `attention`, `danger`: border and text colored,
     no fill) for states; Counter = CounterLabel (grey) for numbers.
-    No hand-made pills.
+    No hand-made pills. Several labels in a cell are a `LabelGroup`
+    (`label-group.tsx` = LabelGroup, cut to its width): each whole or not
+    shown, "+2" after them opens the others in a menu. Never cut a label.
   - Dialog = Dialog: DialogHeader (title 14 px semibold, DialogDescription
     = 12 px subtitle, line under it, X), DialogBody (16 px), DialogFooter.
     A confirmation puts its text in DialogMessage, in the body.
@@ -72,7 +74,8 @@ and copy its sizes, colors and states. Don't invent new styles.
   (`text-base`) or 20 px (`text-xl`); no `text-[Npx]`. Section titles
   12 px semibold in sentence case, never uppercase.
 - Focus: a 2 px solid outline in `ring`: inside buttons and text
-  inputs, outside checkboxes and radios.
+  inputs, outside checkboxes and radios. After `outline-none` it needs
+  `focus-visible:outline-solid` too, or nothing is drawn.
 - Current items (tab, sidebar item, toggle) keep their width when their
   weight changes: a hidden semibold copy (`data-text` + `::after`).
 - Icons: GitHub's Octicons (`@primer/octicons-react`, `XxxIcon`), 16 px;
@@ -103,7 +106,8 @@ hand. Each proposal lists the components it reuses.
   check boxes, the keyboard and the commands of the selection in the
   header (`commands`). A tool gives its columns and never builds the rows
   by hand; each cell it gives is a `FontCell` (`header` on the one with the
-  file). Fonts and Naming keep a table of their own for now.
+  file). The last column (`end`) takes the room the others leave.
+  Fonts and Naming keep a table of their own for now.
 - A table of fonts is a grid for a screen reader (`role="grid"`, with
   `row`, `columnheader`, `rowheader` on the file and `gridcell`): the rows
   say if they are selected (`aria-selected`) and the table which one the

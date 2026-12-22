@@ -375,7 +375,7 @@ function Sidebar(props: {
 }) {
   const { collapsed } = props
   const item =
-    "flex h-8 w-full items-center gap-2 rounded-md px-2 outline-none hover:bg-accent active:bg-invisible-active focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:text-muted-foreground"
+    "flex h-8 w-full items-center gap-2 rounded-md px-2 outline-none hover:bg-accent active:bg-invisible-active focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:text-muted-foreground"
   return (
     <nav className={cn("flex shrink-0 flex-col border-r bg-background", collapsed ? "w-[52px]" : "w-[208px]")} aria-label="Tools">
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
@@ -487,7 +487,7 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
         <button
           onClick={props.onClose}
           aria-label="Close the log"
-          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
         >
           <XIcon className="size-4" />
         </button>
