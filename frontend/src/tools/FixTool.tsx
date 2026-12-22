@@ -11,6 +11,7 @@ import {
   XIcon,
 } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
+import { LabelGroup } from "@/components/ui/label-group"
 import { Button } from "@/components/ui/button"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { FontCell, FontTable, useFontTable } from "@/components/font-table"
@@ -21,6 +22,7 @@ import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { api, type Fix, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { keyText } from "@/lib/keys"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -171,7 +173,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <FontFilters fonts={folder.fonts} group />
         <ToggleSwitch
           className="ml-2"
@@ -416,7 +418,7 @@ function FontCells(props: {
           </span>
         )}
       </FontCell>
-      <FontCell className="flex min-w-0 items-center gap-1 overflow-hidden px-3">
+      <FontCell className="flex min-w-0 items-center gap-1 self-stretch overflow-hidden px-3">
         {!props.checked ? (
           <span className="text-muted-foreground">Not checked</span>
         ) : props.focusFix ? (
@@ -424,21 +426,15 @@ function FontCells(props: {
         ) : props.needed.length === 0 ? (
           <span className="text-muted-foreground">Nothing to fix</span>
         ) : (
-          props.needed.map((fix) => (
-            <button
-              key={fix.id}
-              className="shrink-0 rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-              title={`${fix.title}${props.chosen.has(fix.id) ? "" : " (not chosen)"}: show what it changes in each font`}
-              onClick={(e) => {
-                e.stopPropagation()
-                props.onFix(fix.id)
-              }}
-            >
-              <Badge variant={props.chosen.has(fix.id) ? "attention" : "secondary"} className="hover:bg-accent">
-                {shortTitle(fix)}
-              </Badge>
-            </button>
-          ))
+          <LabelGroup
+            labels={props.needed.map((fix) => ({
+              id: fix.id,
+              text: shortTitle(fix),
+              variant: props.chosen.has(fix.id) ? "attention" : "secondary",
+              title: `${fix.title}${props.chosen.has(fix.id) ? "" : " (not chosen)"}: show what it changes in each font`,
+              onSelect: () => props.onFix(fix.id),
+            }))}
+          />
         )}
       </FontCell>
     </>
@@ -481,7 +477,7 @@ function ReportBar({ report, onUndo }: { report: FixReport; /** Take the write b
     <div className={cn("relative shrink-0 border-b", report.failed ? "bg-danger-muted" : "bg-muted")}>
       {/* The message of the write offers to take it back, next to how it went. */}
       {onUndo && report.overwrite && report.saved > 0 && (
-        <Button size="sm" className="absolute top-1.5 right-4" title="Put the fonts back as they were before the fixes (Ctrl+Z)" onClick={onUndo}>
+        <Button size="sm" className="absolute top-1.5 right-4" title={`Put the fonts back as they were before the fixes (${keyText("Ctrl+Z")})`} onClick={onUndo}>
           Undo
         </Button>
       )}

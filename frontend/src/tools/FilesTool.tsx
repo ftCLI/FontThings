@@ -11,6 +11,7 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
+import { Toast, type ToastMessage } from "@/components/toast"
 import { api, type FilesOptions, type FilesReport, type FilesState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -58,7 +59,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.files.panel-open") !== "0")
   const [confirm, setConfirm] = useState<number[] | null>(null)
   const [why, setWhy] = useState<Missing | null>(null)
-  const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [busy, setBusy] = useState(false)
   const [sortBy, setSortBy] = useState<{ id: string; desc: boolean }>({ id: "file", desc: false })
   const setMode = (m: Mode) => {
@@ -87,12 +88,6 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   useEffect(() => {
     api.filesState().then(setState).catch((e) => setError(message(e)))
   }, [folder.path, fontsKey])
-
-  useEffect(() => {
-    if (!toast || toast.error) return
-    const timer = setTimeout(() => setToast(null), 5000)
-    return () => clearTimeout(timer)
-  }, [toast])
 
   const options = state?.options
   const nothingOn = mode === "names" && Boolean(options) && !options?.rename && !options?.folders
@@ -190,7 +185,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <div className="segmented" role="radiogroup" aria-label="What changes">
           {MODES.map((m) => (
             <button key={m.id} role="radio" aria-checked={mode === m.id} data-on={mode === m.id} onClick={() => setMode(m.id)}>
@@ -333,44 +328,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
         </Button>
       </footer>
 
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
-            toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
-          )}
-        >
-          <span className="select-text">{toast.text}</span>
-          {toast.undo && (
-            <button
-              className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-              onClick={() => {
-                setToast(null)
-                void travel(true)
-              }}
-            >
-              Undo
-            </button>
-          )}
-          {toast.error && (
-            <>
-              <button
-                className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-                onClick={() => {
-                  setToast(null)
-                  onShowLog()
-                }}
-              >
-                Show log
-              </button>
-              <button onClick={() => setToast(null)} aria-label="Close">
-                <XIcon className="size-4" />
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => void travel(true)} onShowLog={onShowLog} />
 
       <MissingDialog missing={why} onClose={() => setWhy(null)} />
       <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>

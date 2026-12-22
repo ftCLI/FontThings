@@ -34,7 +34,9 @@ and copy its sizes, colors and states. Don't invent new styles.
   - Badge = Label (small, 20 px; variants `default`, `secondary`,
     `accent`, `success`, `attention`, `danger`: border and text colored,
     no fill) for states; Counter = CounterLabel (grey) for numbers.
-    No hand-made pills.
+    No hand-made pills. Several labels in a cell are a `LabelGroup`
+    (`label-group.tsx` = LabelGroup, cut to its width): each whole or not
+    shown, "+2" after them opens the others in a menu. Never cut a label.
   - Dialog = Dialog: DialogHeader (title 14 px semibold, DialogDescription
     = 12 px subtitle, line under it, X), DialogBody (16 px), DialogFooter.
     A confirmation puts its text in DialogMessage, in the body.
@@ -47,6 +49,9 @@ and copy its sizes, colors and states. Don't invent new styles.
     highlighted).
   - The sidebar = NavList: the current tool has the `nav-selected` fill,
     semibold text and a 4 px blue bar; section titles 12 px semibold.
+    A tool not built yet (`ready: false` in `tools/index.ts`) is grey
+    with the Label "Soon"; on the start screen it comes last, in a
+    dashed box that opens nothing.
   - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the tool tabs
     in the header: 32 px tabs, 14 px text, grey fill on hover.
   - `data-table.tsx` = DataTable's header (grey, semibold, muted
@@ -59,6 +64,8 @@ and copy its sizes, colors and states. Don't invent new styles.
     in the table header, as in GitHub's issue list. No floating bars.
     In Fonts they take the row of the views instead: its cells are
     edited in place, so the column titles stay.
+  - Kbd (`kbd.tsx`) = KeybindingHint: a shortcut in a box with a thin
+    border, 12 px muted text, 20 px high.
   - The log panel = a Primer box: grey header with the title in
     semibold and the X of the dialogs, lines in 12 px monospace.
 - Sizes: controls 32 px, radius 6, dialogs 12.
@@ -67,7 +74,8 @@ and copy its sizes, colors and states. Don't invent new styles.
   (`text-base`) or 20 px (`text-xl`); no `text-[Npx]`. Section titles
   12 px semibold in sentence case, never uppercase.
 - Focus: a 2 px solid outline in `ring`: inside buttons and text
-  inputs, outside checkboxes and radios.
+  inputs, outside checkboxes and radios. After `outline-none` it needs
+  `focus-visible:outline-solid` too, or nothing is drawn.
 - Current items (tab, sidebar item, toggle) keep their width when their
   weight changes: a hidden semibold copy (`data-text` + `::after`).
 - Icons: GitHub's Octicons (`@primer/octicons-react`, `XxxIcon`), 16 px;
@@ -98,7 +106,8 @@ hand. Each proposal lists the components it reuses.
   check boxes, the keyboard and the commands of the selection in the
   header (`commands`). A tool gives its columns and never builds the rows
   by hand; each cell it gives is a `FontCell` (`header` on the one with the
-  file). Fonts and Naming keep a table of their own for now.
+  file). The last column (`end`) takes the room the others leave.
+  Fonts and Naming keep a table of their own for now.
 - A table of fonts is a grid for a screen reader (`role="grid"`, with
   `row`, `columnheader`, `rowheader` on the file and `gridcell`): the rows
   say if they are selected (`aria-selected`) and the table which one the
@@ -133,6 +142,17 @@ hand. Each proposal lists the components it reuses.
   hand.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog, from its json (`_param_json`): `OperationsPanel` draws them.
+- `Toast` (`toast.tsx`): the message of a command, over the footer: how
+  it went, Undo when it changed something (`onUndo`), "Show log"
+  (`onShowLog`: with an error, or always). It leaves after 5 s, but not
+  while the pointer is on it or the keyboard in it; an error stays until
+  closed. A tool keeps the message (`ToastMessage`) and never builds the
+  box nor the timer.
+- `HelpMenu` and `ShortcutsDialog` (`help.tsx`): Help in the header: the
+  list of the keys (also with "?") and the pages of the documentation,
+  opened in the browser of the system (`open_link`, only the addresses
+  of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
+  shortcut is added there. A key is shown in a `Kbd`.
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
   with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
   typing in a field or under a dialog). A tool gives what each takes back
@@ -200,7 +220,11 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - The row of a family sums up each column: the value its fonts share, or
   "N values"; a value set there goes to all the fonts of the family.
 - Name the values with words (Caret slope rise), never with the field
-  alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip.
+  alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip. The
+  same in the Details of Naming (`LABELS` of `naming/details.py`, the
+  `field` of a line) and in the names of the fixes (`TITLES` of
+  `fix.py`). The footer of Naming counts the fonts a write would change
+  ("8 fonts to change"): on opening nothing was changed yet.
 - In the panel, what is edited with a click shows it (EditMark: a pencil
   under the pointer, the arrow of a menu) and what is only shown is grey.
   A changed value has its own "take back" button when the edit is its
@@ -330,6 +354,9 @@ languages, Typst for the PDF), which FontThings depends on.
   theme of the panel change it through its address (`?fonts=&sample=
   &sections=&theme=`), without building it again.
 - It shows the font files: edits waiting in Fonts are not in it.
+- The panel of the options closes with its X and with Options in the
+  toolbar, as the panel of the commands of Fix (`panel-open`, remembered);
+  under 1440 px the buttons of the toolbar keep only their icon.
 - Export is at the right of the footer, as the commands of the other
   tools. It saves the web page, the PDF or both in
   `<folder>/<family>/` (by default `specimen` in the open folder, as the
@@ -398,6 +425,10 @@ all of these, Fix the ones that apply to it (the ✕, the resizable panel),
 and a new tool follows them too. Naming is also Font Naming Assistant,
 whose CLAUDE.md has the same list.
 
+- A panel that shows a font shows the first of the list until one is
+  clicked: it never opens empty.
+- The row of a group (a family, a folder) is grey, 36 px high, with the
+  name in semibold and its count in 12 px muted, in every table.
 - A click on a row shows its font in the panel; it doesn't select it. The check box,
   Ctrl+click and Shift+click (a range) select; in the table the arrows,
   Home and End move the font shown (with Shift they select), Space
@@ -409,9 +440,11 @@ whose CLAUDE.md has the same list.
   would not fit keep only their icon, with an `aria-label` and the
   tooltip.
 - A command on several fonts says how it went (`outcome`: "N of M fonts
-  changed", or "nothing to change"), in a message of 5 s; when it
-  changed something the message offers Undo. A value chosen in one
-  cell gives no message.
+  changed", or "nothing to change"), in a message of 5 s (`Toast`,
+  `components/toast.tsx`); when it changed something the message offers
+  Undo. The message stays while the pointer is on it or the keyboard in
+  it, and an error until it is closed. A value chosen in one cell gives
+  no message.
 - Every change is one step of Undo and Redo (buttons with a tooltip
   that says what they take back; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, not
   while typing in a field). A change that changes nothing is no step.
@@ -419,6 +452,12 @@ whose CLAUDE.md has the same list.
   each with a confirmation.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
+- The keys of the whole window (`lib/keys.ts`): "?" shows the list of the
+  keys, Ctrl+O opens a folder, F6 and Shift+F6 go from one part of the
+  window to the next (`nextRegion`: the header, a `nav`, a toolbar marked
+  `data-region`, a table of fonts, an `aside`, the footer). A shortcut
+  in a tooltip or in the list is written with Ctrl and shown with
+  `keyText` or `Kbd`: on macOS it reads ⌘.
 - The command of a tool (Write, Apply, Convert, Export) is at the right
   of its footer, and is never disabled for having nothing to do: only
   while its own work runs. Clicked, it says what is missing (`Missing`:

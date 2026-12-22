@@ -70,6 +70,29 @@ MAC_STYLE = {
 #: The CFF top dict entries shown, after the font name.
 CFF_KEYS = ("FullName", "FamilyName", "Weight", "version", "Notice", "Copyright")
 
+#: The values in words, as Fonts names them: the field of the table stays in the tooltip.
+LABELS: dict[str, dict[str, str]] = {
+    "CFF": {
+        "FontName": "PostScript name",
+        "FullName": "Full name",
+        "FamilyName": "Family name",
+        "Weight": "Weight",
+        "version": "Version",
+        "Notice": "Notice",
+        "Copyright": "Copyright",
+    },
+    "OS/2": {
+        "usWeightClass": "Weight class",
+        "usWidthClass": "Width class",
+        "fsSelection": "Style flags",
+        "achVendID": "Vendor",
+        "fsType": "Embedding",
+        "version": "Version",
+    },
+    "head": {"macStyle": "Style flags", "fontRevision": "Revision"},
+    "post": {"italicAngle": "Italic angle", "isFixedPitch": "Fixed pitch"},
+}
+
 #: Text of a value that the font does not have.
 ABSENT = ""
 
@@ -81,6 +104,8 @@ class DetailLine:
     new: str
     #: A name record other than Windows English (US): hidden until asked.
     other_platform: bool = False
+    #: The field the value is in (``OS/2.usWeightClass``), when the label says it in words.
+    field: str = ""
 
     @property
     def changed(self) -> bool:
@@ -160,7 +185,7 @@ def _flags(font: TTFont) -> dict[str, dict[str, str]]:
             "fsSelection": _bits(os2.fsSelection, FS_SELECTION),
             "achVendID": str(os2.achVendID).strip(),
             "fsType": f"{os2.fsType:#06x}",
-            "Version": str(os2.version),
+            "version": str(os2.version),
         }
     if "head" in font:
         head = font["head"]
@@ -225,7 +250,14 @@ def font_details(state: ProjectState, row: FontRow) -> FontDetails:
     if old_cff:
         cff = DetailSection("CFF names")
         for cff_key, value in old_cff.items():
-            cff.lines.append(DetailLine(cff_key, value, new_cff.get(cff_key, ABSENT)))
+            cff.lines.append(
+                DetailLine(
+                    LABELS["CFF"][cff_key],
+                    value,
+                    new_cff.get(cff_key, ABSENT),
+                    field=f"CFF.{cff_key}",
+                )
+            )
         if not state.options.cff:
             cff.note = "Not written: “Write CFF names” is off in Naming options."
         sections.append(cff)
@@ -233,7 +265,14 @@ def font_details(state: ProjectState, row: FontRow) -> FontDetails:
         section = DetailSection(table)
         new_values = new_flags.get(table, {})
         for flag, value in values.items():
-            section.lines.append(DetailLine(flag, value, new_values.get(flag, ABSENT)))
+            section.lines.append(
+                DetailLine(
+                    LABELS[table][flag],
+                    value,
+                    new_values.get(flag, ABSENT),
+                    field=f"{table}.{flag}",
+                )
+            )
         sections.append(section)
     return FontDetails(
         file=row.file_name, summary=summary, sections=sections, warnings=result.warnings

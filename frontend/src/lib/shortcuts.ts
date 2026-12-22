@@ -1,0 +1,54 @@
+import type { HelpLink, ShortcutGroup } from "@/components/help"
+
+/** The keys of FontThings, for the list of Help: a new shortcut is added here. */
+export const SHORTCUTS: ShortcutGroup[] = [
+  {
+    title: "Everywhere",
+    keys: [
+      ["?", "Show this list"],
+      ["Ctrl+O", "Open a folder"],
+      ["F6, Shift+F6", "Go to the next or the previous part of the window"],
+      ["Ctrl+Z", "Undo the last change, or the last write over the fonts"],
+      ["Ctrl+Y, Ctrl+Shift+Z", "Redo"],
+      ["Esc", "Close a menu or a dialog"],
+    ],
+  },
+  {
+    title: "Fonts",
+    keys: [
+      ["Menu, Shift+F10", "Open the menu of the font"],
+      ["Enter", "In a field: set the value typed"],
+      ["Esc", "In a field: leave the value as it was"],
+    ],
+  },
+  {
+    title: "Naming",
+    keys: [
+      ["Ctrl+F", "Go to the filter"],
+      ["Ctrl+I", "Show or hide Details"],
+    ],
+  },
+  {
+    title: "Table of fonts",
+    keys: [
+      ["↑, ↓", "Show the previous or the next font"],
+      ["Home, End", "Show the first or the last font"],
+      ["Shift+↑, Shift+↓", "Select the fonts on the way"],
+      ["Space", "Select or deselect the font shown"],
+      ["Ctrl+A", "Select all the fonts shown"],
+      ["Ctrl+click", "Select or deselect a font"],
+      ["Shift+click", "Select a range of fonts"],
+      ["Enter", "Open the side panel"],
+      ["Esc", "Clear the selection"],
+    ],
+  },
+  {
+    title: "Outlines and glyphs",
+    keys: [["←, →", "In the large drawing: the previous or the next glyph"]],
+  },
+]
+
+export const HELP_LINKS: HelpLink[] = [
+  { label: "ftcli documentation", url: "https://foundrytools-cli.readthedocs.io/en/stable/" },
+  { label: "FontThings on GitHub", url: "https://github.com/ftCLI/FontThings" },
+]

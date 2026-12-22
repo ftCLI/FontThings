@@ -172,3 +172,14 @@ def test_scan_skips_the_fonts_of_a_specimen(fonts_folder: Path) -> None:
     # Opened by itself, the folder of the web fonts shows them.
     fonts = fonts_folder / "specimen" / "IBM-Plex-Sans" / "fonts"
     assert len(api.open(str(fonts))["folder"]["fonts"]) == len(ids)
+
+
+def test_help_opens_only_the_documentation(monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    api = Api()
+    assert api.open_link("https://github.com/ftCLI/FontThings") == {"ok": True}
+    for url in ("https://example.com", "http://github.com/ftCLI/", "file:///etc/passwd"):
+        with pytest.raises(ValueError, match="documentation"):
+            api.open_link(url)
+    assert opened == ["https://github.com/ftCLI/FontThings"]

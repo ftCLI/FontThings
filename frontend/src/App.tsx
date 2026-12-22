@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ChevronDownIcon, DeviceDesktopIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
-import { Counter } from "@/components/ui/badge"
+import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -10,6 +10,9 @@ import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot, t
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { FontViewProvider } from "@/components/font-view"
+import { HelpMenu } from "@/components/help"
+import { layerOpen, nextRegion } from "@/lib/keys"
+import { HELP_LINKS, SHORTCUTS } from "@/lib/shortcuts"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
@@ -89,6 +92,22 @@ export default function App() {
       if (s?.folder && then) setTool(then)
     })
   const openPath = (path: string, recursive: boolean) => run(() => api.open(path, recursive))
+  // The keys of the whole window: Ctrl+O opens a folder, F6 goes to the next part of the window.
+  const openRef = useRef(open)
+  openRef.current = open
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (layerOpen()) return
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "o") {
+        e.preventDefault()
+        if (!busyRef.current) void openRef.current(false)
+      } else if (e.key === "F6" && nextRegion(e.shiftKey)) e.preventDefault()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
   // For the tools: the folder changed (fonts written), or something failed.
   const refresh = useCallback(() => {
     api.snapshot().then(setSnap, (e) => setError(String(e)))
@@ -115,6 +134,7 @@ export default function App() {
         {folder && <div ref={setToolNav} className="flex min-w-0 self-stretch" />}
         <div className="flex-1" />
         <ThemeSwitch />
+        <HelpMenu shortcuts={SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch((e) => setError(e instanceof Error ? e.message : String(e)))} />
         {folder && (
           <>
             <span className="flex min-w-0 max-w-[18rem] items-center gap-1.5 px-1" title={folder.path}>
@@ -312,7 +332,7 @@ function StartScreen(props: {
       )}
       {props.error && <p className="mt-3 text-destructive select-text">{props.error}</p>}
       <div className="mt-8 grid w-full grid-cols-5 gap-3 text-left">
-        {TOOLS.map((t) => (
+        {TOOLS.filter((t) => t.ready).map((t) => (
           <button
             key={t.id}
             disabled={props.busy}
@@ -326,6 +346,17 @@ function StartScreen(props: {
             </div>
             <div className="mt-1 text-xs text-muted-foreground">{t.summary}</div>
           </button>
+        ))}
+        {/* The tools not built yet come last and open nothing: what the app will do, not what it does. */}
+        {TOOLS.filter((t) => !t.ready).map((t) => (
+          <div key={t.id} className="flex flex-col justify-center rounded-md border border-dashed px-3.5 py-3 text-muted-foreground">
+            <div className="flex items-center gap-2 font-medium">
+              <t.icon className="size-4 shrink-0" />
+              <span className="flex-1 truncate">{t.title}</span>
+              <Badge variant="secondary">Soon</Badge>
+            </div>
+            <div className="mt-1 text-xs">{t.summary}</div>
+          </div>
         ))}
       </div>
     </div>
@@ -344,7 +375,7 @@ function Sidebar(props: {
 }) {
   const { collapsed } = props
   const item =
-    "flex h-8 w-full items-center gap-2 rounded-md px-2 outline-none hover:bg-accent active:bg-invisible-active focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:text-muted-foreground"
+    "flex h-8 w-full items-center gap-2 rounded-md px-2 outline-none hover:bg-accent active:bg-invisible-active focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:text-muted-foreground"
   return (
     <nav className={cn("flex shrink-0 flex-col border-r bg-background", collapsed ? "w-[52px]" : "w-[208px]")} aria-label="Tools">
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
@@ -359,13 +390,14 @@ function Sidebar(props: {
               <button
                 key={t.id}
                 onClick={() => props.onPick(t.id)}
-                title={collapsed ? t.title : undefined}
+                title={collapsed ? (t.ready ? t.title : `${t.title} (soon)`) : undefined}
                 aria-current={props.current === t.id ? "page" : undefined}
                 className={cn(item, collapsed && "justify-center px-0", "relative", props.current === t.id && "bg-nav-selected font-semibold hover:bg-accent")}
               >
                 {props.current === t.id && <span className="absolute top-1 bottom-1 -left-2 w-1 rounded-md bg-primary" />}
                 <t.icon className="size-4 shrink-0" />
-                {!collapsed && <span className="flex-1 truncate text-left">{t.title}</span>}
+                {!collapsed && <span className={cn("flex-1 truncate text-left", !t.ready && "text-muted-foreground")}>{t.title}</span>}
+                {!collapsed && !t.ready && <Badge variant="secondary">Soon</Badge>}
                 {!!props.badges[t.id] &&
                   (collapsed ? (
                     <span className="absolute top-1 right-1.5 size-2 rounded-full bg-attention-emphasis" />
@@ -455,7 +487,7 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
         <button
           onClick={props.onClose}
           aria-label="Close the log"
-          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
         >
           <XIcon className="size-4" />
         </button>

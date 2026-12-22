@@ -48,7 +48,7 @@ function DialogHeader({ className, children, ...props }: React.ComponentProps<"d
       <DialogPrimitive.Close
         data-dialog-x
         aria-label="Close"
-        className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
+        className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-invisible-active"
       >
         <XIcon className="size-4" />
       </DialogPrimitive.Close>

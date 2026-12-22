@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { AlertIcon, BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SyncIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SidebarCollapseIcon, SyncIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { Toast, type ToastMessage } from "@/components/toast"
 import { api, type Folder, type SpecimenExported, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -28,8 +29,6 @@ const fileName = (file: string) => file.split("/").pop() ?? file
 /** Where the last Export of a folder went: Update looks there for specimens older than the fonts. */
 const folderKey = (path: string) => `fontthings.specimen.folder:${path}`
 
-type Toast = { text: string; error: boolean }
-
 export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog: () => void }) {
   const [state, setState] = useState<SpecimenState | null>(null)
   const [family, setFamily] = useState(() => localStorage.getItem("fontthings.specimen.family") ?? "")
@@ -43,10 +42,15 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   const [buildError, setBuildError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const [noFonts, setNoFonts] = useState(false)
-  const [toast, setToast] = useState<Toast | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [exported, setExported] = useState<SpecimenExported[]>([])
   const [updating, setUpdating] = useState(false)
   const [width, setWidth] = usePanelWidth("fontthings.specimen.panel")
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.specimen.panel-open") !== "0")
+  const showPanel = (open: boolean) => {
+    setPanelOpen(open)
+    localStorage.setItem("fontthings.specimen.panel-open", open ? "1" : "0")
+  }
 
   useEffect(() => {
     void api.specimenState().then((s) => {
@@ -101,12 +105,6 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   }, [name, folder, asked])
   const buildPreview = () => setAsked(name)
 
-  useEffect(() => {
-    if (!toast || toast.error) return
-    const timer = setTimeout(() => setToast(null), 5000)
-    return () => clearTimeout(timer)
-  }, [toast])
-
   const query = new URLSearchParams({ theme, sections: sections.join(","), sample: sample.trim() || SAMPLE, fonts: shown.map((f) => fileName(f.file)).join("/") })
   const src = page && page.family === name && page.url ? `${page.url}?${query}` : null
   const waiting = page !== null && page.family === name && !page.url
@@ -143,8 +141,8 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-            <Select className="w-56" value={name} onChange={(e) => chooseFamily(e.target.value)} aria-label="Family">
+          <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+            <Select className="w-56 min-w-0 shrink" value={name} onChange={(e) => chooseFamily(e.target.value)} aria-label="Family">
               {families.map((f) => (
                 <option key={f.name}>{f.name}</option>
               ))}
@@ -157,16 +155,22 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
                   ["phone", "Phone", DeviceMobileIcon],
                 ] as const
               ).map(([id, label, Icon]) => (
-                <button key={id} role="radio" aria-checked={device === id} data-on={device === id} onClick={() => setDevice(id)}>
+                // In a narrow window the buttons of the toolbar keep only their icon.
+                <button key={id} role="radio" aria-checked={device === id} data-on={device === id} aria-label={label} title={`The preview as wide as a ${id}`} onClick={() => setDevice(id)}>
                   <span>
                     <Icon />
-                    <span data-text={label}>{label}</span>
+                    <span data-text={label} className="max-[1439px]:hidden">
+                      {label}
+                    </span>
                   </span>
                 </button>
               ))}
             </div>
-            <Button disabled={!src} title="Open the preview in the browser" onClick={() => src && void api.specimenOpen(src)}>
-              <LinkExternalIcon /> Open in browser
+            <Button disabled={!src} aria-label="Open in browser" title="Open the preview in the browser" onClick={() => src && void api.specimenOpen(src)}>
+              <LinkExternalIcon /> <span className="max-[1439px]:hidden">Open in browser</span>
+            </Button>
+            <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The fonts, the text, the sections and the theme of the specimen" onClick={() => showPanel(!panelOpen)}>
+              <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Options</span>
             </Button>
           </div>
           {outdated.length > 0 && (
@@ -216,74 +220,84 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
             )}
           </div>
         </div>
-        <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Specimen">
-          <PanelResizer width={width} onResize={setWidth} />
-          <div className="h-full overflow-y-auto px-5 py-4">
-            <h2 className="text-base font-semibold">Specimen</h2>
-            <p className="mt-1 text-muted-foreground">
-              The web page of the family, as Export saves it: it changes here as you choose. It shows the font files: edits waiting in Fonts are not in it until they are written.
-            </p>
-
-            <section className="mt-4 border-t pt-4">
-              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Fonts</h3>
-              <div className="grid gap-1.5">
-                {fonts.map((f) => (
-                  <label key={f.id} className="flex items-center gap-2.5" title={f.file}>
-                    <Checkbox
-                      checked={!off.has(f.id)}
-                      onCheckedChange={(v) => {
-                        const next = new Set(off)
-                        if (v === true) next.delete(f.id)
-                        else next.add(f.id)
-                        setOff(next)
-                      }}
-                    />
-                    <span className="min-w-0 flex-1 truncate">{f.style}</span>
-                    <span className="text-xs text-muted-foreground">{f.format}</span>
-                  </label>
-                ))}
+        {panelOpen && (
+          <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Specimen">
+            <PanelResizer width={width} onResize={setWidth} />
+            <div className="flex shrink-0 items-start gap-2 border-b px-4 pt-3 pb-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-semibold">Specimen</h2>
+                <p className="text-xs text-muted-foreground">The web page of the family, as Export saves it</p>
               </div>
-            </section>
+              <Button variant="invisible" size="sm" className="px-1.5 text-muted-foreground" aria-label="Close" title="Close the panel" onClick={() => showPanel(false)}>
+                <XIcon />
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+              <p className="text-muted-foreground">
+                It changes here as you choose. It shows the font files: edits waiting in Fonts are not in it until they are written.
+              </p>
 
-            <section className="mt-4 border-t pt-4">
-              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sample text</h3>
-              <Input value={sample} onChange={(e) => setSample(e.target.value)} placeholder={SAMPLE} aria-label="Sample text" />
-              <p className="mt-1 text-xs text-muted-foreground">Used by the tester, Styles and the waterfall (and the styles of the PDF). Visitors can type their own.</p>
-            </section>
-
-            <section className="mt-4 border-t pt-4">
-              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sections</h3>
-              <div className="grid gap-2">
-                {state.sections.map((id) => (
-                  <ChoiceField
-                    key={id}
-                    control={<Checkbox className="mt-0.5" checked={sections.includes(id)} onCheckedChange={(v) => toggle(id, v === true)} />}
-                    label={SECTIONS[id]?.title ?? id}
-                    help={id === "languages" && !state.languages ? "Needs Hyperglot: install foundrytools-cli[specimen]" : SECTIONS[id]?.hint}
-                  />
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">For the web page: the PDF has all its sections.</p>
-            </section>
-
-            <section className="mt-4 border-t pt-4">
-              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Page</h3>
-              <div className="flex items-center gap-3">
-                <span className="flex-1">Theme</span>
-                <div className="segmented" role="radiogroup" aria-label="Theme of the page">
-                  {(["light", "dark"] as const).map((t) => (
-                    <button key={t} role="radio" aria-checked={theme === t} data-on={theme === t} onClick={() => setTheme(t)}>
-                      <span>
-                        <span data-text={t === "light" ? "Light" : "Dark"}>{t === "light" ? "Light" : "Dark"}</span>
-                      </span>
-                    </button>
+              <section className="mt-4 border-t pt-4">
+                <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Fonts</h3>
+                <div className="grid gap-1.5">
+                  {fonts.map((f) => (
+                    <label key={f.id} className="flex items-center gap-2.5" title={f.file}>
+                      <Checkbox
+                        checked={!off.has(f.id)}
+                        onCheckedChange={(v) => {
+                          const next = new Set(off)
+                          if (v === true) next.delete(f.id)
+                          else next.add(f.id)
+                          setOff(next)
+                        }}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{f.style}</span>
+                      <span className="text-xs text-muted-foreground">{f.format}</span>
+                    </label>
                   ))}
                 </div>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">The one the page opens with: visitors can switch.</p>
-            </section>
-          </div>
-        </aside>
+              </section>
+
+              <section className="mt-4 border-t pt-4">
+                <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sample text</h3>
+                <Input value={sample} onChange={(e) => setSample(e.target.value)} placeholder={SAMPLE} aria-label="Sample text" />
+                <p className="mt-1 text-xs text-muted-foreground">Used by the tester, Styles and the waterfall (and the styles of the PDF). Visitors can type their own.</p>
+              </section>
+
+              <section className="mt-4 border-t pt-4">
+                <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Sections</h3>
+                <div className="grid gap-2">
+                  {state.sections.map((id) => (
+                    <ChoiceField
+                      key={id}
+                      control={<Checkbox className="mt-0.5" checked={sections.includes(id)} onCheckedChange={(v) => toggle(id, v === true)} />}
+                      label={SECTIONS[id]?.title ?? id}
+                      help={id === "languages" && !state.languages ? "Needs Hyperglot: install foundrytools-cli[specimen]" : SECTIONS[id]?.hint}
+                    />
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">For the web page: the PDF has all its sections.</p>
+              </section>
+
+              <section className="mt-4 border-t pt-4">
+                <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Page</h3>
+                <div className="flex items-center gap-3">
+                  <span className="flex-1">Theme</span>
+                  <div className="segmented" role="radiogroup" aria-label="Theme of the page">
+                    {(["light", "dark"] as const).map((t) => (
+                      <button key={t} role="radio" aria-checked={theme === t} data-on={theme === t} onClick={() => setTheme(t)}>
+                        <span>
+                          <span data-text={t === "light" ? "Light" : "Dark"}>{t === "light" ? "Light" : "Dark"}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">The one the page opens with: visitors can switch.</p>
+              </section>
+            </div>
+          </aside>
+        )}
       </div>
 
       {/* The command of the tool is at the bottom right, as in the other tools. */}
@@ -324,31 +338,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
           if (where) readExported(where)
         }}
       />
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
-            toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
-          )}
-        >
-          <span className="select-text">{toast.text}</span>
-          <button
-            className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-            onClick={() => {
-              setToast(null)
-              onShowLog()
-            }}
-          >
-            Show log
-          </button>
-          {toast.error && (
-            <button onClick={() => setToast(null)} aria-label="Close">
-              <XIcon className="size-4" />
-            </button>
-          )}
-        </div>
-      )}
+      <Toast toast={toast} onClose={() => setToast(null)} onShowLog={onShowLog} log="always" />
     </div>
   )
 }
@@ -364,7 +354,7 @@ function ExportDialog(props: {
   base: Base
   /** Where the last Export went (the default folder the first time). */
   folder: string
-  onDone: (toast: Toast, folder?: string) => void
+  onDone: (toast: ToastMessage, folder?: string) => void
 }) {
   const { state } = props
   const [web, setWeb] = useState(true)

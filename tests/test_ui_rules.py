@@ -2,10 +2,10 @@
 The rules of CLAUDE.md that a test can check in the code of the page: a tool builds its fields
 with the shared components (``components/form-field.tsx``, ``components/number-field.tsx``),
 its table of fonts with ``components/font-table.tsx``, its list of commands with
-``components/operations-panel.tsx``, its Undo and Redo with ``components/undo-redo.tsx`` and
-its write dialog with ``components/write-dialog.tsx``, never with a layout of its own that only
-looks the same. And the button of a command is never disabled for having nothing to do: the
-dialog it opens says what is missing.
+``components/operations-panel.tsx``, its Undo and Redo with ``components/undo-redo.tsx``, its
+write dialog with ``components/write-dialog.tsx`` and its message with ``components/toast.tsx``,
+never with a layout of its own that only looks the same. And the button of a command is never
+disabled for having nothing to do: the dialog it opens says what is missing.
 """
 
 import re
@@ -32,6 +32,7 @@ HAND_MADE = {
     r"<ParamInput\b": "the options of a command: use OperationsPanel (operations-panel.tsx)",
     r"<RedoIcon\b": "the Undo and Redo buttons: use UndoRedo (components/undo-redo.tsx)",
     r"<OutputTarget\b": "the dialog of a write: use WriteDialog (components/write-dialog.tsx)",
+    r"bg-bar text-white": "a message over the footer: use Toast (components/toast.tsx)",
 }
 #: The table's cells type their values in EditBox (Cell.tsx), the other way of typing a number.
 #: Fonts edits its cells in place and Naming is also Font Naming Assistant: tables of their own.
@@ -100,4 +101,25 @@ def test_a_command_is_not_disabled_for_having_nothing_to_do(path: Path) -> None:
                     f"line {line}: disabled={{{m.group(1)}}}: keep the button enabled and say "
                     "what is missing when it is clicked (Missing, MissingDialog)"
                 )
+    assert not found, "\n".join(found)
+
+
+SOURCES = TOOLS.parent
+
+
+@pytest.mark.parametrize(
+    "path", sorted(SOURCES.rglob("*.tsx")), ids=lambda p: str(p.relative_to(SOURCES))
+)
+def test_a_focus_outline_is_drawn(path: Path) -> None:
+    """
+    Focus is a 2 px solid outline. Tailwind's ``outline-none`` also takes the style away, so
+    ``focus-visible:outline-2`` after it draws nothing without ``focus-visible:outline-solid``.
+    """
+    found = [
+        f"line {n}: outline-none with focus-visible:outline-2: add focus-visible:outline-solid"
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if "outline-none" in line
+        and "focus-visible:outline-2" in line
+        and "focus-visible:outline-solid" not in line
+    ]
     assert not found, "\n".join(found)

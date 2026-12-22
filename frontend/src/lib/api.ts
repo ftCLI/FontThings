@@ -516,6 +516,8 @@ export const api = {
   /** The address of the preview of a family: built when `build` (and again when its fonts change); without it only one built before and still current, else null. */
   specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
   specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
+  /** A page of the documentation, in the browser of the system (in browser mode, a new tab). */
+  openLink: (url: string) => (inBrowser() ? Promise.resolve(void window.open(url, "_blank", "noopener")) : call<{ ok: boolean }>("open_link", url).then(() => undefined)),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
     call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),
   /** The specimens exported in a folder from the fonts of the open one. */
