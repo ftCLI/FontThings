@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   AlertIcon,
   CheckIcon,
@@ -498,6 +498,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
 
   // Up and down move the focused font, as in a list.
   const list = useRef<HTMLDivElement>(null)
+  // The rows have an id: the table says which one the keys are on (aria-activedescendant).
+  const uid = useId()
+  const rowId = (id: number) => `${uid}font${id}`
   const ranged = useRef(false)
   // Where a range of checked fonts starts: the font last checked, or the one Shift first moved from.
   const anchor = useRef<number | null>(null)
@@ -1171,11 +1174,16 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           className="group/list min-w-0 flex-1 overflow-auto outline-none"
           onScroll={(e) => setScrolledX(e.currentTarget.scrollLeft > 0)}
           onKeyDown={onListKey}
+          // A grid for a screen reader: rows of cells, the selected ones, and the one the keys are on.
+          role="grid"
+          aria-label="Fonts"
+          aria-multiselectable="true"
+          aria-activedescendant={focused ? rowId(focused.id) : undefined}
         >
           {/* As wide as its widest row: the header, the family rows and the fonts all have that width. */}
-          <div className="w-max min-w-full">
+          <div role="presentation" className="w-max min-w-full">
           <div role="row" className={cn("grid items-center", headerRowClass, "sticky top-0 z-10")} style={template}>
-            <div className="sticky left-0 z-[2] grid h-full place-items-center bg-muted">
+            <div role="columnheader" className="sticky left-0 z-[2] grid h-full place-items-center bg-muted">
               <Checkbox
                 checked={allChecked ? true : someChecked ? "indeterminate" : false}
                 onCheckedChange={(v) => {
@@ -1210,7 +1218,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           </div>
 
           {fonts.length === 0 && (
-            <div className="sticky left-0 w-fit px-4 py-6 text-muted-foreground">
+            <div role="row">
+            <div role="gridcell" aria-colspan={cols.length + 3} className="sticky left-0 w-fit px-4 py-6 text-muted-foreground">
               {!folder.fonts.length ? "No fonts in this folder." : onlyProblems && !problems.size ? "No font with problems." : !onlyChanged ? "No font matches the filter." : filter.trim() || kinds.size || axes ? "No changed font matches the filter." : "No changed fonts: nothing waits for Write."}
               {folder.fonts.length > 0 && (filter.trim() || kinds.size > 0 || axes || onlyChanged || onlyProblems) && (
                 <>
@@ -1220,6 +1229,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                   </button>
                 </>
               )}
+            </div>
             </div>
           )}
           {fonts.map((f, i) => {
@@ -1239,6 +1249,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
                     <div
+                      id={rowId(f.id)}
+                      role="row"
+                      aria-selected={isSel}
                       data-font={f.id}
                       // Shift+click checks a range: no text selected with it.
                       onMouseDown={(e) => e.shiftKey && e.preventDefault()}
@@ -1264,6 +1277,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                       style={template}
                     >
                       <div
+                        role="gridcell"
                         className={cn(stickyCell(isSel), "left-0 grid place-items-center", focused?.id === f.id && panelOpen && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary")}
                         // With Shift, the fonts from the one checked before to this one go with it.
                         onClickCapture={(e) => {
@@ -1281,7 +1295,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                           aria-label="Select this font"
                         />
                       </div>
-                      <span className={cn(stickyCell(isSel), "left-10 flex min-w-0 items-center gap-2 pr-3", scrolledX && "border-r")} title={f.file}>
+                      <span role="rowheader" className={cn(stickyCell(isSel), "left-10 flex min-w-0 items-center gap-2 pr-3", scrolledX && "border-r")} title={f.file}>
                         <span className="truncate">{f.file}</span>
                         {rowChanged && <span className="size-2 shrink-0 rounded-full bg-primary" title={["Changed, waits for Write:", ...changeList].join("\n")} />}
                         {problems.has(f.id) && (
@@ -1302,19 +1316,19 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                       {cols.map((k) => {
                         if (k === "family")
                           return (
-                            <span key={k} className="truncate px-3">
+                            <span key={k} role="gridcell" className="truncate px-3">
                               {f.family}
                             </span>
                           )
                         const b = baseOf(k)
                         if (b)
                           return (
-                            <span key={b.id} className={cn("truncate px-3", b.numeric && "text-right tabular-nums", b.id === "hinting" && !f.hinting && "text-muted-foreground")}>
+                            <span key={b.id} role="gridcell" className={cn("truncate px-3", b.numeric && "text-right tabular-nums", b.id === "hinting" && !f.hinting && "text-muted-foreground")}>
                               {baseText(f, b.id)}
                             </span>
                           )
                         const c = columnOf(k)
-                        if (!c || !row) return <span key={k} />
+                        if (!c || !row) return <span key={k} role="gridcell" />
                         // A name is typed for one font; for the selected fonts together, only the family names.
                         const nameId = nameIdOf(k)
                         const locked =
@@ -1327,7 +1341,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                                 : undefined
                         return (
                           // A click on a value edits it and, as anywhere in the row, shows the font in the panel.
-                          <div key={k} className="h-full min-w-0" title={locked}>
+                          <div key={k} role="gridcell" className="h-full min-w-0" title={locked}>
                             <Cell
                               column={c}
                               row={row}
@@ -1344,7 +1358,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                         )
                       })}
                       {/* The commands of the row, for who doesn't think of the right click: the same menu. */}
-                      <div className={cn(stickyCell(isSel), "right-0 grid place-items-center shadow-[-1px_0_0_var(--border)]")} onClick={(e) => e.stopPropagation()}>
+                      <div role="gridcell" className={cn(stickyCell(isSel), "right-0 grid place-items-center shadow-[-1px_0_0_var(--border)]")} onClick={(e) => e.stopPropagation()}>
                         <button
                           className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
                           title="Commands"
@@ -1615,11 +1629,11 @@ function FamilyRow(props: {
   const on = props.ids.filter((id) => props.selected.has(id)).length
   const [editing, setEditing] = useState<string | null>(null)
   return (
-    <div className="grid h-9 items-center border-b bg-muted" style={props.template}>
-      <div className="sticky left-0 z-[1] grid h-full place-items-center bg-muted">
+    <div role="row" className="grid h-9 items-center border-b bg-muted" style={props.template}>
+      <div role="gridcell" className="sticky left-0 z-[1] grid h-full place-items-center bg-muted">
         <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${props.family}`} />
       </div>
-      <div className="sticky left-10 z-[1] flex h-full min-w-0 items-center gap-2 bg-muted pr-3">
+      <div role="rowheader" className="sticky left-10 z-[1] flex h-full min-w-0 items-center gap-2 bg-muted pr-3">
         <span className="truncate font-semibold">{props.family || "No family name"}</span>
         <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{plural(props.ids.length, "font")}</span>
         {props.problems > 0 && (
@@ -1629,18 +1643,18 @@ function FamilyRow(props: {
         )}
       </div>
       {Array.from({ length: props.blanks }, (_, i) => (
-        <span key={i} />
+        <span key={i} role="gridcell" />
       ))}
       {/* The value the fonts of the family share, or how many they have; set here, it goes to them all. */}
       {props.columns.map((c, i) => {
-        if (!c) return <span key={i} />
+        if (!c) return <span key={i} role="gridcell" />
         // The fonts of the family that have the value (a TrueType font has no CFF names): an edit goes to them.
         const ids = props.ids.filter((id) => (afterOf(props.rows?.get(id), c.key) ?? null) !== null)
         const all = ids.map((id) => afterOf(props.rows?.get(id), c.key)) as InfoValue[]
         const changed = ids.some((id) => isChanged(props.rows?.get(id), c.key))
         const distinct = [...new Set(all.map((v) => JSON.stringify(v)))].map((v) => JSON.parse(v) as InfoValue)
         const align = c.kind === "flag" ? "justify-center" : numeric(c) ? "justify-end" : "justify-start"
-        if (!all.length) return <span key={c.key} />
+        if (!all.length) return <span key={c.key} role="gridcell" />
         const mixed = distinct.length > 1
         // Of the names, the fonts of a family share only the family names: the others are only summed up.
         const editable = c.editable && (nameIdOf(c.key) === null || sharedName(c.key))
@@ -1653,13 +1667,13 @@ function FamilyRow(props: {
         )
         if (!editable)
           return (
-            <div key={c.key} className={cn("flex h-full min-w-0 items-center px-3", align)} title={title}>
+            <div key={c.key} role="gridcell" className={cn("flex h-full min-w-0 items-center px-3", align)} title={title}>
               {text}
             </div>
           )
         if (c.kind === "flag")
           return (
-            <div key={c.key} className="flex h-full items-center justify-center" title={title}>
+            <div key={c.key} role="gridcell" className="flex h-full items-center justify-center" title={title}>
               <Checkbox
                 checked={mixed ? "indeterminate" : !!distinct[0]}
                 disabled={c.set_only && !mixed && !!distinct[0]}
@@ -1670,32 +1684,37 @@ function FamilyRow(props: {
           )
         if (c.kind === "choice")
           return (
-            <SpreadValue key={c.key} choices={c.choices} onChoose={(v) => props.onEdit(ids, c.key, v)}>
-              <button className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title}>
-                {text}
-              </button>
-            </SpreadValue>
+            <div key={c.key} role="gridcell" className="h-full min-w-0">
+              <SpreadValue choices={c.choices} onChoose={(v) => props.onEdit(ids, c.key, v)}>
+                <button className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title}>
+                  {text}
+                </button>
+              </SpreadValue>
+            </div>
           )
         if (editing === c.key)
           return (
-            <EditBox
-              key={c.key}
-              column={c}
-              value={mixed ? null : distinct[0]}
-              className="flex h-full w-full min-w-0 items-center"
-              check={checkOf(c.key)}
-              hint={hintOf(c.key)}
-              onCancel={() => setEditing(null)}
-              onSet={(v) => props.onEdit(ids, c.key, v, true)}
-            />
+            <div key={c.key} role="gridcell" className="h-full min-w-0">
+              <EditBox
+                column={c}
+                value={mixed ? null : distinct[0]}
+                className="flex h-full w-full min-w-0 items-center"
+                check={checkOf(c.key)}
+                hint={hintOf(c.key)}
+                onCancel={() => setEditing(null)}
+                onSet={(v) => props.onEdit(ids, c.key, v, true)}
+              />
+            </div>
           )
         return (
-          <button key={c.key} className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title} onClick={() => setEditing(c.key)}>
-            {text}
-          </button>
+          <div key={c.key} role="gridcell" className="h-full min-w-0">
+            <button className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title} onClick={() => setEditing(c.key)}>
+              {text}
+            </button>
+          </div>
         )
       })}
-      <span className="sticky right-0 z-[1] h-full bg-muted shadow-[-1px_0_0_var(--border)]" />
+      <span role="gridcell" className="sticky right-0 z-[1] h-full bg-muted shadow-[-1px_0_0_var(--border)]" />
       <span />
     </div>
   )
@@ -1734,11 +1753,12 @@ function FieldsMenu(props: {
     </DropdownMenuItem>
   ))
   return (
+    <div role="columnheader" className="sticky right-0 z-[2] h-full">
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
-            "sticky right-0 z-[2] grid h-full place-items-center border-r bg-muted text-muted-foreground shadow-[-1px_0_0_var(--border)] outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "grid h-full w-full place-items-center border-r bg-muted text-muted-foreground shadow-[-1px_0_0_var(--border)] outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
             props.hidden > 0 && "text-primary",
           )}
           title={props.hidden ? `${plural(props.hidden, "column")} hidden: show or hide columns` : props.fields ? "Add or remove columns" : "Show or hide columns"}
@@ -1796,6 +1816,7 @@ function FieldsMenu(props: {
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+    </div>
   )
 }
 

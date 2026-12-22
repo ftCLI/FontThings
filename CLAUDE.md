@@ -93,7 +93,14 @@ hand. Each proposal lists the components it reuses.
   group when the tool groups them (`groups`: a family, a folder), the
   check boxes, the keyboard and the commands of the selection in the
   header (`commands`). A tool gives its columns and never builds the rows
-  by hand. Fonts and Naming keep a table of their own for now.
+  by hand; each cell it gives is a `FontCell` (`header` on the one with the
+  file). Fonts and Naming keep a table of their own for now.
+- A table of fonts is a grid for a screen reader (`role="grid"`, with
+  `row`, `columnheader`, `rowheader` on the file and `gridcell`): the rows
+  say if they are selected (`aria-selected`) and the table which one the
+  keys are on (`aria-activedescendant`); every child of a row is a cell,
+  one per column (`aria-colspan` where it takes several). FontTable does
+  it; Fonts and Naming do the same in their tables.
 - `FontViewProvider`, `useFontView`, `FontFilters` and `useFontGroups`
   (`font-view.tsx`): what the tools share about the fonts of the open
   folder, so that a tool opened after another shows the same fonts,

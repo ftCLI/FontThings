@@ -3,7 +3,7 @@ import { AlertIcon, CheckCircleIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIco
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
-import { FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
+import { FontCell, FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
@@ -373,7 +373,7 @@ function FontCells({ font: f, plan: p }: { font: FontFile; plan: MetricsFont | u
   const warnings = planned(p) ? p.notes.filter((n) => n.level === "warning") : []
   return (
     <>
-      <span className="flex min-w-0 items-center gap-1.5 px-3">
+      <FontCell header className="flex min-w-0 items-center gap-1.5 px-3">
         <span className={cn("truncate", planned(p) && p.status === "ok" && "text-muted-foreground")} title={f.file}>
           {f.file}
         </span>
@@ -387,11 +387,11 @@ function FontCells({ font: f, plan: p }: { font: FontFile; plan: MetricsFont | u
             <XCircleIcon />
           </span>
         )}
-      </span>
+      </FontCell>
       {VALUE_COLUMNS.map((c) => (
-        <span key={c.id} className="flex min-w-0 justify-end px-3 tabular-nums">
+        <FontCell key={c.id} className="flex min-w-0 justify-end px-3 tabular-nums">
           {planned(p) ? <Change now={valueOf(p.current, c.id, p.upm)} after={valueOf(p.metrics, c.id, p.upm)} /> : <span className="text-muted-foreground">–</span>}
-        </span>
+        </FontCell>
       ))}
     </>
   )

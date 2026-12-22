@@ -4,7 +4,7 @@ import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
-import { FontTable, nextSort, useFontTable } from "@/components/font-table"
+import { FontCell, FontTable, nextSort, useFontTable } from "@/components/font-table"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
@@ -289,10 +289,10 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
             const ok = p?.status === "ok"
             return (
               <>
-                <span className={cn("truncate px-3", !ok && "text-muted-foreground")} title={f.file}>
+                <FontCell header className={cn("truncate px-3", !ok && "text-muted-foreground")} title={f.file}>
                   {fileOf(f)}
-                </span>
-                <span className="flex min-w-0 items-center gap-1.5 px-3">
+                </FontCell>
+                <FontCell className="flex min-w-0 items-center gap-1.5 px-3">
                   {!p ? null : p.status === "ok" ? (
                     <>
                       <span className="truncate" title={p.out_files.join("\n")}>
@@ -312,12 +312,12 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                   ) : (
                     <span className="truncate text-muted-foreground">{p.reason}</span>
                   )}
-                </span>
-                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.format}</span>
-                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.family}</span>
-                <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.style}</span>
-                <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.upm}</span>
-                <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.glyphs}</span>
+                </FontCell>
+                <FontCell className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.format}</FontCell>
+                <FontCell className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.family}</FontCell>
+                <FontCell className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.style}</FontCell>
+                <FontCell className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.upm}</FontCell>
+                <FontCell className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.glyphs}</FontCell>
               </>
             )
           }}

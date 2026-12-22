@@ -152,7 +152,10 @@ export function HeaderCell(props: {
           ? "ascending"
           : props.sorted === "desc"
             ? "descending"
-            : undefined
+            : // A title that sorts says so, also while another column sorts the table.
+              props.onSort
+              ? "none"
+              : undefined
       }
       title={props.title}
       onContextMenu={props.onContextMenu}

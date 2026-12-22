@@ -54,4 +54,6 @@ def test_fields_use_the_shared_components(path: Path) -> None:
     ]
     if "<NumberField" in text and "FormField" not in text:
         found.append("a NumberField without FormField: put it in a FormField, with its limits")
+    if "<FontTable" in text and "<FontCell" not in text:
+        found.append("the cells of a FontTable: a FontCell each, or a screen reader finds none")
     assert not found, "\n".join(found)

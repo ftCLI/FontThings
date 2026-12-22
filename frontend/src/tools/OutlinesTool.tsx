@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertIcon, CheckCircleIcon, ChecklistIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, RedoIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
-import { FontTable, useFontTable } from "@/components/font-table"
+import { FontCell, FontTable, useFontTable } from "@/components/font-table"
 import { OperationsPanel } from "@/components/operations-panel"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Badge, Counter } from "@/components/ui/badge"
@@ -455,7 +455,7 @@ function FontCells(props: {
   const error = Object.values(results ?? {}).some((r) => r.status === "error")
   return (
     <>
-      <span className="flex min-w-0 items-center gap-1.5 px-3">
+      <FontCell header className="flex min-w-0 items-center gap-1.5 px-3">
         <span className={cn("truncate", untouched && "text-muted-foreground")} title={f.file}>
           {props.name}
         </span>
@@ -464,8 +464,8 @@ function FontCells(props: {
             <XCircleIcon />
           </span>
         )}
-      </span>
-      <span className="flex min-w-0 items-center gap-1 overflow-hidden px-3">
+      </FontCell>
+      <FontCell className="flex min-w-0 items-center gap-1 overflow-hidden px-3">
         {focus ? (
           <CommandEffect command={focus} result={result} />
         ) : !results ? (
@@ -492,7 +492,7 @@ function FontCells(props: {
             )
           })
         )}
-      </span>
+      </FontCell>
     </>
   )
 }
