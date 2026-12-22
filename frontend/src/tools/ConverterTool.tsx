@@ -14,6 +14,7 @@ import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
+import { UndoRedo } from "@/components/undo-redo"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -70,7 +71,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   }
   const [onlyConvertible, setOnlyConvertible] = useState(() => localStorage.getItem("fontthings.converter.only") === "1")
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
-  const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
+  const [toast, setToast] = useState<{ text: string; error: boolean; undo?: boolean } | null>(null)
   const [confirm, setConfirm] = useState<number[] | null>(null)
   const running = Boolean(state?.job?.running)
   const target = state?.targets.find((t) => t.id === targetId) ?? state?.targets[0]
@@ -102,6 +103,13 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   useEffect(() => {
     api.convertState().then(setState).catch((e) => setError(message(e)))
   }, [folder.path])
+
+  /** Undo and Redo of the last write over the fonts: the folder is read again. */
+  const travel = async (back: boolean) => {
+    setToast(null)
+    await call(back ? api.convertUndo : api.convertRedo)
+    onChanged()
+  }
 
   // What each font becomes: again when the conversion, the output or the fonts change.
   // The fonts and the collections of the folder: a collection is a row as a font is.
@@ -186,7 +194,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     <div className="relative flex h-full min-h-0 flex-col">
       {/* The conversion first; then, on the left as in Fonts and Naming, the filters. */}
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <span className="shrink-0 text-muted-foreground">Convert to</span>
+        <span className="shrink-0 text-muted-foreground max-[1439px]:hidden">Convert to</span>
         <div className="segmented" role="radiogroup" aria-label="Convert to">
           {state.targets.map((t) => (
             <button
@@ -220,8 +228,9 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           Only convertible
         </ToggleSwitch>
         <div className="flex-1" />
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} narrow="hidden" />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options of the conversion and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Options</span>
         </Button>
       </div>
       {error && (
@@ -359,6 +368,11 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           )}
         >
           <span className="select-text">{toast.text}</span>
+          {toast.undo && (
+            <button className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white" onClick={() => void travel(true)}>
+              Undo
+            </button>
+          )}
           {toast.error && (
             <>
               <button
@@ -410,11 +424,13 @@ function collectionRow(c: CollectionFile): FontFile {
 }
 
 /** How a conversion went, for the message of 5 s (an error stays until closed). */
-function outcome(report: ConvertReport, title: string): { text: string; error: boolean } {
+function outcome(report: ConvertReport, title: string): { text: string; error: boolean; undo: boolean } {
   const parts = [`${report.converted} of ${plural(report.total, "font")} converted to ${title}`]
+  // The files that were there already can be put back.
+  if (report.replaced) parts.push(`${plural(report.replaced, "file")} replaced`)
   if (report.cancelled) parts.push("stopped")
   if (report.failed) parts.push(`${report.failed} failed`)
-  return { text: parts.join(" · "), error: report.failed > 0 }
+  return { text: parts.join(" · "), error: report.failed > 0, undo: report.replaced > 0 && !report.failed }
 }
 
 /** The font clicked, the options of the conversion and where the new fonts go. */

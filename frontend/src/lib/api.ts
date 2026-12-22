@@ -192,7 +192,8 @@ export type NameMenus = {
 }
 /** A step of Undo and Redo: the edit it takes back or makes again, and in how many fonts. */
 export type InfoStep = {
-  kind: "set" | "back" | "recalc" | "command" | "reset" | "drop"
+  /** write: a write over the fonts, taken back when no edit is left to (its title says what it was). */
+  kind: "set" | "back" | "recalc" | "command" | "reset" | "drop" | "write"
   /** The value, for set and back. */
   key?: string
   title?: string
@@ -257,7 +258,7 @@ export type InfoState = {
   pending: number
   job: InfoJob | null
   /** How the last job went: a write, or a recalculation (how many of its fonts it changes). */
-  report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | { title: string; changed: number; total: number; failed: number } | null
+  report: { saved: number; unchanged: number; failed: number; cancelled: boolean; overwrite: boolean } | { title: string; changed: number; total: number; failed: number } | null
   /** The last write of this folder: its numbers, when it ended (seconds since 1970) and the folder of the copies, if it wrote copies. */
   last_write: InfoLastWrite | null
   /** After a name or CFF command: how many of the fonts it was given to it changes. */
@@ -306,7 +307,8 @@ export type ConvertTarget = { id: string; title: string; command: string; summar
 /** What a font becomes: its files (two for the web in both formats), those there already (`taken`, the CSS file too), the CSS file written with them. */
 export type ConvertPlan = { status: "ok"; out_file: string; out_files: string[]; exists: boolean; taken: string[]; css_file: string } | { status: "n/a"; reason: string }
 export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[] }
-export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[]; css_files: string[] }
+/** `replaced`: how many files that were there already it wrote over (Undo puts them back). */
+export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[]; css_files: string[]; replaced: number }
 export type ConvertState = {
   targets: ConvertTarget[]
   options: Record<string, Record<string, unknown>>
@@ -318,6 +320,9 @@ export type ConvertState = {
   commands: Record<string, string>
   job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: ConvertReport | null
+  /** The write over the fonts that Undo takes back and Redo makes again, of any tool. */
+  undo: string | null
+  redo: string | null
 }
 export type MetricsValues = {
   typo_ascender: number
@@ -543,6 +548,8 @@ export const api = {
     call<ConvertState>("convert_run", target, fontIds, outputDir, overwrite, reorderTables, stamp),
   convertPause: (paused: boolean) => call<ConvertState>("convert_pause", paused),
   convertCancel: () => call<ConvertState>("convert_cancel"),
+  convertUndo: () => call<ConvertState>("convert_undo"),
+  convertRedo: () => call<ConvertState>("convert_redo"),
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   infoRebuild: (tab: string, fontIds: number[]) => call<InfoState>("info_rebuild", tab, fontIds),

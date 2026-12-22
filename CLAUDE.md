@@ -409,12 +409,13 @@ whose CLAUDE.md has the same list.
 
 A tool that writes over the fonts keeps their bytes, so that the write is
 one step of Undo and Redo (`history.py`, `Api._writes`): Fix, Vertical
-metrics, Outlines and glyphs. Fonts, Naming and the Converter don't yet.
+metrics, Outlines and glyphs, Fonts, Naming and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
   takes back the last write, whichever made it, and the tooltip names it
-  ("Fix: 3 fixes on 8 fonts", "Vertical metrics on 11 fonts"). At most 10
-  steps and 1 GB; closing the folder drops them.
+  ("Fix: 3 fixes on 8 fonts", "Vertical metrics on 11 fonts", "Fonts:
+  edits on 2 fonts", "Naming: names on 4 fonts"). At most 10 steps and
+  1 GB; closing the folder drops them.
 - A write records its step with `_writes_record` (the bytes before each
   font saved, read in the job: `before` of its result). Copies in a folder
   are no step, nor a write that changes nothing.
@@ -425,6 +426,18 @@ metrics, Outlines and glyphs. Fonts, Naming and the Converter don't yet.
   A check that was running starts again; only a write, or a recalculation
   of Fonts, keeps a step from being taken back (`_writes_blocked`).
 - The message or the report of a write over the fonts offers Undo.
+- Fonts and Naming have steps of their own (the edits, the changes to the
+  project), which a write ends: with none left, their Undo takes back the
+  last write over the fonts, and Redo makes it again (`_write_step`,
+  `_naming_steps`). A write of theirs taken back leaves them as before it
+  (the `extra` of the step): in Fonts the edits wait again, each a step of
+  Undo as it was (`_InfoWrite`; edits made since stay, and then only the
+  fonts without any get theirs back); in Naming the names wait again, as
+  its project keeps them, with the steps of the changes (`_NamingWrite`).
+- A conversion never changes the fonts it converts, but writes over the
+  files that have the names of the new ones: those are its step
+  ("Converter: 2 files replaced"). Undo puts them back; the new files
+  stay. A conversion that replaces nothing is no step.
 
 ## Work that waits
 

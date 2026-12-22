@@ -142,6 +142,57 @@ def test_the_modified_date_is_updated_on_request(fonts_folder: Path) -> None:
     assert modified("SourceSans3-It.otf") > before[1]
 
 
+def test_a_write_is_taken_back_with_its_edits(fonts_folder: Path) -> None:
+    def weight(name: str) -> int:
+        return int(TTFont(fonts_folder / name)["OS/2"].usWeightClass)
+
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    original = path.read_bytes()
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.weight", 410)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.width", 4)
+    state = app.info_state("OS/2")
+    assert state["undo"]["kind"] == "set" and state["pending"] == 1
+    app.info_write("OS/2")
+    state = _wait(app)
+    assert weight("SourceSans3-Regular.otf") == 410 and state["pending"] == 0
+    assert state["report"]["overwrite"] is True
+    # No edit is left to take back: Undo takes back the write.
+    assert state["undo"] == {"kind": "write", "title": "Fonts: edits on 1 font", "fonts": 1}
+    written = path.read_bytes()
+
+    # The font is as it was, and its edits wait again, each a step of Undo as before.
+    state = app.info_undo("OS/2")
+    assert path.read_bytes() == original
+    assert state["pending"] == 1 and state["undo"]["kind"] == "set"
+    assert state["redo"] == {"kind": "write", "title": "Fonts: edits on 1 font", "fonts": 1}
+    assert _rows(state)[SOURCE_REGULAR]["after"]["os2.weight"] == 410
+    # The other tools see the same step.
+    assert app.fix_state()["redo"] == "Fonts: edits on 1 font"
+
+    state = app.info_redo("OS/2")
+    assert path.read_bytes() == written
+    assert state["pending"] == 0 and state["undo"]["kind"] == "write"
+
+    # Taken back from another tool while other edits wait: those stay, the font gets its own.
+    app.info_edit("OS/2", [SOURCE_IT], "os2.weight", 300)
+    app.fix_undo()
+    state = app.info_state("OS/2")
+    assert path.read_bytes() == original and state["pending"] == 2
+    rows = _rows(state)
+    assert rows[SOURCE_REGULAR]["after"]["os2.weight"] == 410
+    assert rows[SOURCE_IT]["after"]["os2.weight"] == 300
+
+
+def test_copies_are_not_a_step_of_undo(fonts_folder: Path, tmp_path: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.weight", 410)
+    app.info_write("OS/2", str(tmp_path / "out"))
+    state = _wait(app)
+    assert state["report"]["overwrite"] is False
+    assert state["undo"]["kind"] == "set" and app.fix_state()["undo"] is None
+
+
 def _table_order(path: Path) -> list[str]:
     with path.open("rb") as f:
         reader = SFNTReader(f)
@@ -402,7 +453,13 @@ def test_writing_saves_the_fonts_and_the_other_tools_read_them_again(fonts_folde
     started = time.time()
     app.info_write("OS/2")
     state = _wait(app)
-    assert state["report"] == {"saved": 2, "unchanged": 0, "failed": 0, "cancelled": False}
+    assert state["report"] == {
+        "saved": 2,
+        "unchanged": 0,
+        "failed": 0,
+        "cancelled": False,
+        "overwrite": True,
+    }
     assert state["edited"] == 0
     rows = _rows(state)
     assert rows[SOURCE_IT]["values"]["os2.vendor"] == "TEST"

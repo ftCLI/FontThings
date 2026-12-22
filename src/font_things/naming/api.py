@@ -8,6 +8,7 @@ The page never keeps a state of its own: after each change it gets a new :meth:`
 
 import copy
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
@@ -639,6 +640,20 @@ class NamingApi:
         except OSError as e:
             self._save_error = f"The project could not be saved: {e}"
 
+    def steps(self) -> tuple[list[Step], list[Step]]:
+        """The steps of Undo and of Redo, as they are now (a write over the fonts ends them)."""
+        with self._lock:
+            return list(self._undo), list(self._redo)
+
+    def put_steps(self, undo: list[Step], redo: list[Step] | None = None) -> None:
+        """
+        Put the steps of Undo and Redo back as :meth:`steps` gave them: a write over the fonts
+        was taken back, and the changes made before it can be taken back again.
+        """
+        with self._lock:
+            self._undo[:] = undo
+            self._redo[:] = redo or []
+
     def travel(self, back: bool = True) -> Json:
         """Undo (``back``) or Redo the last change to the rows, styles mapping or options."""
         with self._lock:
@@ -751,13 +766,15 @@ class NamingApi:
         ids: list[int] | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
+        on_file: Callable[[Path], None] | None = None,
     ) -> Json:
         """
         Save the project, then write the checked rows to their fonts (over the originals, or as
         copies in ``output_dir``); with ``ids``, only the checked rows among them. A font that
         would not change is left as it is. With ``reorder_tables``, the tables are saved in the
         order the OpenType specification recommends; with ``stamp``, the written fonts get the
-        current time as ``head.modified``.
+        current time as ``head.modified``. ``on_file`` is called with each font before it is
+        read: who keeps the file as it was can put it back.
         """
         self.save()
         with self._lock:
@@ -775,6 +792,8 @@ class NamingApi:
 
             def on_progress(done: int, total: int, file: Path) -> None:
                 self._progress = {"done": done - 1, "total": total, "file": file.name}
+                if on_file is not None:
+                    on_file(file)
 
             self._progress = {"done": 0, "total": 0, "file": ""}
             try:

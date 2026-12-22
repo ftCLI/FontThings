@@ -591,7 +591,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (s.job?.kind === "write" && s.report && "saved" in s.report) {
       const r = s.report
       const parts = [`${r.saved} saved`, `${r.unchanged} unchanged`, r.failed ? `${r.failed} failed` : "", r.cancelled ? "stopped" : ""].filter(Boolean)
-      setToast({ text: `${r.failed ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${r.failed ? " · see the log" : ""}`, error: r.failed > 0 })
+      // Written over the fonts: Undo puts them back, with the edits waiting again.
+      setToast({ text: `${r.failed ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${r.failed ? " · see the log" : ""}`, error: r.failed > 0, undo: r.saved > 0 && r.overwrite && !r.failed })
       if (r.failed) props.onShowLog()
     }
   }
@@ -749,12 +750,20 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   }
   /** Undo and Redo, for every kind of edit; the keys do the same (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z). */
   const travel = (back: boolean) => {
-    if (running || !(back ? history.undo : history.redo)) return
-    void (back ? api.infoUndo("OS/2") : api.infoRedo("OS/2")).then(done).catch(fail)
+    const step = back ? history.undo : history.redo
+    if (running || !step) return
+    void (back ? api.infoUndo("OS/2") : api.infoRedo("OS/2"))
+      .then(done)
+      .then(() => {
+        // A write taken back or made again: the fonts changed, for the other tools too.
+        if (step.kind === "write") props.onChanged()
+      })
+      .catch(fail)
   }
   /** An edit that Undo takes back or Redo makes again, in words. */
   const stepText = (s: InfoStep) => {
     const n = plural(s.fonts, "font")
+    if (s.kind === "write") return s.title ?? ""
     if (s.kind === "set") return `${labelOf(s.key ?? "")} of ${n}`
     if (s.kind === "back") return `${labelOf(s.key ?? "")} taken back in ${n}`
     if (s.kind === "recalc") return `Recalculate ${lower(plain(s.title ?? ""))} in ${n}`

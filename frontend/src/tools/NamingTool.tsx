@@ -305,7 +305,8 @@ export function NamingTool(props: {
   const travel = (back: boolean) => {
     if (busy || isWriting || !(back ? snap?.undo : snap?.redo)) return
     setMessage(null)
-    run(() => api.travel(back))
+    // With no change of Naming to take back, it is a write over the fonts: the folder changed.
+    void run(() => api.travel(back)).then(() => props.onChanged())
   }
   const triSel = (rows: FontRow[]): Tri => {
     const n = rows.filter((r) => selected.has(r.id)).length
@@ -337,7 +338,8 @@ export function NamingTool(props: {
       ].filter(Boolean)
       const errors = report.failed > 0 || report.missing.length > 0
       const warnings = report.fonts.some((f) => f.warnings.length > 0)
-      setMessage({ text: `${errors ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${errors || warnings ? " · see the log" : ""}`, error: errors })
+      // Written over the fonts: Undo puts them back, and the names wait again.
+      setMessage({ text: `${errors ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${errors || warnings ? " · see the log" : ""}`, error: errors, undo: !outputDir && report.written > 0 && !errors })
       if (errors || warnings) props.onShowLog()
     } catch (e) {
       showError(e)

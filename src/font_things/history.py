@@ -8,8 +8,10 @@ write, so that a font is never put back over a later one. A font that changed si
 (another program wrote it, or it was moved) keeps the step from being taken back.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 #: The steps kept: each holds its fonts twice.
 STEPS = 10
@@ -31,6 +33,9 @@ class Step:
     #: What Undo and Redo say they take back: "Fix: Style flags on 3 fonts".
     title: str
     fonts: tuple[Written, ...]
+    #: What the tool that wrote needs to be as it was before the write (Fonts: the edits that
+    #: waited), if it keeps anything.
+    extra: Any = None
 
     @property
     def size(self) -> int:
@@ -44,11 +49,14 @@ class WriteHistory:
     undo: list[Step] = field(default_factory=list)
     redo: list[Step] = field(default_factory=list)
 
-    def record(self, title: str, before: dict[Path, bytes]) -> Step | None:
+    def record(
+        self, title: str | Callable[[int], str], before: dict[Path, bytes], extra: Any = None
+    ) -> Step | None:
         """
         A tool wrote these fonts over themselves: ``before`` has the bytes each file had. The
         fonts whose file is as it was (nothing was saved after all) are left out; with none left
-        there is no step. A new step ends Redo.
+        there is no step. A new step ends Redo. ``title`` can be made from how many fonts the
+        step has.
         """
         fonts = []
         for path, old in before.items():
@@ -60,7 +68,7 @@ class WriteHistory:
                 fonts.append(Written(path, old, new))
         if not fonts:
             return None
-        step = Step(title, tuple(fonts))
+        step = Step(title if isinstance(title, str) else title(len(fonts)), tuple(fonts), extra)
         self.undo.append(step)
         self.redo = []
         del self.undo[:-STEPS]

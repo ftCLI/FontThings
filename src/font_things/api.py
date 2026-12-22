@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -605,14 +606,16 @@ class Api:
 
     # The writes that can be taken back -------------------------------------------------------
 
-    def _writes_record(self, ws: Workspace, what: str, saved: list[Json]) -> None:
+    def _writes_record(
+        self, ws: Workspace, what: str, saved: list[Json], extra: Any = None
+    ) -> None:
         """
         A tool saved these fonts over themselves (``before``: the bytes each file had): one step
-        of Undo, named after what it did and how many fonts it changed.
+        of Undo, named after what it did and how many fonts it changed. ``extra`` is what the
+        tool needs to be as it was before the write.
         """
         before = {ws.fonts[r["id"]].path: r["before"] for r in saved if "before" in r}
-        n = len(before)
-        self._writes.record(f"{what} on {n} font{'s' if n != 1 else ''}", before)
+        self._writes.record(lambda n: f"{what} on {n} font{'s' if n != 1 else ''}", before, extra)
 
     def _writes_blocked(self) -> str | None:
         """Why a write can't be taken back now: a tool is writing the fonts, or reading them all."""
@@ -656,6 +659,13 @@ class Api:
         self._metrics_report = None
         outlines_checked = self._outlines_checked(list(paths))
         changed = self._fonts_rewritten(ws, paths)
+        if isinstance(step.extra, _InfoWrite):
+            self._info_write_travelled(ws, step.extra, back)
+        # The names wait again in Naming (its project keeps them), with the steps of the
+        # changes made before the write; made again, the write ends them as it did.
+        naming = self._naming if isinstance(step.extra, _NamingWrite) else None
+        if naming is not None and (not back or not any(naming.steps())):
+            naming.put_steps(step.extra.undo if back else [])
         if tool == "outlines":
             for i in changed:
                 ops = outlines_checked.get(i, [])
@@ -1556,7 +1566,8 @@ class Api:
         Convert the fonts, in a thread, one at a time: each new file goes next to its font, or in
         ``output_dir`` (keeping the subfolders). The originals are never changed. A file that is
         there already is overwritten, or with ``overwrite`` off the new one gets a number. The new
-        fonts that land in the open folder are added to it.
+        fonts that land in the open folder are added to it. The files written over are kept: the
+        conversion is then a step of Undo, which puts them back (the new files stay).
         """
         with self._lock:
             ws = self._require()
@@ -1579,9 +1590,17 @@ class Api:
                 raise ValueError(problem)
             out = Path(output_dir).expanduser().resolve() if output_dir else None
             web_entries: list[WebFontEntry] = []
+            #: The files that were there already, as they were before the conversion wrote them.
+            replaced: dict[Path, bytes] = {}
 
             def work(item: tuple[int, FontFile | CollectionFile]) -> Json:
                 font_id, entry = item
+                if overwrite:
+                    plan = converter.plan_font(entry, target_id, out, overwrite, options)
+                    for taken in map(Path, plan.get("taken", [])):
+                        data = None if taken in replaced else _bytes_of(taken)
+                        if data is not None:
+                            replaced[taken] = data
                 result = converter.convert_font(
                     entry, target_id, options, out, overwrite, reorder_tables, stamp, web_entries
                 )
@@ -1601,7 +1620,7 @@ class Api:
                     except OSError as e:
                         with self._lock:
                             self._add_log("error", f"The CSS can't be written: {e}")
-                self._converted(job, ws, target_id, css)
+                self._converted(job, ws, target_id, css, replaced)
 
             title = converter.TARGETS[target_id].title
             self._convert_report = None
@@ -1640,6 +1659,8 @@ class Api:
             "commands": {t: converter.command(t, o) for t, o in self._convert_options.items()},
             "job": job.progress() if job is not None else None,
             "report": self._convert_report,
+            "undo": self._writes.undo_title,
+            "redo": self._writes.redo_title,
         }
 
     def _log_converted(self, r: Json) -> None:
@@ -1651,8 +1672,24 @@ class Api:
         elif r["status"] == "failed":
             self._add_log("error", f"Not converted {r['file']}: {'; '.join(r['messages'][-1:])}")
 
+    def convert_undo(self) -> Json:
+        """Put back the files of the last write over the fonts, as they were before."""
+        with self._lock:
+            self._writes_travel(back=True, tool="convert")
+            return self._convert_state()
+
+    def convert_redo(self) -> Json:
+        with self._lock:
+            self._writes_travel(back=False, tool="convert")
+            return self._convert_state()
+
     def _converted(
-        self, job: Job, ws: Workspace, target_id: str, css: list[str] | None = None
+        self,
+        job: Job,
+        ws: Workspace,
+        target_id: str,
+        css: list[str] | None = None,
+        before: dict[Path, bytes] | None = None,
     ) -> None:
         """
         The report of a conversion, in the log too; then the new fonts that are in the open
@@ -1671,6 +1708,7 @@ class Api:
                 "cancelled": job.cancelled,
                 "fonts": job.results,
                 "css_files": css or [],
+                "replaced": 0,
             }
             for css_path in css or []:
                 self._add_log("info", f"CSS saved to {css_path}")
@@ -1680,6 +1718,13 @@ class Api:
             if self._workspace is not ws:
                 return
             folder, recursive = ws.folder, ws.recursive
+            # The files it wrote over can be put back: one step of Undo.
+            wrote = {Path(p) for r in converted for p in r["out_files"]} | set(map(Path, css or []))
+            step = self._writes.record(
+                lambda n: f"Converter: {n} file{'s' if n != 1 else ''} replaced",
+                {p: data for p, data in (before or {}).items() if p in wrote},
+            )
+            self._convert_report["replaced"] = len(step.fonts) if step else 0
         # The new files that the folder lists, as opening it again would.
         paths = [Path(p) for r in converted for p in r["out_files"]]
         inside = [p for p in paths if p.parent == folder or (recursive and folder in p.parents)]
@@ -1727,8 +1772,32 @@ class Api:
         args = list(args or [])
         naming = self._naming_project()
         if method == "write":
-            return self._naming_write(naming, *args)
-        return getattr(naming, method)(*args)
+            result = self._naming_write(naming, *args)
+            self._naming_steps(result["snapshot"])
+            return result
+        if method == "travel":
+            # With no change of its own to take back, the last write over the fonts.
+            back = bool(args[0]) if args else True
+            write = False
+            if not naming.steps()[0 if back else 1]:
+                with self._lock:
+                    write = bool(self._writes.undo if back else self._writes.redo)
+                    if write:
+                        self._writes_travel(back, tool="naming")
+            if write:
+                return self._naming_steps(naming.snapshot())
+        return self._naming_steps(getattr(naming, method)(*args))
+
+    def _naming_steps(self, result: Any) -> Any:
+        """
+        The project of Naming as the page gets it: with no step of its own, Undo and Redo name
+        the write over the fonts they take back.
+        """
+        if isinstance(result, dict) and "undo" in result and "redo" in result:
+            with self._lock:
+                result["undo"] = result["undo"] or self._writes.undo_title
+                result["redo"] = result["redo"] or self._writes.redo_title
+        return result
 
     def _naming_project(self) -> NamingApi:
         with self._lock:
@@ -1760,10 +1829,25 @@ class Api:
             self._check_info_idle()
             self._check_convert_idle()
             self._check_metrics_idle()
-        result = naming.write(output_dir, ids, reorder_tables, stamp)
+        # Written over the fonts, it is a step of Undo: the files as they were, and the steps
+        # of the changes made in Naming before (a write ends them).
+        before: dict[Path, bytes] = {}
+
+        def keep(file: Path) -> None:
+            # The font before this one was left as it was: nothing to keep of it.
+            for last in list(before)[-1:]:
+                if _bytes_of(last) == before[last]:
+                    del before[last]
+            data = _bytes_of(file)
+            if data is not None:
+                before[file] = data
+
+        steps = naming.steps()
+        result = naming.write(output_dir, ids, reorder_tables, stamp, None if output_dir else keep)
         report = result["report"]
         saved = [f for f in report["fonts"] if f["status"] == "saved"]
         changed: dict[int, FontFile] = {}
+        written: dict[Path, bytes] = {}
         if not output_dir:
             # The fonts were overwritten: the other tools read them again.
             index = {entry.path.resolve(): i for i, entry in enumerate(ws.fonts)}
@@ -1771,6 +1855,8 @@ class Api:
                 font_id = index.get(Path(font["out_file"]).resolve())
                 if font_id is None:
                     continue
+                if Path(font["out_file"]).resolve() in before:
+                    written[ws.fonts[font_id].path] = before[Path(font["out_file"]).resolve()]
                 try:
                     changed[font_id] = read_font_file(ws.fonts[font_id].path, ws.folder)
                 except (TTLibError, OSError, AssertionError, KeyError):
@@ -1798,6 +1884,11 @@ class Api:
                     ws.fonts[font_id] = entry
                 # Names, flags and classes changed: the last check of these fonts no longer holds.
                 self._fix_fonts_changed(changed)
+                self._writes.record(
+                    lambda n: f"Naming: names on {n} font{'s' if n != 1 else ''}",
+                    written,
+                    _NamingWrite(steps[0]),
+                )
         return result
 
     # Font values -------------------------------------------------------------------------------
@@ -1823,8 +1914,9 @@ class Api:
             job = self._info_job.progress() if self._info_job is not None else None
             report = self._info_report
             last_write = self._info_last_write
-            undo = self._info_undo[-1][0] if self._info_undo else None
-            redo = self._info_redo[-1][0] if self._info_redo else None
+            # With no edit to take back, Undo takes back the last write over the fonts.
+            undo = self._info_undo[-1][0] if self._info_undo else self._write_step(back=True)
+            redo = self._info_redo[-1][0] if self._info_redo else self._write_step(back=False)
         # Read outside the lock: the other tools are not kept waiting.
         rows: list[Json] = []
         read_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
@@ -2296,12 +2388,37 @@ class Api:
         return {str(k): v for k, v in sorted(found.items())}
 
     def info_undo(self, tab: str) -> Json:
-        """Take back the last edit, whatever it was: a value, a recalculation, a command, Reset."""
+        """
+        Take back the last edit, whatever it was: a value, a recalculation, a command, Reset.
+        With no edit to take back, the last write over the fonts (of any tool) is taken back: the
+        edits a write of Fonts wrote wait again.
+        """
+        with self._lock:
+            write = not self._info_undo and bool(self._writes.undo)
+            if write:
+                self._check_info_idle()
+                self._writes_travel(back=True, tool="info")
+        if write:
+            return self.info_state(tab)
         return self._info_travel(tab, self._info_undo, self._info_redo, "Nothing to undo.")
 
     def info_redo(self, tab: str) -> Json:
-        """Make again the edit that Undo took back."""
+        """Make again the edit, or the write, that Undo took back."""
+        with self._lock:
+            write = not self._info_redo and bool(self._writes.redo)
+            if write:
+                self._check_info_idle()
+                self._writes_travel(back=False, tool="info")
+        if write:
+            return self.info_state(tab)
         return self._info_travel(tab, self._info_redo, self._info_undo, "Nothing to redo.")
+
+    def _write_step(self, back: bool) -> Json | None:
+        """The write that Undo (or Redo) of Fonts takes back when no edit is left to."""
+        steps = self._writes.undo if back else self._writes.redo
+        if not steps:
+            return None
+        return {"kind": "write", "title": steps[-1].title, "fonts": len(steps[-1].fonts)}
 
     def _info_travel(
         self,
@@ -2391,14 +2508,25 @@ class Api:
                 if out is not None:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                return {
+                original = None if out else _bytes_of(entry.path)
+                result = {
                     "id": font_id,
                     "file": entry.file,
                     **info.write_font(entry.path, edits, options, stamp),
                 }
+                if original is not None and result["status"] == "saved":
+                    result["before"] = original
+                return result
+
+            # What Undo of this write goes back to: the edits that wait, and their own steps.
+            waiting = _InfoWrite(
+                before=self._info_by_path(ws),
+                undo=copy.deepcopy(self._info_undo),
+                last_write=self._info_last_write,
+            )
 
             def done(job: Job) -> None:
-                self._info_written(job, folder, output_dir or None, skipped)
+                self._info_written(job, folder, output_dir or None, skipped, waiting)
 
             self._info_report = None
             self._add_log("info", f"Fonts: writing {len(fonts)} font(s)")
@@ -2474,8 +2602,52 @@ class Api:
                 "failed": sum(1 for r in job.results if "error" in r),
             }
 
+    def _info_by_path(self, ws: Workspace) -> dict[Path, FontEdits]:
+        """A copy of the edits that wait, by the file of their font."""
+        return {
+            ws.fonts[i].path: copy.deepcopy(e)
+            for i, e in self._info_edits.items()
+            if e and i < len(ws.fonts)
+        }
+
+    def _info_write_travelled(self, ws: Workspace, write: "_InfoWrite", back: bool) -> None:
+        """
+        A write of Fonts was taken back, or made again (the lock is held): the edits it wrote
+        wait again, with their steps of Undo, or are done again. Edits made since stay: then
+        only the fonts without any get theirs back, and the steps of the edits start over.
+        """
+        by_path = {f.path: i for i, f in enumerate(ws.fonts)}
+        now = self._info_by_path(ws)
+        source, target = (write.after, write.before) if back else (write.before, write.after)
+        if now == source:
+            edits = {by_path[p]: copy.deepcopy(e) for p, e in target.items() if p in by_path}
+            self._info_undo = copy.deepcopy(write.undo) if back else []
+        elif back:
+            edits = dict(self._info_edits)
+            for path, e in write.before.items():
+                if path in by_path and not edits.get(by_path[path]):
+                    edits[by_path[path]] = copy.deepcopy(e)
+            self._info_undo = []
+        else:
+            # Edits made since the write was taken back: they wait, over the fonts written.
+            return
+        self._info_redo = []
+        differ = [
+            i for i in set(self._info_edits) | set(edits) if self._info_edits.get(i) != edits.get(i)
+        ]
+        self._info_edits = edits
+        for i in differ:
+            self._info_changed(i)
+        self._info_last_write = write.last_write if back else write.written
+        self._info_report = None
+
     def _info_written(
-        self, job: Job, folder: Path, output_dir: str | None, skipped: list[int]
+        self,
+        job: Job,
+        folder: Path,
+        output_dir: str | None,
+        skipped: list[int],
+        waiting: "_InfoWrite",
     ) -> None:
         overwrite = output_dir is None
         saved = [r for r in job.results if r["status"] == "saved"]
@@ -2492,6 +2664,7 @@ class Api:
                 "unchanged": len(unchanged),
                 "failed": len(failed),
                 "cancelled": job.cancelled,
+                "overwrite": overwrite,
             }
             self._info_last_write = {**self._info_report, "at": time.time(), "copies": output_dir}
             for r in saved:
@@ -2512,6 +2685,9 @@ class Api:
                 self._info_changed(font_id)
             self._info_undo, self._info_redo = [], []
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
+            waiting.after = self._info_by_path(ws)
+            waiting.written = self._info_last_write
+            self._writes_record(ws, "Fonts: edits", saved, waiting)
             # Read again even if the time and size of the file look the same (a write within the
             # tick of the file clock that keeps the size).
             for key in [k for k in self._info_now if k[0] in changed]:
@@ -2770,6 +2946,27 @@ def _file_of(item: tuple[Any, ...]) -> str:
     """How the progress of a job names its item, ``(font_id, entry, ...)``: the font's file."""
     entry: FontFile | CollectionFile = item[1]
     return Path(entry.file).name
+
+
+@dataclass
+class _InfoWrite:
+    """What a write of Fonts keeps with its step of Undo: the edits before it and after it."""
+
+    #: The edits that waited, by the file of their font, and their own steps of Undo.
+    before: dict[Path, FontEdits]
+    undo: list[tuple[Json, dict[int, FontEdits]]]
+    #: The footer's last write, before this one.
+    last_write: Json | None
+    #: The edits left when the write ended (the fonts that failed), and the footer's line.
+    after: dict[Path, FontEdits] = field(default_factory=dict)
+    written: Json | None = None
+
+
+@dataclass
+class _NamingWrite:
+    """What a write of Naming keeps with its step of Undo: the steps of the changes before it."""
+
+    undo: list[Any]
 
 
 def _bytes_of(path: Path) -> bytes | None:
