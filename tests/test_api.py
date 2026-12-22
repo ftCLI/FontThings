@@ -1,3 +1,4 @@
+import shutil
 import time
 from pathlib import Path
 
@@ -222,3 +223,23 @@ def test_fix_check_selected_fonts(variable_folder: Path) -> None:
     assert api.fix_check()["job"]["total"] == len(fonts) - 1
     state = _wait(api)
     assert len(state["results"]) == len(fonts) and state["unchecked"] == []
+
+
+def test_fix_apply_over_fonts_without_extension(variable_folder: Path) -> None:
+    # A font named without its extension, or with it in capitals, is fixed in its own file: no
+    # "TestVF.ttf" written next to it, with the font read left as it was.
+    shutil.copy(variable_folder / "TestVF.ttf", variable_folder / "Other.TTF")
+    (variable_folder / "TestVF.ttf").rename(variable_folder / "TestVF")
+    before = sorted(p.name for p in variable_folder.iterdir())
+    api = Api(str(variable_folder))
+    api.initial()
+    api.fix_check()
+    state = _wait(api)
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    renamed = [str(ids["TestVF"]), str(ids["Other.TTF"])]
+    assert all(state["results"][i]["fix.fs-selection"]["status"] == "needed" for i in renamed)
+    api.fix_apply(["fix.fs-selection"], [int(i) for i in renamed])
+    state = _wait(api)
+    assert state["report"]["saved"] == 2
+    assert all(state["results"][i]["fix.fs-selection"]["status"] == "ok" for i in renamed)
+    assert sorted(p.name for p in variable_folder.iterdir()) == before

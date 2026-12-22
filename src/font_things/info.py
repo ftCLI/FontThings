@@ -16,11 +16,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from foundrytools_cli.lib.batch import SaveOptions, save_font
+from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Level, Operation, Param
 
 from font_things import caret, cff_names, name_records
+from font_things.workspace import save_changed
 
 Json = dict[str, Any]
 Value = int | float | str | bool | None
@@ -1375,7 +1376,7 @@ def write_font(path: Path, edits: FontEdits, options: SaveOptions, stamp: bool =
         # it unchanged.
         if not edits.rebuilds() and not _modified(font, cff):
             return {"status": "unchanged", "messages": messages, "out_file": ""}
-        out_file = save_font(font, options)
+        out_file = save_changed(font, options)
         return {"status": "saved", "messages": messages, "out_file": str(out_file)}
     except Exception as e:  # noqa: BLE001 - the save itself
         messages.append(f"The font can't be saved: {e}")

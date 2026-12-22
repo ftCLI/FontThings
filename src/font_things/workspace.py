@@ -11,6 +11,7 @@ from pathlib import Path
 
 from fontTools.misc.psCharStrings import SimpleT2Decompiler
 from fontTools.ttLib import TTCollection, TTFont, TTLibError
+from foundrytools_cli.lib.batch import SaveOptions, save_font
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.font_finder import iter_files
 
@@ -131,6 +132,19 @@ def obfuscated_name(font: Font) -> str:
         return hashlib.sha256(value.encode("utf-8")).hexdigest()[:length]
 
     return f"f{digest(family, 10)}-{digest(original_ps, 8)}"
+
+
+def save_changed(font: Font, options: SaveOptions) -> Path:
+    """
+    Save a font that a tool changed, and return its file. Over the fonts (no output folder) it
+    goes to the file it was read from, whatever its name: ``save_font`` names the file after what
+    the font is (``Font`` gives ``Font.ttf``, as ``Font.TTF`` does), which would leave the file
+    read as it was, with the changed font next to it. Copies in a folder are named as ftcli does.
+    """
+    if options.output_dir is None and font.file is not None:
+        font.save(font.file, reorder_tables=options.reorder_tables)
+        return font.file
+    return save_font(font, options)
 
 
 def read_font_file(path: Path, folder: Path) -> FontFile:

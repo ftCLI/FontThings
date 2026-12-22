@@ -12,11 +12,12 @@ from pathlib import Path
 from typing import Any
 
 from fontTools.ttLib import TTFont
-from foundrytools_cli.lib.batch import SaveOptions, save_font
+from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, all_operations
 
 from font_things import jobs
+from font_things.workspace import save_changed
 
 Json = dict[str, Any]
 #: Parameter values of the fixes, by operation id.
@@ -243,7 +244,7 @@ def apply_fixes(
         if not changed:
             return {"status": "unchanged", "messages": messages, "out_file": ""}
         jobs.step("Saving…")
-        out_file = save_font(font, options)
+        out_file = save_changed(font, options)
         return {"status": "saved", "messages": messages, "out_file": str(out_file)}
     except Exception as e:  # noqa: BLE001 - the save itself
         messages.append(f"The font can't be saved: {e}")
