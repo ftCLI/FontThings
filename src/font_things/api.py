@@ -26,6 +26,7 @@ from font_things import (
     cff_names,
     converter,
     files,
+    history,
     info,
     jobs,
     metrics,
@@ -116,17 +117,20 @@ class Api:
         self._fix_unchecked: set[int] = set()
         self._fix_job: Job | None = None
         self._fix_report: Json | None = None
-        # Outlines and glyphs: as Fix, plus the bytes of the fonts it saved over, for Undo.
+        # The writes over the fonts that can be taken back: Apply of Fix and of Outlines and
+        # glyphs, Write of Vertical metrics. One list for the folder, whichever tool wrote.
+        self._writes = history.WriteHistory()
+        # Outlines and glyphs: as Fix.
         self._outlines_params: outlines.Params = outlines.bind_params({})
         #: The last check of each command on each font, by font id and command id. A command
         #: whose parameters change loses its results (and is in ``_outlines_changed``), a font
         #: written by a tool loses its own.
         self._outlines_results: dict[int, dict[str, Json]] = {}
+        #: What the check that runs was asked: the commands to check on each font.
+        self._outlines_todo: dict[int, list[str]] = {}
         self._outlines_changed: set[str] = set()
         self._outlines_job: Job | None = None
         self._outlines_report: Json | None = None
-        self._outlines_undo: list[Json] = []
-        self._outlines_redo: list[Json] = []
         self._outlines_drawn: dict[tuple[Any, ...], tuple[Any, Any]] = {}
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
@@ -402,21 +406,38 @@ class Api:
                 if out is not None:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                original = None if out else _bytes_of(entry.path)
                 report = apply_fixes(entry.path, fixes, params, options, stamp)
                 result = {"id": font_id, "file": entry.file, **report}
+                if original is not None and report["status"] == "saved":
+                    result["before"] = original
                 # In the log at once, font by font, not at the end.
                 with self._lock:
                     if self._workspace is ws:
                         self._log_fixed(result)
                 return result
 
+            by_id = {op["id"]: op["title"] for op in fix_catalog()}
+            titles = [by_id[f] for f in fixes]
+
             def done(job: Job) -> None:
-                self._fix_applied(job, folder, overwrite=not output_dir)
+                self._fix_applied(job, folder, titles, overwrite=not output_dir)
 
             self._fix_report = None
             names = ", ".join(f.removeprefix("fix.") for f in fixes)
             self._add_log("info", f"Fix {names} on {len(fonts)} font(s)")
             self._fix_job = Job("apply", fonts, work, done, name=_file_of).start()
+            return self._fix_state()
+
+    def fix_undo(self) -> Json:
+        """Put back the fonts of the last write over the originals, as they were before."""
+        with self._lock:
+            self._writes_travel(back=True, tool="fix")
+            return self._fix_state()
+
+    def fix_redo(self) -> Json:
+        with self._lock:
+            self._writes_travel(back=False, tool="fix")
             return self._fix_state()
 
     def fix_pause(self, paused: bool = True) -> Json:
@@ -475,7 +496,7 @@ class Api:
         elif r["status"] == "failed":
             self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
 
-    def _fix_applied(self, job: Job, folder: Path, overwrite: bool) -> None:
+    def _fix_applied(self, job: Job, folder: Path, titles: list[str], overwrite: bool) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
         failed = [r for r in job.results if r["status"] == "failed"]
         with self._lock:
@@ -486,13 +507,16 @@ class Api:
                 "unchanged": sum(r["status"] == "unchanged" for r in job.results),
                 "failed": len(failed),
                 "cancelled": job.cancelled,
-                "fonts": job.results,
+                "overwrite": overwrite,
+                "fonts": [{k: v for k, v in r.items() if k != "before"} for r in job.results],
             }
             summary = f"Fix done: {len(saved)} saved, {len(failed)} failed"
             self._add_log("error" if failed else "info", summary)
             ws = self._workspace
             if not overwrite or not saved or ws is None or ws.folder != folder:
                 return
+            what = titles[0] if len(titles) == 1 else f"{len(titles)} fixes"
+            self._writes_record(ws, f"Fix: {what}", saved)
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
         # Only the saved fonts changed: read them again and check only them.
         entries: dict[int, FontFile] = {}
@@ -550,7 +574,7 @@ class Api:
         self._outlines_results = {}
         self._outlines_changed = set()
         self._outlines_report = None
-        self._outlines_undo, self._outlines_redo = [], []
+        self._writes = history.WriteHistory()
         self._outlines_drawn = {}
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
@@ -575,7 +599,99 @@ class Api:
             "unchecked": sorted(self._fix_unchecked),
             "job": job.progress() if job is not None else None,
             "report": self._fix_report,
+            "undo": self._writes.undo_title,
+            "redo": self._writes.redo_title,
         }
+
+    # The writes that can be taken back -------------------------------------------------------
+
+    def _writes_record(self, ws: Workspace, what: str, saved: list[Json]) -> None:
+        """
+        A tool saved these fonts over themselves (``before``: the bytes each file had): one step
+        of Undo, named after what it did and how many fonts it changed.
+        """
+        before = {ws.fonts[r["id"]].path: r["before"] for r in saved if "before" in r}
+        n = len(before)
+        self._writes.record(f"{what} on {n} font{'s' if n != 1 else ''}", before)
+
+    def _writes_blocked(self) -> str | None:
+        """Why a write can't be taken back now: a tool is writing the fonts, or reading them all."""
+        recalculating = self._info_job is not None and not self._info_job.finished
+        if self._unsaved()["writing"] or recalculating:
+            return "A tool is working on the fonts: wait for it to finish."
+        return None
+
+    def _writes_travel(self, back: bool, tool: str) -> None:
+        """
+        Undo or redo the last write over the fonts, whichever tool made it; ``tool`` is the one
+        that asks, which checks the fonts again where it had checked them.
+        """
+        ws = self._require()
+        reason = self._writes_blocked()
+        if reason:
+            raise RuntimeError(reason)
+        fixes_checked = set(self._fix_results or {})
+        step = self._writes.travel(back)
+        if step is None:
+            return
+        # A check that is running read some of these fonts as they were: it starts again (what
+        # Outlines and glyphs checked so far stays; a font measured meanwhile is measured again).
+        fix_again: set[int] = set()
+        fix_stopped = False
+        outlines_again: dict[int, list[str]] = {}
+        job = self._fix_job
+        if job is not None and not job.finished and job.kind == "check":
+            fix_again = {i for i, _ in job.items}
+            fix_stopped = True
+            job.cancel()
+        job = self._outlines_job
+        if job is not None and not job.finished and job.kind == "check":
+            checked = {r["id"] for r in job.results}
+            outlines_again = {i: o for i, o in self._outlines_todo.items() if i not in checked}
+            job.cancel()
+        by_path = {f.path: i for i, f in enumerate(ws.fonts)}
+        paths = {by_path[f.path]: f.path for f in step.fonts if f.path in by_path}
+        self._add_log("info", f"{'Undone' if back else 'Redone'}: {step.title}")
+        self._outlines_report = None
+        self._metrics_report = None
+        outlines_checked = self._outlines_checked(list(paths))
+        changed = self._fonts_rewritten(ws, paths)
+        if tool == "outlines":
+            for i in changed:
+                ops = outlines_checked.get(i, [])
+                more = [o for o in outlines_again.get(i, []) if o not in ops]
+                if ops or more:
+                    outlines_again[i] = ops + more
+        if outlines_again:
+            self._outlines_start_check(outlines_again)
+        if tool == "fix":
+            fix_again |= fixes_checked & set(changed)
+        if fix_again:
+            # A check stopped here goes on with its fonts alone, as it was asked.
+            self._start_check(sorted(fix_again), only=fix_stopped)
+
+    def _fonts_rewritten(self, ws: Workspace, paths: dict[int, Path]) -> list[int]:
+        """
+        These fonts were written: read them again, and the tools learn they changed (what they
+        had checked, measured or read of them no longer holds). Returns the ids of those read.
+        """
+        changed: list[int] = []
+        for font_id, path in paths.items():
+            try:
+                ws.fonts[font_id] = read_font_file(path, ws.folder)
+            except (TTLibError, OSError, AssertionError, KeyError) as e:
+                self._add_log("error", f"Can't read {path.name} again: {e}")
+                continue
+            changed.append(font_id)
+        # The values Fonts read, even if the time and the size of the file look the same.
+        for key in [k for k in self._info_now if k[0] in paths]:
+            del self._info_now[key]
+        for font_id in paths:
+            self._info_changed(font_id)
+        self._fix_fonts_changed(changed)
+        if self._naming is not None:
+            self._naming.fonts_changed()
+        return changed
 
     # Outlines and glyphs -----------------------------------------------------------------------
 
@@ -705,11 +821,15 @@ class Api:
             return self._outlines_state()
 
     def outlines_undo(self) -> Json:
-        """Put back the fonts of the last Apply over the originals, as they were before."""
-        return self._outlines_travel(back=True)
+        """Put back the fonts of the last write over the originals, as they were before."""
+        with self._lock:
+            self._writes_travel(back=True, tool="outlines")
+            return self._outlines_state()
 
     def outlines_redo(self) -> Json:
-        return self._outlines_travel(back=False)
+        with self._lock:
+            self._writes_travel(back=False, tool="outlines")
+            return self._outlines_state()
 
     def outlines_pause(self, paused: bool = True) -> Json:
         with self._lock:
@@ -733,14 +853,17 @@ class Api:
         if self._outlines_job is not None and self._outlines_job.kind == "check":
             self._outlines_job.cancel()
         params = self._outlines_params
+        self._outlines_todo = todo
         fonts = [(i, ws.fonts[i]) for i in todo]
 
         def work(item: tuple[int, FontFile]) -> Json:
             font_id, entry = item
+            stamp = _stamp(entry.path)
             report = outlines.check_font(entry.path, params, todo[font_id])
             with self._lock:
-                # Kept as soon as made: a check stopped halfway keeps the fonts it did.
-                if self._workspace is ws:
+                # Kept as soon as made: a check stopped halfway keeps the fonts it did. Not
+                # the check of a font written meanwhile (an Undo): it read the font as it was.
+                if self._workspace is ws and _stamp(entry.path) == stamp:
                     # Not the commands whose parameters changed meanwhile.
                     same = {
                         k: v for k, v in report.items() if self._outlines_params[k] == params[k]
@@ -761,21 +884,6 @@ class Api:
         """Another tool wrote these fonts: their last check no longer holds."""
         for i in font_ids:
             self._outlines_results.pop(i, None)
-
-    def _outlines_reread(self, ws: Workspace, paths: dict[int, Path]) -> list[int]:
-        """Read the fonts written again; the other tools learn they changed. Returns their ids."""
-        changed: list[int] = []
-        for font_id, path in paths.items():
-            try:
-                ws.fonts[font_id] = read_font_file(path, ws.folder)
-            except (TTLibError, OSError, AssertionError, KeyError) as e:
-                self._add_log("error", f"Can't read {path.name} again: {e}")
-                continue
-            changed.append(font_id)
-        self._fix_fonts_changed(changed)
-        if self._naming is not None:
-            self._naming.fonts_changed()
-        return changed
 
     def _outlines_applied(self, job: Job, folder: Path, titles: list[str], overwrite: bool) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
@@ -800,64 +908,12 @@ class Api:
             if not overwrite or not saved or ws is None or ws.folder != folder:
                 return
             paths = {r["id"]: ws.fonts[r["id"]].path for r in saved}
-            n = len(saved)
-            step = {
-                "title": f"{', '.join(titles)} on {n} font{'s' if n != 1 else ''}",
-                "fonts": [
-                    {
-                        "path": paths[r["id"]],
-                        "before": r["before"],
-                        "after": paths[r["id"]].read_bytes(),
-                    }
-                    for r in saved
-                    if "before" in r
-                ],
-            }
-            if step["fonts"]:
-                self._outlines_undo.append(step)
-                del self._outlines_undo[:-10]
-                self._outlines_redo = []
+            self._writes_record(ws, ", ".join(titles), saved)
             checked = self._outlines_checked(list(paths))
-            changed = self._outlines_reread(ws, paths)
+            changed = self._fonts_rewritten(ws, paths)
             todo = {i: ops for i, ops in checked.items() if i in changed}
             if todo:
                 self._outlines_start_check(todo)
-
-    def _outlines_travel(self, back: bool) -> Json:
-        with self._lock:
-            ws = self._require()
-            if self._outlines_job is not None and not self._outlines_job.finished:
-                raise RuntimeError("Wait for the running check to finish.")
-            self._check_files_idle()
-            source, target = (
-                (self._outlines_undo, self._outlines_redo)
-                if back
-                else (self._outlines_redo, self._outlines_undo)
-            )
-            if not source:
-                return self._outlines_state()
-            step = source[-1]
-            now, then = ("after", "before") if back else ("before", "after")
-            for font in step["fonts"]:
-                path: Path = font["path"]
-                if not path.is_file() or path.read_bytes() != font[now]:
-                    raise RuntimeError(
-                        f"{path.name} changed after this step: it can't be put back."
-                    )
-            for font in step["fonts"]:
-                font["path"].write_bytes(font[then])
-            source.pop()
-            target.append(step)
-            by_path = {f.path: i for i, f in enumerate(ws.fonts)}
-            paths = {by_path[f["path"]]: f["path"] for f in step["fonts"] if f["path"] in by_path}
-            self._add_log("info", f"{'Undone' if back else 'Redone'}: {step['title']}")
-            self._outlines_report = None
-            checked = self._outlines_checked(list(paths))
-            changed = self._outlines_reread(ws, paths)
-            todo = {i: ops for i, ops in checked.items() if i in changed}
-            if todo:
-                self._outlines_start_check(todo)
-            return self._outlines_state()
 
     def _outlines_state(self) -> Json:
         job = self._outlines_job
@@ -869,8 +925,8 @@ class Api:
             "changed": sorted(self._outlines_changed),
             "job": job.progress() if job is not None else None,
             "report": self._outlines_report,
-            "undo": self._outlines_undo[-1]["title"] if self._outlines_undo else None,
-            "redo": self._outlines_redo[-1]["title"] if self._outlines_redo else None,
+            "undo": self._writes.undo_title,
+            "redo": self._writes.redo_title,
             "waiting": sum(1 for e in self._info_edits.values() if e),
         }
 
@@ -1239,8 +1295,11 @@ class Api:
                 if out is not None:
                     out = out / Path(entry.file).parent
                 save = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                original = None if out else _bytes_of(entry.path)
                 report = metrics.write_font(entry.path, family, options, manual, save, stamp)
                 result = {"id": font_id, "file": entry.file, **report}
+                if original is not None and report["status"] == "saved":
+                    result["before"] = original
                 with self._lock:
                     if self._workspace is ws:
                         self._log_fixed(result)
@@ -1255,6 +1314,17 @@ class Api:
                 f"Vertical metrics ({metrics.METHODS[options.method]}) on {len(items)} font(s)",
             )
             self._metrics_job = Job("write", items, work, done, name=_file_of).start()
+            return self._metrics_state()
+
+    def metrics_undo(self) -> Json:
+        """Put back the fonts of the last write over the originals, as they were before."""
+        with self._lock:
+            self._writes_travel(back=True, tool="metrics")
+            return self._metrics_state()
+
+    def metrics_redo(self) -> Json:
+        with self._lock:
+            self._writes_travel(back=False, tool="metrics")
             return self._metrics_state()
 
     def metrics_glyphs(self, font_id: int) -> Json:
@@ -1381,6 +1451,8 @@ class Api:
             | {"*": metrics.command(options, {})},
             "job": job.progress() if job is not None else None,
             "report": self._metrics_report,
+            "undo": self._writes.undo_title,
+            "redo": self._writes.redo_title,
         }
 
     def _metrics_written(self, job: Job, folder: Path, overwrite: bool) -> None:
@@ -1395,13 +1467,15 @@ class Api:
                 "failed": len(failed),
                 "total": len(job.items),
                 "cancelled": job.cancelled,
-                "fonts": job.results,
+                "overwrite": overwrite,
+                "fonts": [{k: v for k, v in r.items() if k != "before"} for r in job.results],
             }
             summary = f"Vertical metrics done: {len(saved)} saved, {len(failed)} failed"
             self._add_log("error" if failed else "info", summary)
             ws = self._workspace
             if not overwrite or not saved or ws is None or ws.folder != folder:
                 return
+            self._writes_record(ws, "Vertical metrics", saved)
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
         entries: dict[int, FontFile] = {}
         unreadable: list[str] = []
@@ -2696,6 +2770,14 @@ def _file_of(item: tuple[Any, ...]) -> str:
     """How the progress of a job names its item, ``(font_id, entry, ...)``: the font's file."""
     entry: FontFile | CollectionFile = item[1]
     return Path(entry.file).name
+
+
+def _bytes_of(path: Path) -> bytes | None:
+    """The file of a font before a tool writes over it, for Undo; ``None`` when it can't be read."""
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
 
 
 def _stamp(path: Path) -> Stamp:

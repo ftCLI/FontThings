@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, RedoIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { FontCell, FontTable, useFontTable } from "@/components/font-table"
+import { UndoRedo } from "@/components/undo-redo"
 import { OperationsPanel } from "@/components/operations-panel"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Badge, Counter } from "@/components/ui/badge"
@@ -98,25 +99,6 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
     [call, onChanged],
   )
 
-  // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, not while typing in a field.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-      const target = e.target as HTMLElement | null
-      if (target?.closest("input, textarea, select, [contenteditable=true]")) return
-      const key = e.key.toLowerCase()
-      if (key === "z" && !e.shiftKey && state?.undo) {
-        e.preventDefault()
-        void travel(true)
-      } else if ((key === "y" || (key === "z" && e.shiftKey)) && state?.redo) {
-        e.preventDefault()
-        void travel(false)
-      }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [state?.undo, state?.redo, travel])
-
   const commands = useMemo(() => state?.catalog ?? [], [state])
   const resultOf = useCallback((fontId: number, id: string): OutlinesResult | undefined => state?.results[String(fontId)]?.[id], [state])
   /** The commands that change a font, of those checked on it. */
@@ -170,12 +152,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         </ToggleSwitch>
         <div className="flex-1" />
         {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
-        <Button aria-label="Undo" disabled={running || !state.undo} title={state.undo ? `Undo: ${state.undo} (Ctrl+Z)` : "Nothing to undo"} onClick={() => travel(true)}>
-          <UndoIcon /> <span className="max-[1599px]:hidden">Undo</span>
-        </Button>
-        <Button aria-label="Redo" disabled={running || !state.redo} title={state.redo ? `Redo: ${state.redo} (Ctrl+Y)` : "Nothing to redo"} onClick={() => travel(false)}>
-          <RedoIcon /> <span className="max-[1599px]:hidden">Redo</span>
-        </Button>
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} narrow="max-[1599px]:hidden" />
         {running ? null : !chosen.length ? (
           <Button variant="primary" disabled title="Check the box of the commands to check: only those run, on the fonts selected or shown">
             <ChecklistIcon /> Check

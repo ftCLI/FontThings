@@ -62,6 +62,8 @@ export type FixReport = {
   unchanged: number
   failed: number
   cancelled: boolean
+  /** Saved over the fonts (one step of Undo), not as copies. */
+  overwrite: boolean
   fonts: { file: string; status: "saved" | "unchanged" | "failed"; messages: string[]; out_file: string }[]
 }
 export type FixState = {
@@ -75,6 +77,9 @@ export type FixState = {
   unchecked: number[]
   job: Job | null
   report: FixReport | null
+  /** The last write over the fonts that Undo takes back, whichever tool made it, and the one Redo makes again. */
+  undo: string | null
+  redo: string | null
 }
 /** Outlines and glyphs: a command of the catalog, with the group of the list it is in. */
 export type OutlinesCommand = {
@@ -92,7 +97,7 @@ export type OutlinesCommand = {
 }
 /** "missing": the command needs a value (`reason`) before it can run. */
 export type OutlinesResult = { status: "needed" | "ok" | "n/a" | "missing" | "error"; reason?: string; messages: string[]; items: string[] }
-export type OutlinesReport = FixReport & { total: number; overwrite: boolean }
+export type OutlinesReport = FixReport & { total: number }
 export type OutlinesState = {
   catalog: OutlinesCommand[]
   params: Record<string, Record<string, unknown>>
@@ -404,7 +409,7 @@ export type FilesState = {
   report: FilesReport | null
 }
 export type MetricsOptions = { method: string; min_line_height: number; single_family: boolean }
-export type MetricsReport = { saved: number; unchanged: number; failed: number; total: number; cancelled: boolean; fonts: FixReport["fonts"] }
+export type MetricsReport = FixReport & { total: number }
 export type MetricsState = {
   options: MetricsOptions
   defaults: MetricsOptions
@@ -417,6 +422,9 @@ export type MetricsState = {
   commands: Record<string, string>
   job: { kind: "measure" | "write"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: MetricsReport | null
+  /** The last write over the fonts that Undo takes back, whichever tool made it, and the one Redo makes again. */
+  undo: string | null
+  redo: string | null
 }
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
 export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[] }
@@ -491,6 +499,10 @@ export const api = {
   outlinesGlyph: (fontId: number, op: string, glyph: string) => call<GlyphDrawings>("outlines_glyph", fontId, op, glyph),
   outlinesApply: (ops: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp),
+  fixUndo: () => call<FixState>("fix_undo"),
+  fixRedo: () => call<FixState>("fix_redo"),
+  metricsUndo: () => call<MetricsState>("metrics_undo"),
+  metricsRedo: () => call<MetricsState>("metrics_redo"),
   outlinesUndo: () => call<OutlinesState>("outlines_undo"),
   outlinesRedo: () => call<OutlinesState>("outlines_redo"),
   outlinesPause: (paused: boolean) => call<OutlinesState>("outlines_pause", paused),

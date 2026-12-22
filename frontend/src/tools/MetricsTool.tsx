@@ -10,6 +10,7 @@ import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { FontFilters, useFontView } from "@/components/font-view"
+import { UndoRedo } from "@/components/undo-redo"
 import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import {
   api,
@@ -108,7 +109,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   }
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
   const [writeOpen, setWriteOpen] = useState(false)
-  const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
+  const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
   const job = state?.job
   const running = Boolean(job?.running)
 
@@ -120,6 +121,15 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
       setError(message(e))
     }
   }, [])
+
+  /** Undo and Redo of the last write over the fonts: the folder is read again. */
+  const travel = async (back: boolean) => {
+    setToast(null)
+    await call(back ? api.metricsUndo : api.metricsRedo)
+    onChanged()
+    // The fonts put back are measured again.
+    api.metricsMeasure().then(setState).catch((e) => setError(message(e)))
+  }
 
   // Every font is measured when the tool opens, and the ones that change after (written by another tool, or reloaded).
   const fontsKey = folder.fonts.map((f) => `${f.file}:${f.version}:${f.glyphs}`).join("\n")
@@ -138,6 +148,9 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           onChanged()
           if (s.report) setToast(outcome(s.report))
           // The fonts written over are measured again.
+          api.metricsMeasure().then(setState).catch((e) => setError(message(e)))
+        } else if (!s.plan && !s.job?.cancelled) {
+          // Fonts changed while they were measured (an Undo): the ones left are measured now.
           api.metricsMeasure().then(setState).catch((e) => setError(message(e)))
         }
       }
@@ -222,8 +235,10 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           Only changing
         </ToggleSwitch>
         <div className="flex-1" />
+        {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={running && job?.kind === "write"} onTravel={(back) => void travel(back)} narrow="max-[1439px]:hidden" />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Details" title="The values of the font shown, its family and the options (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Details</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Details</span>
         </Button>
       </div>
       {error && (
@@ -316,6 +331,11 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           )}
         >
           <span className="select-text">{toast.text}</span>
+          {toast.undo && (
+            <button className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white" onClick={() => void travel(true)}>
+              Undo
+            </button>
+          )}
           {toast.error && (
             <>
               <button
@@ -593,11 +613,12 @@ function MetricsPanel(props: {
 }
 
 /** How a write went, for the message of 5 s (an error stays until closed). */
-function outcome(report: MetricsReport): { text: string; error: boolean } {
+function outcome(report: MetricsReport): { text: string; error: boolean; undo: boolean } {
   const parts = [report.saved ? `${report.saved} of ${plural(report.total, "font")} changed` : "Nothing to change"]
   if (report.cancelled) parts.push("stopped")
   if (report.failed) parts.push(`${report.failed} failed`)
-  return { text: parts.join(" · "), error: report.failed > 0 }
+  // Saved over the fonts, the write is one step of Undo: the message offers it.
+  return { text: parts.join(" · "), error: report.failed > 0, undo: report.saved > 0 && report.overwrite }
 }
 
 /** Where the fonts go: over the originals or as copies in a folder; a warning for the fonts with edits waiting in Fonts. */

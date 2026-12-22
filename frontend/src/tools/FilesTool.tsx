@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, ArrowRightIcon, FileMovedIcon, RedoIcon, SidebarCollapseIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { AlertIcon, ArrowRightIcon, FileMovedIcon, SidebarCollapseIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FontCell, FontTable, nextSort, useFontTable } from "@/components/font-table"
+import { UndoRedo } from "@/components/undo-redo"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
@@ -147,24 +148,6 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
     if (await call(back ? api.filesUndo : api.filesRedo)) onChanged()
     setBusy(false)
   }
-  const travelNow = useRef(travel)
-  travelNow.current = travel
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-      const key = e.key.toLowerCase()
-      const back = key === "z" && !e.shiftKey
-      if (!back && !(key === "y" || (key === "z" && e.shiftKey))) return
-      // In a text field the keys take back what was typed; under a dialog they do nothing.
-      const at = e.target as HTMLElement | null
-      if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return
-      if (document.querySelector('[role="dialog"]')) return
-      e.preventDefault()
-      void travelNow.current(back)
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
 
   if (!state || !options) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the fonts…"}</div>
 
@@ -204,12 +187,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
         </ToggleSwitch>
         <div className="flex-1" />
         {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
-        <Button aria-label="Undo" disabled={busy || Boolean(blocked) || !state.undo} onClick={() => travel(true)} title={state.undo ? `Undo: ${state.undo} (Ctrl+Z)` : "Nothing to undo"}>
-          <UndoIcon /> <span className="max-[1439px]:hidden">Undo</span>
-        </Button>
-        <Button aria-label="Redo" disabled={busy || Boolean(blocked) || !state.redo} onClick={() => travel(false)} title={state.redo ? `Redo: ${state.redo} (Ctrl+Y)` : "Nothing to redo"}>
-          <RedoIcon /> <span className="max-[1439px]:hidden">Redo</span>
-        </Button>
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={busy || Boolean(blocked)} onTravel={(back) => void travel(back)} narrow="max-[1439px]:hidden" />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
         </Button>

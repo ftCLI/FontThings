@@ -120,6 +120,76 @@ def test_fix_check_and_apply(variable_folder: Path, tmp_path: Path) -> None:
     assert state["job"]["kind"] == "apply" and state["report"]["unchanged"] == 1
 
 
+def test_fix_apply_undo_redo(variable_folder: Path, tmp_path: Path) -> None:
+    api = Api(str(variable_folder))
+    api.initial()
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    vf = ids["TestVF.ttf"]
+    path = variable_folder / "TestVF.ttf"
+    original = path.read_bytes()
+    api.fix_check()
+    _wait(api)
+
+    # Copies are no step.
+    api.fix_apply(["fix.fs-selection"], [vf], str(tmp_path / "out"))
+    state = _wait(api)
+    assert state["report"]["overwrite"] is False and state["undo"] is None
+
+    api.fix_apply(["fix.fs-selection"], [vf])
+    state = _wait(api)
+    assert state["report"]["overwrite"] is True and "before" not in state["report"]["fonts"][0]
+    assert state["undo"] == "Fix: Style flags on 1 font" and state["redo"] is None
+    fixed = path.read_bytes()
+    assert fixed != original
+    assert state["results"][str(vf)]["fix.fs-selection"]["status"] == "ok"
+
+    # Undo puts the file back, and the font is checked again: it needs the fix again.
+    state = api.fix_undo()
+    assert path.read_bytes() == original
+    assert state["undo"] is None and state["redo"] == "Fix: Style flags on 1 font"
+    state = _wait(api)
+    assert state["results"][str(vf)]["fix.fs-selection"]["status"] == "needed"
+    # The other tools take back the same step: the steps are the folder's.
+    assert api.outlines_state()["redo"] == "Fix: Style flags on 1 font"
+    assert api.metrics_redo()["undo"] == "Fix: Style flags on 1 font"
+    assert path.read_bytes() == fixed
+    _wait(api)
+
+    # A font changed since can't be put back, and nothing is written.
+    path.write_bytes(original + b" ")
+    with pytest.raises(RuntimeError, match="changed after this step"):
+        api.fix_undo()
+    assert path.read_bytes() == original + b" "
+
+
+def test_undo_while_the_fonts_are_checked(variable_folder: Path) -> None:
+    api = Api(str(variable_folder))
+    api.initial()
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    vf = ids["TestVF.ttf"]
+    path = variable_folder / "TestVF.ttf"
+    original = path.read_bytes()
+    api.fix_check()
+    _wait(api)
+    api.fix_apply(["fix.fs-selection"], [vf])
+    _wait(api)
+
+    # A check that reads the fonts doesn't keep a write from being taken back: it starts again.
+    api.fix_check()
+    api.outlines_check(["font.sort-glyphs"], list(ids.values()))
+    state = api.metrics_undo()
+    assert path.read_bytes() == original and state["redo"] == "Fix: Style flags on 1 font"
+    state = _wait(api)
+    assert state["unchecked"] == []
+    assert state["results"][str(vf)]["fix.fs-selection"]["status"] == "needed"
+    for _ in range(600):
+        outlines = api.outlines_state()
+        if not outlines["job"]["running"]:
+            break
+        time.sleep(0.05)
+    assert all("font.sort-glyphs" in outlines["results"][str(i)] for i in ids.values())
+
+
 def test_fix_apply_after_changing_params_checks_every_font(variable_folder: Path) -> None:
     api = Api(str(variable_folder))
     api.initial()

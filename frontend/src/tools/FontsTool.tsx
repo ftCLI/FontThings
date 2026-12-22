@@ -10,7 +10,6 @@ import {
   SidebarCollapseIcon,
   SyncIcon,
   UndoIcon,
-  RedoIcon,
   XIcon,
   SquareCircleIcon,
   ListUnorderedIcon,
@@ -76,6 +75,7 @@ import {
 import { cn } from "@/lib/utils"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { useFontView } from "@/components/font-view"
+import { UndoRedo } from "@/components/undo-redo"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
 import { WriteDialog } from "@/tools/info/WriteDialog"
@@ -752,24 +752,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (running || !(back ? history.undo : history.redo)) return
     void (back ? api.infoUndo("OS/2") : api.infoRedo("OS/2")).then(done).catch(fail)
   }
-  const travelNow = useRef(travel)
-  travelNow.current = travel
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
-      const key = e.key.toLowerCase()
-      const back = key === "z" && !e.shiftKey
-      if (!back && !(key === "y" || (key === "z" && e.shiftKey))) return
-      // In a text field the keys take back what was typed; under a dialog they do nothing.
-      const at = e.target as HTMLElement | null
-      if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return
-      if (document.querySelector('[role="dialog"]')) return
-      e.preventDefault()
-      travelNow.current(back)
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
   /** An edit that Undo takes back or Redo makes again, in words. */
   const stepText = (s: InfoStep) => {
     const n = plural(s.fonts, "font")
@@ -1117,12 +1099,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         </ToggleSwitch>
         <div className="flex-1" />
         {/* In a narrow window the two keep only their icon, so that the row fits. */}
-        <Button aria-label="Undo" disabled={running || !history.undo} onClick={() => travel(true)} title={history.undo ? `Undo: ${stepText(history.undo)} (Ctrl+Z)` : "Nothing to undo"}>
-          <UndoIcon /> <span className="max-[1199px]:hidden">Undo</span>
-        </Button>
-        <Button aria-label="Redo" disabled={running || !history.redo} onClick={() => travel(false)} title={history.redo ? `Redo: ${stepText(history.redo)} (Ctrl+Y)` : "Nothing to redo"}>
-          <RedoIcon /> <span className="max-[1199px]:hidden">Redo</span>
-        </Button>
+        <UndoRedo undo={history.undo && stepText(history.undo)} redo={history.redo && stepText(history.redo)} disabled={running} onTravel={travel} narrow="max-[1199px]:hidden" />
         <Button disabled={props.busy || running} onClick={() => (writable || pending ? setReloadOpen(true) : props.onReload())} title="Read the fonts of the folder again">
           <SyncIcon /> Reload
         </Button>
