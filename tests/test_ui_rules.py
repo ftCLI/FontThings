@@ -123,3 +123,16 @@ def test_a_focus_outline_is_drawn(path: Path) -> None:
         and "focus-visible:outline-solid" not in line
     ]
     assert not found, "\n".join(found)
+
+
+@pytest.mark.parametrize(
+    "path", sorted(TOOLS.rglob("*.tsx")), ids=lambda p: str(p.relative_to(TOOLS))
+)
+def test_the_line_of_a_menu_is_the_shared_one(path: Path) -> None:
+    """A line drawn by hand, wider than its menu, gave the menu a horizontal scrollbar."""
+    found = [
+        f"line {n}: use DropdownMenuSeparator or ContextMenuSeparator"
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if 'role="separator"' in line
+    ]
+    assert not found, "\n".join(found)
