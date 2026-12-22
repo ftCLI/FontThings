@@ -110,7 +110,8 @@ hand. Each proposal lists the components it reuses.
   the filter and the selection and keeps its own "Group by family".
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
   to its `FontTable` (Fix, Outlines and glyphs): groups of one level (closed
-  when nothing is needed), "Find a ...", the box of each command and what
+  when nothing is needed), "Find a ...", the box of each command, the
+  box of a group and "Select all" (those found, with words typed) and what
   the check found (`badge`); a command opened shows what it changes
   (`result`), its options and what it does, and the table shows what it
   does to each font. A tool gives its groups and never builds the list by
@@ -350,7 +351,9 @@ copies in memory.
   (`_outlines`, RecordingPen), the glyphs removed, the names that change,
   the new units per em; a glyph Now and After, with its points (the new
   ones in `attention`), and a chip per glyph that draws it
-  (`outlines_glyph`, a few kept).
+  (`outlines_glyph`, a few kept). A double click on a drawing, or the
+  button over them, shows both large in a Dialog (`GlyphDialog`), where
+  Previous and Next (the Left and Right arrows) go through the glyphs.
 - Apply runs the commands chosen in the order of the list and saves each
   font once. Saved over the fonts, it is one step of Undo and Redo (the
   bytes before and after are kept, at most 10 steps); a font changed

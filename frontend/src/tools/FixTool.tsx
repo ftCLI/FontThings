@@ -271,7 +271,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           <OperationsPanel
             title="Fixes"
             noun="fix"
-            subtitle={state.results ? `${fixes.filter((f) => fontsNeeding(f.id).length > 0).length} of ${fixes.length} needed · ${chosen.size} chosen` : `${fixes.length} fixes · check the fonts to see which ones they need`}
+            subtitle={state.results ? `${fixes.filter((f) => fontsNeeding(f.id).length > 0).length} of ${fixes.length} needed` : `${fixes.length} fixes · check the fonts to see which ones they need`}
             widthKey="fontthings.fix.panel"
             groups={fixGroups(fixes, (f) => fontsNeeding(f.id).length)}
             words={(f) => f.name}

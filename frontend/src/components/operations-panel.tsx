@@ -3,6 +3,7 @@ import { ChevronDownIcon, ChevronRightIcon, SearchIcon, XIcon } from "@primer/oc
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ChoiceField } from "@/components/form-field"
 import { Input } from "@/components/ui/input"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { ParamInput } from "@/components/param-input"
@@ -22,7 +23,8 @@ export type PanelOperation = {
 /**
  * The commands of a tool, next to its table of fonts: in groups of one level (a title, how many
  * of its commands some font needs; closed when none does, with `closeIdle`), with a field that finds one. Each has
- * its box (the commands chosen are the ones applied) and what the check found; a click opens
+ * its box (the commands chosen are the ones applied; the box of a group and "Select all" check
+ * several at once) and what the check found; a click opens
  * it: what the check found (`result`), its options, what it does, and whatever the tool adds (`details`). The table then shows what
  * the command opened does to each font.
  */
@@ -81,12 +83,21 @@ export function OperationsPanel<O extends PanelOperation>(props: {
   }, [focusId])
   const matches = (op: O) => words.every((w) => `${op.title} ${op.summary} ${props.words?.(op) ?? ""}`.toLowerCase().includes(w))
   const groups = props.groups.map((g) => ({ title: g.title, operations: g.operations.filter(matches) }))
-  const toggle = (id: string, on: boolean) => {
+  /** Checks the boxes of some commands, or clears them: one, those of a group, all those shown. */
+  const toggle = (ids: string[], on: boolean) => {
     const next = new Set(chosen)
-    if (on) next.add(id)
-    else next.delete(id)
+    for (const id of ids) {
+      if (on) next.add(id)
+      else next.delete(id)
+    }
     props.onChosen(next)
   }
+  /** The box of several commands: checked when all are chosen, a dash when some are. */
+  const boxOf = (ids: string[]) => {
+    const on = ids.filter((id) => chosen.has(id)).length
+    return ids.length > 0 && on === ids.length ? true : on ? "indeterminate" : false
+  }
+  const shownIds = groups.flatMap((g) => g.operations.map((op) => op.id))
   return (
     // No more than half of the window, whatever the width asked for.
     <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label={props.title}>
@@ -106,6 +117,18 @@ export function OperationsPanel<O extends PanelOperation>(props: {
           <Input className="pl-8" placeholder={`Find a ${props.noun}`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Find a ${props.noun}`} />
         </div>
       </div>
+      {/* The box of all the commands (those found, with words typed), as the one over a table. */}
+      <div className="flex h-9 shrink-0 items-center gap-2.5 border-b px-4">
+        <ChoiceField
+          className="min-w-0 flex-1"
+          control={<Checkbox className="mt-0.5" checked={boxOf(shownIds)} disabled={props.running || !shownIds.length} onCheckedChange={(v) => toggle(shownIds, v === true)} />}
+          label={`Select all${words.length > 0 && shownIds.length > 0 ? ` ${shownIds.length} found` : ""}`}
+          disabled={!shownIds.length}
+        />
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {chosen.size} of {props.groups.reduce((n, g) => n + g.operations.length, 0)} chosen
+        </span>
+      </div>
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto">
         {groups.map((g) => {
           if (!g.operations.length) return null
@@ -117,15 +140,29 @@ export function OperationsPanel<O extends PanelOperation>(props: {
           const Chevron = isOpen ? ChevronDownIcon : ChevronRightIcon
           return (
             <section key={g.title}>
-              <button
-                className="sticky top-0 z-10 flex h-8 w-full items-center gap-1.5 border-b bg-muted px-3 text-left text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                aria-expanded={isOpen}
-                onClick={() => setOpen({ ...open, [g.title]: !isOpen })}
-              >
-                <Chevron className="size-4 shrink-0" />
-                <span className="flex-1">{g.title}</span>
-                {checked && (inNeed ? <Counter>{inNeed} needed</Counter> : <span className="font-normal">{props.nothing}</span>)}
-              </button>
+              <div className="sticky top-0 z-10 flex h-8 items-center gap-2.5 border-b bg-muted pr-3 pl-4">
+                <Checkbox
+                  checked={boxOf(g.operations.map((op) => op.id))}
+                  disabled={props.running}
+                  aria-label={`Select all in ${g.title}`}
+                  title={`Select all in ${g.title}`}
+                  onCheckedChange={(v) =>
+                    toggle(
+                      g.operations.map((op) => op.id),
+                      v === true,
+                    )
+                  }
+                />
+                <button
+                  className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen({ ...open, [g.title]: !isOpen })}
+                >
+                  <span className="flex-1 truncate">{g.title}</span>
+                  {checked && (inNeed ? <Counter>{inNeed} needed</Counter> : <span className="font-normal">{props.nothing}</span>)}
+                  <Chevron className="size-4 shrink-0" />
+                </button>
+              </div>
               {isOpen &&
                 g.operations.map((op) => {
                   const isFocus = props.focusId === op.id
@@ -138,7 +175,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
                           disabled={props.running}
                           aria-label={`Apply ${op.title}`}
                           onClick={(e) => e.stopPropagation()}
-                          onCheckedChange={(v) => toggle(op.id, v === true)}
+                          onCheckedChange={(v) => toggle([op.id], v === true)}
                         />
                         <div className="min-w-0 flex-1">
                           <div className={cn("truncate", isFocus && "font-semibold")} title={props.command(op)}>

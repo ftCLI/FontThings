@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, PencilIcon, RedoIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, RedoIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { FontTable, useFontTable } from "@/components/font-table"
 import { OperationsPanel } from "@/components/operations-panel"
@@ -182,7 +182,8 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
           </Button>
         ) : uncheckedFonts.length ? (
           <Button variant="primary" title={`The commands checked run on copies of the fonts ${where} in memory: nothing is written until you apply`} onClick={() => check()}>
-            <ChecklistIcon /> Check {plural(uncheckedCommands.length, "command")} on {plural(uncheckedFonts.length, "font")}
+            <ChecklistIcon /> Check {plural(uncheckedCommands.length, "command")}
+            <span className="max-[1439px]:hidden">on {plural(uncheckedFonts.length, "font")}</span>
           </Button>
         ) : (
           <Button disabled={!targetIds.length} title={`Run the commands checked again on the fonts ${where}`} aria-label="Check again" onClick={() => check(true)}>
@@ -305,7 +306,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
           <OperationsPanel
             title="Commands"
             noun="command"
-            subtitle={`${plural(commands.length, "command")} · ${chosen.length} chosen · applied in the order of the list`}
+            subtitle={`${plural(commands.length, "command")} · applied in the order of the list`}
             widthKey="fontthings.outlines.panel"
             groups={[...new Set(commands.map((c) => c.group))].map((g) => ({ title: g, operations: commands.filter((c) => c.group === g) }))}
             words={(c) => c.cli}
@@ -524,6 +525,8 @@ function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; resu
   const items = result?.status === "needed" ? result.items : NO_ITEMS
   const [name, setName] = useState<string | null>(null)
   const [drawing, setDrawing] = useState<GlyphDrawings | "loading" | string | null>(null)
+  // The drawings enlarged, in a dialog in the middle of the window.
+  const [large, setLarge] = useState(false)
   // Another font or command, or new results: the first glyph changed is drawn.
   const glyph = drawable && items.length ? (name && items.includes(name) ? name : items[0]) : null
   const fontId = font?.id ?? null
@@ -559,10 +562,17 @@ function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; resu
     )
   return (
     <section className="grid gap-2">
-      <h3 className="truncate text-xs font-semibold text-muted-foreground" title={font.file}>
-        In {font.file}
-        {unitOf(c, items.length) && <span className="font-normal"> · {unitOf(c, items.length)}</span>}
-      </h3>
+      <div className="flex min-w-0 items-center gap-1">
+        <h3 className="min-w-0 flex-1 truncate text-xs font-semibold text-muted-foreground" title={font.file}>
+          In {font.file}
+          {unitOf(c, items.length) && <span className="font-normal"> · {unitOf(c, items.length)}</span>}
+        </h3>
+        {glyph && (
+          <Button variant="invisible" size="sm" className="-my-1 shrink-0 px-1.5 text-muted-foreground" aria-label="Enlarge the drawings" title="Enlarge the drawings (or double click on one)" onClick={() => setLarge(true)}>
+            <ScreenFullIcon />
+          </Button>
+        )}
+      </div>
       {glyph &&
         (drawing === "loading" || drawing === null ? (
           <div className="grid h-40 place-items-center rounded-md border bg-background text-muted-foreground">Drawing…</div>
@@ -570,10 +580,11 @@ function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; resu
           <div className="rounded-md border border-danger-border bg-danger-muted px-3 py-2 text-destructive">{drawing}</div>
         ) : (
           <div className="grid grid-cols-2 gap-2">
-            <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} />
-            <GlyphView title="After" d={drawing.after} other={drawing.before} upm={drawing.upm} after />
+            <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} onEnlarge={() => setLarge(true)} />
+            <GlyphView title="After" d={drawing.after} other={drawing.before} upm={drawing.upm} after onEnlarge={() => setLarge(true)} />
           </div>
         ))}
+      {glyph && <GlyphDialog open={large} onOpenChange={setLarge} command={c} font={font} glyph={glyph} glyphs={items} onGlyph={setName} drawing={drawing} />}
       {items.length > 0 && (
         <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
           {items.slice(0, 200).map((g) =>
@@ -605,9 +616,76 @@ function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; resu
 }
 const NO_ITEMS: string[] = []
 
+/**
+ * The drawings of a glyph, Now and After, as large as the window lets them be: opened with a
+ * double click on one of them. The arrows go to the glyph before and after, of those changed.
+ */
+function GlyphDialog(props: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  command: OutlinesCommand
+  font: FontFile
+  glyph: string
+  glyphs: string[]
+  onGlyph: (name: string) => void
+  drawing: GlyphDrawings | "loading" | string | null
+}) {
+  const { glyphs, drawing } = props
+  const at = glyphs.indexOf(props.glyph)
+  const go = (by: number) => {
+    const next = glyphs[at + by]
+    if (next !== undefined) props.onGlyph(next)
+  }
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      {/* Two squares side by side: as wide as twice the height the window leaves them. */}
+      <DialogContent
+        className="sm:max-w-none"
+        style={{ width: "min(calc(100vw - 2rem), 72rem, calc((100dvh - 14rem) * 2))" }}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+          e.preventDefault()
+          go(e.key === "ArrowLeft" ? -1 : 1)
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle className="font-mono">{props.glyph}</DialogTitle>
+          <DialogDescription>
+            {props.command.title} in {props.font.file}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {drawing === "loading" || drawing === null ? (
+            <div className="grid aspect-[2/1] place-items-center text-muted-foreground">Drawing…</div>
+          ) : typeof drawing === "string" ? (
+            <div className="rounded-md border border-danger-border bg-danger-muted px-3 py-2 text-destructive">{drawing}</div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} />
+              <GlyphView title="After" d={drawing.after} other={drawing.before} upm={drawing.upm} after />
+            </div>
+          )}
+        </DialogBody>
+        <DialogFooter className="items-center">
+          <span className="flex-1 text-xs text-muted-foreground">
+            Glyph {at + 1} of {glyphs.length} changed
+          </span>
+          <Button disabled={at <= 0} title="The glyph before (Left arrow)" onClick={() => go(-1)}>
+            <ChevronLeftIcon /> Previous
+          </Button>
+          <Button disabled={at >= glyphs.length - 1} title="The glyph after (Right arrow)" onClick={() => go(1)}>
+            Next <ChevronRightIcon />
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** A glyph in a square around its outline: on-curve points as squares, off-curve as circles; new points in attention. */
-function GlyphView(props: { title: string; d: GlyphDrawing | null; other: GlyphDrawing | null; upm: number; after?: boolean }) {
+function GlyphView(props: { title: string; d: GlyphDrawing | null; other: GlyphDrawing | null; upm: number; after?: boolean; onEnlarge?: () => void }) {
   const { d, other } = props
+  const enlarge = props.onEnlarge && { onDoubleClick: props.onEnlarge, title: "Double click to enlarge", className: "cursor-zoom-in rounded-md border bg-background" }
   if (!d)
     return (
       <figure className="rounded-md border bg-background">
@@ -628,8 +706,8 @@ function GlyphView(props: { title: string; d: GlyphDrawing | null; other: GlyphD
   const r = size / 110
   const known = new Set((other?.pts ?? []).map((p) => `${p[0]},${p[1]}`))
   return (
-    <figure className="rounded-md border bg-background">
-      <figcaption className="border-b bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">
+    <figure className="rounded-md border bg-background" {...enlarge}>
+      <figcaption className="rounded-t-md border-b bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">
         {props.title} · {plural(d.pts.length, "point")}
       </figcaption>
       <svg viewBox={`${cx - size / 2} ${-(cy + size / 2)} ${size} ${size}`} className="block aspect-square w-full">
