@@ -32,6 +32,7 @@ import {
 } from "@/tools/naming/api"
 import { OptionsPage } from "@/tools/naming/OptionsPage"
 import { StylesPage } from "@/tools/naming/StylesPage"
+import { ValueDialog, type OwnValue } from "@/tools/naming/ValueDialog"
 import { WriteDialog } from "@/tools/naming/WriteDialog"
 import { DetailsPanel } from "@/tools/naming/DetailsPanel"
 import { FamilyNamesBanner, FamilyNamesDialog } from "@/tools/naming/FamilyNamesDialog"
@@ -109,6 +110,9 @@ const FIELDS: { id: Field; title: string; text: keyof FontRow }[] = [
   { id: "slope", title: "Slope", text: "slopeText" },
   { id: "optical", title: "Optical size", text: "opticalText" },
 ]
+/** The value of a row in its menu: "Other…" when it is not in the styles mapping. */
+const OTHER = "\0other"
+const inMenu = (r: FontRow, field: Field) => (r.own.includes(field) ? OTHER : String(r[field]))
 const EMPTY: FontRow[] = []
 /** The widths the columns have at first. */
 const WIDTHS: Record<string, number> = { file: 200, family: 180, width: 160, weight: 200, slope: 120, optical: 150 }
@@ -161,6 +165,8 @@ export function NamingTool(props: {
   }))
   /** The rows of the Set family dialog; null when it is closed. */
   const [familyIds, setFamilyIds] = useState<number[] | null>(null)
+  /** The value typed in the dialog of "Other…", and its fonts; null when it is closed. */
+  const [other, setOther] = useState<{ ids: number[]; field: (typeof FIELDS)[number] } | null>(null)
   const [rebuildOpen, setRebuildOpen] = useState(false)
   const [writeOpen, setWriteOpen] = useState(false)
   // The fonts with edits waiting in Fonts: its Write would put them on top of what Naming writes.
@@ -292,6 +298,8 @@ export function NamingTool(props: {
   // A value set in one cell shows itself; a command on several fonts says how many it changed.
   const edit = (ids: number[], field: Field | "family", value: string | number) =>
     run(() => api.edit(ids, field, value), ids.length > 1 || field === "family" ? outcome(ids, field === "family" ? "Family" : FIELDS.find((f) => f.id === field)!.title) : undefined)
+  const editWords = (ids: number[], field: (typeof FIELDS)[number], v: OwnValue) =>
+    run(() => api.editWords(ids, field.id, v.value, v.short, v.long), ids.length > 1 ? outcome(ids, field.title) : undefined)
   const recalc = (ids: number[], source: number) => run(() => api.recalc(ids, source), outcome(ids, "Recalculated"))
   const setChecked = (ids: number[], value: boolean) =>
     run(
@@ -627,9 +635,10 @@ export function NamingTool(props: {
             key={f.id}
             name={f.title}
             label={String(r[f.text]) || (f.id === "slope" ? "" : "—")}
-            value={String(r[f.id])}
+            value={inMenu(r, f.id)}
             choices={snap.choices[f.id]}
             onPick={(v) => edit(targets(r.id), f.id, f.id === "width" || f.id === "weight" ? Number(v) : v)}
+            onOther={() => setOther({ ids: targets(r.id), field: f })}
           />
         ))}
         <NameCell row={r} />
@@ -653,8 +662,9 @@ export function NamingTool(props: {
         <ChoiceItems
           Item={DropdownMenuItem}
           choices={snap.choices[f.id]}
-          current={new Set(selectedRows.map((r) => String(r[f.id])))}
+          current={new Set(selectedRows.map((r) => inMenu(r, f.id)))}
           onPick={(v) => edit(selectedIds, f.id, f.id === "width" || f.id === "weight" ? Number(v) : v)}
+          onOther={() => setOther({ ids: selectedIds, field: f })}
         />
       )
       return {
@@ -946,8 +956,9 @@ export function NamingTool(props: {
                         <ChoiceItems
                           Item={ContextMenuItem}
                           choices={snap.choices[f.id]}
-                          current={new Set(selectedRows.map((r) => String(r[f.id])))}
+                          current={new Set(selectedRows.map((r) => inMenu(r, f.id)))}
                           onPick={(v) => edit(selectedIds, f.id, f.id === "width" || f.id === "weight" ? Number(v) : v)}
+                          onOther={() => setOther({ ids: selectedIds, field: f })}
                         />
                       </ContextMenuSubContent>
                     </ContextMenuSub>
@@ -1028,6 +1039,12 @@ export function NamingTool(props: {
         count={familyIds?.length ?? 0}
         initial={familyRows.length && familyRows.every((r) => r.family === familyRows[0].family) ? familyRows[0].family : ""}
         onApply={(v) => familyIds && edit(familyIds, "family", v)}
+      />
+      <ValueDialog
+        field={other?.field ?? null}
+        rows={other ? snap.rows.filter((r) => other.ids.includes(r.id)) : EMPTY}
+        onClose={() => setOther(null)}
+        onApply={(v) => other && editWords(other.ids, other.field, v)}
       />
       <FamilyNamesDialog
         open={familyNamesOpen}
@@ -1139,7 +1156,7 @@ export function NamingTool(props: {
 }
 
 /** A value picked from a menu: plain text, with a field and an arrow under the pointer. */
-function ValueMenu(props: { /** What the value is (Slope): the name of the button of a font that has none. */ name: string; label: string; value: string; choices: Choice[]; onPick: (value: string) => void }) {
+function ValueMenu(props: { /** What the value is (Slope): the name of the button of a font that has none. */ name: string; label: string; value: string; choices: Choice[]; onPick: (value: string) => void; onOther: () => void }) {
   return (
     <div role="gridcell" className="pr-2">
       <DropdownMenu>
@@ -1153,7 +1170,7 @@ function ValueMenu(props: { /** What the value is (Slope): the name of the butto
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <ChoiceItems Item={DropdownMenuItem} choices={props.choices} current={new Set([props.value])} onPick={props.onPick} />
+          <ChoiceItems Item={DropdownMenuItem} choices={props.choices} current={new Set([props.value])} onPick={props.onPick} onOther={props.onOther} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -1166,6 +1183,8 @@ function ChoiceItems(props: {
   choices: Choice[]
   current: Set<string>
   onPick: (value: string) => void
+  /** "Other…", the last item: a value that is not in the styles mapping. */
+  onOther: () => void
 }) {
   const { Item } = props
   const one = props.current.size === 1
@@ -1183,6 +1202,11 @@ function ChoiceItems(props: {
           </Fragment>
         )
       })}
+      <div role="separator" className="-mx-1 my-1 h-px bg-border" />
+      <Item onSelect={props.onOther} className={cn("pl-7", one && props.current.has(OTHER) && "font-semibold")}>
+        {one && props.current.has(OTHER) && <CheckIcon className="absolute left-2 text-primary" />}
+        Other…
+      </Item>
     </>
   )
 }

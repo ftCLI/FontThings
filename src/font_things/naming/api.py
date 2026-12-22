@@ -321,7 +321,7 @@ class NamingApi:
             "redo": self._redo[-1].title if self._redo else None,
             "save_error": self._save_error,
             "rows": [
-                self._row(i, row, row_names, i in collisions)
+                self._row(i, row, row_names, i in collisions, mapping)
                 for i, (row, row_names) in enumerate(zip(state.rows, names, strict=True))
             ],
             "collisions": state.project.find_collisions(state.rows, state.options),
@@ -349,7 +349,9 @@ class NamingApi:
         }
 
     @staticmethod
-    def _row(index: int, row: FontRow, names: RowNames, collision: bool) -> Json:
+    def _row(
+        index: int, row: FontRow, names: RowNames, collision: bool, mapping: StylesMapping
+    ) -> Json:
         return {
             "id": index,
             "file": display_file_name(row.file_name),
@@ -363,6 +365,13 @@ class NamingApi:
             "slopeText": _words(row.slp, row.slope),
             "optical": row.optical,
             "opticalText": _words(row.opt, row.optical),
+            "words": {
+                "width": [row.wdt, row.width],
+                "weight": [row.wgt, row.weight],
+                "slope": [row.slp, row.slope],
+                "optical": [row.opt, row.optical],
+            },
+            "own": edits.fields_with_own_words(row, mapping),
             "checked": row.selected,
             "old": names.current,
             "new": names.new,
@@ -487,6 +496,17 @@ class NamingApi:
                     edits.set_optical(row, str(value), state.mapping)
                 else:
                     raise ValueError(f"Unknown field: {field}")
+            self._changed(before, f"{FIELD_TITLES[field]} of {_fonts(len(ids))}")
+            return self._snapshot()
+
+    def edit_words(self, ids: list[int], field: str, value: Any, short: str, long: str) -> Json:
+        """Set a value the styles mapping doesn't have, with its words, for some rows only."""
+        words = words_from(short, long)
+        with self._lock:
+            state = self._require()
+            before = self._copy()
+            for i in ids:
+                edits.set_words(state.rows[i], field, words, value)
             self._changed(before, f"{FIELD_TITLES[field]} of {_fonts(len(ids))}")
             return self._snapshot()
 
