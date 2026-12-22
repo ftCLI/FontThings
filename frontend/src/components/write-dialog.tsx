@@ -77,11 +77,12 @@ export function MissingDialog(props: { missing: Missing | null; onClose: () => v
 }
 
 /**
- * The dialog of every write over the fonts (Fix, Outlines and glyphs, Vertical metrics, Fonts,
- * Naming): what is written, where (over the fonts, or copies in a folder: OutputTarget) and how
- * (SaveChoicesFields), Cancel and the command on the right. A tool gives its title and what to
- * know first (`children` over the choice, `notes` under it); when nothing can be written it gives
- * `missing`, and the dialog says that instead.
+ * The dialog of every write over the fonts (in FontThings: Fix, Outlines and glyphs, Vertical
+ * metrics, Fonts, Naming; in Font Naming Assistant: Write): what is written, where (over the
+ * fonts, or copies in a folder: OutputTarget) and how (SaveChoicesFields), Cancel and the command
+ * on the right. A tool gives its title and what to know first (`children` over the choice,
+ * `notes` under it); when nothing can be written it gives `missing`, and the dialog says that
+ * instead.
  */
 export function WriteDialog(props: {
   open: boolean
@@ -103,6 +104,8 @@ export function WriteDialog(props: {
   action: string
   /** Another way on, between Cancel and the command ("Check first"). */
   secondary?: ReactNode
+  /** The write runs with the dialog open (it shows the report afterwards): nothing can be changed meanwhile. */
+  busy?: boolean
   onWrite: (outputDir: string | null, save: SaveChoices) => void
   onError: (message: string) => void
 }) {
@@ -139,16 +142,17 @@ export function WriteDialog(props: {
                 onError={props.onError}
                 copiesNote={props.copiesNote ?? "the subfolders are kept"}
                 problem={asked && noFolder ? "Type the folder of the copies, or choose to overwrite the fonts." : null}
+                disabled={props.busy}
               />
               {props.notes?.(copies)}
-              <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
+              <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} disabled={props.busy} />
             </DialogBody>
             <DialogFooter>
               <DialogClose asChild>
-                <Button>Cancel</Button>
+                <Button disabled={props.busy}>Cancel</Button>
               </DialogClose>
               {props.secondary}
-              <Button variant="primary" onClick={() => (noFolder ? setAsked(true) : props.onWrite(copies ? outputDir.trim() : null, save))}>
+              <Button variant="primary" disabled={props.busy} onClick={() => (noFolder ? setAsked(true) : props.onWrite(copies ? outputDir.trim() : null, save))}>
                 {props.action}
               </Button>
             </DialogFooter>
