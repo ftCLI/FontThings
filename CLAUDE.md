@@ -87,8 +87,9 @@ hand. Each proposal lists the components it reuses.
   `onEnter` runs the command and `onProblem` keeps it from running while
   the text typed is wrong.
 - `FontTable` and `useFontTable` (`font-table.tsx`): the table of the fonts
-  of a tool (Fix, Vertical metrics, Converter, Rename and organize): File
-  and one or two columns of the tool (`columns`, `cells`), the rows by
+  of a tool (Fix, Outlines and glyphs, Vertical metrics, Converter, Rename
+  and organize): File and one or two columns of the tool (`columns`,
+  `cells`), the rows by
   group when the tool groups them (`groups`: a family, a folder), the
   check boxes, the keyboard and the commands of the selection in the
   header (`commands`). A tool gives its columns and never builds the rows
@@ -107,8 +108,16 @@ hand. Each proposal lists the components it reuses.
   selection follows the files, not their numbers. Vertical metrics
   always groups by family (its values are the family's); Fonts shares
   the filter and the selection and keeps its own "Group by family".
+- `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
+  to its `FontTable` (Fix, Outlines and glyphs): groups of one level (closed
+  when nothing is needed), "Find a ...", the box of each command, the
+  box of a group and "Select all" (those found, with words typed) and what
+  the check found (`badge`); a command opened shows what it changes
+  (`result`), its options and what it does, and the table shows what it
+  does to each font. A tool gives its groups and never builds the list by
+  hand.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
-  catalog (Fix, Outlines and glyphs), from its json (`_param_json`).
+  catalog, from its json (`_param_json`): `OperationsPanel` draws them.
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
@@ -249,9 +258,9 @@ panel on the right, each checked on copies of the fonts in memory.
   the fonts left out stay "Not checked" (`unchecked` of the state), the
   results of the others stay while the options are the same. The button
   then checks only the fonts not checked.
-- The panel groups the fixes in one level (`GROUPS`), the needed ones
-  first; a group where nothing is needed is closed. "Find a fix" filters
-  them. A fix opened shows its options and what it does.
+- The panel is an `OperationsPanel`: the fixes in one level (`GROUPS`),
+  the needed ones first; a group where nothing is needed is closed. "Find
+  a fix" filters them. A fix opened shows its options and what it does.
 - Apply goes to the selected fonts, or to those shown, where a chosen fix
   is needed.
 
@@ -314,25 +323,37 @@ The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
 `font add-extremes`, `otf round-coordinates`, `font remove-glyphs`,
 `cmap rebuild`, `cmap drop-mac`, `font set-production-names`,
 `font sort-glyphs`, `ttf scale-upm`) from the operations catalog
-(`outlines.py`, the `outlines_*` methods of `api.py`), as Fix: a list of
-commands, grouped (Contours, Glyphs, Units per em), each checked on copies
-in memory.
+(`outlines.py`, the `outlines_*` methods of `api.py`), as Fix: the fonts in
+a `FontTable`, the commands in an `OperationsPanel` on the right (Contours,
+Glyphs, Units per em, in the order they are applied), each checked on
+copies in memory.
 
-- The fonts are filtered as in the other tools (the filter field, the
-  Format menu): Check and Apply act on the fonts shown.
-- Check runs only the commands checked, on the fonts shown, and only where
-  they were not checked yet (`outlines_check(op_ids, font_ids)`; "Check
-  again" runs them all again): the checks made before stay, by font and
-  command. It says, per command, in how many fonts it changes something,
-  and what: the glyphs whose outlines differ (`_outlines`, RecordingPen),
-  the glyphs removed, the names that change, the new units per em. A
-  command whose values change loses its check alone ("changed: check
-  again", `changed`); a font written by a tool loses its own.
+- The table has File and "Changes": a label per command that changes the
+  font, of those checked on it (`attention` when the command is chosen,
+  grey when not). A click on a label, or on a command in the panel, turns
+  the column into what that command changes in each font (how many glyphs
+  and which, or why nothing); the fonts it leaves alone are grey. The ✕
+  of the title, or Esc, shows every command again. "Only changing" hides
+  the fonts no command changes.
+- Check and Apply go to the selected fonts, or with none selected to those
+  shown (the filter field, the Format menu, "Group by" of `FontFilters`).
+- Check runs only the commands checked, and only where they were not
+  checked yet (`outlines_check(op_ids, font_ids)`; "Check again" runs them
+  all again): the checks made before stay, by font and command. The panel
+  says, per command, in how many of those fonts it changes something. A
+  command whose values change loses its check alone ("check again",
+  `changed`); a font written by a tool loses its own.
 - Apply is never disabled: with no command checked it says so; the fonts
   where a chosen command was not checked go too (the command runs, only a
   font it changes is saved), and the dialog says so, with "Check first".
-- The panel draws a glyph Now and After, with its points (the new ones in
-  `attention`); a chip of a glyph draws it (`outlines_glyph`, a few kept).
+- The command opened in the panel shows what it changes in the font
+  clicked in the table (`GlyphsOf`): the glyphs whose outlines differ
+  (`_outlines`, RecordingPen), the glyphs removed, the names that change,
+  the new units per em; a glyph Now and After, with its points (the new
+  ones in `attention`), and a chip per glyph that draws it
+  (`outlines_glyph`, a few kept). A double click on a drawing, or the
+  button over them, shows both large in a Dialog (`GlyphDialog`), where
+  Previous and Next (the Left and Right arrows) go through the glyphs.
 - Apply runs the commands chosen in the order of the list and saves each
   font once. Saved over the fonts, it is one step of Undo and Redo (the
   bytes before and after are kept, at most 10 steps); a font changed

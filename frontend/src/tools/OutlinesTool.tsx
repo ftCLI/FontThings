@@ -1,37 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, PencilIcon, RedoIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
-import { FontFilters, useFontView } from "@/components/font-view"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, RedoIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
+import { FontTable, useFontTable } from "@/components/font-table"
+import { OperationsPanel } from "@/components/operations-panel"
+import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { JobBar } from "@/components/job-bar"
 import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
-import { api, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesResult, type OutlinesState } from "@/lib/api"
+import { api, type FontFile, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesResult, type OutlinesState } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { ParamInput } from "@/components/param-input"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 /** How an item of a command is counted: "3 glyphs", "1 mapping". */
 const unitOf = (c: OutlinesCommand, n: number) => (c.unit === "font" ? "" : plural(n, c.unit))
 
-type Rows = { id: number; file: string; result: OutlinesResult | undefined }[]
+/** The short name of a command in a cell of the table. */
+const shortTitle = (c: OutlinesCommand) => c.title.replace(/^Remove glyphs$/, "Remove").replace(/ \(.*\)$/, "")
 
 /**
- * Outlines and glyphs: the commands that change the outlines, the glyphs and the character map,
- * checked on copies of the fonts shown (only the commands chosen, only what was not checked
- * yet), applied in the order of the list; each Apply is one step of Undo.
+ * Outlines and glyphs: the fonts of the folder in a table, as in Fix, with what the commands
+ * checked change in each one; the commands, grouped, in the panel. The commands chosen are checked
+ * on copies of the selected fonts (or of all those shown; only what was not checked yet) and
+ * applied in the order of the list; each Apply is one step of Undo.
  */
 export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<OutlinesState | null>(null)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  // The commands whose box is checked: the ones Check and Apply run.
+  const [chosenSet, setChosen] = useState<Set<string>>(new Set())
+  // The command opened in the panel: the table shows what it does to each font.
   const [focusId, setFocusId] = useState<string | null>(null)
   const [applyOpen, setApplyOpen] = useState(false)
-  // The fonts shown: the filter, the kinds of file and variable or static (the Format menu).
   const view = useFontView()
+  const [onlyChanging, setOnlyChanging] = useState(() => localStorage.getItem("fontthings.outlines.only") === "1")
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.outlines.panel-open") !== "0")
+  const showPanel = (open: boolean) => {
+    setPanelOpen(open)
+    localStorage.setItem("fontthings.outlines.panel-open", open ? "1" : "0")
+  }
   const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
   const running = Boolean(state?.job?.running)
   const lastReport = useRef<OutlinesState["report"]>(null)
@@ -108,130 +117,82 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
     return () => window.removeEventListener("keydown", onKey)
   }, [state?.undo, state?.redo, travel])
 
-  const commands = state?.catalog ?? []
-  const shown = useMemo(() => folder.fonts.filter(view.matches), [folder.fonts, view.matches])
-  const shownIds = useMemo(() => shown.map((f) => f.id), [shown])
-  const rowsOf = useCallback(
-    (id: string): Rows => shown.map((f) => ({ id: f.id, file: f.file, result: state?.results[String(f.id)]?.[id] })),
-    [shown, state?.results],
+  const commands = useMemo(() => state?.catalog ?? [], [state])
+  const resultOf = useCallback((fontId: number, id: string): OutlinesResult | undefined => state?.results[String(fontId)]?.[id], [state])
+  /** The commands that change a font, of those checked on it. */
+  const changing = useCallback((fontId: number) => commands.filter((c) => resultOf(fontId, c.id)?.status === "needed"), [commands, resultOf])
+  const shown = useMemo(
+    () =>
+      folder.fonts
+        .filter(view.matches)
+        .filter((f) => !onlyChanging || changing(f.id).length > 0)
+        .sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true })),
+    [folder.fonts, view.matches, onlyChanging, changing],
   )
-  const needed = useMemo(
-    () => Object.fromEntries(commands.map((c) => [c.id, rowsOf(c.id).filter((r) => r.result?.status === "needed").map((r) => r.id)])),
-    [commands, rowsOf],
-  )
-  /** The fonts shown on which a command was not checked yet. */
-  const notChecked = useMemo(() => Object.fromEntries(commands.map((c) => [c.id, rowsOf(c.id).filter((r) => !r.result).map((r) => r.id)])), [commands, rowsOf])
-  const focused = commands.find((c) => c.id === focusId) ?? commands[0]
-  const chosen = [...selected]
+  const { groups, rows, fileOf } = useFontGroups(shown)
+  const table = useFontTable({ all: folder.fonts, rows })
+  const { selectedIds } = table
+  const focused = commands.find((c) => c.id === focusId) ?? null
+  const chosen = commands.filter((c) => chosenSet.has(c.id)).map((c) => c.id)
+
+  // Check and Apply go to the selected fonts, or with none selected to all those shown.
+  const targetIds = useMemo(() => (selectedIds.length ? selectedIds : rows.map((f) => f.id)), [selectedIds, rows])
+  const needed = (id: string) => targetIds.filter((f) => resultOf(f, id)?.status === "needed")
+  /** The fonts of the target on which a command was not checked yet. */
+  const notChecked = (id: string) => targetIds.filter((f) => !resultOf(f, id))
   // Apply goes to the fonts that a chosen command changes, and to those where one was not checked.
-  const fontIds = [...new Set(chosen.flatMap((id) => [...(needed[id] ?? []), ...(notChecked[id] ?? [])]))].sort((a, b) => a - b)
-  const changingFonts = new Set(chosen.flatMap((id) => needed[id] ?? [])).size
-  const uncheckedFonts = [...new Set(chosen.flatMap((id) => notChecked[id] ?? []))]
-  const uncheckedCommands = chosen.filter((id) => notChecked[id]?.length)
-  const groups = [...new Set(commands.map((c) => c.group))]
-  const filtered = view.filtered
-  const check = (again = false) => call(() => api.outlinesCheck(chosen, shownIds, again))
+  const fontIds = [...new Set(chosen.flatMap((id) => [...needed(id), ...notChecked(id)]))].sort((a, b) => a - b)
+  const changingFonts = new Set(chosen.flatMap(needed)).size
+  const uncheckedFonts = [...new Set(chosen.flatMap(notChecked))]
+  const uncheckedCommands = chosen.filter((id) => notChecked(id).length)
+  const check = (again = false) =>
+    chosen.length ? call(() => api.outlinesCheck(chosen, targetIds, again)) : setToast({ text: "Check the box of the commands to check first.", error: false, undo: false })
+  const apply = () => (chosen.length ? setApplyOpen(true) : setToast({ text: "Check the box of the commands to apply first.", error: false, undo: false }))
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the commands…</div>
-
-  const row = (c: OutlinesCommand) => {
-    const rows = rowsOf(c.id)
-    const n = needed[c.id]?.length ?? 0
-    const errors = rows.filter((r) => r.result?.status === "error").length
-    const checked = rows.filter((r) => r.result).length
-    const allNa = checked > 0 && rows.every((r) => r.result?.status === "n/a")
-    const changed = state.changed.includes(c.id)
-    const missing = rows.find((r) => r.result?.status === "missing")?.result?.reason
-    return (
-      <div key={c.id} onClick={() => setFocusId(c.id)} className={cn("flex gap-3 border-b px-4 py-2.5", focused?.id === c.id ? "bg-selection" : "hover:bg-accent")}>
-        <Checkbox
-          className="mt-0.5"
-          checked={selected.has(c.id)}
-          disabled={running}
-          aria-label={`Apply ${c.title}`}
-          onClick={(e) => e.stopPropagation()}
-          onCheckedChange={(v) => {
-            const next = new Set(selected)
-            if (v === true) next.add(c.id)
-            else next.delete(c.id)
-            setSelected(next)
-          }}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <span className="font-semibold">{c.title}</span>
-            <code className="font-mono text-xs text-muted-foreground">{c.cli}</code>
-          </div>
-          <div className="text-muted-foreground">{c.summary}</div>
-          {c.params.length > 0 && (
-            <div className="mt-3 grid max-w-2xl gap-3" onClick={(e) => e.stopPropagation()}>
-              {c.params.map((p) => (
-                <ParamInput key={p.name} param={p} value={state.params[c.id]?.[p.name]} disabled={running} onChange={(v) => call(() => api.outlinesSetParam(c.id, p.name, v))} />
-              ))}
-            </div>
-          )}
-          {missing && <div className="mt-1 text-xs text-muted-foreground">{missing}</div>}
-        </div>
-        <div className="flex shrink-0 items-start gap-1.5">
-          {c.scope.map((s) => (
-            <Badge key={s} variant="secondary">
-              {s === "Static" ? "Static fonts" : s}
-            </Badge>
-          ))}
-          {errors > 0 && <Badge variant="danger">{plural(errors, "error")}</Badge>}
-          {changed && checked === 0 ? (
-            <Badge variant="attention" title="Its values changed after the check">
-              changed: check again
-            </Badge>
-          ) : (
-            checked > 0 &&
-            !missing &&
-            (allNa ? (
-              <Badge variant="secondary">not applicable</Badge>
-            ) : n > 0 ? (
-              <Badge variant="attention">
-                {n} of {plural(rows.length, "font")}
-              </Badge>
-            ) : (
-              errors === 0 && <Badge variant="success">nothing to change</Badge>
-            ))
-          )}
-          {checked > 0 && checked < rows.length && <Badge variant="secondary">{rows.length - checked} not checked</Badge>}
-        </div>
-      </div>
-    )
-  }
+  const anyChecked = Object.keys(state.results).length > 0
+  const where = selectedIds.length ? "selected" : "shown"
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <FontFilters fonts={folder.fonts} />
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">
-          {filtered ? `${shown.length} of ${plural(folder.fonts.length, "font")}` : plural(folder.fonts.length, "font")}
-        </span>
+        <FontFilters fonts={folder.fonts} group />
+        <ToggleSwitch
+          className="ml-2"
+          checked={onlyChanging}
+          disabled={!anyChecked}
+          onCheckedChange={(v) => {
+            setOnlyChanging(v)
+            localStorage.setItem("fontthings.outlines.only", v ? "1" : "0")
+          }}
+        >
+          Only changing
+        </ToggleSwitch>
+        <div className="flex-1" />
+        {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
         <Button aria-label="Undo" disabled={running || !state.undo} title={state.undo ? `Undo: ${state.undo} (Ctrl+Z)` : "Nothing to undo"} onClick={() => travel(true)}>
-          <UndoIcon /> <span className="max-[1199px]:hidden">Undo</span>
+          <UndoIcon /> <span className="max-[1599px]:hidden">Undo</span>
         </Button>
         <Button aria-label="Redo" disabled={running || !state.redo} title={state.redo ? `Redo: ${state.redo} (Ctrl+Y)` : "Nothing to redo"} onClick={() => travel(false)}>
-          <RedoIcon /> <span className="max-[1199px]:hidden">Redo</span>
+          <RedoIcon /> <span className="max-[1599px]:hidden">Redo</span>
         </Button>
-        {running ? null : !selected.size ? (
-          <Button variant="primary" disabled title="Check the box of the commands to check: only those run, on the fonts shown">
+        {running ? null : !chosen.length ? (
+          <Button variant="primary" disabled title="Check the box of the commands to check: only those run, on the fonts selected or shown">
             <ChecklistIcon /> Check
           </Button>
         ) : uncheckedFonts.length ? (
-          <Button
-            variant="primary"
-            title="The commands checked run on copies of the fonts in memory: nothing is written until you apply"
-            onClick={() => check()}
-          >
-            <ChecklistIcon /> Check {plural(uncheckedCommands.length, "command")} on {plural(uncheckedFonts.length, "font")}
+          <Button variant="primary" title={`The commands checked run on copies of the fonts ${where} in memory: nothing is written until you apply`} onClick={() => check()}>
+            <ChecklistIcon /> Check {plural(uncheckedCommands.length, "command")}
+            <span className="max-[1439px]:hidden">on {plural(uncheckedFonts.length, "font")}</span>
           </Button>
         ) : (
-          <Button disabled={!shown.length} title="Run the commands checked again on the fonts shown" onClick={() => check(true)}>
-            <SyncIcon /> Check again
+          <Button disabled={!targetIds.length} title={`Run the commands checked again on the fonts ${where}`} aria-label="Check again" onClick={() => check(true)}>
+            <SyncIcon /> <span className="max-[1199px]:hidden">Check again</span>
           </Button>
         )}
+        <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Commands" title="The commands, their options and what they do (Enter)" onClick={() => showPanel(!panelOpen)}>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Commands</span>
+        </Button>
       </div>
       {state.job?.running && (
         <JobBar
@@ -246,39 +207,176 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
           onStop={() => call(api.outlinesCancel)}
         />
       )}
+      {!anyChecked && !running && (
+        <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
+          Nothing checked yet. Check the box of the commands to try, then Check: they run on copies of the fonts in memory, and nothing is written until you apply.
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-y-auto">
-          {groups.map((g) => (
-            <div key={g}>
-              <div className="sticky top-0 z-10 border-b bg-muted px-4 py-1.5 text-xs font-semibold text-muted-foreground">{g}</div>
-              {commands.filter((c) => c.group === g).map(row)}
-            </div>
-          ))}
-        </div>
-        {focused && <OutlinesPanel command={focused} rows={rowsOf(focused.id)} checked={rowsOf(focused.id).some((r) => r.result)} params={state.params[focused.id] ?? {}} />}
+        <FontTable
+          table={table}
+          columns={[
+            { id: "file", title: "File", width: 260 },
+            focused
+              ? {
+                  id: "changes",
+                  width: 420,
+                  end: true,
+                  tip: "What this command changes in each font. Esc shows every command again.",
+                  title: (
+                    <span className="flex min-w-0 items-center gap-1 text-foreground">
+                      <span className="truncate">{focused.title}</span>
+                      <Button
+                        variant="invisible"
+                        size="sm"
+                        className="-my-1 px-1.5 text-muted-foreground"
+                        aria-label="Show every command"
+                        title="Show every command (Esc)"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setFocusId(null)
+                        }}
+                      >
+                        <XIcon />
+                      </Button>
+                    </span>
+                  ),
+                }
+              : { id: "changes", title: "Changes", width: 420, end: true, tip: "The commands that change each font, of those checked on it; those not chosen are grey" },
+          ]}
+          widthsKey="fontthings.outlines.widths"
+          commands={
+            <>
+              <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => check(!uncheckedFonts.length)} title="Run the commands checked on copies of the selected fonts in memory">
+                <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
+              </Button>
+              <Button variant="invisible" className="shrink-0" disabled={running} onClick={apply}>
+                <PencilIcon /> Apply {plural(chosen.length, "command")}…
+              </Button>
+            </>
+          }
+          onOpen={() => showPanel(true)}
+          onEscape={() => {
+            if (!focusId) return false
+            setFocusId(null)
+            return true
+          }}
+          groups={groups?.map((g) => {
+            const checked = g.fonts.filter((f) => state.results[String(f.id)]).length
+            const change = g.fonts.filter((f) => changing(f.id).length > 0).length
+            return {
+              ...g,
+              note: [plural(g.fonts.length, "font"), change ? `${change} to change` : checked ? "nothing to change" : "", anyChecked && checked < g.fonts.length ? `${g.fonts.length - checked} not checked` : ""].filter(Boolean).join(" · "),
+            }
+          })}
+          cells={(f) => (
+            <FontCells
+              font={f}
+              name={fileOf(f)}
+              results={state.results[String(f.id)]}
+              changing={changing(f.id)}
+              chosen={chosenSet}
+              focus={focused}
+              onCommand={(id) => {
+                setFocusId(id)
+                showPanel(true)
+              }}
+            />
+          )}
+          empty={
+            <>
+              {folder.fonts.length ? (onlyChanging ? "No font shown changes." : "No font shown.") : "The folder has no fonts."}{" "}
+              {folder.fonts.length > 0 && (
+                <button
+                  className="text-primary hover:underline"
+                  onClick={() => {
+                    view.clearFilters()
+                    setOnlyChanging(false)
+                    localStorage.setItem("fontthings.outlines.only", "0")
+                  }}
+                >
+                  Show every font
+                </button>
+              )}
+            </>
+          }
+        />
+        {panelOpen && (
+          <OperationsPanel
+            title="Commands"
+            noun="command"
+            subtitle={`${plural(commands.length, "command")} · applied in the order of the list`}
+            widthKey="fontthings.outlines.panel"
+            groups={[...new Set(commands.map((c) => c.group))].map((g) => ({ title: g, operations: commands.filter((c) => c.group === g) }))}
+            words={(c) => c.cli}
+            status={(c) => ({ checked: targetIds.some((f) => resultOf(f, c.id)), needed: needed(c.id).length > 0 })}
+            badge={(c) => {
+              const results = targetIds.map((f) => resultOf(f, c.id))
+              const checked = results.filter(Boolean).length
+              const n = needed(c.id).length
+              const errors = results.filter((r) => r?.status === "error").length
+              const missing = results.find((r) => r?.status === "missing")?.reason
+              if (state.changed.includes(c.id) && checked === 0)
+                return (
+                  <Badge variant="attention" title="Its values changed after the check">
+                    check again
+                  </Badge>
+                )
+              if (!checked) return null
+              return (
+                <>
+                  {errors > 0 && <Badge variant="danger">{plural(errors, "error")}</Badge>}
+                  {missing ? (
+                    <Badge variant="secondary" title={missing}>
+                      needs a value
+                    </Badge>
+                  ) : results.every((r) => !r || r.status === "n/a") ? (
+                    <Badge variant="secondary" title={results.find((r) => r?.reason)?.reason}>
+                      not applicable
+                    </Badge>
+                  ) : n > 0 ? (
+                    <Badge variant="attention" title={`It changes ${n} of the ${plural(checked, "font")} ${where} it was checked on`}>
+                      {n} of {checked}
+                      {checked < targetIds.length ? " checked" : ""}
+                    </Badge>
+                  ) : (
+                    errors === 0 && <CheckCircleIcon className="text-success" aria-label="Nothing to change" />
+                  )}
+                </>
+              )
+            }}
+            nothing="nothing to change"
+            chosen={chosenSet}
+            onChosen={setChosen}
+            focusId={focusId}
+            onFocus={setFocusId}
+            running={running}
+            params={state.params}
+            onParam={(c, name, value) => call(() => api.outlinesSetParam(c, name, value))}
+            scope={(s) => (s === "Static" ? "Static fonts" : s)}
+            command={(c) => `ftcli ${c.cli} FOLDER`}
+            result={(c) => <GlyphsOf command={c} font={table.focused} result={table.focused ? resultOf(table.focused.id, c.id) : undefined} params={state.params[c.id] ?? {}} />}
+            onClose={() => showPanel(false)}
+          />
+        )}
       </div>
 
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        <span className="flex items-center gap-1">
-          <span className="text-muted-foreground">{plural(selected.size, "command")} selected</span>
-          {selected.size > 0 && (
-            <Button variant="invisible" size="sm" className="px-1.5 text-muted-foreground" aria-label="Clear selection" title="Clear selection" disabled={running} onClick={() => setSelected(new Set())}>
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-muted-foreground">
+            {plural(chosen.length, "command")} chosen
+            {chosen.length > 0 && ` · ${plural(changingFonts, "font")} ${where} will change${uncheckedFonts.length ? ` · ${uncheckedFonts.length} not checked` : ""}`}
+          </span>
+          {chosen.length > 0 && (
+            <Button variant="invisible" size="sm" className="shrink-0 px-1.5 text-muted-foreground" aria-label="Clear the commands chosen" title="Clear the commands chosen" disabled={running} onClick={() => setChosen(new Set())}>
               <XIcon />
             </Button>
           )}
         </span>
-        <span className="text-muted-foreground">
-          {plural(changingFonts, "font")} will change{uncheckedFonts.length ? ` · ${uncheckedFonts.length} not checked` : ""}
-        </span>
         <div className="flex-1" />
-        <Button
-          variant="primary"
-          disabled={running}
-          title={selected.size ? undefined : "Check the box of the commands to apply"}
-          onClick={() => (selected.size ? setApplyOpen(true) : setToast({ text: "Check the box of the commands to apply first.", error: false, undo: false }))}
-        >
-          <PencilIcon /> Apply {plural(selected.size, "command")}…
+        <Button variant="primary" disabled={running} title={chosen.length ? undefined : "Check the box of the commands to apply"} onClick={apply}>
+          <PencilIcon /> Apply {plural(chosen.length, "command")}…
         </Button>
       </footer>
 
@@ -319,10 +417,11 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         open={applyOpen}
         onOpenChange={setApplyOpen}
         folder={folder}
-        commands={commands.filter((c) => selected.has(c.id))}
+        commands={commands.filter((c) => chosenSet.has(c.id))}
         fontIds={fontIds}
         unchecked={uncheckedFonts.length}
-        shown={shown.length}
+        shown={targetIds.length}
+        where={where}
         onCheckFirst={() => {
           setApplyOpen(false)
           void check()
@@ -330,7 +429,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         waiting={state.waiting}
         onApply={(outputDir, save) => {
           setApplyOpen(false)
-          void call(() => api.outlinesApply(commands.filter((c) => selected.has(c.id)).map((c) => c.id), fontIds, outputDir, save.reorderTables, save.stamp))
+          void call(() => api.outlinesApply(chosen, fontIds, outputDir, save.reorderTables, save.stamp))
         }}
         onError={(text) => setToast({ text, error: true, undo: false })}
       />
@@ -338,38 +437,109 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   )
 }
 
-/** The focused command: what it does, what the check found in each font, a glyph before and after. */
-function OutlinesPanel(props: { command: OutlinesCommand; rows: Rows; checked: boolean; params: Record<string, unknown> }) {
-  const { command: c, rows } = props
-  const [width, setWidth] = usePanelWidth("fontthings.outlines.panel")
-  const changing = rows.filter((r) => r.result?.status === "needed")
-  const errors = rows.filter((r) => r.result?.status === "error")
-  const same = rows.filter((r) => r.result?.status === "ok").length
-  const na = rows.filter((r) => r.result?.status === "n/a")
-  const [openFont, setOpenFont] = useState<number | null>(null)
-  const [glyph, setGlyph] = useState<{ font: number; name: string } | null>(null)
-  const [drawing, setDrawing] = useState<GlyphDrawings | "loading" | string | null>(null)
+/** The cells of a font: its file, and the commands that change it or what the command opened does to it. */
+function FontCells(props: {
+  font: FontFile
+  /** The file as the row shows it: its name alone when the group is its folder. */
+  name: string
+  /** What the check found, by command: undefined when no command was checked on the font. */
+  results: Record<string, OutlinesResult> | undefined
+  changing: OutlinesCommand[]
+  chosen: Set<string>
+  focus: OutlinesCommand | null
+  onCommand: (id: string) => void
+}) {
+  const { font: f, results, focus } = props
+  const result = focus ? results?.[focus.id] : undefined
+  const untouched = focus ? Boolean(result) && result?.status !== "needed" && result?.status !== "error" : Boolean(results) && props.changing.length === 0
+  const error = Object.values(results ?? {}).some((r) => r.status === "error")
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5 px-3">
+        <span className={cn("truncate", untouched && "text-muted-foreground")} title={f.file}>
+          {props.name}
+        </span>
+        {error && (
+          <span className="grid shrink-0 place-items-center text-destructive" role="img" aria-label="A command failed" title="A command failed in this font: open it in the panel to see why">
+            <XCircleIcon />
+          </span>
+        )}
+      </span>
+      <span className="flex min-w-0 items-center gap-1 overflow-hidden px-3">
+        {focus ? (
+          <CommandEffect command={focus} result={result} />
+        ) : !results ? (
+          <span className="text-muted-foreground">Not checked</span>
+        ) : props.changing.length === 0 ? (
+          <span className="text-muted-foreground">Nothing to change</span>
+        ) : (
+          props.changing.map((c) => {
+            const n = results[c.id]?.items.length ?? 0
+            return (
+              <button
+                key={c.id}
+                className="shrink-0 rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                title={`${c.title}${unitOf(c, n) ? `: ${unitOf(c, n)}` : ""}${props.chosen.has(c.id) ? "" : " (not chosen)"}. Show what it changes in each font`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  props.onCommand(c.id)
+                }}
+              >
+                <Badge variant={props.chosen.has(c.id) ? "attention" : "secondary"} className="hover:bg-accent">
+                  {shortTitle(c)}
+                </Badge>
+              </button>
+            )
+          })
+        )}
+      </span>
+    </>
+  )
+}
+
+/** What the command opened does to one font: how many glyphs (or names, mappings) and which, or why nothing. */
+function CommandEffect({ command: c, result }: { command: OutlinesCommand; result: OutlinesResult | undefined }) {
+  if (!result) return <span className="text-muted-foreground">Not checked</span>
+  if (result.status === "n/a") return <span className="truncate text-muted-foreground">Not for this font: {result.reason}</span>
+  if (result.status === "missing") return <span className="truncate text-muted-foreground">{result.reason}</span>
+  if (result.status === "ok") return <span className="text-muted-foreground">Nothing to change</span>
+  const error = result.status === "error"
+  const n = result.items.length
+  const text = error ? (result.messages[0] ?? "Failed") : n ? result.items.slice(0, 12).join(", ") + (n > 12 ? "…" : "") : (result.messages[0] ?? "Changes")
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" title={[...result.messages, n ? result.items.slice(0, 200).join(", ") : ""].filter(Boolean).join("\n")}>
+      {error ? <XCircleIcon className="shrink-0 text-destructive" /> : <AlertIcon className="shrink-0 text-attention" />}
+      {!error && unitOf(c, n) && <Counter className="shrink-0">{unitOf(c, n)}</Counter>}
+      <span className={cn("truncate", error ? "text-destructive" : n > 0 && "font-mono text-xs")}>{text}</span>
+    </span>
+  )
+}
+
+/**
+ * Under the command opened in the panel: what it changes in the font shown in the table, item
+ * by item, and a glyph before and after (a click on a glyph draws it).
+ */
+function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; result: OutlinesResult | undefined; params: Record<string, unknown> }) {
+  const { command: c, font, result } = props
   const drawable = c.unit === "glyph" && c.id !== "font.remove-glyphs"
-  const first = changing[0]
-  const shownFont = openFont ?? first?.id ?? null
-
-  // A new command, or new results: the first glyph changed in the first font is drawn.
-  const firstKey = drawable && first?.result?.items[0] ? `${first.id}:${first.result.items[0]}` : ""
-  useEffect(() => {
-    setOpenFont(null)
-    setGlyph(firstKey ? { font: Number(firstKey.split(":")[0]), name: firstKey.slice(firstKey.indexOf(":") + 1) } : null)
-  }, [c.id, firstKey])
-
+  const items = result?.status === "needed" ? result.items : NO_ITEMS
+  const [name, setName] = useState<string | null>(null)
+  const [drawing, setDrawing] = useState<GlyphDrawings | "loading" | string | null>(null)
+  // The drawings enlarged, in a dialog in the middle of the window.
+  const [large, setLarge] = useState(false)
+  // Another font or command, or new results: the first glyph changed is drawn.
+  const glyph = drawable && items.length ? (name && items.includes(name) ? name : items[0]) : null
+  const fontId = font?.id ?? null
   const paramsKey = JSON.stringify(props.params)
   useEffect(() => {
-    if (!glyph || !drawable) {
+    if (glyph === null || fontId === null) {
       setDrawing(null)
       return
     }
     let live = true
     setDrawing("loading")
     api
-      .outlinesGlyph(glyph.font, c.id, glyph.name)
+      .outlinesGlyph(fontId, c.id, glyph)
       .then((d) => {
         if (live) setDrawing(d)
       })
@@ -379,128 +549,146 @@ function OutlinesPanel(props: { command: OutlinesCommand; rows: Rows; checked: b
     return () => {
       live = false
     }
-  }, [glyph, c.id, drawable, paramsKey])
+  }, [glyph, fontId, c.id, paramsKey])
 
-  const command = ["ftcli", c.cli, "FOLDER"].join(" ")
+  if (!font) return null
+  if (!result) return <p className="text-xs text-muted-foreground">Not checked on {font.file}. Check its box and press Check to see what it changes.</p>
+  if (result.status !== "needed")
+    return (
+      <p className="text-xs text-muted-foreground">
+        {result.status === "error" ? <span className="text-destructive">{result.messages.join(" ")}</span> : `${font.file}: ${result.status === "ok" ? "nothing to change" : result.reason}.`} Click a font in the table to see what this
+        command changes in it.
+      </p>
+    )
   return (
-    <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Command details">
-      <PanelResizer width={width} onResize={setWidth} />
-      <div className="h-full overflow-y-auto px-5 py-4">
-        <h2 className="text-base font-semibold">{c.title}</h2>
-        <p className="mt-1 select-text">{c.description[0]}</p>
-        <div className="mt-1 grid gap-1.5 text-muted-foreground select-text">
-          {c.description.slice(1).map((d, i) =>
-            d.startsWith("• ") ? (
-              <p key={i} className="flex gap-1.5 pl-1">
-                <span>•</span>
-                <span>{d.slice(2)}</span>
-              </p>
+    <section className="grid gap-2">
+      <div className="flex min-w-0 items-center gap-1">
+        <h3 className="min-w-0 flex-1 truncate text-xs font-semibold text-muted-foreground" title={font.file}>
+          In {font.file}
+          {unitOf(c, items.length) && <span className="font-normal"> · {unitOf(c, items.length)}</span>}
+        </h3>
+        {glyph && (
+          <Button variant="invisible" size="sm" className="-my-1 shrink-0 px-1.5 text-muted-foreground" aria-label="Enlarge the drawings" title="Enlarge the drawings (or double click on one)" onClick={() => setLarge(true)}>
+            <ScreenFullIcon />
+          </Button>
+        )}
+      </div>
+      {glyph &&
+        (drawing === "loading" || drawing === null ? (
+          <div className="grid h-40 place-items-center rounded-md border bg-background text-muted-foreground">Drawing…</div>
+        ) : typeof drawing === "string" ? (
+          <div className="rounded-md border border-danger-border bg-danger-muted px-3 py-2 text-destructive">{drawing}</div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} onEnlarge={() => setLarge(true)} />
+            <GlyphView title="After" d={drawing.after} other={drawing.before} upm={drawing.upm} after onEnlarge={() => setLarge(true)} />
+          </div>
+        ))}
+      {glyph && <GlyphDialog open={large} onOpenChange={setLarge} command={c} font={font} glyph={glyph} glyphs={items} onGlyph={setName} drawing={drawing} />}
+      {items.length > 0 && (
+        <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+          {items.slice(0, 200).map((g) =>
+            drawable ? (
+              <button
+                key={g}
+                onClick={() => setName(g)}
+                aria-pressed={glyph === g}
+                className={cn("rounded-md border bg-background px-1.5 py-0.5 font-mono text-xs hover:bg-accent", glyph === g && "border-primary")}
+              >
+                {g}
+              </button>
             ) : (
-              <p key={i}>{d}</p>
+              <span key={g} className="rounded-md border bg-background px-1.5 py-0.5 font-mono text-xs select-text">
+                {g}
+              </span>
             ),
           )}
+          {items.length > 200 && <span className="px-1 text-xs text-muted-foreground">and {items.length - 200} more</span>}
         </div>
-        {drawable && glyph && (
-          <section className="mt-4">
-            <h3 className="mb-1 text-xs font-semibold text-muted-foreground">
-              {glyph.name} <span className="font-normal">· {rows.find((r) => r.id === glyph.font)?.file}</span>
-            </h3>
-            {drawing === "loading" || drawing === null ? (
-              <div className="grid h-40 place-items-center rounded-md border text-muted-foreground">Drawing…</div>
-            ) : typeof drawing === "string" ? (
-              <div className="rounded-md border border-danger-border bg-danger-muted px-3 py-2 text-destructive">{drawing}</div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} />
-                <GlyphView title="After" d={drawing.after} other={drawing.before} upm={drawing.upm} after />
-              </div>
-            )}
-          </section>
-        )}
-        {props.checked && (
-          <section className="mt-4">
-            <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Fonts</h3>
-            {changing.map(({ id, file, result }) => {
-              const open = shownFont === id
-              return (
-                <div key={id} className="border-b py-1.5">
-                  <button className="flex w-full items-center gap-2 text-left" onClick={() => setOpenFont(open ? -1 : id)} aria-expanded={open}>
-                    <AlertIcon className="size-4 shrink-0 text-attention" />
-                    <span className="min-w-0 flex-1 truncate" title={file}>
-                      {file}
-                    </span>
-                    {unitOf(c, result!.items.length) && <Counter>{unitOf(c, result!.items.length)}</Counter>}
-                  </button>
-                  {open && (
-                    <div className="mt-1.5 ml-6">
-                      <div className="flex flex-wrap gap-1">
-                        {result!.items.slice(0, 200).map((g) =>
-                          drawable ? (
-                            <button
-                              key={g}
-                              onClick={() => setGlyph({ font: id, name: g })}
-                              className={cn("rounded-md border px-1.5 py-0.5 font-mono text-xs hover:bg-accent", glyph?.font === id && glyph.name === g && "border-primary bg-selection")}
-                            >
-                              {g}
-                            </button>
-                          ) : (
-                            <span key={g} className="rounded-md border px-1.5 py-0.5 font-mono text-xs select-text">
-                              {g}
-                            </span>
-                          ),
-                        )}
-                        {result!.items.length > 200 && <span className="px-1 text-xs text-muted-foreground">and {result!.items.length - 200} more</span>}
-                      </div>
-                      {result!.messages.map((m, i) => (
-                        <div key={i} className="mt-1 text-xs text-muted-foreground select-text">
-                          {m}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-            {errors.map(({ id, file, result }) => (
-              <div key={id} className="flex gap-2 border-b py-1.5">
-                <XCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
-                <div className="min-w-0 flex-1 select-text">
-                  <div className="truncate">{file}</div>
-                  {result!.messages.map((m, i) => (
-                    <div key={i} className="text-xs break-words text-destructive">
-                      {m}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-            {same > 0 && (
-              <div className="flex items-center gap-2 border-b py-1.5 text-muted-foreground">
-                <CheckCircleIcon className="size-4 shrink-0 text-success" /> {plural(same, "font")}: nothing to change
-              </div>
-            )}
-            {na.length > 0 && (
-              <div className="flex items-center gap-2 py-1.5 text-muted-foreground">
-                <DashIcon className="size-4 shrink-0" /> {plural(na.length, "font")}: {na[0].result?.reason}
-              </div>
-            )}
-          </section>
-        )}
-        <section className="mt-4">
-          <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Same as</h3>
-          <code className="block font-mono text-xs break-words select-text">{command}</code>
-        </section>
-      </div>
-    </aside>
+      )}
+      {result.messages.map((m, i) => (
+        <div key={i} className="text-xs text-muted-foreground select-text">
+          {m}
+        </div>
+      ))}
+    </section>
+  )
+}
+const NO_ITEMS: string[] = []
+
+/**
+ * The drawings of a glyph, Now and After, as large as the window lets them be: opened with a
+ * double click on one of them. The arrows go to the glyph before and after, of those changed.
+ */
+function GlyphDialog(props: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  command: OutlinesCommand
+  font: FontFile
+  glyph: string
+  glyphs: string[]
+  onGlyph: (name: string) => void
+  drawing: GlyphDrawings | "loading" | string | null
+}) {
+  const { glyphs, drawing } = props
+  const at = glyphs.indexOf(props.glyph)
+  const go = (by: number) => {
+    const next = glyphs[at + by]
+    if (next !== undefined) props.onGlyph(next)
+  }
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      {/* Two squares side by side: as wide as twice the height the window leaves them. */}
+      <DialogContent
+        className="sm:max-w-none"
+        style={{ width: "min(calc(100vw - 2rem), 72rem, calc((100dvh - 14rem) * 2))" }}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+          e.preventDefault()
+          go(e.key === "ArrowLeft" ? -1 : 1)
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle className="font-mono">{props.glyph}</DialogTitle>
+          <DialogDescription>
+            {props.command.title} in {props.font.file}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {drawing === "loading" || drawing === null ? (
+            <div className="grid aspect-[2/1] place-items-center text-muted-foreground">Drawing…</div>
+          ) : typeof drawing === "string" ? (
+            <div className="rounded-md border border-danger-border bg-danger-muted px-3 py-2 text-destructive">{drawing}</div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} />
+              <GlyphView title="After" d={drawing.after} other={drawing.before} upm={drawing.upm} after />
+            </div>
+          )}
+        </DialogBody>
+        <DialogFooter className="items-center">
+          <span className="flex-1 text-xs text-muted-foreground">
+            Glyph {at + 1} of {glyphs.length} changed
+          </span>
+          <Button disabled={at <= 0} title="The glyph before (Left arrow)" onClick={() => go(-1)}>
+            <ChevronLeftIcon /> Previous
+          </Button>
+          <Button disabled={at >= glyphs.length - 1} title="The glyph after (Right arrow)" onClick={() => go(1)}>
+            Next <ChevronRightIcon />
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
 /** A glyph in a square around its outline: on-curve points as squares, off-curve as circles; new points in attention. */
-function GlyphView(props: { title: string; d: GlyphDrawing | null; other: GlyphDrawing | null; upm: number; after?: boolean }) {
+function GlyphView(props: { title: string; d: GlyphDrawing | null; other: GlyphDrawing | null; upm: number; after?: boolean; onEnlarge?: () => void }) {
   const { d, other } = props
+  const enlarge = props.onEnlarge && { onDoubleClick: props.onEnlarge, title: "Double click to enlarge", className: "cursor-zoom-in rounded-md border bg-background" }
   if (!d)
     return (
-      <figure className="rounded-md border">
+      <figure className="rounded-md border bg-background">
         <figcaption className="border-b bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">{props.title}</figcaption>
         <div className="grid aspect-square place-items-center text-muted-foreground">No glyph</div>
       </figure>
@@ -518,8 +706,8 @@ function GlyphView(props: { title: string; d: GlyphDrawing | null; other: GlyphD
   const r = size / 110
   const known = new Set((other?.pts ?? []).map((p) => `${p[0]},${p[1]}`))
   return (
-    <figure className="rounded-md border">
-      <figcaption className="border-b bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">
+    <figure className="rounded-md border bg-background" {...enlarge}>
+      <figcaption className="rounded-t-md border-b bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">
         {props.title} · {plural(d.pts.length, "point")}
       </figcaption>
       <svg viewBox={`${cx - size / 2} ${-(cy + size / 2)} ${size} ${size}`} className="block aspect-square w-full">
@@ -554,8 +742,9 @@ function ApplyDialog(props: {
   fontIds: number[]
   /** The fonts on which a chosen command was not checked: Apply runs it on them all the same. */
   unchecked: number
-  /** How many fonts are shown. */
+  /** How many fonts are selected, or shown with none selected. */
   shown: number
+  where: "selected" | "shown"
   onCheckFirst: () => void
   waiting: number
   onApply: (outputDir: string | null, save: SaveChoices) => void
@@ -586,7 +775,7 @@ function ApplyDialog(props: {
           {props.fontIds.length === 0 && (
             <div className="flex items-start gap-2 rounded-md border px-3 py-2">
               <CheckCircleIcon className="mt-0.5 size-4 shrink-0 text-success" />
-              <span>Nothing to change: the check found nothing for these commands in the {plural(props.shown, "font")} shown.</span>
+              <span>Nothing to change: the check found nothing for these commands in the {plural(props.shown, "font")} {props.where}.</span>
             </div>
           )}
           {props.unchecked > 0 && (

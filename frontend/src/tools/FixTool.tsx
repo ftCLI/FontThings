@@ -3,10 +3,7 @@ import {
   AlertIcon,
   CheckCircleIcon,
   ChecklistIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   DashIcon,
-  SearchIcon,
   SidebarCollapseIcon,
   SyncIcon,
   ToolsIcon,
@@ -15,16 +12,13 @@ import {
 } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { FontTable, useFontTable } from "@/components/font-table"
 import { JobBar } from "@/components/job-bar"
-import { ParamInput } from "@/components/param-input"
+import { OperationsPanel } from "@/components/operations-panel"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { api, type Fix, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -274,18 +268,48 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           }
         />
         {panelOpen && (
-          <FixesPanel
-            state={state}
-            fixes={fixes}
-            fontCount={Object.keys(state.results ?? {}).length}
-            total={folder.fonts.length}
-            fontsNeeding={fontsNeeding}
+          <OperationsPanel
+            title="Fixes"
+            noun="fix"
+            subtitle={state.results ? `${fixes.filter((f) => fontsNeeding(f.id).length > 0).length} of ${fixes.length} needed` : `${fixes.length} fixes · check the fonts to see which ones they need`}
+            widthKey="fontthings.fix.panel"
+            groups={fixGroups(fixes, (f) => fontsNeeding(f.id).length)}
+            words={(f) => f.name}
+            status={(f) => ({ checked: Boolean(state.results), needed: fontsNeeding(f.id).length > 0 })}
+            badge={(f) => {
+              if (!state.results) return null
+              const count = fontsNeeding(f.id).length
+              const checked = Object.keys(state.results).length
+              const errors = Object.values(state.results).filter((r) => r[f.id]?.status === "error").length
+              return (
+                <>
+                  {errors > 0 && <Badge variant="danger">{plural(errors, "error")}</Badge>}
+                  {count > 0 ? (
+                    <Badge variant="attention">
+                      {count} of {checked}
+                      {checked < folder.fonts.length ? " checked" : ""}
+                    </Badge>
+                  ) : (
+                    errors === 0 && <CheckCircleIcon className="text-success" aria-label="Nothing to fix" />
+                  )}
+                </>
+              )
+            }}
+            nothing="nothing to fix"
+            closeIdle
             chosen={chosen}
             onChosen={setChosen}
-            focus={fixFocused}
+            focusId={fixFocused?.id ?? null}
             onFocus={setFocusFix}
             running={running}
+            params={state.params}
             onParam={(fix, name, value) => call(() => api.fixSetParam(fix, name, value))}
+            scope={(s) => `${s} only`}
+            command={(f) => {
+              const params = f.params.filter((p) => state.params[f.id]?.[p.name] !== p.default)
+              return ["ftcli fix", f.name, ...params.map((p) => (p.type === "bool" ? p.flag : `${p.flag} ${state.params[f.id]?.[p.name]}`)), "FOLDER"].join(" ")
+            }}
+            details={(f) => fontsNeeding(f.id).length > 0 && <p className="text-xs text-muted-foreground">The table shows what it changes in each font.</p>}
             onClose={() => showPanel(false)}
           />
         )}
@@ -391,203 +415,20 @@ function FixEffect({ result }: { result: FixResult | undefined }) {
   )
 }
 
-/**
- * The fixes, in groups of one level: a title and the count of the fixes needed, closed when none
- * is needed. The fixes needed come first. A click on a fix opens it: its options, what it does,
- * and in the table what it changes in each font.
- */
-function FixesPanel(props: {
-  state: FixState
-  fixes: Fix[]
-  fontCount: number
-  /** The fonts of the folder: more than fontCount when some are not checked. */
-  total: number
-  fontsNeeding: (fixId: string) => number[]
-  chosen: Set<string>
-  onChosen: (s: Set<string>) => void
-  focus: Fix | null
-  onFocus: (id: string | null) => void
-  running: boolean
-  onParam: (fix: string, name: string, value: unknown) => void
-  onClose: () => void
-}) {
-  const { state, fixes, chosen } = props
-  const [width, setWidth] = usePanelWidth("fontthings.fix.panel")
-  const [query, setQuery] = useState("")
-  const [open, setOpen] = useState<Record<string, boolean>>({})
-  const checked = Boolean(state.results)
-  const count = (fix: Fix) => props.fontsNeeding(fix.id).length
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const matches = (fix: Fix) => words.every((w) => `${fix.title} ${fix.name} ${fix.summary}`.toLowerCase().includes(w))
-  const needed = fixes.filter((f) => count(f) > 0).length
+/** The fixes by group, in the order of GROUPS, the ones some font needs first; a fix of no group goes in "Other fixes". */
+function fixGroups(fixes: Fix[], count: (fix: Fix) => number) {
   const groups = GROUPS.map((g) => ({
     title: g.title,
-    fixes: g.names
+    operations: g.names
       .map((n) => fixes.find((f) => f.name === n))
       .filter((f): f is Fix => Boolean(f))
-      .filter(matches)
       .sort((a, b) => Number(count(b) > 0) - Number(count(a) > 0)),
   }))
   const known = new Set(GROUPS.flatMap((g) => g.names))
-  const others = fixes.filter((f) => !known.has(f.name)).filter(matches)
-  if (others.length) groups.push({ title: "Other fixes", fixes: others })
-  const toggle = (id: string, on: boolean) => {
-    const next = new Set(chosen)
-    if (on) next.add(id)
-    else next.delete(id)
-    props.onChosen(next)
-  }
-  return (
-    // No more than half of the window, whatever the width asked for.
-    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Fixes">
-      <PanelResizer width={width} onResize={setWidth} />
-      <div className="flex shrink-0 items-start gap-2 border-b px-4 pt-3 pb-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">Fixes</h2>
-          <p className="text-xs text-muted-foreground">
-            {checked ? `${needed} of ${fixes.length} needed · ${chosen.size} chosen` : `${fixes.length} fixes · check the fonts to see which ones they need`}
-          </p>
-        </div>
-        <Button variant="invisible" size="sm" className="px-1.5 text-muted-foreground" aria-label="Close" title="Close the panel" onClick={props.onClose}>
-          <XIcon />
-        </Button>
-      </div>
-      <div className="shrink-0 border-b px-4 py-3">
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Find a fix" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Find a fix" />
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {groups.map((g) => {
-          if (!g.fixes.length) return null
-          const inNeed = g.fixes.filter((f) => count(f) > 0).length
-          const isOpen = open[g.title] ?? (words.length > 0 || !checked || inNeed > 0)
-          const Chevron = isOpen ? ChevronDownIcon : ChevronRightIcon
-          return (
-            <section key={g.title}>
-              <button
-                className="sticky top-0 z-10 flex h-8 w-full items-center gap-1.5 border-b bg-muted px-3 text-left text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                aria-expanded={isOpen}
-                onClick={() => setOpen({ ...open, [g.title]: !isOpen })}
-              >
-                <Chevron className="size-4 shrink-0" />
-                <span className="flex-1">{g.title}</span>
-                {checked && (inNeed ? <Counter>{inNeed} needed</Counter> : <span className="font-normal">nothing to fix</span>)}
-              </button>
-              {isOpen &&
-                g.fixes.map((fix) => (
-                  <FixItem
-                    key={fix.id}
-                    fix={fix}
-                    state={state}
-                    count={checked ? count(fix) : null}
-                    fontCount={props.fontCount}
-                    total={props.total}
-                    chosen={chosen.has(fix.id)}
-                    open={props.focus?.id === fix.id}
-                    running={props.running}
-                    onChoose={(on) => toggle(fix.id, on)}
-                    onOpen={() => props.onFocus(props.focus?.id === fix.id ? null : fix.id)}
-                    onParam={(name, value) => props.onParam(fix.id, name, value)}
-                  />
-                ))}
-            </section>
-          )
-        })}
-        {groups.every((g) => !g.fixes.length) && <p className="px-4 py-3 text-muted-foreground">No fix has these words.</p>}
-      </div>
-    </aside>
-  )
+  const others = fixes.filter((f) => !known.has(f.name))
+  if (others.length) groups.push({ title: "Other fixes", operations: others })
+  return groups
 }
-
-/** A fix of the panel: its box, its name, how many fonts need it; opened, its options and what it does. */
-function FixItem(props: {
-  fix: Fix
-  state: FixState
-  count: number | null
-  fontCount: number
-  /** The fonts of the folder: more than fontCount when some are not checked. */
-  total: number
-  chosen: boolean
-  open: boolean
-  running: boolean
-  onChoose: (on: boolean) => void
-  onOpen: () => void
-  onParam: (name: string, value: unknown) => void
-}) {
-  const { fix, state, count } = props
-  const params = fix.params.filter((p) => state.params[fix.id]?.[p.name] !== p.default)
-  const command = ["ftcli fix", fix.name, ...params.map((p) => (p.type === "bool" ? p.flag : `${p.flag} ${state.params[fix.id]?.[p.name]}`)), "FOLDER"].join(" ")
-  const errors = Object.values(state.results ?? {}).filter((r) => r[fix.id]?.status === "error").length
-  return (
-    <div className={cn("border-b", props.open && "bg-selection")}>
-      <div className="flex cursor-default items-start gap-2.5 px-4 py-2 hover:bg-accent" onClick={props.onOpen}>
-        <Checkbox
-          className="mt-0.5"
-          checked={props.chosen}
-          disabled={props.running}
-          aria-label={`Apply ${fix.title}`}
-          onClick={(e) => e.stopPropagation()}
-          onCheckedChange={(v) => props.onChoose(v === true)}
-        />
-        <div className="min-w-0 flex-1">
-          <div className={cn("truncate", props.open && "font-semibold")} title={`ftcli fix ${fix.name}`}>
-            {fix.title}
-          </div>
-          {props.open && <div className="text-xs text-muted-foreground">{fix.summary}</div>}
-        </div>
-        <span className="flex shrink-0 items-center gap-1">
-          {errors > 0 && <Badge variant="danger">{plural(errors, "error")}</Badge>}
-          {count === null ? null : count > 0 ? (
-            <Badge variant="attention">
-              {count} of {props.fontCount}{props.fontCount < props.total ? " checked" : ""}
-            </Badge>
-          ) : (
-            errors === 0 && <CheckCircleIcon className="text-success" aria-label="Nothing to fix" />
-          )}
-        </span>
-      </div>
-      {props.open && (
-        <div className="grid gap-3 px-4 pb-3 pl-10">
-          {fix.scope.length > 0 && (
-            <div className="flex gap-1">
-              {fix.scope.map((s) => (
-                <Badge key={s} variant="secondary">
-                  {s} only
-                </Badge>
-              ))}
-            </div>
-          )}
-          {fix.params.map((p) => (
-            <ParamInput key={p.name} param={p} value={state.params[fix.id]?.[p.name]} disabled={props.running} onChange={(v) => props.onParam(p.name, v)} />
-          ))}
-          <details className="text-xs text-muted-foreground">
-            <summary className="cursor-default text-foreground hover:underline">What it does</summary>
-            <div className="mt-1 grid gap-1 select-text">
-              {fix.description.map((d, i) =>
-                d.startsWith("• ") ? (
-                  <p key={i} className="flex gap-1.5 pl-1">
-                    <span>•</span>
-                    <span>{d.slice(2)}</span>
-                  </p>
-                ) : (
-                  <p key={i} className={cn(/:$/.test(d) && "mt-1 font-semibold text-foreground")}>
-                    {d}
-                  </p>
-                ),
-              )}
-              <p className="mt-1 font-semibold text-foreground">Same as</p>
-              <code className="font-mono break-words">{command}</code>
-            </div>
-          </details>
-          {count !== null && count > 0 && <p className="text-xs text-muted-foreground">The table shows what it changes in each font.</p>}
-        </div>
-      )}
-    </div>
-  )
-}
-
 
 function ReportBar({ report }: { report: FixReport }) {
   const parts = [`${report.saved} saved`, `${report.unchanged} unchanged`, report.failed ? `${report.failed} failed` : "", report.cancelled ? "stopped" : ""].filter(Boolean)
