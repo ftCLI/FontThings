@@ -407,8 +407,8 @@ export function NamingTool(props: {
     const right = list.current.getBoundingClientRect().left + list.current.clientWidth
     if (last.getBoundingClientRect().right > right - 8) setFit((f) => Math.min(f, bar.childElementCount) - 1)
   })
-  /** The font shown in Details: the one clicked, or the first one selected. */
-  const shownId = focusId !== null && visible.some((r) => r.id === focusId) ? focusId : (selectedIds[0] ?? null)
+  /** The font shown in Details: the one clicked, or the first one selected, or the first of the list (as Fonts). */
+  const shownId = focusId !== null && visible.some((r) => r.id === focusId) ? focusId : (selectedIds[0] ?? visible[0]?.id ?? null)
   const move = (step: number, extend: boolean) => {
     if (!visible.length) return
     const at = visible.findIndex((r) => r.id === shownId)
@@ -528,7 +528,8 @@ export function NamingTool(props: {
         <div
           key={`g-${family}`}
           role="row"
-          className={cn(grid, "group/family h-11 items-end border-b border-b-foreground/25 pb-1.5", body.length > 0 && "mt-3")}
+          // As the row of a group in the other tables (GitHub Projects): grey, the name in semibold.
+          className={cn(grid, "group/family h-9 border-b bg-muted")}
           style={template}
         >
           <div role="gridcell" className="grid place-items-center">
@@ -543,15 +544,15 @@ export function NamingTool(props: {
               aria-label={`Write the fonts of ${family}`}
             />
           </div>
-          <div role="rowheader" aria-colspan={columnIds.length + 1} className="col-span-full col-start-2 flex items-baseline gap-2.5">
-            <span className={cn("text-base font-semibold", !family && "font-normal text-muted-foreground italic")}>
+          <div role="rowheader" aria-colspan={columnIds.length + 1} className="col-span-full col-start-2 flex min-w-0 items-center gap-2 pr-3">
+            <span className={cn("truncate font-semibold", !family && "font-normal text-muted-foreground italic")}>
               {family || "No family"}
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {group.length} font{group.length === 1 ? "" : "s"}
             </span>
             <button
-              className="text-xs text-accent-text opacity-0 outline-none group-hover/family:opacity-100 hover:underline focus-visible:opacity-100"
+              className="shrink-0 text-xs text-accent-text opacity-0 outline-none group-hover/family:opacity-100 hover:underline focus-visible:underline focus-visible:opacity-100"
               onClick={() => setFamilyIds(group.map((x) => x.id))}
             >
               Rename…

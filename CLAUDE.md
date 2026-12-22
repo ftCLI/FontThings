@@ -354,6 +354,9 @@ languages, Typst for the PDF), which FontThings depends on.
   theme of the panel change it through its address (`?fonts=&sample=
   &sections=&theme=`), without building it again.
 - It shows the font files: edits waiting in Fonts are not in it.
+- The panel of the options closes with its X and with Options in the
+  toolbar, as the panel of the commands of Fix (`panel-open`, remembered);
+  under 1440 px the buttons of the toolbar keep only their icon.
 - Export is at the right of the footer, as the commands of the other
   tools. It saves the web page, the PDF or both in
   `<folder>/<family>/` (by default `specimen` in the open folder, as the
@@ -422,6 +425,10 @@ all of these, Fix the ones that apply to it (the ✕, the resizable panel),
 and a new tool follows them too. Naming is also Font Naming Assistant,
 whose CLAUDE.md has the same list.
 
+- A panel that shows a font shows the first of the list until one is
+  clicked: it never opens empty.
+- The row of a group (a family, a folder) is grey, 36 px high, with the
+  name in semibold and its count in 12 px muted, in every table.
 - A click on a row shows its font in the panel; it doesn't select it. The check box,
   Ctrl+click and Shift+click (a range) select; in the table the arrows,
   Home and End move the font shown (with Shift they select), Space
