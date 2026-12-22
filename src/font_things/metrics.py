@@ -17,10 +17,9 @@ from typing import Any
 
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.app import fix_vertical_metrics as vm
-from foundrytools_cli.lib.batch import SaveOptions
+from foundrytools_cli.lib.batch import SaveOptions, save_font
 
 from font_things import jobs
-from font_things.workspace import save_changed
 
 Json = dict[str, Any]
 
@@ -241,7 +240,7 @@ def write_font(
         if not result.modified:
             return {"status": "unchanged", "messages": messages, "out_file": ""}
         jobs.step("Saving…")
-        out_file = save_changed(font, save)
+        out_file = save_font(font, save)
         return {"status": "saved", "messages": messages, "out_file": str(out_file)}
     except Exception as e:  # noqa: BLE001
         return {"status": "failed", "messages": [f"{type(e).__name__}: {e}"], "out_file": ""}

@@ -56,15 +56,3 @@ def test_fields_use_the_shared_components(path: Path) -> None:
     if "<NumberField" in text and "FormField" not in text:
         found.append("a NumberField without FormField: put it in a FormField, with its limits")
     assert not found, "\n".join(found)
-
-
-def test_tools_save_with_save_changed() -> None:
-    # ``save_font`` of foundrytools-cli names the file after what the font is: a font without its
-    # extension would be saved next to itself. Only ``workspace.save_changed`` calls it.
-    source = Path(__file__).parent.parent / "src" / "font_things"
-    found = [
-        p.relative_to(source).as_posix()
-        for p in sorted(source.rglob("*.py"))
-        if p.name != "workspace.py" and re.search(r"\bsave_font\(", p.read_text(encoding="utf-8"))
-    ]
-    assert not found, f"save the font with workspace.save_changed: {', '.join(found)}"

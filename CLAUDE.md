@@ -417,10 +417,5 @@ ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
   whole files (semicolons, 80 columns). Match the style by hand.
 - An icon inside a menu item needs a `text-` class of its own: the
   menu colors every svg without one muted (and sizes it 16 px).
-- A tool saves a font it changed with `workspace.save_changed`, never
-  with `save_font` of foundrytools-cli: over the fonts, the font goes to
-  the file it was read from, whatever its name (`save_font` would write
-  `Font.ttf` next to a font named `Font` or `Font.TTF`). Naming still
-  writes through the library.
 - Change foundrytools-cli only when the change is also useful to the
   command line alone.

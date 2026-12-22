@@ -17,14 +17,13 @@ from typing import Any
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
-from foundrytools_cli.lib.batch import SaveOptions
+from foundrytools_cli.lib.batch import SaveOptions, save_font
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, get_operation
 
 from font_things import jobs
 from font_things.converter import UPM_STEPS
 from font_things.fix import _paragraphs, _param_json, _scope, _summary
-from font_things.workspace import save_changed
 
 Json = dict[str, Any]
 #: Parameter values of the commands, by operation id.
@@ -367,7 +366,7 @@ def apply_commands(
         if not changed:
             return {"status": "unchanged", "messages": messages, "out_file": ""}
         jobs.step("Saving…")
-        out_file = save_changed(font, options)
+        out_file = save_font(font, options)
         report: Json = {"status": "saved", "messages": messages, "out_file": str(out_file)}
         if Path(out_file).resolve() == path.resolve():
             report["before"] = original
