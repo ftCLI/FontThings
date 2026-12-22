@@ -100,14 +100,18 @@ hand. Each proposal lists the components it reuses.
   selected the same way: the filter field and the Format menu
   (`FontFilters`, `matches`), "Group by" (Family, Folder, No groups:
   `useFontGroups`), the fonts selected and the one shown. A tool never
-  keeps a filter or a selection of fonts of its own (Naming and Specimen
-  still do). A tool that can't
+  keeps a filter or a selection of fonts of its own (Specimen still
+  does). Naming numbers the rows of its project, not the fonts: the file
+  tells which font a row is (`fontOf`, `rowOf`), and its filter field
+  also finds a font by the names it has and will get (`finds`). A tool
+  that can't
   select some fonts (the Converter: the ones it can't convert) counts
   and acts on the others ("2 selected of 3") and leaves them all
   selected for the other tools. When the folder is read again the
   selection follows the files, not their numbers. Vertical metrics
-  always groups by family (its values are the family's); Fonts shares
-  the filter and the selection and keeps its own "Group by family".
+  always groups by family (its values are the family's); Fonts and
+  Naming share the filter and the selection and keep their own "Group
+  by family".
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
   to its `FontTable` (Fix, Outlines and glyphs): groups of one level (closed
   when nothing is needed), "Find a ...", the box of each command, the
