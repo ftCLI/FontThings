@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useId, useRef } from "react"
 import { XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -34,6 +34,14 @@ export type FontGroup<F> = {
 }
 
 export type FontSort = { id: string; desc: boolean }
+
+/**
+ * A cell of a row of the table: `cells` gives one per column, each a FontCell, so that a screen
+ * reader finds the value of a column in a row (the table is a grid: its rows have cells).
+ */
+export function FontCell({ header, ...props }: React.ComponentProps<"span"> & { /** The cell that names the font (its file): read with the others of its row. */ header?: boolean }) {
+  return <span role={header ? "rowheader" : "gridcell"} {...props} />
+}
 
 /**
  * The selection and the font shown of a table of fonts, with the rules every tool follows: a
@@ -111,7 +119,7 @@ export function FontTable<F extends { id: number }>(props: {
   commands?: React.ReactNode
   /** The rows by group; without it the fonts of the table, one after the other. */
   groups?: FontGroup<F>[]
-  /** The cells of a font, one per column. */
+  /** The cells of a font: a FontCell per column. */
   cells: (font: F) => React.ReactNode
   /** Why the check box of a font that can't be selected is off. */
   whyNot?: (font: F) => string | undefined
@@ -127,6 +135,9 @@ export function FontTable<F extends { id: number }>(props: {
   const t = props.table
   const { rows, selectedIds, focused } = t
   const columns = props.columns
+  // The rows have an id: the table says which one the keys are on (aria-activedescendant).
+  const uid = useId()
+  const rowId = (id: number) => `${uid}font${id}`
   const widths = useColumnWidths(props.widthsKey, Object.fromEntries(columns.map((c) => [c.id, c.width])))
   const template = { gridTemplateColumns: gridColumns([40, ...columns.map((c) => (c.fill ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
 
@@ -176,6 +187,10 @@ export function FontTable<F extends { id: number }>(props: {
     return (
       <div
         key={f.id}
+        id={rowId(f.id)}
+        role="row"
+        // A font that can't be selected has no state to tell.
+        aria-selected={can ? on : undefined}
         data-font={f.id}
         onMouseDown={(e) => e.shiftKey && e.preventDefault()}
         onClick={(e) => {
@@ -197,6 +212,7 @@ export function FontTable<F extends { id: number }>(props: {
         style={template}
       >
         <div
+          role="gridcell"
           className="grid h-full place-items-center"
           onClickCapture={(e) => {
             t.ranged.current = e.shiftKey
@@ -221,10 +237,19 @@ export function FontTable<F extends { id: number }>(props: {
   }
 
   return (
-    <div ref={t.list} tabIndex={0} onKeyDown={onKey} className="group/list min-w-0 flex-1 overflow-auto outline-none" role="grid" aria-label="Fonts">
-      <div className="sticky top-0 z-10 grid" style={template}>
-        <div className={cn(headerRowClass, "col-span-full grid")} style={template}>
-          <div className="grid place-items-center">
+    <div
+      ref={t.list}
+      tabIndex={0}
+      onKeyDown={onKey}
+      className="group/list min-w-0 flex-1 overflow-auto outline-none"
+      role="grid"
+      aria-label="Fonts"
+      aria-multiselectable="true"
+      aria-activedescendant={focused ? rowId(focused.id) : undefined}
+    >
+      <div role="rowgroup" className="sticky top-0 z-10 grid" style={template}>
+        <div role="row" className={cn(headerRowClass, "col-span-full grid")} style={template}>
+          <div role="columnheader" className="grid place-items-center">
             <Checkbox
               checked={allShown ? true : someShown ? "indeterminate" : false}
               disabled={!selectable.length}
@@ -234,7 +259,7 @@ export function FontTable<F extends { id: number }>(props: {
           </div>
           {selectedIds.length ? (
             // The commands of the selection take the place of the column titles.
-            <div className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
+            <div role="gridcell" aria-colspan={columns.length} className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
               <span className="font-semibold whitespace-nowrap">{selectedIds.length} selected</span>
               {others > 0 && (
                 <span className="whitespace-nowrap text-muted-foreground" title={props.whyOthers?.(others) ?? `${others} more selected: not for this tool`}>
@@ -266,18 +291,24 @@ export function FontTable<F extends { id: number }>(props: {
           )}
         </div>
       </div>
-      {rows.length === 0 && <div className="px-4 py-6 text-muted-foreground">{props.empty}</div>}
+      {rows.length === 0 && (
+        <div role="row">
+          <div role="gridcell" aria-colspan={columns.length + 1} className="px-4 py-6 text-muted-foreground">
+            {props.empty}
+          </div>
+        </div>
+      )}
       {props.groups
         ? props.groups.map((g) => {
             const ids = g.fonts.map((f) => f.id).filter(t.can)
             const on = ids.filter(t.isSelected).length
             return (
-              <div key={g.key}>
-                <div className="grid h-9 items-center border-b bg-muted" style={template}>
-                  <div className="grid h-full place-items-center">
+              <div key={g.key} role="rowgroup">
+                <div role="row" className="grid h-9 items-center border-b bg-muted" style={template}>
+                  <div role="gridcell" className="grid h-full place-items-center">
                     <Checkbox checked={ids.length > 0 && on === ids.length ? true : on ? "indeterminate" : false} disabled={!ids.length} onCheckedChange={(v) => t.select(ids, v === true)} aria-label={g.label} />
                   </div>
-                  <div className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
+                  <div role="rowheader" aria-colspan={columns.length} className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
                     {g.title}
                     {g.note && <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{g.note}</span>}
                   </div>

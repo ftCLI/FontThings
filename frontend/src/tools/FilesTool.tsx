@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { FontTable, nextSort, useFontTable } from "@/components/font-table"
+import { FontCell, FontTable, nextSort, useFontTable } from "@/components/font-table"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
@@ -269,12 +269,12 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
             const grey = !on && "text-muted-foreground"
             return (
               <>
-                <span className={cn("truncate px-3", grey)} title={f.file}>
+                <FontCell header className={cn("truncate px-3", grey)} title={f.file}>
                   {fileOf(f)}
-                </span>
+                </FontCell>
                 {mode === "names" ? (
                   <>
-                    <span className="flex min-w-0 items-center gap-1.5 px-3">
+                    <FontCell className="flex min-w-0 items-center gap-1.5 px-3">
                       {!p || p.status === "same" || nothingOn ? (
                         <span className="truncate text-muted-foreground">No change</span>
                       ) : (
@@ -289,18 +289,18 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
                           )}
                         </>
                       )}
-                    </span>
-                    <span className={cn("truncate px-3", grey)}>{f.format}</span>
-                    <span className={cn("truncate px-3", grey)}>{f.family}</span>
-                    <span className={cn("truncate px-3", grey)}>{f.style}</span>
-                    <span className={cn("truncate px-3 tabular-nums", grey)}>{f.version}</span>
+                    </FontCell>
+                    <FontCell className={cn("truncate px-3", grey)}>{f.format}</FontCell>
+                    <FontCell className={cn("truncate px-3", grey)}>{f.family}</FontCell>
+                    <FontCell className={cn("truncate px-3", grey)}>{f.style}</FontCell>
+                    <FontCell className={cn("truncate px-3 tabular-nums", grey)}>{f.version}</FontCell>
                   </>
                 ) : (
                   <>
-                    <span className={cn("truncate px-3 tabular-nums", grey)}>{d?.modified_now}</span>
-                    <span className={cn("truncate px-3 tabular-nums", grey)}>{on ? d?.modified : "No change"}</span>
-                    <span className="truncate px-3 text-muted-foreground tabular-nums">{d?.created}</span>
-                    <span className="truncate px-3 text-muted-foreground">{f.format}</span>
+                    <FontCell className={cn("truncate px-3 tabular-nums", grey)}>{d?.modified_now}</FontCell>
+                    <FontCell className={cn("truncate px-3 tabular-nums", grey)}>{on ? d?.modified : "No change"}</FontCell>
+                    <FontCell className="truncate px-3 text-muted-foreground tabular-nums">{d?.created}</FontCell>
+                    <FontCell className="truncate px-3 text-muted-foreground">{f.format}</FontCell>
                   </>
                 )}
               </>

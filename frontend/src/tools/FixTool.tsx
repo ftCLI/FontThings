@@ -13,7 +13,7 @@ import {
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
-import { FontTable, useFontTable } from "@/components/font-table"
+import { FontCell, FontTable, useFontTable } from "@/components/font-table"
 import { JobBar } from "@/components/job-bar"
 import { OperationsPanel } from "@/components/operations-panel"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
@@ -361,7 +361,7 @@ function FontCells(props: {
   const untouched = props.checked && (props.focusFix ? result?.status !== "needed" && result?.status !== "error" : props.needed.length === 0)
   return (
     <>
-      <span className="flex min-w-0 items-center gap-1.5 px-3">
+      <FontCell header className="flex min-w-0 items-center gap-1.5 px-3">
         <span className={cn("truncate", untouched && "text-muted-foreground")} title={f.file}>
           {props.name}
         </span>
@@ -370,8 +370,8 @@ function FontCells(props: {
             <XCircleIcon />
           </span>
         )}
-      </span>
-      <span className="flex min-w-0 items-center gap-1 overflow-hidden px-3">
+      </FontCell>
+      <FontCell className="flex min-w-0 items-center gap-1 overflow-hidden px-3">
         {!props.checked ? (
           <span className="text-muted-foreground">Not checked</span>
         ) : props.focusFix ? (
@@ -395,7 +395,7 @@ function FontCells(props: {
             </button>
           ))
         )}
-      </span>
+      </FontCell>
     </>
   )
 }
