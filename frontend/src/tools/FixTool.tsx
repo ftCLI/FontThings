@@ -18,8 +18,7 @@ import { JobBar } from "@/components/job-bar"
 import { OperationsPanel } from "@/components/operations-panel"
 import { UndoRedo } from "@/components/undo-redo"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
-import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
-import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { api, type Fix, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -56,6 +55,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     localStorage.setItem("fontthings.fix.panel-open", open ? "1" : "0")
   }
   const [applyOpen, setApplyOpen] = useState(false)
+  const [noFonts, setNoFonts] = useState(false)
   const running = Boolean(state?.job?.running)
   const lastResults = useRef<FixState["results"]>(null)
 
@@ -123,10 +123,41 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the fixes…</div>
   const unchecked = state.results && !state.stale ? state.unchecked.length : 0
-  const applyLabel = `Apply ${plural(chosen.size, "fix", "fixes")} to ${plural(target.length, "font")}`
+  const where = selectedIds.length ? "selected" : "shown"
+  // The button never says "0 fixes to 0 fonts": without something to apply it is only "Apply fixes…".
+  const applyLabel = chosen.size && target.length ? `Apply ${plural(chosen.size, "fix", "fixes")} to ${plural(target.length, "font")}` : "Apply fixes"
+  const neededFixes = fixes.filter((f) => fontsNeeding(f.id).length > 0).map((f) => f.id)
+  /** Every font of the folder again: no filter, and not only the ones that change. */
+  const showAll = () => {
+    view.clearFilters()
+    setOnlyToFix(false)
+    localStorage.setItem("fontthings.fix.only", "0")
+  }
+  /** Why Apply has nothing to do: its dialog says it, with the way there. */
+  const missing = ((): Missing | null => {
+    if (!folder.fonts.length) return { title: "No fonts to fix", text: "The folder has no fonts." }
+    if (!state.results)
+      return {
+        title: "The fonts are not checked yet",
+        text: "Check runs every fix on copies of the fonts in memory and shows which ones each font needs. Nothing is written until you apply.",
+        action: { label: `Check ${plural(folder.fonts.length, "font")}`, run: () => call(() => api.fixCheck()) },
+      }
+    if (!chosen.size) {
+      const choose = () => {
+        setChosen(new Set(neededFixes))
+        showPanel(true)
+      }
+      return neededFixes.length
+        ? { title: "No fix is chosen", text: "Check the box of the fixes to apply, in the list of the fixes.", action: { label: `Choose the ${plural(neededFixes.length, "fix", "fixes")} needed`, run: choose } }
+        : { title: "No fix is chosen", text: "The check found nothing to fix in these fonts." }
+    }
+    if (!selectedIds.length && !rows.length) return noFontShown(showAll)
+    if (!target.length) return { title: "Nothing to fix", text: `None of the ${plural(selectedIds.length || rows.length, "font")} ${where} needs the ${chosen.size === 1 ? "fix" : "fixes"} chosen.` }
+    return null
+  })()
   const checkButton = running ? null : !state.results ? (
-    <Button variant="primary" disabled={!folder.fonts.length} onClick={() => call(() => api.fixCheck())}>
-      <ChecklistIcon /> Check {plural(folder.fonts.length, "font")}
+    <Button variant="primary" onClick={() => (folder.fonts.length ? call(() => api.fixCheck()) : setNoFonts(true))}>
+      <ChecklistIcon /> Check {folder.fonts.length ? plural(folder.fonts.length, "font") : "the fonts"}
     </Button>
   ) : unchecked ? (
     <Button variant="primary" onClick={() => call(() => api.fixCheck())}>
@@ -223,7 +254,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
               <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => call(() => api.fixCheck(selectedIds))} title="Run every fix on copies of the selected fonts in memory">
                 <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
               </Button>
-              <Button variant="invisible" className="shrink-0" disabled={running || !state.results || !chosen.size || !target.length} onClick={() => setApplyOpen(true)}>
+              <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => setApplyOpen(true)}>
                 <ToolsIcon /> {applyLabel}…
               </Button>
             </>
@@ -264,11 +295,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
               {folder.fonts.length > 0 && (
                 <button
                   className="text-primary hover:underline"
-                  onClick={() => {
-                    view.clearFilters()
-                    setOnlyToFix(false)
-                    localStorage.setItem("fontthings.fix.only", "0")
-                  }}
+                  onClick={showAll}
                 >
                   Show every font
                 </button>
@@ -328,27 +355,36 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         <span className="min-w-0 truncate text-muted-foreground">
           {!state.results
             ? `${plural(folder.fonts.length, "font")} · not checked`
-            : `${plural(target.length, "font")} ${selectedIds.length ? "selected" : "shown"} to fix · ${plural(chosen.size, "fix", "fixes")} chosen`}
+            : `${plural(target.length, "font")} ${where} to fix · ${plural(chosen.size, "fix", "fixes")} chosen`}
         </span>
         <div className="flex-1" />
-        <Button variant="primary" disabled={running || !state.results || !chosen.size || !target.length} onClick={() => setApplyOpen(true)}>
+        <Button variant="primary" disabled={running} onClick={() => setApplyOpen(true)}>
           <ToolsIcon /> {applyLabel}…
         </Button>
       </footer>
 
-      <ApplyDialog
+      <WriteDialog
         open={applyOpen}
         onOpenChange={setApplyOpen}
-        folder={folder}
-        fixes={fixes.filter((f) => chosen.has(f.id))}
-        fontCount={target.length}
-        onApply={(outputDir, save) => {
+        missing={missing}
+        title={`Apply ${plural(chosen.size, "fix", "fixes")} to ${plural(target.length, "font")}`}
+        description={
+          <>
+            {fixes.filter((f) => chosen.has(f.id)).map((f) => f.title).join(", ")}. Each font is fixed in the order of the list and saved once; a font that no
+            fix changes is left as it is.
+          </>
+        }
+        folder={folder.path}
+        copiesName="fixed"
+        action="Apply"
+        onWrite={(outputDir, save) => {
           setApplyOpen(false)
           // Fixes in the order of the list.
           call(() => api.fixApply(fixes.filter((f) => chosen.has(f.id)).map((f) => f.id), target, outputDir, save.reorderTables, save.stamp))
         }}
         onError={onError}
       />
+      <MissingDialog missing={noFonts ? { title: "No fonts to check", text: "The folder has no fonts." } : null} onClose={() => setNoFonts(false)} />
     </div>
   )
 }
@@ -480,49 +516,3 @@ function ReportBar({ report, onUndo }: { report: FixReport; /** Take the write b
   )
 }
 
-const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
-
-/** Where the fixed fonts go: over the originals or as copies in a folder. */
-function ApplyDialog(props: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  folder: Folder
-  fixes: Fix[]
-  fontCount: number
-  onApply: (outputDir: string | null, save: SaveChoices) => void
-  onError: (message: string) => void
-}) {
-  const [copies, setCopies] = useState(false)
-  const [outputDir, setOutputDir] = useState("")
-  const [save, setSave] = useSaveChoices()
-  useEffect(() => {
-    if (props.open) setOutputDir((d) => d || joinPath(props.folder.path, "fixed"))
-  }, [props.open, props.folder.path])
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            Apply {plural(props.fixes.length, "fix", "fixes")} to {plural(props.fontCount, "font")}
-          </DialogTitle>
-          <DialogDescription>
-            {props.fixes.map((f) => f.title).join(", ")}. Each font is fixed in the order of the list and saved once; a font that no fix changes is left
-            as it is.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid gap-3">
-          <OutputTarget copies={copies} onCopies={setCopies} folder={outputDir} onFolder={setOutputDir} onError={props.onError} copiesNote="the subfolders are kept" />
-          <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
-        </DialogBody>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button>Cancel</Button>
-          </DialogClose>
-          <Button variant="primary" disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, save)}>
-            Apply
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}

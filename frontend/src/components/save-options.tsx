@@ -75,9 +75,13 @@ export function OutputTarget(props: {
   onError: (message: string) => void
   /** What the copies keep, after "Save copies in a folder". */
   copiesNote?: string
+  /** Why the write can't start with this folder (none typed): said under the field, in red. */
+  problem?: string | null
   disabled?: boolean
 }) {
   const name = useId()
+  const note = useId()
+  const wrong = props.copies && props.problem ? props.problem : null
   const browse = async () => {
     try {
       const picked = await api.pickOutputFolder()
@@ -95,13 +99,26 @@ export function OutputTarget(props: {
         disabled={props.disabled}
       />
       <div className="ml-6.5 flex gap-2">
-        <Input className="font-mono text-xs" value={props.folder} disabled={!props.copies || props.disabled} aria-label="Folder of the copies" onChange={(e) => props.onFolder(e.target.value)} />
+        <Input
+          className={cn("font-mono text-xs", wrong && "border-danger-border")}
+          value={props.folder}
+          disabled={!props.copies || props.disabled}
+          aria-label="Folder of the copies"
+          aria-invalid={wrong ? true : undefined}
+          aria-describedby={wrong ? note : undefined}
+          onChange={(e) => props.onFolder(e.target.value)}
+        />
         {!isBrowserMode() && (
           <Button disabled={!props.copies || props.disabled} onClick={() => void browse()}>
             Browse…
           </Button>
         )}
       </div>
+      {wrong && (
+        <span id={note} role="alert" className="-mt-2 ml-6.5 text-xs text-destructive">
+          {wrong}
+        </span>
+      )}
     </div>
   )
 }

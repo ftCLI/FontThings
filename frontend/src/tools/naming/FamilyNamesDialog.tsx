@@ -49,6 +49,8 @@ export function FamilyNamesDialog(props: {
   const { suggestions, proposals, kept } = props.hints
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [working, setWorking] = useState(false)
+  // Apply asked with no family checked: the list says so, the button stays.
+  const [asked, setAsked] = useState(false)
   const [seen, setSeen] = useState<Set<string>>(new Set())
   const keys = suggestions.map((s) => s.key).join("\0")
   useEffect(() => {
@@ -56,6 +58,7 @@ export function FamilyNamesDialog(props: {
     // styles mapping brings new ones. The choices already made are kept.
     if (!props.open) {
       setSeen(new Set())
+      setAsked(false)
       return
     }
     const fresh = suggestions.map((s) => s.key).filter((k) => !seen.has(k))
@@ -125,6 +128,11 @@ export function FamilyNamesDialog(props: {
                   </label>
                 ))}
               </div>
+              {asked && !fonts && (
+                <span role="alert" className="text-xs text-destructive">
+                  Check the box of the families to clean.
+                </span>
+              )}
             </section>
           )}
           {proposals.length > 0 && (
@@ -179,10 +187,10 @@ export function FamilyNamesDialog(props: {
           {suggestions.length > 0 && (
             <Button
               variant="primary"
-              disabled={working || !fonts}
-              onClick={() => act(() => api.applyFamilyNames([...chosen]), `Family cleaned in ${plural(fonts, "font")}`, !proposals.length)}
+              disabled={working}
+              onClick={() => (fonts ? act(() => api.applyFamilyNames([...chosen]), `Family cleaned in ${plural(fonts, "font")}`, !proposals.length) : setAsked(true))}
             >
-              Apply to {plural(fonts, "font")}
+              {fonts ? `Apply to ${plural(fonts, "font")}` : "Apply"}
             </Button>
           )}
         </DialogFooter>

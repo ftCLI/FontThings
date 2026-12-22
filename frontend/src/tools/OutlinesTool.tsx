@@ -8,8 +8,9 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { JobBar } from "@/components/job-bar"
-import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
-import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
+import { Banner } from "@/components/ui/banner"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { api, type FontFile, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesResult, type OutlinesState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -43,6 +44,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
     localStorage.setItem("fontthings.outlines.panel-open", open ? "1" : "0")
   }
   const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
+  const [noCheck, setNoCheck] = useState(false)
   const running = Boolean(state?.job?.running)
   const lastReport = useRef<OutlinesState["report"]>(null)
 
@@ -127,13 +129,33 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   const changingFonts = new Set(chosen.flatMap(needed)).size
   const uncheckedFonts = [...new Set(chosen.flatMap(notChecked))]
   const uncheckedCommands = chosen.filter((id) => notChecked(id).length)
-  const check = (again = false) =>
-    chosen.length ? call(() => api.outlinesCheck(chosen, targetIds, again)) : setToast({ text: "Check the box of the commands to check first.", error: false, undo: false })
-  const apply = () => (chosen.length ? setApplyOpen(true) : setToast({ text: "Check the box of the commands to apply first.", error: false, undo: false }))
+  const check = (again = false) => (chosen.length ? call(() => api.outlinesCheck(chosen, targetIds, again)) : setNoCheck(true))
+  const apply = () => setApplyOpen(true)
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the commands…</div>
   const anyChecked = Object.keys(state.results).length > 0
   const where = selectedIds.length ? "selected" : "shown"
+  // Contours commands take the hinting of the glyphs they change.
+  const hinted = commands.some((c) => chosenSet.has(c.id) && c.group === "Contours") ? folder.fonts.filter((f) => fontIds.includes(f.id) && f.hinting).length : 0
+  // Never "Apply 0 commands…".
+  const applyLabel = chosen.length ? `Apply ${plural(chosen.length, "command")}` : "Apply commands"
+  const noCommand = "Check the box of the commands in the list: only those run, on the fonts selected or, with none selected, on those shown."
+  const showCommands = panelOpen ? undefined : { label: "Show the commands", run: () => showPanel(true) }
+  /** Every font of the folder again: no filter, and not only the ones that change. */
+  const showAll = () => {
+    view.clearFilters()
+    setOnlyChanging(false)
+    localStorage.setItem("fontthings.outlines.only", "0")
+  }
+  /** Why Apply has nothing to do: its dialog says it. */
+  const missing = ((): Missing | null => {
+    if (!folder.fonts.length) return { title: "No fonts to change", text: "The folder has no fonts." }
+    if (!chosen.length) return { title: "No command is chosen", text: noCommand, action: showCommands }
+    if (!selectedIds.length && !rows.length) return noFontShown(showAll)
+    if (!fontIds.length)
+      return { title: "Nothing to change", text: `The check found nothing for ${chosen.length === 1 ? "this command" : "these commands"} in the ${plural(targetIds.length, "font")} ${where}.` }
+    return null
+  })()
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
@@ -154,7 +176,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
         <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} narrow="max-[1599px]:hidden" />
         {running ? null : !chosen.length ? (
-          <Button variant="primary" disabled title="Check the box of the commands to check: only those run, on the fonts selected or shown">
+          <Button variant="primary" title="Check the box of the commands to check: only those run, on the fonts selected or shown" onClick={() => check()}>
             <ChecklistIcon /> Check
           </Button>
         ) : uncheckedFonts.length ? (
@@ -229,7 +251,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
                 <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
               </Button>
               <Button variant="invisible" className="shrink-0" disabled={running} onClick={apply}>
-                <PencilIcon /> Apply {plural(chosen.length, "command")}…
+                <PencilIcon /> {applyLabel}…
               </Button>
             </>
           }
@@ -267,11 +289,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
               {folder.fonts.length > 0 && (
                 <button
                   className="text-primary hover:underline"
-                  onClick={() => {
-                    view.clearFilters()
-                    setOnlyChanging(false)
-                    localStorage.setItem("fontthings.outlines.only", "0")
-                  }}
+                  onClick={showAll}
                 >
                   Show every font
                 </button>
@@ -352,8 +370,8 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
           )}
         </span>
         <div className="flex-1" />
-        <Button variant="primary" disabled={running} title={chosen.length ? undefined : "Check the box of the commands to apply"} onClick={apply}>
-          <PencilIcon /> Apply {plural(chosen.length, "command")}…
+        <Button variant="primary" disabled={running} onClick={apply}>
+          <PencilIcon /> {applyLabel}…
         </Button>
       </footer>
 
@@ -390,26 +408,57 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         </div>
       )}
 
-      <ApplyDialog
+      <WriteDialog
         open={applyOpen}
         onOpenChange={setApplyOpen}
-        folder={folder}
-        commands={commands.filter((c) => chosenSet.has(c.id))}
-        fontIds={fontIds}
-        unchecked={uncheckedFonts.length}
-        shown={targetIds.length}
-        where={where}
-        onCheckFirst={() => {
-          setApplyOpen(false)
-          void check()
-        }}
-        waiting={state.waiting}
-        onApply={(outputDir, save) => {
+        missing={missing}
+        title={`Apply ${plural(chosen.length, "command")} to ${plural(fontIds.length, "font")}`}
+        description={
+          <>
+            {commands.filter((c) => chosenSet.has(c.id)).map((c) => c.title).join(", ")}. In the order of the list, each font saved once; Undo puts the fonts
+            written over back as they were.
+          </>
+        }
+        folder={folder.path}
+        copiesName="outlines"
+        action={uncheckedFonts.length ? "Apply anyway" : "Apply"}
+        secondary={
+          uncheckedFonts.length > 0 && (
+            <Button
+              onClick={() => {
+                setApplyOpen(false)
+                void check()
+              }}
+            >
+              Check first
+            </Button>
+          )
+        }
+        notes={(copies) => (
+          <>
+            {hinted > 0 && (
+              <Banner variant="warning">
+                {hinted === 1 ? "1 of these fonts is hinted" : `${hinted} of these fonts are hinted`}: the changed glyphs lose their hinting. Hint the fonts again
+                afterwards.
+              </Banner>
+            )}
+            {state.waiting > 0 && !copies && <Banner variant="warning">Fonts has edits waiting for {plural(state.waiting, "font")}: its Write puts them on top of these changes.</Banner>}
+          </>
+        )}
+        onWrite={(outputDir, save) => {
           setApplyOpen(false)
           void call(() => api.outlinesApply(chosen, fontIds, outputDir, save.reorderTables, save.stamp))
         }}
         onError={(text) => setToast({ text, error: true, undo: false })}
-      />
+      >
+        {uncheckedFonts.length > 0 && (
+          <Banner variant="warning">
+            {uncheckedFonts.length === 1 ? "1 font was" : `${uncheckedFonts.length} fonts were`} not checked with these commands: they run on{" "}
+            {uncheckedFonts.length === 1 ? "it" : "them"} all the same, and only a font they change is saved. Check first to see what changes.
+          </Banner>
+        )}
+      </WriteDialog>
+      <MissingDialog missing={noCheck ? { title: "No command is chosen", text: noCommand, action: showCommands } : null} onClose={() => setNoCheck(false)} />
     </div>
   )
 }
@@ -705,95 +754,5 @@ function GlyphView(props: { title: string; d: GlyphDrawing | null; other: GlyphD
         </g>
       </svg>
     </figure>
-  )
-}
-
-const joinPath = (folder: string, name: string) => folder.replace(/[\\/]+$/, "") + (folder.includes("\\") ? "\\" : "/") + name
-
-/** Where the changed fonts go, and what to know first: hinting lost, edits waiting in Fonts. */
-function ApplyDialog(props: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  folder: Folder
-  commands: OutlinesCommand[]
-  fontIds: number[]
-  /** The fonts on which a chosen command was not checked: Apply runs it on them all the same. */
-  unchecked: number
-  /** How many fonts are selected, or shown with none selected. */
-  shown: number
-  where: "selected" | "shown"
-  onCheckFirst: () => void
-  waiting: number
-  onApply: (outputDir: string | null, save: SaveChoices) => void
-  onError: (message: string) => void
-}) {
-  const [copies, setCopies] = useState(false)
-  const [outputDir, setOutputDir] = useState("")
-  const [save, setSave] = useSaveChoices()
-  useEffect(() => {
-    if (props.open) setOutputDir((d) => d || joinPath(props.folder.path, "outlines"))
-  }, [props.open, props.folder.path])
-  const ids = new Set(props.fontIds)
-  const contours = props.commands.some((c) => c.group === "Contours")
-  const hinted = contours ? props.folder.fonts.filter((f) => ids.has(f.id) && f.hinting).length : 0
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            Apply {plural(props.commands.length, "command")} to {plural(props.fontIds.length, "font")}
-          </DialogTitle>
-          <DialogDescription>
-            {props.commands.map((c) => c.title).join(", ")}. In the order of the list, each font saved once; Undo puts the fonts written over back as they
-            were.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid gap-3">
-          {props.fontIds.length === 0 && (
-            <div className="flex items-start gap-2 rounded-md border px-3 py-2">
-              <CheckCircleIcon className="mt-0.5 size-4 shrink-0 text-success" />
-              <span>Nothing to change: the check found nothing for these commands in the {plural(props.shown, "font")} {props.where}.</span>
-            </div>
-          )}
-          {props.unchecked > 0 && (
-            <div className="flex items-start gap-2 rounded-md border border-attention-border bg-attention-muted px-3 py-2">
-              <AlertIcon className="mt-0.5 size-4 shrink-0 text-attention" />
-              <span>
-                {props.unchecked === 1 ? "1 font was" : `${props.unchecked} fonts were`} not checked with these commands: they run on{" "}
-                {props.unchecked === 1 ? "it" : "them"} all the same, and only a font they change is saved. Check first to see what changes.
-              </span>
-            </div>
-          )}
-          <OutputTarget copies={copies} onCopies={setCopies} folder={outputDir} onFolder={setOutputDir} onError={props.onError} copiesNote="the subfolders are kept" />
-          {hinted > 0 && (
-            <div className="flex items-start gap-2 rounded-md border border-attention-border bg-attention-muted px-3 py-2">
-              <AlertIcon className="mt-0.5 size-4 shrink-0 text-attention" />
-              <span>
-                {hinted === 1 ? "1 of these fonts is hinted" : `${hinted} of these fonts are hinted`}: the changed glyphs lose their hinting. Hint the fonts again
-                afterwards.
-              </span>
-            </div>
-          )}
-          {props.waiting > 0 && !copies && (
-            <div className="flex items-start gap-2 rounded-md border border-attention-border bg-attention-muted px-3 py-2">
-              <AlertIcon className="mt-0.5 size-4 shrink-0 text-attention" />
-              <span>Fonts has edits waiting for {plural(props.waiting, "font")}: its Write puts them on top of these changes.</span>
-            </div>
-          )}
-          <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} />
-        </DialogBody>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button>{props.fontIds.length ? "Cancel" : "Close"}</Button>
-          </DialogClose>
-          {props.unchecked > 0 && <Button onClick={props.onCheckFirst}>Check first</Button>}
-          {props.fontIds.length > 0 && (
-            <Button variant="primary" disabled={copies && !outputDir.trim()} onClick={() => props.onApply(copies ? outputDir.trim() : null, save)}>
-              {props.unchecked > 0 ? "Apply anyway" : "Apply"}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
