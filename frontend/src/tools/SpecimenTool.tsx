@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { AlertIcon, BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SyncIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SyncIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { Toast, type ToastMessage } from "@/components/toast"
 import { api, type Folder, type SpecimenExported, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -28,8 +29,6 @@ const fileName = (file: string) => file.split("/").pop() ?? file
 /** Where the last Export of a folder went: Update looks there for specimens older than the fonts. */
 const folderKey = (path: string) => `fontthings.specimen.folder:${path}`
 
-type Toast = { text: string; error: boolean }
-
 export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog: () => void }) {
   const [state, setState] = useState<SpecimenState | null>(null)
   const [family, setFamily] = useState(() => localStorage.getItem("fontthings.specimen.family") ?? "")
@@ -43,7 +42,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   const [buildError, setBuildError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const [noFonts, setNoFonts] = useState(false)
-  const [toast, setToast] = useState<Toast | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [exported, setExported] = useState<SpecimenExported[]>([])
   const [updating, setUpdating] = useState(false)
   const [width, setWidth] = usePanelWidth("fontthings.specimen.panel")
@@ -100,12 +99,6 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
     }
   }, [name, folder, asked])
   const buildPreview = () => setAsked(name)
-
-  useEffect(() => {
-    if (!toast || toast.error) return
-    const timer = setTimeout(() => setToast(null), 5000)
-    return () => clearTimeout(timer)
-  }, [toast])
 
   const query = new URLSearchParams({ theme, sections: sections.join(","), sample: sample.trim() || SAMPLE, fonts: shown.map((f) => fileName(f.file)).join("/") })
   const src = page && page.family === name && page.url ? `${page.url}?${query}` : null
@@ -324,31 +317,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
           if (where) readExported(where)
         }}
       />
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
-            toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
-          )}
-        >
-          <span className="select-text">{toast.text}</span>
-          <button
-            className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-            onClick={() => {
-              setToast(null)
-              onShowLog()
-            }}
-          >
-            Show log
-          </button>
-          {toast.error && (
-            <button onClick={() => setToast(null)} aria-label="Close">
-              <XIcon className="size-4" />
-            </button>
-          )}
-        </div>
-      )}
+      <Toast toast={toast} onClose={() => setToast(null)} onShowLog={onShowLog} log="always" />
     </div>
   )
 }
@@ -364,7 +333,7 @@ function ExportDialog(props: {
   base: Base
   /** Where the last Export went (the default folder the first time). */
   folder: string
-  onDone: (toast: Toast, folder?: string) => void
+  onDone: (toast: ToastMessage, folder?: string) => void
 }) {
   const { state } = props
   const [web, setWeb] = useState(true)

@@ -13,6 +13,7 @@ import { FontFilters, useFontView } from "@/components/font-view"
 import { UndoRedo } from "@/components/undo-redo"
 import type { SaveChoices } from "@/components/save-options"
 import { WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
+import { Toast, type ToastMessage } from "@/components/toast"
 import {
   api,
   type FontFile,
@@ -109,7 +110,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   }
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
   const [writeOpen, setWriteOpen] = useState(false)
-  const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const job = state?.job
   const running = Boolean(job?.running)
 
@@ -157,12 +158,6 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
     }, 250)
     return () => clearInterval(timer)
   }, [running, onChanged])
-
-  useEffect(() => {
-    if (!toast || toast.error) return
-    const timer = setTimeout(() => setToast(null), 5000)
-    return () => clearTimeout(timer)
-  }, [toast])
 
   const plan = state?.plan ?? null
   const planOf = useCallback((id: number) => plan?.fonts[String(id)], [plan])
@@ -343,38 +338,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
         </Button>
       </footer>
 
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
-            toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
-          )}
-        >
-          <span className="select-text">{toast.text}</span>
-          {toast.undo && (
-            <button className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white" onClick={() => void travel(true)}>
-              Undo
-            </button>
-          )}
-          {toast.error && (
-            <>
-              <button
-                className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-                onClick={() => {
-                  setToast(null)
-                  onShowLog()
-                }}
-              >
-                Show log
-              </button>
-              <button onClick={() => setToast(null)} aria-label="Close">
-                <XIcon className="size-4" />
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => void travel(true)} onShowLog={onShowLog} />
 
       <MetricsWrite
         open={writeOpen}

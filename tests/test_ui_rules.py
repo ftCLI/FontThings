@@ -2,10 +2,10 @@
 The rules of CLAUDE.md that a test can check in the code of the page: a tool builds its fields
 with the shared components (``components/form-field.tsx``, ``components/number-field.tsx``),
 its table of fonts with ``components/font-table.tsx``, its list of commands with
-``components/operations-panel.tsx``, its Undo and Redo with ``components/undo-redo.tsx`` and
-its write dialog with ``components/write-dialog.tsx``, never with a layout of its own that only
-looks the same. And the button of a command is never disabled for having nothing to do: the
-dialog it opens says what is missing.
+``components/operations-panel.tsx``, its Undo and Redo with ``components/undo-redo.tsx``, its
+write dialog with ``components/write-dialog.tsx`` and its message with ``components/toast.tsx``,
+never with a layout of its own that only looks the same. And the button of a command is never
+disabled for having nothing to do: the dialog it opens says what is missing.
 """
 
 import re
@@ -32,6 +32,7 @@ HAND_MADE = {
     r"<ParamInput\b": "the options of a command: use OperationsPanel (operations-panel.tsx)",
     r"<RedoIcon\b": "the Undo and Redo buttons: use UndoRedo (components/undo-redo.tsx)",
     r"<OutputTarget\b": "the dialog of a write: use WriteDialog (components/write-dialog.tsx)",
+    r"bg-bar text-white": "a message over the footer: use Toast (components/toast.tsx)",
 }
 #: The table's cells type their values in EditBox (Cell.tsx), the other way of typing a number.
 #: Fonts edits its cells in place and Naming is also Font Naming Assistant: tables of their own.

@@ -47,6 +47,9 @@ and copy its sizes, colors and states. Don't invent new styles.
     highlighted).
   - The sidebar = NavList: the current tool has the `nav-selected` fill,
     semibold text and a 4 px blue bar; section titles 12 px semibold.
+    A tool not built yet (`ready: false` in `tools/index.ts`) is grey
+    with the Label "Soon"; on the start screen it comes last, in a
+    dashed box that opens nothing.
   - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the tool tabs
     in the header: 32 px tabs, 14 px text, grey fill on hover.
   - `data-table.tsx` = DataTable's header (grey, semibold, muted
@@ -133,6 +136,12 @@ hand. Each proposal lists the components it reuses.
   hand.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog, from its json (`_param_json`): `OperationsPanel` draws them.
+- `Toast` (`toast.tsx`): the message of a command, over the footer: how
+  it went, Undo when it changed something (`onUndo`), "Show log"
+  (`onShowLog`: with an error, or always). It leaves after 5 s, but not
+  while the pointer is on it or the keyboard in it; an error stays until
+  closed. A tool keeps the message (`ToastMessage`) and never builds the
+  box nor the timer.
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
   with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
   typing in a field or under a dialog). A tool gives what each takes back
@@ -200,7 +209,11 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - The row of a family sums up each column: the value its fonts share, or
   "N values"; a value set there goes to all the fonts of the family.
 - Name the values with words (Caret slope rise), never with the field
-  alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip.
+  alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip. The
+  same in the Details of Naming (`LABELS` of `naming/details.py`, the
+  `field` of a line) and in the names of the fixes (`TITLES` of
+  `fix.py`). The footer of Naming counts the fonts a write would change
+  ("8 fonts to change"): on opening nothing was changed yet.
 - In the panel, what is edited with a click shows it (EditMark: a pencil
   under the pointer, the arrow of a menu) and what is only shown is grey.
   A changed value has its own "take back" button when the edit is its
@@ -409,9 +422,11 @@ whose CLAUDE.md has the same list.
   would not fit keep only their icon, with an `aria-label` and the
   tooltip.
 - A command on several fonts says how it went (`outcome`: "N of M fonts
-  changed", or "nothing to change"), in a message of 5 s; when it
-  changed something the message offers Undo. A value chosen in one
-  cell gives no message.
+  changed", or "nothing to change"), in a message of 5 s (`Toast`,
+  `components/toast.tsx`); when it changed something the message offers
+  Undo. The message stays while the pointer is on it or the keyboard in
+  it, and an error until it is closed. A value chosen in one cell gives
+  no message.
 - Every change is one step of Undo and Redo (buttons with a tooltip
   that says what they take back; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, not
   while typing in a field). A change that changes nothing is no step.

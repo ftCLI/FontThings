@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ChevronDownIcon, DeviceDesktopIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
-import { Counter } from "@/components/ui/badge"
+import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -312,7 +312,7 @@ function StartScreen(props: {
       )}
       {props.error && <p className="mt-3 text-destructive select-text">{props.error}</p>}
       <div className="mt-8 grid w-full grid-cols-5 gap-3 text-left">
-        {TOOLS.map((t) => (
+        {TOOLS.filter((t) => t.ready).map((t) => (
           <button
             key={t.id}
             disabled={props.busy}
@@ -326,6 +326,17 @@ function StartScreen(props: {
             </div>
             <div className="mt-1 text-xs text-muted-foreground">{t.summary}</div>
           </button>
+        ))}
+        {/* The tools not built yet come last and open nothing: what the app will do, not what it does. */}
+        {TOOLS.filter((t) => !t.ready).map((t) => (
+          <div key={t.id} className="flex flex-col justify-center rounded-md border border-dashed px-3.5 py-3 text-muted-foreground">
+            <div className="flex items-center gap-2 font-medium">
+              <t.icon className="size-4 shrink-0" />
+              <span className="flex-1 truncate">{t.title}</span>
+              <Badge variant="secondary">Soon</Badge>
+            </div>
+            <div className="mt-1 text-xs">{t.summary}</div>
+          </div>
         ))}
       </div>
     </div>
@@ -359,13 +370,14 @@ function Sidebar(props: {
               <button
                 key={t.id}
                 onClick={() => props.onPick(t.id)}
-                title={collapsed ? t.title : undefined}
+                title={collapsed ? (t.ready ? t.title : `${t.title} (soon)`) : undefined}
                 aria-current={props.current === t.id ? "page" : undefined}
                 className={cn(item, collapsed && "justify-center px-0", "relative", props.current === t.id && "bg-nav-selected font-semibold hover:bg-accent")}
               >
                 {props.current === t.id && <span className="absolute top-1 bottom-1 -left-2 w-1 rounded-md bg-primary" />}
                 <t.icon className="size-4 shrink-0" />
-                {!collapsed && <span className="flex-1 truncate text-left">{t.title}</span>}
+                {!collapsed && <span className={cn("flex-1 truncate text-left", !t.ready && "text-muted-foreground")}>{t.title}</span>}
+                {!collapsed && !t.ready && <Badge variant="secondary">Soon</Badge>}
                 {!!props.badges[t.id] &&
                   (collapsed ? (
                     <span className="absolute top-1 right-1.5 size-2 rounded-full bg-attention-emphasis" />

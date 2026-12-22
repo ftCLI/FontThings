@@ -332,8 +332,12 @@ def test_details(fonts_folder: Path) -> None:
     assert not any(line["changed"] for line in sections["CFF names"]["lines"])
     options = dict(snapshot["options"], cff=True)
     api.set_options(options)
-    cff = {line["label"]: line for line in api.details(cff_row)["sections"][2]["lines"]}
-    assert cff["FamilyName"]["new"] == "Detailed" and cff["FamilyName"]["changed"]
+    cff = {line["field"]: line for line in api.details(cff_row)["sections"][2]["lines"]}
+    assert cff["CFF.FamilyName"]["new"] == "Detailed" and cff["CFF.FamilyName"]["changed"]
+    # The values are named in words, with the field of the table next to them.
+    assert cff["CFF.FamilyName"]["label"] == "Family name"
+    os2 = {line["field"]: line["label"] for line in sections["OS/2"]["lines"]}
+    assert os2["OS/2.usWeightClass"] == "Weight class" and os2["OS/2.fsSelection"] == "Style flags"
     # Nothing is written to the font.
     assert (fonts_folder / "SourceSans3-Regular.otf").read_bytes() == before
     with pytest.raises(ValueError, match="No row"):

@@ -75,6 +75,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
+import { Toast, type ToastMessage } from "@/components/toast"
 
 // TanStack Table: sorting and the text filter. Ties sort by file name.
 const features = tableFeatures({
@@ -148,7 +149,7 @@ export function NamingTool(props: {
 }) {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ text: string; error?: boolean; undo?: boolean } | null>(null)
+  const [message, setMessage] = useState<ToastMessage | null>(null)
   // The filter, the fonts selected and the one shown are the ones of the other tools (useFontView).
   const view = useFontView()
   const [onlyChanged, setOnlyChanged] = useState(false)
@@ -219,11 +220,6 @@ export function NamingTool(props: {
   useEffect(() => {
     run(api.snapshot)
   }, [run, props.folder.path, props.folder.recursive])
-  useEffect(() => {
-    if (!message || message.error) return
-    const t = setTimeout(() => setMessage(null), 5000)
-    return () => clearTimeout(t)
-  }, [message])
 
   // Naming numbers the rows of its project, the other tools the fonts of the folder: the file tells
   // which font a row is. A row whose file the folder doesn't list keeps a selection of its own.
@@ -986,7 +982,9 @@ export function NamingTool(props: {
 
       <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", page !== "fonts" && "border-t")}>
         <span className="text-muted-foreground">
-          {toWrite} changed to write{skipped ? ` · ${skipped} skipped` : ""}
+          {/* Not "changed": on opening nothing was changed yet, these are the fonts a write would change. */}
+          {toWrite ? `${toWrite} font${toWrite === 1 ? "" : "s"} to change` : "No fonts to change"}
+          {skipped ? ` · ${skipped} skipped` : ""}
           {page === "fonts" && visible.length !== snap.rows.length && ` · ${visible.length} shown`}
         </span>
         {snap.collisions.length ? (
@@ -1133,30 +1131,7 @@ export function NamingTool(props: {
         </DialogContent>
       </Dialog>
 
-      {message && (
-        <div
-          role="status"
-          className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
-            message.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
-          )}
-        >
-          <span className="select-text">{message.text}</span>
-          {message.undo && (
-            <button
-              className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-              onClick={() => travel(true)}
-            >
-              Undo
-            </button>
-          )}
-          {message.error && (
-            <button onClick={() => setMessage(null)} aria-label="Close">
-              <XIcon className="size-4" />
-            </button>
-          )}
-        </div>
-      )}
+      <Toast toast={message} onClose={() => setMessage(null)} onUndo={() => travel(true)} />
     </div>
   )
 }

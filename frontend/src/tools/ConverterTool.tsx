@@ -17,6 +17,7 @@ import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { UndoRedo } from "@/components/undo-redo"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
+import { Toast, type ToastMessage } from "@/components/toast"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn, joinPath } from "@/lib/utils"
 
@@ -45,7 +46,6 @@ const COLUMNS: { id: SortKey; title: string; width: number; numeric?: boolean; t
   { id: "glyphs", title: "Glyphs", width: 72, numeric: true, tip: "Number of glyphs (maxp.numGlyphs)" },
 ]
 
-
 /** The file name of a path, and the path relative to the open folder when it is in it. */
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
 function relative(path: string, folder: string) {
@@ -71,7 +71,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   }
   const [onlyConvertible, setOnlyConvertible] = useState(() => localStorage.getItem("fontthings.converter.only") === "1")
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
-  const [toast, setToast] = useState<{ text: string; error: boolean; undo?: boolean } | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [confirm, setConfirm] = useState<number[] | null>(null)
   const [why, setWhy] = useState<Missing | null>(null)
   const running = Boolean(state?.job?.running)
@@ -143,12 +143,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     }, 250)
     return () => clearInterval(timer)
   }, [running, onChanged])
-
-  useEffect(() => {
-    if (!toast || toast.error) return
-    const timer = setTimeout(() => setToast(null), 5000)
-    return () => clearTimeout(timer)
-  }, [toast])
 
   const convertible = useCallback((id: number) => plan[String(id)]?.status === "ok", [plan])
   const fonts = useMemo(() => {
@@ -379,38 +373,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
         </Button>
       </footer>
 
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
-            toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
-          )}
-        >
-          <span className="select-text">{toast.text}</span>
-          {toast.undo && (
-            <button className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white" onClick={() => void travel(true)}>
-              Undo
-            </button>
-          )}
-          {toast.error && (
-            <>
-              <button
-                className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-                onClick={() => {
-                  setToast(null)
-                  onShowLog()
-                }}
-              >
-                Show log
-              </button>
-              <button onClick={() => setToast(null)} aria-label="Close">
-                <XIcon className="size-4" />
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => void travel(true)} onShowLog={onShowLog} />
 
       <MissingDialog missing={why} onClose={() => setWhy(null)} />
       <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>

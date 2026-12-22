@@ -79,6 +79,7 @@ import { UndoRedo } from "@/components/undo-redo"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
 import { WriteDialog } from "@/components/write-dialog"
+import { Toast, type ToastMessage } from "@/components/toast"
 import { BitsPanel } from "@/tools/info/BitsPanel"
 import { actionOf, OpDialog } from "@/tools/info/OpDialog"
 
@@ -431,7 +432,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   }
   const [job, setJob] = useState<InfoJob | null>(null)
   const [writeOpen, setWriteOpen] = useState(false)
-  const [toast, setToast] = useState<{ text: string; error: boolean; undo?: boolean } | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [reloadOpen, setReloadOpen] = useState(false)
   // Until the first edit, the panel says that its values are edited with a click.
   const [hinted, setHinted] = useState(() => stored("hinted") === "1")
@@ -612,11 +613,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     }, 250)
     return () => clearInterval(timer)
   }, [running, load]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!toast || toast.error) return
-    const timer = setTimeout(() => setToast(null), 5000)
-    return () => clearTimeout(timer)
-  }, [toast])
   const fail = (e: unknown) => setToast({ text: message(e), error: true })
   const write = (outputDir: string | null, save: { reorderTables: boolean; stamp: boolean }) => {
     setWriteOpen(false)
@@ -1525,33 +1521,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       >
         {data && <WriteReview fonts={folder.fonts.filter((f) => modified.all.has(f.id))} data={data} changes={changes} labelOf={labelOf} />}
       </WriteDialog>
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
-            toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
-          )}
-        >
-          <span className="select-text">{toast.text}</span>
-          {toast.undo && (
-            <button
-              className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-              onClick={() => {
-                setToast(null)
-                travel(true)
-              }}
-            >
-              Undo
-            </button>
-          )}
-          {toast.error && (
-            <button onClick={() => setToast(null)} aria-label="Close">
-              <XIcon className="size-4" />
-            </button>
-          )}
-        </div>
-      )}
+      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => travel(true)} />
 
       <Dialog open={reloadOpen} onOpenChange={setReloadOpen}>
         <DialogContent className="sm:max-w-lg">

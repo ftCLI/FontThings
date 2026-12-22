@@ -59,8 +59,9 @@ export type WriteReport = {
   missing: string[]
   fonts: { file: string; status: "saved" | "unchanged" | "failed"; out_file: string; warnings: string[]; error: string }[]
 }
-export type Preview = { lines: { label: string; old: string; new: string; changed: boolean }[]; warnings: string[] }
-export type DetailLine = { label: string; old: string; new: string; changed: boolean; other_platform: boolean }
+export type Preview = { lines: { label: string; old: string; new: string; changed: boolean; field?: string }[]; warnings: string[] }
+/** `field`: where the value is in the font (OS/2.usWeightClass), for the tooltip of a label in words. */
+export type DetailLine = { label: string; old: string; new: string; changed: boolean; other_platform: boolean; field: string }
 export type Details = {
   file: string
   error?: string

@@ -11,6 +11,7 @@ import { JobBar } from "@/components/job-bar"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { Banner } from "@/components/ui/banner"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Toast, type ToastMessage } from "@/components/toast"
 import { api, type FontFile, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesResult, type OutlinesState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -43,7 +44,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
     setPanelOpen(open)
     localStorage.setItem("fontthings.outlines.panel-open", open ? "1" : "0")
   }
-  const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [noCheck, setNoCheck] = useState(false)
   const running = Boolean(state?.job?.running)
   const lastReport = useRef<OutlinesState["report"]>(null)
@@ -86,12 +87,6 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
     const text = report.saved ? `${report.saved} of ${plural(report.total, "font")} changed${failed}` : `Nothing to change${failed}`
     setToast({ text, error: report.failed > 0, undo: report.saved > 0 && report.overwrite })
   }, [state?.report])
-
-  useEffect(() => {
-    if (!toast || toast.error) return
-    const timer = setTimeout(() => setToast(null), 5000)
-    return () => clearTimeout(timer)
-  }, [toast])
 
   const travel = useCallback(
     async (back: boolean) => {
@@ -375,38 +370,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         </Button>
       </footer>
 
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            "absolute bottom-16 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-center gap-3 rounded-md px-4 py-2 shadow-[var(--floating-shadow)]",
-            toast.error ? "bg-danger-emphasis text-white" : "bg-bar text-white",
-          )}
-        >
-          <span className="select-text">{toast.text}</span>
-          {toast.undo && (
-            <button className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white" onClick={() => travel(true)}>
-              Undo
-            </button>
-          )}
-          {toast.error && (
-            <>
-              <button
-                className="shrink-0 rounded-sm font-semibold underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white"
-                onClick={() => {
-                  setToast(null)
-                  onShowLog()
-                }}
-              >
-                Show log
-              </button>
-              <button onClick={() => setToast(null)} aria-label="Close">
-                <XIcon className="size-4" />
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => travel(true)} onShowLog={onShowLog} />
 
       <WriteDialog
         open={applyOpen}
