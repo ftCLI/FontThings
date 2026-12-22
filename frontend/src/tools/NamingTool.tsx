@@ -14,9 +14,10 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table"
-import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, HistoryIcon, RedoIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, HistoryIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import type { SaveChoices } from "@/components/save-options"
 import { FontFilters, useFontView } from "@/components/font-view"
+import { UndoRedo } from "@/components/undo-redo"
 import { api as appApi, type FontFile, type Folder } from "@/lib/api"
 import {
   api,
@@ -304,7 +305,8 @@ export function NamingTool(props: {
   const travel = (back: boolean) => {
     if (busy || isWriting || !(back ? snap?.undo : snap?.redo)) return
     setMessage(null)
-    run(() => api.travel(back))
+    // With no change of Naming to take back, it is a write over the fonts: the folder changed.
+    void run(() => api.travel(back)).then(() => props.onChanged())
   }
   const triSel = (rows: FontRow[]): Tri => {
     const n = rows.filter((r) => selected.has(r.id)).length
@@ -336,7 +338,8 @@ export function NamingTool(props: {
       ].filter(Boolean)
       const errors = report.failed > 0 || report.missing.length > 0
       const warnings = report.fonts.some((f) => f.warnings.length > 0)
-      setMessage({ text: `${errors ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${errors || warnings ? " · see the log" : ""}`, error: errors })
+      // Written over the fonts: Undo puts them back, and the names wait again.
+      setMessage({ text: `${errors ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${errors || warnings ? " · see the log" : ""}`, error: errors, undo: !outputDir && report.written > 0 && !errors })
       if (errors || warnings) props.onShowLog()
     } catch (e) {
       showError(e)
@@ -825,12 +828,7 @@ export function NamingTool(props: {
               </DropdownMenuContent>
             </DropdownMenu>
             {/* In a narrow window these keep only their icon, so that the row fits (Fonts does it under 1200 px: Naming has Recalculate from too). */}
-            <Button aria-label="Undo" disabled={busy || isWriting || !snap.undo} onClick={() => travel(true)} title={snap.undo ? `Undo: ${snap.undo} (Ctrl+Z)` : "Nothing to undo"}>
-              <UndoIcon /> <span className="max-[1439px]:hidden">Undo</span>
-            </Button>
-            <Button aria-label="Redo" disabled={busy || isWriting || !snap.redo} onClick={() => travel(false)} title={snap.redo ? `Redo: ${snap.redo} (Ctrl+Y)` : "Nothing to redo"}>
-              <RedoIcon /> <span className="max-[1439px]:hidden">Redo</span>
-            </Button>
+            <UndoRedo undo={snap.undo} redo={snap.redo} disabled={busy || isWriting} onTravel={travel} narrow="max-[1439px]:hidden" keys={false} />
             {/* Revert and Rebuild both start over: one menu. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

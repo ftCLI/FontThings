@@ -62,6 +62,8 @@ export type FixReport = {
   unchanged: number
   failed: number
   cancelled: boolean
+  /** Saved over the fonts (one step of Undo), not as copies. */
+  overwrite: boolean
   fonts: { file: string; status: "saved" | "unchanged" | "failed"; messages: string[]; out_file: string }[]
 }
 export type FixState = {
@@ -75,6 +77,9 @@ export type FixState = {
   unchecked: number[]
   job: Job | null
   report: FixReport | null
+  /** The last write over the fonts that Undo takes back, whichever tool made it, and the one Redo makes again. */
+  undo: string | null
+  redo: string | null
 }
 /** Outlines and glyphs: a command of the catalog, with the group of the list it is in. */
 export type OutlinesCommand = {
@@ -92,7 +97,7 @@ export type OutlinesCommand = {
 }
 /** "missing": the command needs a value (`reason`) before it can run. */
 export type OutlinesResult = { status: "needed" | "ok" | "n/a" | "missing" | "error"; reason?: string; messages: string[]; items: string[] }
-export type OutlinesReport = FixReport & { total: number; overwrite: boolean }
+export type OutlinesReport = FixReport & { total: number }
 export type OutlinesState = {
   catalog: OutlinesCommand[]
   params: Record<string, Record<string, unknown>>
@@ -187,7 +192,8 @@ export type NameMenus = {
 }
 /** A step of Undo and Redo: the edit it takes back or makes again, and in how many fonts. */
 export type InfoStep = {
-  kind: "set" | "back" | "recalc" | "command" | "reset" | "drop"
+  /** write: a write over the fonts, taken back when no edit is left to (its title says what it was). */
+  kind: "set" | "back" | "recalc" | "command" | "reset" | "drop" | "write"
   /** The value, for set and back. */
   key?: string
   title?: string
@@ -252,7 +258,7 @@ export type InfoState = {
   pending: number
   job: InfoJob | null
   /** How the last job went: a write, or a recalculation (how many of its fonts it changes). */
-  report: { saved: number; unchanged: number; failed: number; cancelled: boolean } | { title: string; changed: number; total: number; failed: number } | null
+  report: { saved: number; unchanged: number; failed: number; cancelled: boolean; overwrite: boolean } | { title: string; changed: number; total: number; failed: number } | null
   /** The last write of this folder: its numbers, when it ended (seconds since 1970) and the folder of the copies, if it wrote copies. */
   last_write: InfoLastWrite | null
   /** After a name or CFF command: how many of the fonts it was given to it changes. */
@@ -301,7 +307,8 @@ export type ConvertTarget = { id: string; title: string; command: string; summar
 /** What a font becomes: its files (two for the web in both formats), those there already (`taken`, the CSS file too), the CSS file written with them. */
 export type ConvertPlan = { status: "ok"; out_file: string; out_files: string[]; exists: boolean; taken: string[]; css_file: string } | { status: "n/a"; reason: string }
 export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[] }
-export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[]; css_files: string[] }
+/** `replaced`: how many files that were there already it wrote over (Undo puts them back). */
+export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[]; css_files: string[]; replaced: number }
 export type ConvertState = {
   targets: ConvertTarget[]
   options: Record<string, Record<string, unknown>>
@@ -313,6 +320,9 @@ export type ConvertState = {
   commands: Record<string, string>
   job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: ConvertReport | null
+  /** The write over the fonts that Undo takes back and Redo makes again, of any tool. */
+  undo: string | null
+  redo: string | null
 }
 export type MetricsValues = {
   typo_ascender: number
@@ -404,7 +414,7 @@ export type FilesState = {
   report: FilesReport | null
 }
 export type MetricsOptions = { method: string; min_line_height: number; single_family: boolean }
-export type MetricsReport = { saved: number; unchanged: number; failed: number; total: number; cancelled: boolean; fonts: FixReport["fonts"] }
+export type MetricsReport = FixReport & { total: number }
 export type MetricsState = {
   options: MetricsOptions
   defaults: MetricsOptions
@@ -417,6 +427,9 @@ export type MetricsState = {
   commands: Record<string, string>
   job: { kind: "measure" | "write"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: MetricsReport | null
+  /** The last write over the fonts that Undo takes back, whichever tool made it, and the one Redo makes again. */
+  undo: string | null
+  redo: string | null
 }
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
 export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[] }
@@ -491,6 +504,10 @@ export const api = {
   outlinesGlyph: (fontId: number, op: string, glyph: string) => call<GlyphDrawings>("outlines_glyph", fontId, op, glyph),
   outlinesApply: (ops: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp),
+  fixUndo: () => call<FixState>("fix_undo"),
+  fixRedo: () => call<FixState>("fix_redo"),
+  metricsUndo: () => call<MetricsState>("metrics_undo"),
+  metricsRedo: () => call<MetricsState>("metrics_redo"),
   outlinesUndo: () => call<OutlinesState>("outlines_undo"),
   outlinesRedo: () => call<OutlinesState>("outlines_redo"),
   outlinesPause: (paused: boolean) => call<OutlinesState>("outlines_pause", paused),
@@ -531,6 +548,8 @@ export const api = {
     call<ConvertState>("convert_run", target, fontIds, outputDir, overwrite, reorderTables, stamp),
   convertPause: (paused: boolean) => call<ConvertState>("convert_pause", paused),
   convertCancel: () => call<ConvertState>("convert_cancel"),
+  convertUndo: () => call<ConvertState>("convert_undo"),
+  convertRedo: () => call<ConvertState>("convert_redo"),
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   infoRebuild: (tab: string, fontIds: number[]) => call<InfoState>("info_rebuild", tab, fontIds),

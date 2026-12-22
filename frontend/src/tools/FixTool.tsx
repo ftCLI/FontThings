@@ -16,6 +16,7 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { FontCell, FontTable, useFontTable } from "@/components/font-table"
 import { JobBar } from "@/components/job-bar"
 import { OperationsPanel } from "@/components/operations-panel"
+import { UndoRedo } from "@/components/undo-redo"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -88,6 +89,12 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     return () => clearInterval(timer)
   }, [running, onChanged])
 
+  /** Undo and Redo of the last write over the fonts: the folder is read again. */
+  const travel = async (back: boolean) => {
+    await call(back ? api.fixUndo : api.fixRedo)
+    onChanged()
+  }
+
   const fixes = useMemo(() => state?.catalog ?? [], [state])
   const resultOf = useCallback((fontId: number, fixId: string): FixResult | undefined => state?.results?.[String(fontId)]?.[fixId], [state])
   const neededBy = useCallback((fontId: number) => fixes.filter((f) => resultOf(fontId, f.id)?.status === "needed"), [fixes, resultOf])
@@ -147,6 +154,8 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           Only to fix
         </ToggleSwitch>
         <div className="flex-1" />
+        {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} narrow="max-[1599px]:hidden" />
         {checkButton}
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Fixes" title="The fixes: choose them, set their options (Enter)" onClick={() => showPanel(!panelOpen)}>
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Fixes</span>
@@ -165,7 +174,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           onStop={() => call(api.fixCancel)}
         />
       )}
-      {state.report && !running && <ReportBar report={state.report} />}
+      {state.report && !running && <ReportBar report={state.report} onUndo={state.undo ? () => void travel(true) : undefined} />}
       {(state.stale || unchecked > 0 || !state.results) && !running && (
         <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
           {!state.results
@@ -430,11 +439,18 @@ function fixGroups(fixes: Fix[], count: (fix: Fix) => number) {
   return groups
 }
 
-function ReportBar({ report }: { report: FixReport }) {
+function ReportBar({ report, onUndo }: { report: FixReport; /** Take the write back: for fonts saved over themselves. */ onUndo?: () => void }) {
   const parts = [`${report.saved} saved`, `${report.unchanged} unchanged`, report.failed ? `${report.failed} failed` : "", report.cancelled ? "stopped" : ""].filter(Boolean)
   return (
-    <details className={cn("shrink-0 border-b px-4 py-2", report.failed ? "bg-danger-muted" : "bg-muted")}>
-      <summary className="cursor-default">
+    <div className={cn("relative shrink-0 border-b", report.failed ? "bg-danger-muted" : "bg-muted")}>
+      {/* The message of the write offers to take it back, next to how it went. */}
+      {onUndo && report.overwrite && report.saved > 0 && (
+        <Button size="sm" className="absolute top-1.5 right-4" title="Put the fonts back as they were before the fixes (Ctrl+Z)" onClick={onUndo}>
+          Undo
+        </Button>
+      )}
+      <details className="px-4 py-2">
+      <summary className="cursor-default pr-20">
         <span className="font-medium">Fix applied:</span> {parts.join(" · ")}
       </summary>
       <div className="mt-2 max-h-48 overflow-auto">
@@ -459,7 +475,8 @@ function ReportBar({ report }: { report: FixReport }) {
           </div>
         ))}
       </div>
-    </details>
+      </details>
+    </div>
   )
 }
 

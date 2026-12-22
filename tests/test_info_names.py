@@ -203,8 +203,9 @@ def test_commands_that_change_nothing_are_not_counted_or_written(fonts_folder: P
     state = _write(app)
     assert state["job"]["total"] == 1
     assert (state["report"]["saved"], state["report"]["unchanged"]) == (1, 1)
-    # What is written can't be taken back.
-    assert (state["edited"], state["pending"], state["undo"]) == (0, 0, None)
+    # The edits are written: Undo takes back the write, of the font it changed.
+    assert (state["edited"], state["pending"]) == (0, 0)
+    assert state["undo"] == {"kind": "write", "title": "Fonts: edits on 1 font", "fonts": 1}
     assert (fonts_folder / "SourceSans3-It.otf").stat().st_mtime_ns == italic
     assert TTFont(fonts_folder / "SourceSans3-Regular.otf")["name"].getDebugName(19) == "Sauce"
 

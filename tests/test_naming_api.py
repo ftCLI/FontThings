@@ -497,6 +497,38 @@ def test_writing_over_the_fonts_updates_the_other_tools(fonts_folder: Path, tmp_
     assert any(t.startswith("Naming done: 1 written") for t in texts)
 
 
+def test_a_write_over_the_fonts_is_taken_back(fonts_folder: Path, tmp_path: Path) -> None:
+    app = Api(str(fonts_folder))
+    app.initial()
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    original = path.read_bytes()
+    snap = app.naming("edit", [[2], "family", "Renamed"])
+    edit = snap["undo"]
+    assert edit and snap["rows"][2]["changed"]
+
+    # Copies are no step: Undo still takes back the edit.
+    assert app.naming("write", [str(tmp_path / "out"), [2]])["snapshot"]["undo"] == edit
+
+    snap = app.naming("write", [None, [2]])["snapshot"]
+    written = path.read_bytes()
+    assert written != original and not snap["rows"][2]["changed"]
+    # The write ended the steps of Naming: Undo takes back the write, here and in the other tools.
+    assert snap["undo"] == "Naming: names on 1 font" and snap["redo"] is None
+    assert app.fix_state()["undo"] == "Naming: names on 1 font"
+
+    # The font is as it was, its names wait again, and the edit can be taken back as before.
+    snap = app.naming("travel", [True])
+    assert path.read_bytes() == original
+    assert snap["rows"][2]["changed"] and snap["undo"] == edit
+    assert snap["redo"] == "Naming: names on 1 font"
+    fonts = {f["file"]: f for f in app.snapshot()["folder"]["fonts"]}
+    assert fonts["SourceSans3-Regular.otf"]["family"] == "Source Sans 3"
+
+    snap = app.naming("travel", [False])
+    assert path.read_bytes() == written
+    assert not snap["rows"][2]["changed"] and snap["undo"] == "Naming: names on 1 font"
+
+
 def test_no_writing_while_fix_runs(fonts_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app = Api(str(fonts_folder))
     app.initial()
@@ -601,10 +633,13 @@ def test_undo_covers_the_mapping_and_the_options(fonts_folder: Path) -> None:
     assert api.travel(True)["rows"][0]["weight"] == 900
 
 
-def test_writing_over_the_fonts_ends_undo(fonts_folder: Path, tmp_path: Path) -> None:
+def test_writing_over_the_fonts_ends_the_steps_of_the_edits(
+    fonts_folder: Path, tmp_path: Path
+) -> None:
     api = Naming(fonts_folder)
     api.edit([0, 1, 2], "family", "Written")
     # Copies: the fonts are as they were, Undo stays.
     assert api.write(str(tmp_path / "out"))["snapshot"]["undo"] == "Family of 3 fonts"
     snap = api.write()["snapshot"]
-    assert snap["undo"] is None and snap["redo"] is None
+    # Undo now takes back the write itself.
+    assert snap["undo"] == "Naming: names on 3 fonts" and snap["redo"] is None

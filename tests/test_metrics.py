@@ -92,6 +92,32 @@ def test_write_then_nothing_to_change(fonts_folder: Path) -> None:
     assert {f["status"] for f in plan["fonts"].values()} == {"ok"}
 
 
+def test_write_undo_redo(fonts_folder: Path) -> None:
+    api = Api()
+    api.open(str(fonts_folder))
+    _measured(api)
+    before = {p.name: p.read_bytes() for p in fonts_folder.iterdir() if p.is_file()}
+    state = api.metrics_write([0, 1, 2])
+    for _ in range(600):
+        if not state["job"]["running"]:
+            break
+        time.sleep(0.05)
+        state = api.metrics_state()
+    assert state["report"]["saved"] == 3 and state["report"]["overwrite"] is True
+    assert state["undo"] == "Vertical metrics on 3 fonts"
+    written = {p.name: p.read_bytes() for p in fonts_folder.iterdir() if p.is_file()}
+    assert written != before
+
+    state = api.metrics_undo()
+    assert {p.name: p.read_bytes() for p in fonts_folder.iterdir() if p.is_file()} == before
+    assert state["undo"] is None and state["redo"] == "Vertical metrics on 3 fonts"
+    # The fonts put back are measured again: they need their metrics again.
+    plan = _plan(api)
+    assert "change" in {f["status"] for f in plan["fonts"].values()}
+    api.metrics_redo()
+    assert {p.name: p.read_bytes() for p in fonts_folder.iterdir() if p.is_file()} == written
+
+
 def test_notes_of_a_font_without_reference_glyphs(variable_folder: Path) -> None:
     api = Api()
     snap = api.open(str(variable_folder))

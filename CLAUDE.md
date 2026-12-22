@@ -129,6 +129,10 @@ hand. Each proposal lists the components it reuses.
   hand.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog, from its json (`_param_json`): `OperationsPanel` draws them.
+- `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
+  with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
+  typing in a field or under a dialog). A tool gives what each takes back
+  and `onTravel`; `narrow` is the width under which only the icons stay.
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
@@ -273,7 +277,8 @@ panel on the right, each checked on copies of the fonts in memory.
   the needed ones first; a group where nothing is needed is closed. "Find
   a fix" filters them. A fix opened shows its options and what it does.
 - Apply goes to the selected fonts, or to those shown, where a chosen fix
-  is needed.
+  is needed. Saved over the fonts, it is one step of Undo and Redo (see
+  Writes that can be taken back); the bar of the report offers Undo.
 
 ## The Rename and organize tool
 
@@ -366,10 +371,9 @@ copies in memory.
   button over them, shows both large in a Dialog (`GlyphDialog`), where
   Previous and Next (the Left and Right arrows) go through the glyphs.
 - Apply runs the commands chosen in the order of the list and saves each
-  font once. Saved over the fonts, it is one step of Undo and Redo (the
-  bytes before and after are kept, at most 10 steps); a font changed
-  since can't be put back. Copies (default `<folder>/outlines`) are no
-  step. The dialog warns when Contours commands meet hinted fonts and when
+  font once. Saved over the fonts, it is one step of Undo and Redo (see
+  Writes that can be taken back). Copies (default `<folder>/outlines`)
+  are no step. The dialog warns when Contours commands meet hinted fonts and when
   Fonts has edits waiting.
 
 ## Rules every tool follows
@@ -400,6 +404,40 @@ whose CLAUDE.md has the same list.
   each with a confirmation.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
+
+## Writes that can be taken back
+
+A tool that writes over the fonts keeps their bytes, so that the write is
+one step of Undo and Redo (`history.py`, `Api._writes`): Fix, Vertical
+metrics, Outlines and glyphs, Fonts, Naming and the Converter.
+
+- The steps are the folder's, not the tool's: Undo in one of these tools
+  takes back the last write, whichever made it, and the tooltip names it
+  ("Fix: 3 fixes on 8 fonts", "Vertical metrics on 11 fonts", "Fonts:
+  edits on 2 fonts", "Naming: names on 4 fonts"). At most 10 steps and
+  1 GB; closing the folder drops them.
+- A write records its step with `_writes_record` (the bytes before each
+  font saved, read in the job: `before` of its result). Copies in a folder
+  are no step, nor a write that changes nothing.
+- A font changed since (by another tool, or outside) can't be put back:
+  the step says which, and nothing is written.
+- After a step the fonts are read again and every tool learns it
+  (`_fonts_rewritten`); the tool that asked checks or measures them again.
+  A check that was running starts again; only a write, or a recalculation
+  of Fonts, keeps a step from being taken back (`_writes_blocked`).
+- The message or the report of a write over the fonts offers Undo.
+- Fonts and Naming have steps of their own (the edits, the changes to the
+  project), which a write ends: with none left, their Undo takes back the
+  last write over the fonts, and Redo makes it again (`_write_step`,
+  `_naming_steps`). A write of theirs taken back leaves them as before it
+  (the `extra` of the step): in Fonts the edits wait again, each a step of
+  Undo as it was (`_InfoWrite`; edits made since stay, and then only the
+  fonts without any get theirs back); in Naming the names wait again, as
+  its project keeps them, with the steps of the changes (`_NamingWrite`).
+- A conversion never changes the fonts it converts, but writes over the
+  files that have the names of the new ones: those are its step
+  ("Converter: 2 files replaced"). Undo puts them back; the new files
+  stay. A conversion that replaces nothing is no step.
 
 ## Work that waits
 

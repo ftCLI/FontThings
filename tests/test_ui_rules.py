@@ -1,9 +1,9 @@
 """
 The rules of CLAUDE.md that a test can check in the code of the page: a tool builds its fields
 with the shared components (``components/form-field.tsx``, ``components/number-field.tsx``),
-its table of fonts with ``components/font-table.tsx`` and its list of commands with
-``components/operations-panel.tsx``, never with a layout of its own that
-only looks the same.
+its table of fonts with ``components/font-table.tsx``, its list of commands with
+``components/operations-panel.tsx`` and its Undo and Redo with ``components/undo-redo.tsx``,
+never with a layout of its own that only looks the same.
 """
 
 import re
@@ -28,6 +28,7 @@ HAND_MADE = {
     r"\bdata-font=": "a table of fonts: use FontTable (components/font-table.tsx)",
     r"Filter by file": "the filter of the fonts: use FontFilters (components/font-view.tsx)",
     r"<ParamInput\b": "the options of a command: use OperationsPanel (operations-panel.tsx)",
+    r"<RedoIcon\b": "the Undo and Redo buttons: use UndoRedo (components/undo-redo.tsx)",
 }
 #: The table's cells type their values in EditBox (Cell.tsx), the other way of typing a number.
 #: Fonts edits its cells in place and Naming is also Font Naming Assistant: tables of their own.

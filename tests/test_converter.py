@@ -208,6 +208,40 @@ def test_api_convert_adds_the_new_fonts(fonts_folder: Path) -> None:
     assert len(api.snapshot()["folder"]["fonts"]) == 5
 
 
+def test_a_file_written_over_is_put_back(fonts_folder: Path) -> None:
+    # A font that has the name the conversion gives to its new file.
+    taken = fonts_folder / "SourceSans3-It.ttf"
+    taken.write_bytes((fonts_folder / "IBMPlexSans-Bold.ttf").read_bytes())
+    original = taken.read_bytes()
+    api = Api()
+    api.open(str(fonts_folder))
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    assert api.convert_state()["undo"] is None
+
+    api.convert_run("ttf", [ids["SourceSans3-It.otf"], ids["SourceSans3-Regular.otf"]])
+    state = _wait(api)
+    assert state["report"]["converted"] == 2 and state["report"]["replaced"] == 1
+    assert state["undo"] == "Converter: 1 file replaced"
+    converted = taken.read_bytes()
+    assert converted != original
+    fonts = {f["file"]: f for f in api.snapshot()["folder"]["fonts"]}
+    assert fonts["SourceSans3-It.ttf"]["family"] == "Source Sans 3"
+
+    # Undo puts back the file that was there; the new file of the other font stays.
+    state = api.convert_undo()
+    assert taken.read_bytes() == original and state["redo"] == "Converter: 1 file replaced"
+    assert (fonts_folder / "SourceSans3-Regular.ttf").is_file()
+    fonts = {f["file"]: f for f in api.snapshot()["folder"]["fonts"]}
+    assert fonts["SourceSans3-It.ttf"]["family"] == "IBM Plex Sans"
+    assert api.fix_redo()["undo"] == "Converter: 1 file replaced"
+    assert taken.read_bytes() == converted
+
+    # Without overwriting, the new file gets a number: nothing is replaced, and no step.
+    api.convert_run("ttf", [ids["SourceSans3-It.otf"]], None, False)
+    state = _wait(api)
+    assert state["report"]["replaced"] == 0 and state["undo"] == "Converter: 1 file replaced"
+
+
 def test_api_convert_elsewhere(fonts_folder: Path, tmp_path: Path) -> None:
     api = Api()
     api.open(str(fonts_folder))
