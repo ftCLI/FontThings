@@ -10,6 +10,9 @@ import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot, t
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { FontViewProvider } from "@/components/font-view"
+import { HelpMenu } from "@/components/help"
+import { layerOpen, nextRegion } from "@/lib/keys"
+import { HELP_LINKS, SHORTCUTS } from "@/lib/shortcuts"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
@@ -89,6 +92,22 @@ export default function App() {
       if (s?.folder && then) setTool(then)
     })
   const openPath = (path: string, recursive: boolean) => run(() => api.open(path, recursive))
+  // The keys of the whole window: Ctrl+O opens a folder, F6 goes to the next part of the window.
+  const openRef = useRef(open)
+  openRef.current = open
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (layerOpen()) return
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "o") {
+        e.preventDefault()
+        if (!busyRef.current) void openRef.current(false)
+      } else if (e.key === "F6" && nextRegion(e.shiftKey)) e.preventDefault()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
   // For the tools: the folder changed (fonts written), or something failed.
   const refresh = useCallback(() => {
     api.snapshot().then(setSnap, (e) => setError(String(e)))
@@ -115,6 +134,7 @@ export default function App() {
         {folder && <div ref={setToolNav} className="flex min-w-0 self-stretch" />}
         <div className="flex-1" />
         <ThemeSwitch />
+        <HelpMenu shortcuts={SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch((e) => setError(e instanceof Error ? e.message : String(e)))} />
         {folder && (
           <>
             <span className="flex min-w-0 max-w-[18rem] items-center gap-1.5 px-1" title={folder.path}>

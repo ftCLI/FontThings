@@ -211,7 +211,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {/* The conversion first; then, on the left as in Fonts and Naming, the filters. */}
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <span className="shrink-0 text-muted-foreground max-[1439px]:hidden">Convert to</span>
         <div className="segmented" role="radiogroup" aria-label="Convert to">
           {state.targets.map((t) => (

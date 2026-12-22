@@ -185,7 +185,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <div className="segmented" role="radiogroup" aria-label="What changes">
           {MODES.map((m) => (
             <button key={m.id} role="radio" aria-checked={mode === m.id} data-on={mode === m.id} onClick={() => setMode(m.id)}>

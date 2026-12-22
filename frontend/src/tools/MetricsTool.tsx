@@ -231,7 +231,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <span className="shrink-0 text-muted-foreground">Method</span>
         <div className="segmented" role="radiogroup" aria-label="Method">
           {state.methods.map((m) => (

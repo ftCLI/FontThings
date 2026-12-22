@@ -21,6 +21,7 @@ import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { api, type Fix, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { keyText } from "@/lib/keys"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -171,7 +172,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <FontFilters fonts={folder.fonts} group />
         <ToggleSwitch
           className="ml-2"
@@ -481,7 +482,7 @@ function ReportBar({ report, onUndo }: { report: FixReport; /** Take the write b
     <div className={cn("relative shrink-0 border-b", report.failed ? "bg-danger-muted" : "bg-muted")}>
       {/* The message of the write offers to take it back, next to how it went. */}
       {onUndo && report.overwrite && report.saved > 0 && (
-        <Button size="sm" className="absolute top-1.5 right-4" title="Put the fonts back as they were before the fixes (Ctrl+Z)" onClick={onUndo}>
+        <Button size="sm" className="absolute top-1.5 right-4" title={`Put the fonts back as they were before the fixes (${keyText("Ctrl+Z")})`} onClick={onUndo}>
           Undo
         </Button>
       )}

@@ -76,6 +76,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 import { Toast, type ToastMessage } from "@/components/toast"
+import { keyText } from "@/lib/keys"
 
 // TanStack Table: sorting and the text filter. Ties sort by file name.
 const features = tableFeatures({
@@ -792,7 +793,7 @@ export function NamingTool(props: {
             onReview={() => setFamilyNamesOpen(true)}
             onDismiss={() => run(() => api.dismissFamilyNames(true))}
           />
-          <div className="flex h-12 shrink-0 items-center gap-2 px-4">
+          <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 px-4">
             <FontFilters fonts={props.folder.fonts} />
             <ToggleSwitch
               className="ml-2"
@@ -856,7 +857,7 @@ export function NamingTool(props: {
             <Button
               variant={detailsOpen ? "selected" : "default"}
               onClick={() => setDetailsOpen((v) => !v)}
-              title="Show or hide the details of the font clicked last (Ctrl+I)"
+              title={`Show or hide the details of the font clicked last (${keyText("Ctrl+I")})`}
             >
               <SidebarCollapseIcon className="-scale-x-100" /> Details
             </Button>

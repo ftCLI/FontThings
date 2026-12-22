@@ -154,7 +154,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <FontFilters fonts={folder.fonts} group />
         <ToggleSwitch
           className="ml-2"

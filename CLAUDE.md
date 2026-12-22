@@ -62,6 +62,8 @@ and copy its sizes, colors and states. Don't invent new styles.
     in the table header, as in GitHub's issue list. No floating bars.
     In Fonts they take the row of the views instead: its cells are
     edited in place, so the column titles stay.
+  - Kbd (`kbd.tsx`) = KeybindingHint: a shortcut in a box with a thin
+    border, 12 px muted text, 20 px high.
   - The log panel = a Primer box: grey header with the title in
     semibold and the X of the dialogs, lines in 12 px monospace.
 - Sizes: controls 32 px, radius 6, dialogs 12.
@@ -142,6 +144,11 @@ hand. Each proposal lists the components it reuses.
   while the pointer is on it or the keyboard in it; an error stays until
   closed. A tool keeps the message (`ToastMessage`) and never builds the
   box nor the timer.
+- `HelpMenu` and `ShortcutsDialog` (`help.tsx`): Help in the header: the
+  list of the keys (also with "?") and the pages of the documentation,
+  opened in the browser of the system (`open_link`, only the addresses
+  of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
+  shortcut is added there. A key is shown in a `Kbd`.
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
   with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
   typing in a field or under a dialog). A tool gives what each takes back
@@ -434,6 +441,12 @@ whose CLAUDE.md has the same list.
   each with a confirmation.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
+- The keys of the whole window (`lib/keys.ts`): "?" shows the list of the
+  keys, Ctrl+O opens a folder, F6 and Shift+F6 go from one part of the
+  window to the next (`nextRegion`: the header, a `nav`, a toolbar marked
+  `data-region`, a table of fonts, an `aside`, the footer). A shortcut
+  in a tooltip or in the list is written with Ctrl and shown with
+  `keyText` or `Kbd`: on macOS it reads ⌘.
 - The command of a tool (Write, Apply, Convert, Export) is at the right
   of its footer, and is never disabled for having nothing to do: only
   while its own work runs. Clicked, it says what is missing (`Missing`:

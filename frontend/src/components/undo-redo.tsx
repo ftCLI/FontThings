@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { RedoIcon, UndoIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { keyText } from "@/lib/keys"
 
 /**
  * Undo and Redo of a tool: the two buttons of its toolbar, whose tooltip says what each takes
@@ -50,10 +51,10 @@ export function UndoRedo(props: {
   }, [keys])
   return (
     <>
-      <Button aria-label="Undo" disabled={disabled || !undo} onClick={() => travel(true)} title={undo ? `Undo: ${undo} (Ctrl+Z)` : "Nothing to undo"}>
+      <Button aria-label="Undo" disabled={disabled || !undo} onClick={() => travel(true)} title={undo ? `Undo: ${undo} (${keyText("Ctrl+Z")})` : "Nothing to undo"}>
         <UndoIcon /> <span className={cn(props.narrow)}>Undo</span>
       </Button>
-      <Button aria-label="Redo" disabled={disabled || !redo} onClick={() => travel(false)} title={redo ? `Redo: ${redo} (Ctrl+Y)` : "Nothing to redo"}>
+      <Button aria-label="Redo" disabled={disabled || !redo} onClick={() => travel(false)} title={redo ? `Redo: ${redo} (${keyText("Ctrl+Y")})` : "Nothing to redo"}>
         <RedoIcon /> <span className={cn(props.narrow)}>Redo</span>
       </Button>
     </>

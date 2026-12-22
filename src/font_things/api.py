@@ -89,6 +89,10 @@ NAMING_METHODS = frozenset(
 )
 
 
+#: Where the Help menu may go: the pages of the project and the documentation of ftcli.
+HELP_LINKS = ("https://github.com/ftCLI/", "https://foundrytools-cli.readthedocs.io/")
+
+
 class Api:
     """The folder open in the window, the log, and the actions on them."""
 
@@ -2745,6 +2749,15 @@ class Api:
             previews = self._specimen
         # Built outside the lock: the other tools stay free meanwhile.
         return {"url": previews.page(family, fonts, build)}
+
+    def open_link(self, url: str) -> Json:
+        """Open a page of the documentation (the Help menu) in the browser of the system."""
+        if not url.startswith(HELP_LINKS):
+            raise ValueError("Not a page of the documentation")
+        import webbrowser
+
+        webbrowser.open(url)
+        return {"ok": True}
 
     def specimen_open(self, url: str) -> Json:
         """Open the preview in the browser of the system."""

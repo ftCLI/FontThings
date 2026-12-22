@@ -136,7 +136,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
             <Select className="w-56" value={name} onChange={(e) => chooseFamily(e.target.value)} aria-label="Family">
               {families.map((f) => (
                 <option key={f.name}>{f.name}</option>
