@@ -70,6 +70,7 @@ NAMING_METHODS = frozenset(
         "snapshot",
         "set_checked",
         "edit",
+        "edit_words",
         "preview",
         "details",
         "recalc",

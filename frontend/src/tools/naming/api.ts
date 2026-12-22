@@ -17,6 +17,10 @@ export type FontRow = {
   slopeText: string
   optical: string
   opticalText: string
+  /** The words of each value, short and long. */
+  words: Record<Field, [string, string]>
+  /** The values that are not in the styles mapping: typed for this font only. */
+  own: Field[]
   checked: boolean
   old: string
   new: string
@@ -124,6 +128,9 @@ export const api = {
   snapshot: () => naming<Snapshot>("snapshot"),
   setChecked: (ids: number[], value: boolean) => naming<Snapshot>("set_checked", ids, value),
   edit: (ids: number[], field: Field | "family", value: string | number) => naming<Snapshot>("edit", ids, field, value),
+  /** A value the styles mapping doesn't have, for these fonts only: a class or a slope (null for an optical size) and its words. */
+  editWords: (ids: number[], field: Field, value: string | number | null, short: string, long: string) =>
+    naming<Snapshot>("edit_words", ids, field, value, short, long),
   preview: (id: number) => naming<Preview>("preview", id),
   details: (id: number) => naming<Details>("details", id),
   recalc: (ids: number[], source: number) => naming<Snapshot>("recalc", ids, source),

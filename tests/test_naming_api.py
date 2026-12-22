@@ -647,3 +647,50 @@ def test_writing_over_the_fonts_ends_the_steps_of_the_edits(
     snap = api.write()["snapshot"]
     # Undo now takes back the write itself.
     assert snap["undo"] == "Naming: names on 3 fonts" and snap["redo"] is None
+
+
+def test_own_words_are_for_the_chosen_rows_only(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    mapping = api.snapshot()["mapping"]
+    api.edit([1, 2], "family", "Test Sans")
+    snap = api.edit_words([2], "weight", 720, "Fat", "Fattish")
+    row = snap["rows"][2]
+    assert (row["weight"], row["weightText"]) == (720, "720 · Fattish (Fat)")
+    assert (row["new"], row["own"]) == ("Test Sans Fattish", ["weight"])
+    assert snap["mapping"] == mapping
+    assert snap["rows"][1]["own"] == []
+    # Another class with its words of the mapping: a value like the others again.
+    assert api.edit([2], "weight", 700)["rows"][2]["own"] == []
+    # The words of a class that the mapping has.
+    snap = api.edit_words([2], "width", 8, "Ex", "Extra")
+    assert snap["rows"][2]["new"] == "Test Sans Extra Bold"
+    assert snap["rows"][2]["own"] == ["width"]
+    snap = api.edit_words([1], "slope", "oblique", "Sl", "Slanted")
+    assert (snap["rows"][1]["slope"], snap["rows"][1]["slopeText"]) == ("oblique", "Slanted (Sl)")
+    snap = api.edit_words([1], "optical", None, "Mic", "Micro")
+    assert snap["rows"][1]["own"] == ["slope", "optical"]
+    assert snap["undo"] == "Optical size of 1 font"
+    assert api.travel()["rows"][1]["own"] == ["slope"]
+    # They are in the project, opened again.
+    assert Naming(fonts_folder).snapshot()["rows"][2]["own"] == ["width"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "short", "long"),
+    [
+        ("weight", 1001, "A", "Aa"),
+        ("weight", None, "A", "Aa"),
+        ("width", 0, "A", "Aa"),
+        ("slope", "upright", "A", "Aa"),
+        ("weight", 500, "", "Aa"),
+        ("colour", 1, "A", "Aa"),
+    ],
+)
+def test_own_words_that_cannot_be(
+    fonts_folder: Path, field: str, value: Any, short: str, long: str
+) -> None:
+    api = Naming(fonts_folder)
+    before = api.snapshot()
+    with pytest.raises(ValueError):
+        api.edit_words([0], field, value, short, long)
+    assert api.snapshot()["rows"] == before["rows"]
