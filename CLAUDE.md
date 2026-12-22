@@ -82,6 +82,154 @@ and copy its sizes, colors and states. Don't invent new styles.
   `size={24}` for a large one (start screen) so it uses the 24 px
   drawing. Don't add lucide icons.
 
+## Usability (Nielsen, Shneiderman)
+
+How the tools behave, by the principles of Nielsen's 10 heuristics (N) and
+Shneiderman's 8 golden rules (S). Primer says how a screen looks; this
+section says how it behaves. What one tool does, the others do the same
+way, and a new tool follows all of it. Naming is also Font Naming
+Assistant, whose CLAUDE.md has the same principles.
+
+Before showing a new screen or a change of one (screenshots, a wheel, a
+PR), go through the principles below and fix what breaks one. The PR says
+which principles the change touches. A mistake found once goes under
+"Not" of its principle, so that it is not made again. What a test can
+check goes in `tests/test_ui_rules.py`.
+
+### 1. The state is always in sight (N1 · S3, S4)
+
+- A command on several fonts says how it went (`outcome`: "N of M fonts
+  changed", or "nothing to change"), in a message of 5 s (`Toast`); when
+  it changed something the message offers Undo. The message stays while
+  the pointer is on it or the keyboard in it, and an error until it is
+  closed. A value chosen in one cell gives no message.
+- A long work shows its progress, with Pause and Stop (`JobBar`).
+- The footer counts what the command of the tool would do ("8 fonts to
+  change", "39 static fonts"); on opening nothing was changed yet.
+- A panel that shows a font shows the first of the list until one is
+  clicked: it never opens empty.
+- Not: a result that only the log tells; a count that says 0 on opening.
+
+### 2. The words of the user, not of the file (N2)
+
+- Name the values with words (Caret slope rise), never with the field
+  alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip: in
+  Fonts, in the Details of Naming (`LABELS` of `naming/details.py`, the
+  `field` of a line) and in the names of the fixes (`TITLES` of `fix.py`).
+- A label never counts zero ("Write…", not "Write 0 changed fonts…").
+- A word of the trade a label can't avoid is explained where it is shown
+  (`ABOUT` and `BITS` in Fonts).
+- Not: a field name or an id as the only label; "Add 0 instances".
+
+### 3. Every change can be taken back (N3 · S6)
+
+- Every change is one step of Undo and Redo (buttons with a tooltip that
+  says what they take back; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, not while
+  typing in a field). A change that changes nothing is no step.
+- A write over the fonts is a step too: see Writes that can be taken back.
+- Going back to the start (Revert, Rebuild) is in a "Start over" menu,
+  each with a confirmation. Closing what keeps edits in memory asks
+  first: see Work that waits.
+- Esc leaves a field as it was, closes a dialog or a menu, clears the
+  selection.
+- Not: a confirmation dialog in the place of an Undo.
+
+### 4. The same thing is done the same way (N4 · S1)
+
+- The controls are the shared components (see Shared components) and
+  look as Primer says: a control is never rebuilt so that it only looks
+  the same.
+- The row of a group (a family, a folder) is grey, 36 px high, with the
+  name in semibold and its count in 12 px muted, in every table.
+- A click on a row shows its font in the panel; it doesn't select it. The
+  check box, Ctrl+click and Shift+click (a range) select.
+- The ✕ that clears the selection is next to "N selected", so it stays in
+  sight when a panel leaves little room for the commands.
+- The command of a tool (Write, Apply, Convert, Export) is at the right
+  of its footer.
+- Side panels are resized by dragging their edge (`PanelResizer`,
+  `usePanelWidth` with a key of their own; double click resets).
+- Not: a second menu of the row that differs from its right-click menu.
+
+### 5. Errors are prevented (N5 · S5)
+
+- A typed value is checked in its field while it is typed: under it the
+  field says what the value can be (its limits, the rules of a name) and,
+  in red, why the one typed can't be it. A wrong value keeps the field
+  open, also after a click elsewhere, until it is right or Esc leaves the
+  old one. In a table the field is an `EditBox` (`info/Cell.tsx`), in a
+  panel or a dialog a `NumberField` in a `FormField`; their rules are in
+  `lib/typed.ts` (`limits`, `typedProblem`).
+- A value with a few right values is chosen from a menu, not typed.
+- The command of a tool is never disabled for having nothing to do: only
+  while its own work runs. Clicked, it says what is missing (`Missing`:
+  the fonts not checked, no command chosen, name collisions, a filter that
+  hides every font), with a button that gets there when a click can. The
+  same in a dialog: a value missing or wrong is said under its field or in
+  a Banner when the button is clicked. `test_ui_rules.py` fails on a
+  primary Button with a `disabled` that is not its work.
+- A command stays only in the fonts it changes: no edits that do nothing.
+- Not: a field narrower than what it has to say; a problem said while the
+  value is still being typed when it is only about the whole of it (a
+  duplicate).
+
+### 6. Seen, not remembered (N6 · S8)
+
+- What is edited with a click shows it (EditMark: a pencil under the
+  pointer, the arrow of a menu); what is only shown is grey.
+- What a command will do is shown before it runs (the Becomes column, the
+  dialog of Write font by font, the effect of a fix on each font).
+- The filter field finds a font by what the user sees of it (file, family,
+  style, the names it will get).
+- Not: a choice that has to be typed from memory (an id, a tag) when a
+  menu can list it.
+
+### 7. Fast for who knows (N7 · S2)
+
+- The keys of the whole window (`lib/keys.ts`): "?" shows the list of the
+  keys, Ctrl+O opens a folder, F6 and Shift+F6 go from one part of the
+  window to the next (`nextRegion`: the header, a `nav`, a toolbar marked
+  `data-region`, a table of fonts, an `aside`, the footer). A new
+  shortcut is added in `lib/shortcuts.ts`; in a tooltip or in the list it
+  is written with Ctrl and shown with `keyText` or `Kbd`: on macOS it
+  reads ⌘.
+- In a table the arrows, Home and End move the font shown (with Shift
+  they select), Space selects it, Enter opens the panel, Esc clears the
+  selection, the Menu key opens the menu of the row.
+- The commands of a row are in its right-click menu and behind the "⋯" at
+  its end, which opens the same menu.
+
+### 8. Only what is needed (N8)
+
+- A table of a tool has File and one or two columns of its own; the rest
+  is in the panel.
+- The commands of the selection that don't fit go in "More", by the width
+  measured (not by fixed breakpoints). Buttons of a toolbar that would not
+  fit keep only their icon, with an `aria-label` and the tooltip.
+- Not: the same information in the table and in the panel.
+
+### 9. An error says what happened and what to do (N9)
+
+- The reason is said where the error is: under the field, in the dialog,
+  in the row. What ftcli refuses comes back to the field as the reason
+  (`edit` with `typed`), not as a message far from it.
+- A message of an error offers "Show log" (`onShowLog`).
+- A problem that a click can fix has the button that fixes it (the
+  problems of Fonts, `Missing` with `action`).
+- Not: an error only in the log; "Failed" with no reason.
+
+### 10. Help is a click away (N10)
+
+- Help in the header (`HelpMenu`): the list of the keys and the pages of
+  the documentation.
+- A section that needs it says in one line what it does, at its top.
+
+### 11. The user is in control (S7)
+
+- Nothing is written, built or run without a click (the preview of
+  Specimen is built when asked); what waits for Write says so.
+- A long work can be paused and stopped, and says what stays.
+
 ## Shared components: reuse, don't rebuild
 
 Before writing a control, find the same control in another tool and use
@@ -219,12 +367,6 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   names of CFF are ASCII, as ftcli wants them.
 - The row of a family sums up each column: the value its fonts share, or
   "N values"; a value set there goes to all the fonts of the family.
-- Name the values with words (Caret slope rise), never with the field
-  alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip. The
-  same in the Details of Naming (`LABELS` of `naming/details.py`, the
-  `field` of a line) and in the names of the fixes (`TITLES` of
-  `fix.py`). The footer of Naming counts the fonts a write would change
-  ("8 fonts to change"): on opening nothing was changed yet.
 - In the panel, what is edited with a click shows it (EditMark: a pencil
   under the pointer, the arrow of a menu) and what is only shown is grey.
   A changed value has its own "take back" button when the edit is its
@@ -244,7 +386,6 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - With several fonts, the panel, the cells of the selected rows and the
   row of a family type only the names they share (Family, Typographic
   family); the others change with the Names commands.
-- A command stays only in the fonts it changes: no edits that do nothing.
 - Every edit is one step of Undo and Redo (Ctrl+Z, Ctrl+Y): a value, a
   recalculation, a command, a value taken back, Reset. The step keeps the
   edits as they were before it (`Api._info_step`), and the tooltip says
@@ -277,18 +418,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   box); Space checks, Ctrl+A checks all, Enter opens the panel, Esc
   clears the selection, the Menu key opens the menu of the row. The font
   the keys act on has the focus outline while the table has the keyboard.
-- A typed value is checked in its field (`EditBox` of `info/Cell.tsx`):
-  under it the field says what the value can be (the limits of the
-  column, `limits`; the rules of the names, `hintOf`) and, in red, why
-  the one typed can't be it. A wrong value keeps the field open, also
-  after a click elsewhere, until it is right or Esc leaves the old one;
-  what ftcli refuses comes back to the field as the reason (`edit` with
-  `typed`), not as a message far from it. A new typed value uses EditBox,
-  not an input of its own. A number typed in a panel or a
-  dialog (the options of the Converter, the parameters of Fix and of
-  the dialogs of Fonts) is a `NumberField` (`components/number-field.tsx`):
-  the same rules, from `lib/typed.ts` (`limits`, `typedProblem`).
-  It sits in a `FormField` (see Shared components).
+- A typed value is checked in its field (see Usability 5): the limits of
+  the column (`limits`), the rules of the names (`hintOf`); what ftcli
+  refuses comes back with `edit(..., typed)`. A new typed value uses
+  EditBox, not an input of its own.
 - The dialog of Write says what changes, font by font (WriteReview), and
   the footer keeps how the last write went and when (`last_write` of
   `info_state`), with the log a click away.
@@ -417,56 +550,6 @@ copies in memory.
   Writes that can be taken back). Copies (default `<folder>/outlines`)
   are no step. The dialog warns when Contours commands meet hinted fonts and when
   Fonts has edits waiting.
-
-## Rules every tool follows
-
-What one tool does, the others do the same way: Fonts and Naming follow
-all of these, Fix the ones that apply to it (the ✕, the resizable panel),
-and a new tool follows them too. Naming is also Font Naming Assistant,
-whose CLAUDE.md has the same list.
-
-- A panel that shows a font shows the first of the list until one is
-  clicked: it never opens empty.
-- The row of a group (a family, a folder) is grey, 36 px high, with the
-  name in semibold and its count in 12 px muted, in every table.
-- A click on a row shows its font in the panel; it doesn't select it. The check box,
-  Ctrl+click and Shift+click (a range) select; in the table the arrows,
-  Home and End move the font shown (with Shift they select), Space
-  selects it, Enter opens the panel, Esc clears the selection.
-- The ✕ that clears the selection is next to "N selected", so it stays
-  in sight when a panel leaves little room for the commands.
-- The commands of the selection that don't fit go in "More", by the
-  width measured (not by fixed breakpoints). Buttons of a toolbar that
-  would not fit keep only their icon, with an `aria-label` and the
-  tooltip.
-- A command on several fonts says how it went (`outcome`: "N of M fonts
-  changed", or "nothing to change"), in a message of 5 s (`Toast`,
-  `components/toast.tsx`); when it changed something the message offers
-  Undo. The message stays while the pointer is on it or the keyboard in
-  it, and an error until it is closed. A value chosen in one cell gives
-  no message.
-- Every change is one step of Undo and Redo (buttons with a tooltip
-  that says what they take back; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, not
-  while typing in a field). A change that changes nothing is no step.
-  Going back to the start (Revert, Rebuild) is in a "Start over" menu,
-  each with a confirmation.
-- Side panels are resized by dragging their edge (`PanelResizer`,
-  `usePanelWidth` with a key of their own; double click resets).
-- The keys of the whole window (`lib/keys.ts`): "?" shows the list of the
-  keys, Ctrl+O opens a folder, F6 and Shift+F6 go from one part of the
-  window to the next (`nextRegion`: the header, a `nav`, a toolbar marked
-  `data-region`, a table of fonts, an `aside`, the footer). A shortcut
-  in a tooltip or in the list is written with Ctrl and shown with
-  `keyText` or `Kbd`: on macOS it reads ⌘.
-- The command of a tool (Write, Apply, Convert, Export) is at the right
-  of its footer, and is never disabled for having nothing to do: only
-  while its own work runs. Clicked, it says what is missing (`Missing`:
-  the fonts not checked, no command chosen, name collisions, a filter
-  that hides every font), with a button that gets there when a click
-  can. The same in a dialog: a value missing or wrong is said under its
-  field or in a Banner when the button is clicked. A label never counts
-  zero ("Write…", not "Write 0 changed fonts…"). `test_ui_rules.py`
-  fails on a primary Button with a `disabled` that is not its work.
 
 ## Writes that can be taken back
 
