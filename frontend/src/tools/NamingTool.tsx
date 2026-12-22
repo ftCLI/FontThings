@@ -14,9 +14,10 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table"
-import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, HistoryIcon, RedoIcon, SearchIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, HistoryIcon, RedoIcon, SidebarCollapseIcon, SyncIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import type { SaveChoices } from "@/components/save-options"
-import { api as appApi, type Folder } from "@/lib/api"
+import { FontFilters, useFontView } from "@/components/font-view"
+import { api as appApi, type FontFile, type Folder } from "@/lib/api"
 import {
   api,
   type Choice,
@@ -99,7 +100,6 @@ const columns = helper.columns([
   helper.accessor("slopeText", {}),
   helper.accessor("opticalText", {}),
 ])
-const FILTERED = ["family", "file", "new", "old", "widthText", "weightText", "slopeText", "opticalText"]
 const FIELDS: { id: Field; title: string; text: keyof FontRow }[] = [
   { id: "width", title: "Width", text: "widthText" },
   { id: "weight", title: "Weight", text: "weightText" },
@@ -148,9 +148,9 @@ export function NamingTool(props: {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; error?: boolean; undo?: boolean } | null>(null)
-  const [filter, setFilter] = useState("")
+  // The filter, the fonts selected and the one shown are the ones of the other tools (useFontView).
+  const view = useFontView()
   const [onlyChanged, setOnlyChanged] = useState(false)
-  const [selected, setSelected] = useState<Set<number>>(new Set())
   const anchor = useRef<number | null>(null)
   const [sortBy, setSortBy] = useState<{ id: string; desc: boolean }>(() => ({
     id: localStorage.getItem("fontthings.naming.grouped") === "0" ? "family" : "file",
@@ -177,8 +177,6 @@ export function NamingTool(props: {
     localStorage.setItem("fontthings.naming.details", detailsOpen ? "1" : "0")
   }, [detailsOpen])
   const widths = useColumnWidths("fontthings.naming.widths", WIDTHS)
-  /** The font shown in the details: the last one clicked. */
-  const [focusId, setFocusId] = useState<number | null>(null)
   /** The write that runs, and how far it is; ``started`` once the first font is being written. */
   const [writing, setWriting] = useState<(WriteProgress & { started: boolean }) | null>(null)
   const isWriting = writing !== null
@@ -226,7 +224,56 @@ export function NamingTool(props: {
     return () => clearTimeout(t)
   }, [message])
 
-  const data = useMemo(() => (snap ? (onlyChanged ? snap.rows.filter((r) => r.changed) : snap.rows) : EMPTY), [snap, onlyChanged])
+  // Naming numbers the rows of its project, the other tools the fonts of the folder: the file tells
+  // which font a row is. A row whose file the folder doesn't list keeps a selection of its own.
+  const { fontOf, rowOf } = useMemo(() => {
+    const byFile = new Map(props.folder.fonts.map((f) => [f.file, f]))
+    const fontOf = new Map<number, FontFile>()
+    const rowOf = new Map<number, number>()
+    for (const r of snap?.rows ?? EMPTY) {
+      const font = byFile.get(r.file.replace(/\\/g, "/"))
+      if (!font) continue
+      fontOf.set(r.id, font)
+      rowOf.set(font.id, r.id)
+    }
+    return { fontOf, rowOf }
+  }, [props.folder.fonts, snap?.rows])
+  const [loose, setLoose] = useState<Set<number>>(new Set())
+  const selected = useMemo(() => {
+    const rows = new Set(loose)
+    for (const id of view.selected) {
+      const row = rowOf.get(id)
+      if (row !== undefined) rows.add(row)
+    }
+    return rows
+  }, [view.selected, rowOf, loose])
+  const setSelected = (rows: Set<number>) => {
+    setLoose(new Set([...rows].filter((r) => !fontOf.has(r))))
+    // The fonts selected that Naming has no row for stay selected for the other tools.
+    view.setSelected((before) => new Set([...[...before].filter((id) => !rowOf.has(id)), ...[...rows].flatMap((r) => fontOf.get(r)?.id ?? [])]))
+  }
+  /** The font shown in the details: the last one clicked. */
+  const [looseFocus, setLooseFocus] = useState<number | null>(null)
+  const focusId = looseFocus ?? (view.focusId !== null ? (rowOf.get(view.focusId) ?? null) : null)
+  const setFocusId = (row: number) => {
+    const font = fontOf.get(row)
+    setLooseFocus(font ? null : row)
+    if (font) view.setFocusId(font.id)
+  }
+
+  // The rows shown: the filter field also finds a font by the names it has and will get.
+  const { filter, finds, kinds, axes } = view
+  const data = useMemo(() => {
+    if (!snap) return EMPTY
+    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+    return snap.rows.filter((r) => {
+      if (onlyChanged && !r.changed) return false
+      const text = `${r.file} ${r.family} ${r.new} ${r.old} ${r.widthText} ${r.weightText} ${r.slopeText} ${r.opticalText}`
+      const font = fontOf.get(r.id)
+      // A row the folder doesn't list has no format to filter by.
+      return font ? finds(font, text) : !kinds.size && !axes && words.every((w) => text.toLowerCase().includes(w))
+    })
+  }, [snap, onlyChanged, filter, finds, kinds, axes, fontOf])
   // Grouped, the family always sorts first so that its fonts stay under its header row.
   const sorting = useMemo<SortingState>(() => {
     const rest = sortBy.id === "file" ? [sortBy] : [sortBy, { id: "file", desc: false }]
@@ -237,11 +284,8 @@ export function NamingTool(props: {
     columns,
     data,
     getRowId: (r) => String(r.id),
-    state: { sorting, globalFilter: filter },
+    state: { sorting },
     onSortingChange: () => {},
-    onGlobalFilterChange: setFilter,
-    globalFilterFn: "includesString",
-    getColumnCanGlobalFilter: (c) => FILTERED.includes(c.id),
   })
   const visible = table.getRowModel().rows.map((r) => r.original)
   const selectedIds = visible.filter((r) => selected.has(r.id)).map((r) => r.id)
@@ -417,7 +461,7 @@ export function NamingTool(props: {
       }
       if (mod && e.key.toLowerCase() === "f" && page === "fonts") {
         e.preventDefault()
-        document.getElementById("filter")?.focus()
+        document.querySelector<HTMLInputElement>('input[aria-label="Filter fonts"]')?.focus()
       }
       // Ctrl+Z and Ctrl+Y on every page, as in Fonts; in a text field they take back what was typed.
       const key = e.key.toLowerCase()
@@ -729,16 +773,7 @@ export function NamingTool(props: {
             onDismiss={() => run(() => api.dismissFamilyNames(true))}
           />
           <div className="flex h-12 shrink-0 items-center gap-2 px-4">
-            <div className="relative w-full min-w-40 max-w-md">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id="filter"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filter by file, family or name"
-                className="pl-8"
-              />
-            </div>
+            <FontFilters fonts={props.folder.fonts} />
             <ToggleSwitch
               className="ml-2"
               checked={grouped}
@@ -756,8 +791,9 @@ export function NamingTool(props: {
             {/* The selected fonts, or every font shown when none is selected. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button disabled={!visible.length} title="Recalculate width, weight and slope from a name of the fonts">
-                  <SyncIcon /> Recalculate from <ChevronDownIcon className="text-muted-foreground" />
+                {/* In a narrow window the button keeps only its icon, so that the row fits. */}
+                <Button disabled={!visible.length} aria-label="Recalculate from" title="Recalculate width, weight and slope from a name of the fonts">
+                  <SyncIcon /> <span className="max-[1439px]:hidden">Recalculate from</span> <ChevronDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -850,7 +886,22 @@ export function NamingTool(props: {
                       )}
                     </div>
                     {body}
-                    {!visible.length && <div className="p-10 text-center text-muted-foreground">No font matches the filter.</div>}
+                    {!visible.length && (
+                      <div className="p-10 text-center text-muted-foreground">
+                        {onlyChanged && !view.filtered ? "No changed fonts." : "No font matches the filter."}{" "}
+                        {(view.filtered || onlyChanged) && (
+                          <button
+                            className="text-primary hover:underline"
+                            onClick={() => {
+                              view.clearFilters()
+                              setOnlyChanged(false)
+                            }}
+                          >
+                            Show every font
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </main>
               </ContextMenuTrigger>

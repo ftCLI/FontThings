@@ -36,7 +36,6 @@ ALLOWED = {
     ("FontsTool.tsx", r"\bdata-font="),
     ("NamingTool.tsx", r"\bdata-font="),
     ("FontsTool.tsx", r"Filter by file"),
-    ("NamingTool.tsx", r"Filter by file"),
 }
 
 

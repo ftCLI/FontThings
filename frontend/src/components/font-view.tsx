@@ -37,6 +37,8 @@ type FontView = {
   clearFilters: () => void
   /** The font passes the filter field and the Format menu. */
   matches: (f: FontFile) => boolean
+  /** As `matches`, with text of the tool that the field finds the font by too (Naming: the names it will get). */
+  finds: (f: FontFile, more: string) => boolean
   groupBy: GroupBy
   setGroupBy: (by: GroupBy) => void
   /** The name of the open folder, for the titles of the folders. */
@@ -78,14 +80,15 @@ export function FontViewProvider({ folder, children }: { folder: Folder; childre
     setFocusId((id) => (id === null ? null : (now(id) ?? null)))
   }, [folder.fonts])
 
-  const matches = useCallback(
-    (f: FontFile) => {
+  const finds = useCallback(
+    (f: FontFile, more: string) => {
       const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
-      const text = `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase()
+      const text = `${f.file} ${f.format} ${f.family} ${f.style} ${more}`.toLowerCase()
       return (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")) && words.every((w) => text.includes(w))
     },
     [filter, kinds, axes],
   )
+  const matches = useCallback((f: FontFile) => finds(f, ""), [finds])
   const view = useMemo<FontView>(
     () => ({
       filter,
@@ -101,6 +104,7 @@ export function FontViewProvider({ folder, children }: { folder: Folder; childre
         setAxes(null)
       },
       matches,
+      finds,
       groupBy,
       setGroupBy: (by) => {
         setChosenGroup(by)
@@ -112,7 +116,7 @@ export function FontViewProvider({ folder, children }: { folder: Folder; childre
       focusId,
       setFocusId,
     }),
-    [filter, kinds, axes, matches, groupBy, folder.path, selected, focusId],
+    [filter, kinds, axes, matches, finds, groupBy, folder.path, selected, focusId],
   )
   return <Context.Provider value={view}>{children}</Context.Provider>
 }
