@@ -207,3 +207,18 @@ def test_quitting_lets_the_font_being_written_finish(fonts_folder: Path) -> None
     api._close_window = lambda: closed.append(api.unsaved()["writing"])
     api.quit()
     assert closed == [False]
+
+
+def test_fix_check_selected_fonts(variable_folder: Path) -> None:
+    api = Api(str(variable_folder))
+    api.initial()
+    fonts = api.snapshot()["folder"]["fonts"]
+    first = fonts[0]["id"]
+    api.fix_check([first])
+    state = _wait(api)
+    assert set(state["results"]) == {str(first)}
+    assert state["unchecked"] == sorted(f["id"] for f in fonts if f["id"] != first)
+    # Without fonts: the ones not checked yet, and the first keeps its results.
+    assert api.fix_check()["job"]["total"] == len(fonts) - 1
+    state = _wait(api)
+    assert len(state["results"]) == len(fonts) and state["unchecked"] == []

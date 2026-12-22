@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SearchIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
-import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
+import { FontTable, nextSort, useFontTable } from "@/components/font-table"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
@@ -13,7 +13,7 @@ import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
-import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
+import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -61,12 +61,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   const [output, setOutputState] = useState<Output>(readOutput)
   const [save, setSave] = useSaveChoices()
   const [plan, setPlan] = useState<Record<string, ConvertPlan>>({})
-  const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [focusId, setFocusId] = useState<number | null>(null)
-  const [filter, setFilter] = useState("")
-  // The quick filters of the Format menu, as in Fonts: the kinds of file checked (none = all), variable or static only.
-  const [kinds, setKinds] = useState<Set<string>>(new Set())
-  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  const view = useFontView()
   // The panel of the options opens and closes as Details in Fonts.
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.converter.panel-open") !== "0")
   const showPanel = (open: boolean) => {
@@ -147,18 +142,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   }, [toast])
 
   const convertible = useCallback((id: number) => plan[String(id)]?.status === "ok", [plan])
-  // A new plan (another target, output or folder): the fonts that can't be converted drop out of the selection.
-  useEffect(() => {
-    setSelected((sel) => {
-      const kept = [...sel].filter(convertible)
-      return kept.length === sel.size ? sel : new Set(kept)
-    })
-  }, [convertible])
-  const widths = useColumnWidths("fontthings.converter.columns", Object.fromEntries(COLUMNS.map((c) => [c.id, c.width])))
-  const template = { gridTemplateColumns: gridColumns([40, ...COLUMNS.map((c) => (c.id === "becomes" ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
-
   const fonts = useMemo(() => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
     const text = (f: FontFile, key: SortKey) => {
       if (key !== "becomes") return String(f[key])
       const p = plan[String(f.id)]
@@ -166,15 +150,16 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     }
     return rows
       .filter((f) => !onlyConvertible || convertible(f.id))
-      .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
-      .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
+      .filter(view.matches)
       .sort((a, b) => (sortBy.desc ? -1 : 1) * text(a, sortBy.id).localeCompare(text(b, sortBy.id), undefined, { numeric: true }) || a.file.localeCompare(b.file))
-  }, [rows, filter, onlyConvertible, kinds, axes, convertible, sortBy, plan])
+  }, [rows, view.matches, onlyConvertible, convertible, sortBy, plan])
 
-  const focused = fonts.find((f) => f.id === focusId) ?? fonts[0] ?? null
+  const { groups, rows: ordered, fileOf } = useFontGroups(fonts)
+  // The selection is the one of the other tools: here only the fonts that can be converted to the target count.
+  const table = useFontTable({ all: rows, rows: ordered, selectable: convertible })
+  const { focused, selectedIds } = table
   // The fonts converted: the selected ones that can be, or with none selected all those shown that can be.
   // Only the fonts that can be converted to the target can be selected: the others, after a change of target, drop out.
-  const selectedIds = [...selected].filter((id) => convertible(id) && rows.some((f) => f.id === id))
   const chosen = (selectedIds.length ? selectedIds : fonts.map((f) => f.id)).filter(convertible)
   // The files there already that the conversion replaces: the CSS file of a folder once.
   const taken = [
@@ -186,66 +171,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     ),
   ]
 
-  const select = (ids: number[], on: boolean) => {
-    const next = new Set(selectedIds)
-    for (const id of ids.filter(convertible)) {
-      if (on) next.add(id)
-      else next.delete(id)
-    }
-    setSelected(next)
-  }
-  // The table and its keys, as in Fonts.
-  const list = useRef<HTMLDivElement>(null)
-  const anchor = useRef<number | null>(null)
-  const ranged = useRef(false)
-  const between = (a: number, b: number) => {
-    const [from, to] = [fonts.findIndex((f) => f.id === a), fonts.findIndex((f) => f.id === b)]
-    return from < 0 || to < 0 ? [b] : fonts.slice(Math.min(from, to), Math.max(from, to) + 1).map((f) => f.id)
-  }
-  const move = (step: number, extend = false) => {
-    if (!fonts.length) return
-    const at = focused ? fonts.findIndex((f) => f.id === focused.id) : -1
-    const next = fonts[Math.min(fonts.length - 1, Math.max(0, at + step))]
-    if (extend) {
-      anchor.current ??= focused?.id ?? next.id
-      setSelected(new Set(between(anchor.current, next.id).filter(convertible)))
-    }
-    setFocusId(next.id)
-    list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
-  }
-  const onListKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const at = e.target as HTMLElement
-    if (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.closest('[role="menu"]')) return
-    const inList = at === e.currentTarget
-    const done = () => {
-      e.preventDefault()
-      if (!inList) e.currentTarget.focus()
-    }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      done()
-      if (!e.shiftKey) anchor.current = null
-      move(e.key === "ArrowDown" ? 1 : -1, e.shiftKey)
-    } else if (e.key === "Home" || e.key === "End") {
-      done()
-      if (!e.shiftKey) anchor.current = null
-      move(e.key === "Home" ? -fonts.length : fonts.length, e.shiftKey)
-    } else if (e.key.toLowerCase() === "a" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
-      done()
-      setSelected(new Set(fonts.map((f) => f.id).filter(convertible)))
-    } else if (e.key === "Escape" && selected.size) {
-      done()
-      anchor.current = null
-      setSelected(new Set())
-    } else if (inList && focused && e.key === "Enter") {
-      done()
-      showPanel(true)
-    } else if (inList && focused && e.key === " ") {
-      done()
-      anchor.current = focused.id
-      select([focused.id], !selectedIds.includes(focused.id))
-    }
-  }
-
   const run = (ids: number[]) => {
     setConfirm(null)
     if (!target) return
@@ -255,9 +180,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   const problem = target ? state?.problems[target.id] : null
 
   if (!state || !target) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the conversions…"}</div>
-  const selectable = fonts.filter((f) => convertible(f.id))
-  const allShown = selectable.length > 0 && selectable.every((f) => selectedIds.includes(f.id))
-  const someShown = selectable.some((f) => selectedIds.includes(f.id))
   const convertLabel = `Convert ${plural(chosen.length, "font")} to ${target.title}`
 
   return (
@@ -286,11 +208,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           ))}
         </div>
         <div className="mx-2 h-5 w-px shrink-0 bg-border" />
-        <div className="relative w-72 min-w-28 shrink">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
-        </div>
-        <FormatMenu fonts={rows} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <FontFilters fonts={rows} group />
         <ToggleSwitch
           className="ml-2"
           checked={onlyConvertible}
@@ -331,55 +249,32 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
       )}
 
       <div className="flex min-h-0 flex-1">
-        <div ref={list} tabIndex={0} onKeyDown={onListKey} className="group/list min-w-0 flex-1 overflow-auto outline-none" role="grid" aria-label="Fonts">
-          <div className="sticky top-0 z-10 grid" style={template}>
-            <div className={cn(headerRowClass, "col-span-full grid")} style={template}>
-              <div className="grid place-items-center">
-                <Checkbox
-                  checked={allShown ? true : someShown ? "indeterminate" : false}
-                  disabled={!selectable.length}
-                  onCheckedChange={() => select(selectable.map((f) => f.id), !allShown)}
-                  aria-label="Select all fonts shown"
-                />
-              </div>
-              {selectedIds.length ? (
-                // The commands of the selection take the place of the column titles.
-                <div className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
-                  <span className="font-semibold whitespace-nowrap">{selectedIds.length} selected</span>
-                  <Button variant="invisible" size="sm" className="mr-1 shrink-0 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
-                    <XIcon />
-                  </Button>
-                  <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length || Boolean(problem)} onClick={start}>
-                    <ArrowSwitchIcon /> {convertLabel}
-                  </Button>
-                </div>
-              ) : (
-                COLUMNS.map((c, i) => (
-                  <HeaderCell
-                    key={c.id}
-                    align={c.numeric ? "end" : undefined}
-                    title={c.tip}
-                    line={i === COLUMNS.length - 1 ? "none" : "right"}
-                    sorted={sortBy.id === c.id && (sortBy.desc ? "desc" : "asc")}
-                    onSort={() => setSortBy((s) => ({ id: c.id, desc: s.id === c.id ? !s.desc : false }))}
-                    resize={i === COLUMNS.length - 1 ? undefined : widths.resize(c.id)}
-                  >
-                    {c.title}
-                  </HeaderCell>
-                ))
-              )}
-            </div>
-          </div>
-          {fonts.length === 0 && (
-            <div className="px-4 py-6 text-muted-foreground">
+        <FontTable
+          table={table}
+          columns={COLUMNS.map((c, i) => ({ ...c, fill: c.id === "becomes", end: i === COLUMNS.length - 1 }))}
+          widthsKey="fontthings.converter.columns"
+          sort={sortBy}
+          onSort={(id) => setSortBy((s) => nextSort(s, id as SortKey))}
+          commands={
+            <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length || Boolean(problem)} onClick={start}>
+              <ArrowSwitchIcon /> {convertLabel}
+            </Button>
+          }
+          whyOthers={(n) => `${plural(n, "selected font")} can't be converted to ${target.title}`}
+          whyNot={(f) => {
+            const p = plan[String(f.id)]
+            return p?.status === "n/a" ? `${p.reason}: it can't be converted to ${target.title}` : undefined
+          }}
+          groups={groups?.map((g) => ({ ...g, note: plural(g.fonts.length, "font") }))}
+          onOpen={() => showPanel(true)}
+          empty={
+            <>
               {rows.length ? "No font shown." : "The folder has no fonts."}{" "}
               {rows.length > 0 && (
                 <button
                   className="text-primary hover:underline"
                   onClick={() => {
-                    setFilter("")
-                    setKinds(new Set())
-                    setAxes(null)
+                    view.clearFilters()
                     setOnlyConvertible(false)
                     localStorage.setItem("fontthings.converter.only", "0")
                   }}
@@ -387,56 +282,15 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                   Show every font
                 </button>
               )}
-            </div>
-          )}
-          {fonts.map((f) => {
+            </>
+          }
+          cells={(f) => {
             const p = plan[String(f.id)]
-            const isSel = selectedIds.includes(f.id)
             const ok = p?.status === "ok"
             return (
-              <div
-                key={f.id}
-                data-font={f.id}
-                onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-                onClick={(e) => {
-                  setFocusId(f.id)
-                  if ((e.target as HTMLElement).closest("button,input,[role=checkbox]")) return
-                  if (e.shiftKey && anchor.current !== null) select(between(anchor.current, f.id), true)
-                  else if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                    select([f.id], !selectedIds.includes(f.id))
-                    anchor.current = f.id
-                  }
-                }}
-                className={cn(
-                  "group relative grid h-9 items-center border-b hover:bg-accent",
-                  isSel && "bg-selection hover:bg-selection",
-                  focused?.id === f.id && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
-                  focused?.id === f.id &&
-                    "after:pointer-events-none after:absolute after:inset-0 group-focus-visible/list:after:outline-2 group-focus-visible/list:after:-outline-offset-2 group-focus-visible/list:after:outline-ring group-focus-visible/list:after:outline-solid",
-                )}
-                style={template}
-              >
-                <div
-                  className="grid h-full place-items-center"
-                  onClickCapture={(e) => {
-                    ranged.current = e.shiftKey
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <Checkbox
-                    checked={isSel}
-                    disabled={!ok}
-                    title={!ok && p?.status === "n/a" ? `${p.reason}: it can't be converted to ${target.title}` : undefined}
-                    onCheckedChange={(v) => {
-                      select(ranged.current && anchor.current !== null ? between(anchor.current, f.id) : [f.id], v === true)
-                      if (!ranged.current || anchor.current === null) anchor.current = f.id
-                      ranged.current = false
-                    }}
-                    aria-label="Select this font"
-                  />
-                </div>
+              <>
                 <span className={cn("truncate px-3", !ok && "text-muted-foreground")} title={f.file}>
-                  {f.file}
+                  {fileOf(f)}
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5 px-3">
                   {!p ? null : p.status === "ok" ? (
@@ -464,10 +318,10 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                 <span className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.style}</span>
                 <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.upm}</span>
                 <span className={cn("truncate px-3 text-right tabular-nums", !ok && "text-muted-foreground")}>{f.glyphs}</span>
-              </div>
+              </>
             )
-          })}
-        </div>
+          }}
+        />
         {panelOpen && <ConverterPanel
           state={state}
           targetId={target.id}

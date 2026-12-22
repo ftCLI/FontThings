@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, PencilIcon, RedoIcon, SearchIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
-import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, DashIcon, PencilIcon, RedoIcon, SyncIcon, UndoIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { FontFilters, useFontView } from "@/components/font-view"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { JobBar } from "@/components/job-bar"
 import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { api, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesResult, type OutlinesState } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -32,9 +31,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   const [focusId, setFocusId] = useState<string | null>(null)
   const [applyOpen, setApplyOpen] = useState(false)
   // The fonts shown: the filter, the kinds of file and variable or static (the Format menu).
-  const [filter, setFilter] = useState("")
-  const [kinds, setKinds] = useState<Set<string>>(new Set())
-  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  const view = useFontView()
   const [toast, setToast] = useState<{ text: string; error: boolean; undo: boolean } | null>(null)
   const running = Boolean(state?.job?.running)
   const lastReport = useRef<OutlinesState["report"]>(null)
@@ -112,12 +109,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   }, [state?.undo, state?.redo, travel])
 
   const commands = state?.catalog ?? []
-  const shown = useMemo(() => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
-    return folder.fonts
-      .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
-      .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
-  }, [folder.fonts, filter, kinds, axes])
+  const shown = useMemo(() => folder.fonts.filter(view.matches), [folder.fonts, view.matches])
   const shownIds = useMemo(() => shown.map((f) => f.id), [shown])
   const rowsOf = useCallback(
     (id: string): Rows => shown.map((f) => ({ id: f.id, file: f.file, result: state?.results[String(f.id)]?.[id] })),
@@ -137,7 +129,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   const uncheckedFonts = [...new Set(chosen.flatMap((id) => notChecked[id] ?? []))]
   const uncheckedCommands = chosen.filter((id) => notChecked[id]?.length)
   const groups = [...new Set(commands.map((c) => c.group))]
-  const filtered = Boolean(filter.trim() || kinds.size || axes)
+  const filtered = view.filtered
   const check = (again = false) => call(() => api.outlinesCheck(chosen, shownIds, again))
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the commands…</div>
@@ -213,11 +205,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <div className="relative w-72 min-w-28 shrink">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
-        </div>
-        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <FontFilters fonts={folder.fonts} />
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
           {filtered ? `${shown.length} of ${plural(folder.fonts.length, "font")}` : plural(folder.fonts.length, "font")}
         </span>

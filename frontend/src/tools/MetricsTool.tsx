@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, SearchIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { AlertIcon, CheckCircleIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
-import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
-import { Input } from "@/components/ui/input"
+import { FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
-import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
+import { FontFilters, useFontView } from "@/components/font-view"
 import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import {
   api,
@@ -100,11 +99,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<MetricsState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [focusId, setFocusId] = useState<number | null>(null)
-  const [filter, setFilter] = useState("")
-  const [kinds, setKinds] = useState<Set<string>>(new Set())
-  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
+  const view = useFontView()
   const [onlyChanging, setOnlyChanging] = useState(() => localStorage.getItem("fontthings.metrics.only") === "1")
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.metrics.panel-open") !== "0")
   const showPanel = (open: boolean) => {
@@ -162,12 +157,10 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
 
   const byId = useMemo(() => new Map(folder.fonts.map((f) => [f.id, f])), [folder.fonts])
   const shown = useMemo(() => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
     const dir = sortBy.desc ? -1 : 1
     return folder.fonts
       .filter((f) => !onlyChanging || changes(f.id))
-      .filter((f) => (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")))
-      .filter((f) => words.every((w) => `${f.file} ${f.format} ${f.family} ${f.style}`.toLowerCase().includes(w)))
+      .filter(view.matches)
       .sort((a, b) => {
         const by =
           sortBy.id === "file"
@@ -175,7 +168,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
             : sortValue(planOf(a.id), sortBy.id) - sortValue(planOf(b.id), sortBy.id)
         return dir * by || a.file.localeCompare(b.file)
       })
-  }, [folder.fonts, filter, onlyChanging, changes, kinds, axes, sortBy, planOf])
+  }, [folder.fonts, view.matches, onlyChanging, changes, sortBy, planOf])
 
   // The families, in the order of the plan, with their fonts shown: the rows of the table.
   const groups = useMemo(() => {
@@ -191,80 +184,15 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   }, [plan, shown, byId, planOf])
   const rows = useMemo(() => groups.flatMap((g) => g.fonts), [groups])
 
-  const focused = rows.find((f) => f.id === focusId) ?? rows[0] ?? null
+  const table = useFontTable({ all: folder.fonts, rows })
+  const { focused, selectedIds } = table
   const focusedPlan = focused ? planOf(focused.id) : undefined
   const focusedFamily = plan?.families.find((f) => planned(focusedPlan) && f.key === focusedPlan.family) ?? null
 
-  const selectedIds = [...selected].filter((id) => byId.has(id))
   // Written: the selected fonts that change, or with none selected all those shown that change.
   const chosen = (selectedIds.length ? selectedIds : rows.map((f) => f.id)).filter(changes)
 
-  const select = (ids: number[], on: boolean) => {
-    const next = new Set(selectedIds)
-    for (const id of ids) {
-      if (on) next.add(id)
-      else next.delete(id)
-    }
-    setSelected(next)
-  }
-  // The table and its keys, as in Fonts.
-  const list = useRef<HTMLDivElement>(null)
-  const anchor = useRef<number | null>(null)
-  const ranged = useRef(false)
-  const between = (a: number, b: number) => {
-    const [from, to] = [rows.findIndex((f) => f.id === a), rows.findIndex((f) => f.id === b)]
-    return from < 0 || to < 0 ? [b] : rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((f) => f.id)
-  }
-  const move = (step: number, extend = false) => {
-    if (!rows.length) return
-    const at = focused ? rows.findIndex((f) => f.id === focused.id) : -1
-    const next = rows[Math.min(rows.length - 1, Math.max(0, at + step))]
-    if (extend) {
-      anchor.current ??= focused?.id ?? next.id
-      setSelected(new Set(between(anchor.current, next.id)))
-    }
-    setFocusId(next.id)
-    list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
-  }
-  const onListKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const at = e.target as HTMLElement
-    if (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.closest('[role="menu"]')) return
-    const inList = at === e.currentTarget
-    const done = () => {
-      e.preventDefault()
-      if (!inList) e.currentTarget.focus()
-    }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      done()
-      if (!e.shiftKey) anchor.current = null
-      move(e.key === "ArrowDown" ? 1 : -1, e.shiftKey)
-    } else if (e.key === "Home" || e.key === "End") {
-      done()
-      if (!e.shiftKey) anchor.current = null
-      move(e.key === "Home" ? -rows.length : rows.length, e.shiftKey)
-    } else if (e.key.toLowerCase() === "a" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
-      done()
-      setSelected(new Set(rows.map((f) => f.id)))
-    } else if (e.key === "Escape" && selected.size) {
-      done()
-      anchor.current = null
-      setSelected(new Set())
-    } else if (inList && focused && e.key === "Enter") {
-      done()
-      showPanel(true)
-    } else if (inList && focused && e.key === " ") {
-      done()
-      anchor.current = focused.id
-      select([focused.id], !selectedIds.includes(focused.id))
-    }
-  }
-
-  const widths = useColumnWidths("fontthings.metrics.widths", Object.fromEntries(COLUMNS.map((c) => [c.id, c.width])))
-  const template = { gridTemplateColumns: gridColumns([40, ...COLUMNS.map((c) => widths.width(c.id))]) }
-
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the fonts…"}</div>
-  const allShown = rows.length > 0 && rows.every((f) => selectedIds.includes(f.id))
-  const someShown = rows.some((f) => selectedIds.includes(f.id))
   const writeLabel = `Write ${plural(chosen.length, "font")}`
   const method = state.methods.find((m) => m.id === state.options.method)
 
@@ -282,11 +210,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           ))}
         </div>
         <div className="mx-2 h-5 w-px shrink-0 bg-border" />
-        <div className="relative w-72 min-w-28 shrink">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Filter by file, family, style or format" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter fonts" />
-        </div>
-        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
+        <FontFilters fonts={folder.fonts} />
         <ToggleSwitch
           className="ml-2"
           checked={onlyChanging}
@@ -325,54 +249,28 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
       )}
 
       <div className="flex min-h-0 flex-1">
-        <div ref={list} tabIndex={0} onKeyDown={onListKey} className="group/list min-w-0 flex-1 overflow-auto outline-none" role="grid" aria-label="Fonts">
-          <div className="sticky top-0 z-10 grid" style={template}>
-            <div className={cn(headerRowClass, "col-span-full grid")} style={template}>
-              <div className="grid place-items-center">
-                <Checkbox
-                  checked={allShown ? true : someShown ? "indeterminate" : false}
-                  disabled={!rows.length}
-                  onCheckedChange={() => select(rows.map((f) => f.id), !allShown)}
-                  aria-label="Select all fonts shown"
-                />
-              </div>
-              {selectedIds.length ? (
-                <div className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
-                  <span className="font-semibold whitespace-nowrap">{selectedIds.length} selected</span>
-                  <Button variant="invisible" size="sm" className="mr-1 shrink-0 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
-                    <XIcon />
-                  </Button>
-                  <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length} onClick={() => setWriteOpen(true)}>
-                    <UnfoldIcon /> {writeLabel}…
-                  </Button>
-                </div>
-              ) : (
-                COLUMNS.map((c) => (
-                  <HeaderCell
-                    key={c.id}
-                    align={c.numeric ? "end" : undefined}
-                    title={c.tip}
-                    line="right"
-                    sorted={sortBy.id === c.id && (sortBy.desc ? "desc" : "asc")}
-                    onSort={() => setSortBy((s) => ({ id: c.id, desc: s.id === c.id ? !s.desc : false }))}
-                    resize={widths.resize(c.id)}
-                  >
-                    {c.title}
-                  </HeaderCell>
-                ))
-              )}
-            </div>
-          </div>
-          {rows.length === 0 && (
-            <div className="px-4 py-6 text-muted-foreground">
+        <FontTable
+          table={table}
+          columns={COLUMNS}
+          widthsKey="fontthings.metrics.widths"
+          sort={sortBy}
+          onSort={(id) => setSortBy((s) => nextSort(s, id as SortKey))}
+          commands={
+            <Button variant="invisible" className="shrink-0" disabled={running || !chosen.length} onClick={() => setWriteOpen(true)}>
+              <UnfoldIcon /> {writeLabel}…
+            </Button>
+          }
+          groups={plan ? groups.map((g) => familyGroup(g.family, g.fonts, g.fonts.filter((f) => changes(f.id)).length)) : undefined}
+          cells={(f) => <FontCells font={f} plan={planOf(f.id)} />}
+          onOpen={() => showPanel(true)}
+          empty={
+            <>
               {folder.fonts.length ? (onlyChanging && plan ? "No font shown: the metrics of every font shown are already these." : "No font shown.") : "The folder has no fonts."}{" "}
               {folder.fonts.length > 0 && (
                 <button
                   className="text-primary hover:underline"
                   onClick={() => {
-                    setFilter("")
-                    setKinds(new Set())
-                    setAxes(null)
+                    view.clearFilters()
                     setOnlyChanging(false)
                     localStorage.setItem("fontthings.metrics.only", "0")
                   }}
@@ -380,48 +278,9 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
                   Show every font
                 </button>
               )}
-            </div>
-          )}
-          {groups.map((g) => (
-            <div key={g.family?.key ?? "-"}>
-              {plan && (
-                <FamilyRow
-                  template={template}
-                  family={g.family}
-                  ids={g.fonts.map((f) => f.id)}
-                  changing={g.fonts.filter((f) => changes(f.id)).length}
-                  selected={selected}
-                  onSelect={select}
-                />
-              )}
-              {g.fonts.map((f) => (
-                <FontRow
-                  key={f.id}
-                  font={f}
-                  plan={planOf(f.id)}
-                  template={template}
-                  selected={selectedIds.includes(f.id)}
-                  focused={focused?.id === f.id}
-                  onClick={(e) => {
-                    setFocusId(f.id)
-                    if ((e.target as HTMLElement).closest("button,input,[role=checkbox]")) return
-                    if (e.shiftKey && anchor.current !== null) select(between(anchor.current, f.id), true)
-                    else if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                      select([f.id], !selectedIds.includes(f.id))
-                      anchor.current = f.id
-                    }
-                  }}
-                  onCheckCapture={(shift) => (ranged.current = shift)}
-                  onCheck={(on) => {
-                    select(ranged.current && anchor.current !== null ? between(anchor.current, f.id) : [f.id], on)
-                    if (!ranged.current || anchor.current === null) anchor.current = f.id
-                    ranged.current = false
-                  }}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+            </>
+          }
+        />
         {panelOpen && (
           <MetricsPanel
             state={state}
@@ -493,54 +352,27 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
 }
 
 /** The row of a family: its name, its fonts, how many change; its check box selects them all. */
-function FamilyRow(props: { template: React.CSSProperties; family: MetricsFamily | null; ids: number[]; changing: number; selected: Set<number>; onSelect: (ids: number[], on: boolean) => void }) {
-  const on = props.ids.filter((id) => props.selected.has(id)).length
-  return (
-    <div className="grid h-9 items-center border-b bg-muted" style={props.template}>
-      <div className="grid h-full place-items-center">
-        <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${props.family?.name ?? "the fonts not measured"}`} />
-      </div>
-      <div className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
-        <span className="truncate font-semibold">{props.family ? props.family.name || "No family name" : "Not measured"}</span>
-        <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-          {plural(props.ids.length, "font")}
-          {props.family && ` · ${props.changing ? `${props.changing} to change` : "nothing to change"}`}
-        </span>
-        {props.family && Object.keys(props.family.manual).length > 0 && <span className="shrink-0 text-xs text-muted-foreground">· values chosen by hand</span>}
-      </div>
-    </div>
-  )
+function familyGroup(family: MetricsFamily | null, fonts: FontFile[], changing: number): FontGroup<FontFile> {
+  return {
+    key: family?.key ?? "-",
+    fonts,
+    label: `Select ${family?.name ?? "the fonts not measured"}`,
+    title: <span className="truncate font-semibold">{family ? family.name || "No family name" : "Not measured"}</span>,
+    note: (
+      <>
+        {plural(fonts.length, "font")}
+        {family && ` · ${changing ? `${changing} to change` : "nothing to change"}`}
+        {family && Object.keys(family.manual).length > 0 && " · values chosen by hand"}
+      </>
+    ),
+  }
 }
 
-function FontRow(props: {
-  font: FontFile
-  plan: MetricsFont | undefined
-  template: React.CSSProperties
-  selected: boolean
-  focused: boolean
-  onClick: (e: React.MouseEvent) => void
-  onCheckCapture: (shift: boolean) => void
-  onCheck: (on: boolean) => void
-}) {
-  const { font: f, plan: p } = props
+/** The cells of a font: its file, with what is wrong with it, and its values now and after. */
+function FontCells({ font: f, plan: p }: { font: FontFile; plan: MetricsFont | undefined }) {
   const warnings = planned(p) ? p.notes.filter((n) => n.level === "warning") : []
   return (
-    <div
-      data-font={f.id}
-      onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-      onClick={props.onClick}
-      className={cn(
-        "group relative grid h-9 items-center border-b hover:bg-accent",
-        props.selected && "bg-selection hover:bg-selection",
-        props.focused && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
-        props.focused &&
-          "after:pointer-events-none after:absolute after:inset-0 group-focus-visible/list:after:outline-2 group-focus-visible/list:after:-outline-offset-2 group-focus-visible/list:after:outline-ring group-focus-visible/list:after:outline-solid",
-      )}
-      style={props.template}
-    >
-      <div className="grid h-full place-items-center" onClickCapture={(e) => props.onCheckCapture(e.shiftKey)} onClick={(e) => e.stopPropagation()}>
-        <Checkbox checked={props.selected} onCheckedChange={(v) => props.onCheck(v === true)} aria-label="Select this font" />
-      </div>
+    <>
       <span className="flex min-w-0 items-center gap-1.5 px-3">
         <span className={cn("truncate", planned(p) && p.status === "ok" && "text-muted-foreground")} title={f.file}>
           {f.file}
@@ -561,7 +393,7 @@ function FontRow(props: {
           {planned(p) ? <Change now={valueOf(p.current, c.id, p.upm)} after={valueOf(p.metrics, c.id, p.upm)} /> : <span className="text-muted-foreground">–</span>}
         </span>
       ))}
-    </div>
+    </>
   )
 }
 

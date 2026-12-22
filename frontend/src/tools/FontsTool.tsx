@@ -75,6 +75,7 @@ import {
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
+import { useFontView } from "@/components/font-view"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
 import { WriteDialog } from "@/tools/info/WriteDialog"
@@ -351,7 +352,13 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const { folder } = props
   const [data, setData] = useState<Merged | null>(null)
   const [names, setNames] = useState<InfoState | null>(null)
-  const [filter, setFilter] = useState("")
+  // Shared with the other tools (FontViewProvider): the filter, the Format menu, the fonts selected and the one shown.
+  const { filter, setFilter, kinds, setKinds, axes, setAxes, selected: everySelected, setSelected, focusId, setFocusId } = useFontView()
+  // Only the fonts of the folder: the Converter also selects the collections, which have no values here.
+  const selected = useMemo(() => {
+    const known = new Set(folder.fonts.map((f) => f.id))
+    return [...everySelected].every((id) => known.has(id)) ? everySelected : new Set([...everySelected].filter((id) => known.has(id)))
+  }, [everySelected, folder.fonts])
   const [grouped, setGrouped] = useState(() => stored("grouped") !== "0")
   useEffect(() => {
     store("grouped", grouped ? "1" : "0")
@@ -394,8 +401,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   }, [layouts])
   /** The column whose menu is open: its button and a right click on its title open the same one. */
   const [columnMenu, setColumnMenu] = useState<string | null>(null)
-  const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [focusId, setFocusId] = useState<number | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [dialog, setDialog] = useState<{ tab: string; op: InfoOp; ids: number[] } | null>(null)
   // The name IDs from 256 on of the fonts of the dialog, for the dialogs that take name IDs.
@@ -417,8 +422,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const [problems, setProblems] = useState<Map<number, InfoProblem[]>>(new Map())
   const [onlyProblems, setOnlyProblems] = useState(false)
   // The quick filters of the Format menu: the kinds of file checked (none = all), and variable or static fonts only.
-  const [kinds, setKinds] = useState<Set<string>>(new Set())
-  const [axes, setAxes] = useState<"variable" | "static" | null>(null)
   const clearFilters = () => {
     setFilter("")
     setOnlyChanged(false)
@@ -468,10 +471,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   useEffect(() => {
     load().catch(() => {})
   }, [load, folder.path, folder.fonts])
-  useEffect(() => {
-    setSelected(new Set())
-    setFocusId(null)
-  }, [folder.path])
 
   /** The value a column sorts by: a base column, the file, the family, or a field after the edits. */
   const sortValue = useCallback(

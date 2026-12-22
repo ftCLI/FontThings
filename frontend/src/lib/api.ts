@@ -479,7 +479,7 @@ export const api = {
   fixState: () => call<FixState>("fix_state"),
   fixSetParam: (fix: string, name: string, value: unknown) => call<FixState>("fix_set_param", fix, name, value),
   fixResetParams: () => call<FixState>("fix_reset_params"),
-  fixCheck: () => call<FixState>("fix_check"),
+  fixCheck: (fontIds?: number[]) => call<FixState>("fix_check", ...(fontIds ? [fontIds] : [])),
   fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),

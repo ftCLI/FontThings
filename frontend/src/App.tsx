@@ -9,6 +9,7 @@ import { AppIcon } from "@/components/app-icon"
 import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot, type Unsaved } from "@/lib/api"
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
+import { FontViewProvider } from "@/components/font-view"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
@@ -168,25 +169,28 @@ export default function App() {
               </details>
             )}
             <div className="min-h-0 flex-1">
-              {current.id === "fonts" ? (
-                <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} onChanged={refresh} onShowLog={showLog} />
-              ) : current.id === "specimen" ? (
-                <SpecimenTool folder={folder} onShowLog={showLog} />
-              ) : current.id === "converter" ? (
-                <ConverterTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-              ) : current.id === "fix" ? (
-                <FixTool folder={folder} onChanged={refresh} onError={showError} />
-              ) : current.id === "metrics" ? (
-                <MetricsTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-              ) : current.id === "outlines" ? (
-                <OutlinesTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-              ) : current.id === "files" ? (
-                <FilesTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-              ) : current.id === "naming" ? (
-                <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={showLog} />
-              ) : (
-                <ToolPage tool={current} folder={folder} />
-              )}
+              {/* What the tools share about the fonts: the filters, the groups, the selection. */}
+              <FontViewProvider key={folder.path} folder={folder}>
+                {current.id === "fonts" ? (
+                  <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} onChanged={refresh} onShowLog={showLog} />
+                ) : current.id === "specimen" ? (
+                  <SpecimenTool folder={folder} onShowLog={showLog} />
+                ) : current.id === "converter" ? (
+                  <ConverterTool folder={folder} onChanged={refresh} onShowLog={showLog} />
+                ) : current.id === "fix" ? (
+                  <FixTool folder={folder} onChanged={refresh} onError={showError} />
+                ) : current.id === "metrics" ? (
+                  <MetricsTool folder={folder} onChanged={refresh} onShowLog={showLog} />
+                ) : current.id === "outlines" ? (
+                  <OutlinesTool folder={folder} onChanged={refresh} onShowLog={showLog} />
+                ) : current.id === "files" ? (
+                  <FilesTool folder={folder} onChanged={refresh} onShowLog={showLog} />
+                ) : current.id === "naming" ? (
+                  <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={showLog} />
+                ) : (
+                  <ToolPage tool={current} folder={folder} />
+                )}
+              </FontViewProvider>
             </div>
             {logOpen && <LogPanel log={snap?.log ?? []} onClear={() => run(api.clearLog)} onClose={() => setLogOpen(false)} />}
           </main>

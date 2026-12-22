@@ -1,7 +1,8 @@
 """
 The rules of CLAUDE.md that a test can check in the code of the page: a tool builds its fields
 with the shared components (``components/form-field.tsx``, ``components/number-field.tsx``),
-never with a layout of its own that only looks the same.
+and its table of fonts with ``components/font-table.tsx``, never with a layout of its own that
+only looks the same.
 """
 
 import re
@@ -23,9 +24,18 @@ HAND_MADE = {
     ),
     r"\binputMode=": "a number typed in an Input: use NumberField",
     r"Overwrite the fonts": "where to write: use OutputTarget",
+    r"\bdata-font=": "a table of fonts: use FontTable (components/font-table.tsx)",
+    r"Filter by file": "the filter of the fonts: use FontFilters (components/font-view.tsx)",
 }
 #: The table's cells type their values in EditBox (Cell.tsx), the other way of typing a number.
-ALLOWED = {("info/Cell.tsx", r"\binputMode=")}
+#: Fonts edits its cells in place and Naming is also Font Naming Assistant: tables of their own.
+ALLOWED = {
+    ("info/Cell.tsx", r"\binputMode="),
+    ("FontsTool.tsx", r"\bdata-font="),
+    ("NamingTool.tsx", r"\bdata-font="),
+    ("FontsTool.tsx", r"Filter by file"),
+    ("NamingTool.tsx", r"Filter by file"),
+}
 
 
 def _files() -> list[Path]:
