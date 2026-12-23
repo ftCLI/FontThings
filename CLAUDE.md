@@ -426,7 +426,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   of Undo). The count in the footer shows only those fonts. The checks
   only compare values Fonts has read, as they are after the edits that
   wait; what needs the glyphs stays in Fix. A new check is a function of
-  `problems.find` with its title in `TITLES`.
+  `problems.find` with its title in `TITLES`. The caret is checked by its
+  slope against the declared angle (0.5°); its offset needs the glyphs.
 - Rebuild (`ftcli font rebuild`, `info.REBUILD`, `info_rebuild`) waits as
   the commands do, in the row menu and with the selection: every table is
   compiled again when the font is written. It changes no value Fonts shows,

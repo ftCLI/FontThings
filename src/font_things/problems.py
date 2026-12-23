@@ -1,22 +1,24 @@
 """
 What looks wrong in a font, told from the values Fonts already shows: flags of the style that
-contradict each other, the style name or the italic angle that say another thing, a PostScript
-name a font can't have, names with spaces at their ends.
+contradict each other, the style name or the italic angle that say another thing, a caret that
+leans another way than the angle, a PostScript name a font can't have,
+names with spaces at their ends.
 
 The checks only compare values, so they cost nothing and follow the edits that wait. The Fix
 tool stays the full check: it runs every fix on the font.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
 from font_things import cff_names, name_records
-from font_things.info import ITALIC_ANGLE, LINKED_STYLES, SLOPE, STYLE_FLAGS
+from font_things.info import ANGLE_TOLERANCE, ITALIC_ANGLE, LINKED_STYLES, SLOPE, STYLE_FLAGS
 
 Json = dict[str, Any]
 
 #: The tabs the checks read.
-TABS = ("OS/2", "head", "post", "CFF", "name")
+TABS = ("OS/2", "head", "hhea", "post", "CFF", "name")
 
 #: The fixes a problem can offer, by id: what the button says.
 FIXES = {
@@ -36,6 +38,7 @@ TITLES = {
     "style-and-flags": "Style name and flags differ",
     "slanted-not-italic": "Italic angle without Italic",
     "italic-not-slanted": "Italic without italic angle",
+    "caret-and-angle": "Caret and italic angle differ",
     "no-postscript-name": "No PostScript name",
     "postscript-name": "PostScript name not valid",
     "cff-name": "PostScript and CFF names differ",
@@ -178,6 +181,35 @@ def _italic_angle(values: Json) -> list[Problem]:
     return []
 
 
+def _caret(values: Json) -> list[Problem]:
+    """
+    The caret slope against the italic angle the font declares. Not the offset: the right one
+    can only be told from the glyphs, and a designer can choose another.
+    """
+    angle, rise, run = (values.get(k) for k in (ITALIC_ANGLE, "hhea.rise", "hhea.run"))
+    # Italic and the angle disagree already: the same fix, said once.
+    if angle is None or rise is None or run is None or _italic_angle(values):
+        return []
+    if rise == run == 0:
+        caret = "The caret has no slope (rise and run are both 0)"
+    else:
+        leans = math.degrees(math.atan2(-run, rise))
+        if abs(leans - angle) <= ANGLE_TOLERANCE:
+            return []
+        caret = f"The caret leans by {round(leans, 1):g}°" if run else "The caret is upright"
+        if not run and rise < 0:
+            caret = "The caret is upside down (the rise is negative)"
+    return [
+        Problem(
+            "caret-and-angle",
+            f"{caret}, but the italic angle is {angle:g}. Recalculate the slope to measure it on "
+            "the glyphs.",
+            ("hhea.rise", "hhea.run", ITALIC_ANGLE),
+            ("slope",),
+        )
+    ]
+
+
 def _postscript_name(values: Json) -> list[Problem]:
     if "name.6" not in values:
         return []
@@ -233,6 +265,7 @@ def find(values: Json) -> list[Problem]:
         *_style_flags(values),
         *_style_name(values),
         *_italic_angle(values),
+        *_caret(values),
         *_postscript_name(values),
         *_name_spaces(values),
     ]

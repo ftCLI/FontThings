@@ -19,9 +19,20 @@ GOOD = {
     "head.bold": False,
     "head.italic": False,
     "post.italic-angle": 0.0,
+    "hhea.rise": 1,
+    "hhea.run": 0,
     "name.2": "Regular",
     "name.6": "Family-Regular",
     "cff.font-name": "Family-Regular",
+}
+
+
+#: The values of an italic that agree: 12° is a run of 213 on 1000.
+ITALIC = {
+    "name.2": "Bold Italic",
+    "post.italic-angle": -12.0,
+    "hhea.rise": 1000,
+    "hhea.run": 213,
 }
 
 
@@ -52,7 +63,7 @@ def test_a_font_where_the_values_agree_has_no_problems() -> None:
     assert problems.find(GOOD) == []
     bold_italic = {"os2.bold": True, "os2.italic": True, "os2.regular": False}
     mac = {"head.bold": True, "head.italic": True}
-    assert _ids(**bold_italic, **mac, **{"name.2": "Bold Italic", "post.italic-angle": -12.0}) == []
+    assert _ids(**bold_italic, **mac, **ITALIC) == []
     # A table the font doesn't have, or a tab not read: its checks are skipped.
     assert problems.find({}) == []
     assert problems.find({"os2.bold": None, "os2.italic": None, "os2.regular": None}) == []
@@ -68,7 +79,21 @@ def test_a_font_where_the_values_agree_has_no_problems() -> None:
         ({"name.2": None}, ["style-name"]),
         ({"name.2": "Bold"}, ["style-and-flags"]),
         ({"post.italic-angle": -12.0}, ["slanted-not-italic"]),
-        ({"post.italic-angle": -12.0, "os2.oblique": True}, []),
+        ({"post.italic-angle": -12.0, "os2.oblique": True}, ["caret-and-angle"]),
+        (
+            {"post.italic-angle": -12.0, "os2.oblique": True, "hhea.rise": 1000, "hhea.run": 213},
+            [],
+        ),
+        # Within half a degree (11.6°) it is the same slope; an upright caret can have any rise.
+        (
+            {"post.italic-angle": -12.0, "os2.oblique": True, "hhea.rise": 1000, "hhea.run": 205},
+            [],
+        ),
+        ({"hhea.rise": 1000}, []),
+        ({"hhea.rise": 1000, "hhea.run": 213}, ["caret-and-angle"]),
+        ({"hhea.rise": 0}, ["caret-and-angle"]),
+        ({"hhea.rise": -1}, ["caret-and-angle"]),
+        ({"hhea.rise": None, "hhea.run": None}, []),
         (
             {"os2.italic": True, "os2.regular": False, "head.italic": True, "name.2": "Italic"},
             ["italic-not-slanted"],
@@ -102,6 +127,15 @@ def test_a_problem_says_what_is_wrong_and_how_to_fix_it() -> None:
     assert problem.text == "Style name is “Regular”, but Bold is on in the flags."
 
 
+def test_the_caret_says_how_it_leans() -> None:
+    slanted = {"post.italic-angle": -12.0, "os2.oblique": True}
+    (problem,) = problems.find({**GOOD, **slanted})
+    assert problem.text.startswith("The caret is upright, but the italic angle is -12.")
+    assert [f["label"] for f in problem.json()["fixes"]] == ["Recalculate the slope"]
+    (problem,) = problems.find({**GOOD, "hhea.rise": 1000, "hhea.run": 213})
+    assert problem.text.startswith("The caret leans by -12°, but the italic angle is 0.")
+
+
 def test_names_with_spaces_at_the_ends_are_named() -> None:
     (problem,) = problems.find({"name.records": {"3/1/1033/1": "Family ", "1/0/0/1": " Family"}})
     assert problem.text == "Family name “ Family” starts or ends with a space."
@@ -123,6 +157,21 @@ def _break_flags(path: Path) -> None:
 
 def test_the_fonts_of_the_folder_have_no_problems(fonts_folder: Path) -> None:
     assert _open(fonts_folder).info_problems() == {}
+
+
+def test_a_caret_that_is_not_the_angle_is_found_and_fixed(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-It.otf"
+    font = TTFont(path)
+    right = (font["hhea"].caretSlopeRise, font["hhea"].caretSlopeRun)
+    font["hhea"].caretSlopeRise, font["hhea"].caretSlopeRun = 1, 0
+    font.save(path)
+    app = _open(fonts_folder)
+    assert _found(app, SOURCE_IT) == ["caret-and-angle"]
+
+    app.info_fix("post", [], "slope")
+    assert app.info_problems() == {}
+    after = app.info_state("hhea")["rows"][SOURCE_IT]["after"]
+    assert after["hhea.run"] / after["hhea.rise"] == pytest.approx(right[1] / right[0], abs=0.01)
 
 
 def test_broken_style_flags_are_found_and_fixed(fonts_folder: Path) -> None:
