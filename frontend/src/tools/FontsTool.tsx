@@ -275,9 +275,9 @@ const fieldOf = (title: string) => /\(([a-z]+[A-Z]\w*)\)$/.exec(title)?.[1]
 const STYLE_FLAGS = "fix.fs-selection"
 /** The recalculation of the whole slope: edits made at once, not a job. */
 const SLOPE = "post.recalc-slope"
-/** The recalculations of the values of a topic, the whole slope before the caret alone: the same in the menus, one submenu per topic, and in the section of the panel. */
+/** The recalculations of the values of a topic: the same in the menus, one submenu per topic, and in the section of the panel. */
 const recalcsOf = (data: Merged, topic: Topic) =>
-  data.recalcs.filter((r) => r.id !== STYLE_FLAGS && topic.fields.some((f) => data.columns.get(f.key)?.recalc === r.id)).sort((a, b) => Number(b.id === SLOPE) - Number(a.id === SLOPE))
+  data.recalcs.filter((r) => r.id !== STYLE_FLAGS && topic.fields.some((f) => data.columns.get(f.key)?.recalc === r.id))
 const recalcLabel = (op: InfoOp) => `${plain(op.title)}${op.params.length > 0 ? "…" : ""}`
 /** A command in words, as the title of its dialog and in the message that says how it went. */
 function commandTitle(op: InfoOp, tab: string, recalc: boolean): string {

@@ -436,10 +436,15 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   recalculation (`info.STYLE_FLAGS`), offered by the problems that need it
   and in the Fix tool: it is not in the Recalculate menus.
 - Recalculate (row menu, selected fonts) has a submenu per topic of the
-  panel (Metrics, Coverage; Caret alone is an item), and each of those
+  panel (Metrics, Coverage; Slope alone is an item), and each of those
   sections of the panel has a Recalculate button with its own, for the
   font shown or the selected ones. Both come from `recalcsOf`: a new
   recalculation goes in the topic whose fields have it as their `recalc`.
+- Slope (`info.SLOPE`, `_info_slope`) puts right all that says how a font
+  leans, in one step of Undo: the angle measured on the glyphs (the one
+  declared stays within 0.5°), the caret, Italic with the style name. It
+  never turns Italic off; a font with no H stays as it is, and the bar says
+  so. The caret is never offered alone: from a wrong angle it is wrong too.
 - The commands of a row are in its right-click menu and behind the "⋯"
   at its end, which opens that same menu (`openRowMenu`): one menu, not
   two to keep alike. With fonts selected, the commands that don't fit

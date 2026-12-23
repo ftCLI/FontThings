@@ -1969,10 +1969,11 @@ class Api:
             ],
             "groups": [info.group_json(g) for g in info.GROUPS[tab]],
             "columns": [info.column_json(c) for c in columns],
+            # Not the caret alone: from a wrong angle it would only look right.
             "recalcs": [
                 info.recalc_json(op_id)
                 for op_id in (info.SLOPE, *info.RECALCS)
-                if any(c.recalc == op_id for c in columns)
+                if op_id != info.CARET and any(c.recalc == op_id for c in columns)
             ],
             "rows": rows,
             "focus": focus if records else None,

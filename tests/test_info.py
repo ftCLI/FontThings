@@ -422,7 +422,9 @@ def test_a_caret_recalculation_asked_for_stays_when_the_angle_goes_back(
 
 def test_the_caret_recalculation_sets_slope_and_offset_from_the_angle(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
-    assert "hhea.recalc-caret" in [r["id"] for r in app.info_state("hhea")["recalcs"]]
+    # Not offered alone: it is part of the slope.
+    assert app.info_state("hhea")["recalcs"] == []
+    assert [r["id"] for r in app.info_state("post")["recalcs"]] == ["post.recalc-slope"]
     app.info_edit("hhea", [SOURCE_IT], "hhea.rise", 1)
     app.info_edit("hhea", [SOURCE_IT], "hhea.run", 0)
     app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret")

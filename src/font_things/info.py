@@ -134,7 +134,8 @@ def _set_style_flags(font: Font, value: list[int]) -> None:
 STYLE_FLAGS = "fix.fs-selection"
 #: The italic angle, which the caret follows.
 ITALIC_ANGLE, ITALIC_ANGLE_PARAM = "post.italic-angle", "italic_angle"
-#: The recalculation of the caret, slope and offset.
+#: The recalculation of the caret, slope and offset: part of :data:`SLOPE` and of an edit of the
+#: angle, never offered alone.
 CARET = caret.RECALC_CARET.id
 #: The recalculation of the whole slope (:func:`slope`): it is not an operation but edits of the
 #: angle, the caret and the Italic flag, each one seen and taken back as if set by hand.
