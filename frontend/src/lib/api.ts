@@ -317,7 +317,7 @@ export type ConvertState = {
   /** Why the options of a target, together, can't convert anything ("Choose WOFF2, WOFF or both"). */
   problems: Record<string, string | null>
   /** The ftcli command of each target with its options (ttc2sfnt for the collections). */
-  commands: Record<string, string>
+  commands: Record<string, string[]>
   job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: ConvertReport | null
   /** The write over the fonts that Undo takes back and Redo makes again, of any tool. */

@@ -1546,8 +1546,11 @@ class Api:
             fonts = self._convert_entries(ws)
             options = dict(self._convert_options[converter.target(target_id).id])
         out = Path(output_dir).expanduser().resolve() if output_dir else None
+        reasons = converter.why_not(fonts, target_id)
         return {
-            str(i): converter.plan_font(entry, target_id, out, overwrite, options)
+            str(i): {"status": "n/a", "reason": reasons[i]}
+            if reasons[i] is not None
+            else converter.plan_font(entry, target_id, out, overwrite, options)
             for i, entry in fonts.items()
         }
 
@@ -1583,10 +1586,11 @@ class Api:
             converter.target(target_id)
             options = dict(self._convert_options[target_id])
             entries = self._convert_entries(ws)
+            reasons = converter.why_not(entries, target_id)
             fonts = [
                 (i, entries[i])
                 for i in sorted(set(font_ids), key=lambda i: (i < 0, abs(i)))
-                if i in entries and converter.not_applicable(entries[i], target_id, options) is None
+                if i in entries and reasons[i] is None
             ]
             if not fonts:
                 raise ValueError("None of these fonts can be converted to that format.")
@@ -1656,12 +1660,13 @@ class Api:
 
     def _convert_state(self) -> Json:
         job = self._convert_job
+        entries = self._convert_entries(self._workspace) if self._workspace is not None else {}
         return {
             "targets": [t.json() for t in converter.TARGETS.values()],
             "options": self._convert_options,
             "flags": {t: converter.changed_flags(t, o) for t, o in self._convert_options.items()},
             "problems": {t: converter.problem(t, o) for t, o in self._convert_options.items()},
-            "commands": {t: converter.command(t, o) for t, o in self._convert_options.items()},
+            "commands": {t: converter.commands(t, entries) for t in converter.TARGETS},
             "job": job.progress() if job is not None else None,
             "report": self._convert_report,
             "undo": self._writes.undo_title,

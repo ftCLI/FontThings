@@ -448,7 +448,8 @@ function ConverterPanel(props: {
       props.onError(message(e))
     }
   }
-  const command = [state.commands[target.id] ?? target.command, ...flags, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" ")
+  // Desktop can be two commands: the web fonts and the collections.
+  const commands = (state.commands[target.id] ?? [target.command]).map((command) => [command, ...flags, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" "))
   return (
     <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Conversion">
       <PanelResizer width={width} onResize={setWidth} />
@@ -508,7 +509,7 @@ function ConverterPanel(props: {
           </div>
           <p className="mb-3 text-xs text-muted-foreground">{target.summary}</p>
           <div className="grid gap-3">
-            {target.options.length === 0 && <span className="text-xs text-muted-foreground">None: the fonts stay as they are, only no longer compressed.</span>}
+            {target.options.length === 0 && <span className="text-xs text-muted-foreground">None: the outlines of the fonts stay as they are.</span>}
             {target.options.map((o) => (
               <OptionField
                 key={o.name}
@@ -565,7 +566,11 @@ function ConverterPanel(props: {
 
         <section className="mt-5 border-t pt-4">
           <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Same as</h3>
-          <code className="block font-mono text-xs break-words select-text">{command}</code>
+          {commands.map((command) => (
+            <code key={command} className="block font-mono text-xs break-words select-text not-first-of-type:mt-2">
+              {command}
+            </code>
+          ))}
         </section>
       </div>
     </aside>

@@ -8,7 +8,8 @@ applies to, and the file each one becomes, are told before anything is written
 (:func:`plan_font`); :func:`convert_font` does one font.
 """
 
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ from font_things.workspace import CollectionFile, FontFile
 
 Json = dict[str, Any]
 Options = dict[str, Any]
+Entry = FontFile | CollectionFile
 
 #: The extensions the lib takes away from a name before it adds a new one as a suffix.
 _OUTLINES_EXTENSIONS = (".otf", ".ttf")
@@ -395,20 +397,7 @@ TARGETS: dict[str, Target] = {
             extension="",
             summary="WOFF2 or WOFF web fonts, or the fonts of TTC collections, to TTF or OTF, as "
             "their outlines are.",
-            options=(
-                Option(
-                    "source",
-                    "From",
-                    "choice",
-                    "woff2",
-                    "-f",
-                    "The kind of files converted: a WOFF2 and a WOFF of the same font would "
-                    "become the same file. A collection (TTC, OTC) becomes one file for each of "
-                    "its fonts, named after its PostScript name.",
-                    choices={"woff2": "WOFF2", "woff": "WOFF", "ttc": "TTC"},
-                    segmented=True,
-                ),
-            ),
+            options=(),
         ),
     )
 }
@@ -441,11 +430,23 @@ def problem(target_id: str, options: Options) -> str | None:
     return None
 
 
-def command(target_id: str, options: Options) -> str:
-    """The ftcli command of the target with these options: ttc2sfnt for the collections."""
-    if target_id == "desktop" and options.get("source") == "ttc":
-        return "ftcli converter ttc2sfnt"
-    return target(target_id).command
+def commands(target_id: str, entries: Mapping[int, Entry]) -> list[str]:
+    """
+    The ftcli commands of the target on these fonts. Desktop is two of them: wf2ft for the web
+    fonts (with ``-f`` when only one kind is converted) and ttc2sfnt for the collections.
+    """
+    t = target(target_id)
+    if target_id != "desktop":
+        return [t.command]
+    reasons = why_not(entries, target_id)
+    chosen = [e for i, e in entries.items() if reasons[i] is None]
+    flavors = {e.flavor for e in chosen if isinstance(e, FontFile)}
+    found = []
+    if flavors:
+        found.append(t.command + (f" -f {flavors.pop()}" if len(flavors) == 1 else ""))
+    if any(isinstance(e, CollectionFile) for e in chosen):
+        found.append("ftcli converter ttc2sfnt")
+    return found or [t.command]
 
 
 def changed_flags(target_id: str, options: Options) -> list[str]:
@@ -457,11 +458,6 @@ def changed_flags(target_id: str, options: Options) -> list[str]:
         formats = [f for f in WEB_FORMATS if options.get(f, True)]
         if len(formats) == 1:
             flags.append(f"-f {formats[0]}")
-    if target_id == "desktop":
-        # wf2ft converts both kinds, or the one of --format: here always one. A collection is
-        # ttc2sfnt, which has no options.
-        source = options.get("source", "woff2")
-        return [] if source == "ttc" else [f"-f {source}"]
     for o in t.options:
         if target_id == "web" and o.name in WEB_FORMATS:
             continue
@@ -480,16 +476,14 @@ def _counts(option: Option, options: Options) -> bool:
     return all(options.get(k) in values for k, values in option.only.items())
 
 
-def not_applicable(
-    entry: FontFile | CollectionFile, target_id: str, options: Options | None = None
-) -> str | None:
-    """Why a font can't be converted to the target with the options; ``None`` when it can."""
-    source = (options or {}).get("source", "woff2")
+def not_applicable(entry: Entry, target_id: str) -> str | None:
+    """
+    Why a font can't be converted to the target; ``None`` when it can. What depends on the other
+    fonts of the folder is in :func:`why_not`.
+    """
     if isinstance(entry, CollectionFile):
         target(target_id)
-        if target_id != "desktop":
-            return "A collection: choose Desktop, From TTC"
-        return None if source == "ttc" else "A collection: choose TTC in From"
+        return None if target_id == "desktop" else "A collection: choose Desktop"
     if target_id == "otf":
         if entry.outlines == "PostScript":
             return "Already PostScript"
@@ -506,11 +500,40 @@ def not_applicable(
     elif target_id == "desktop":
         if not entry.flavor:
             return "Already a desktop font"
-        if entry.flavor != source:
-            return f"A {entry.flavor.upper()} font: choose {entry.flavor.upper()} in From"
     else:
         raise ValueError(f"Unknown conversion: {target_id}")
     return None
+
+
+def why_not(entries: Mapping[int, Entry], target_id: str) -> dict[int, str | None]:
+    """
+    For each font, by id, why it can't be converted to the target, or ``None``. To Desktop, two
+    files can become the same one (``font.woff2`` and ``font.woff``, both ``font.ttf``): only the
+    first is converted, a font of a collection before a WOFF2 and a WOFF2 before a WOFF, and the
+    others say which one it is.
+    """
+    reasons = {i: not_applicable(entry, target_id) for i, entry in entries.items()}
+    if target_id != "desktop":
+        return reasons
+    #: The files written, each with why another font that becomes it is not converted.
+    written: dict[str, str] = {}
+    web: list[tuple[int, FontFile]] = []
+    for i, entry in entries.items():
+        if reasons[i] is not None:
+            continue
+        if isinstance(entry, FontFile):
+            web.append((i, entry))
+            continue
+        for file in collection_files(entry, None, True):
+            written.setdefault(os.path.normcase(file), f"Also in {entry.path.name}")
+    # The sort is stable: two files of the same kind stay in the order of the folder.
+    for i, entry in sorted(web, key=lambda item: WEB_FORMATS.index(item[1].flavor)):
+        file = os.path.normcase(desktop_file(entry, None, True))
+        if file in written:
+            reasons[i] = written[file]
+        else:
+            written[file] = f"Same as {entry.path.name}"
+    return reasons
 
 
 def output_folder(entry: FontFile | CollectionFile, output_dir: Path | None) -> Path:
@@ -651,7 +674,7 @@ def plan_font(
     ``css_kit``, the CSS file written next to them.
     """
     options = bind_options(target_id, {}) if options is None else options
-    reason = not_applicable(entry, target_id, options)
+    reason = not_applicable(entry, target_id)
     if reason is not None:
         return {"status": "n/a", "reason": reason}
     files = output_files(entry, target_id, options, output_dir, overwrite)
@@ -691,7 +714,7 @@ def convert_font(
     ``head.modified`` (``ftcli -rts``).
     """
     messages: list[str] = []
-    reason = not_applicable(entry, target_id, options)
+    reason = not_applicable(entry, target_id)
     if reason is not None:
         return {"status": "skipped", "messages": [reason], "out_file": ""}
 

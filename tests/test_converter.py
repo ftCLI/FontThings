@@ -167,7 +167,7 @@ def test_api_convert_adds_the_new_fonts(fonts_folder: Path) -> None:
     api.open(str(fonts_folder))
     state = api.convert_state()
     assert [t["id"] for t in state["targets"]] == ["otf", "ttf", "web", "desktop"]
-    assert state["flags"] == {"otf": [], "ttf": [], "web": [], "desktop": ["-f woff2"]}
+    assert state["flags"] == {"otf": [], "ttf": [], "web": [], "desktop": []}
     state = api.convert_set_option("ttf", "tolerance", 0.5)
     assert state["options"]["ttf"]["tolerance"] == 0.5 and state["flags"]["ttf"] == [
         "--tolerance 0.5"
@@ -399,21 +399,79 @@ def test_otf_to_ttf_without_correcting_contours(
     assert "Correcting contours…" not in steps
 
 
-def test_desktop_from_one_kind_of_web_font(fonts_folder: Path, tmp_path: Path) -> None:
-    ws = open_workspace(fonts_folder)
-    bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
-    web = converter.bind_options("web", {})
-    files = converter.convert_font(bold, "web", web, tmp_path)["out_files"]
-    woff2, woff = (read_font_file(Path(f), tmp_path) for f in files)
-    from_woff2 = converter.bind_options("desktop", {})
-    from_woff = converter.bind_options("desktop", {"source": "woff"})
-    assert converter.not_applicable(woff2, "desktop", from_woff2) is None
-    assert converter.not_applicable(woff, "desktop", from_woff2) == (
-        "A WOFF font: choose WOFF in From"
-    )
-    assert converter.not_applicable(woff, "desktop", from_woff) is None
-    assert converter.changed_flags("desktop", from_woff) == ["-f woff"]
-    assert converter.plan_font(woff, "desktop", None, True, from_woff2)["status"] == "n/a"
+def _web_font(folder: Path, source: str, name: str) -> None:
+    font = TTFont(folder / source)
+    font.flavor = name.rpartition(".")[2]
+    font.save(folder / name)
+
+
+def _reasons(folder: Path) -> tuple[dict[str, str | None], list[str]]:
+    ws = open_workspace(folder)
+    entries = Api._convert_entries(ws)
+    reasons = converter.why_not(entries, "desktop")
+    return {e.file: reasons[i] for i, e in entries.items()}, converter.commands("desktop", entries)
+
+
+@pytest.mark.parametrize("flavor", ["woff", "woff2"])
+def test_desktop_from_a_folder_of_one_kind(tmp_path: Path, flavor: str) -> None:
+    shutil.copy(FIXTURES / "IBMPlexSans-Bold.ttf", tmp_path / "source.ttf")
+    _web_font(tmp_path, "source.ttf", f"A.{flavor}")
+    _web_font(tmp_path, "source.ttf", f"B.{flavor}")
+    (tmp_path / "source.ttf").unlink()
+    api = Api()
+    api.open(str(tmp_path))
+    assert {p["status"] for p in api.convert_plan("desktop").values()} == {"ok"}
+    assert api.convert_state()["commands"]["desktop"] == [f"ftcli converter wf2ft -f {flavor}"]
+
+
+def test_desktop_from_several_kinds(fonts_folder: Path) -> None:
+    bold = "IBMPlexSans-Bold.ttf"
+    # The same font in two formats, one of them named as ft2wf does; and two others.
+    _web_font(fonts_folder, bold, "Twin.woff")
+    _web_font(fonts_folder, bold, "Twin.ttf.woff2")
+    _web_font(fonts_folder, bold, "Alone.woff")
+    # The same name with other outlines is another file.
+    _web_font(fonts_folder, "SourceSans3-Regular.otf", "Alone.woff2")
+    reasons, commands = _reasons(fonts_folder)
+    assert reasons[bold] == "Already a desktop font"
+    assert reasons["Twin.woff"] == "Same as Twin.ttf.woff2"
+    assert reasons["Twin.ttf.woff2"] is None
+    assert reasons["Alone.woff"] is None and reasons["Alone.woff2"] is None
+    assert commands == ["ftcli converter wf2ft"]
+
+    api = Api()
+    api.open(str(fonts_folder))
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    plan = api.convert_plan("desktop")
+    assert plan[str(ids["Twin.woff"])] == {"status": "n/a", "reason": reasons["Twin.woff"]}
+    api.convert_run("desktop", list(ids.values()))
+    report = _wait(api)["report"]
+    assert report["converted"] == report["total"] == 3
+    assert {Path(r["out_file"]).name for r in report["fonts"]} == {
+        "Twin.ttf",
+        "Alone.ttf",
+        "Alone.otf",
+    }
+
+
+def test_desktop_from_the_same_font_in_two_folders(tmp_path: Path) -> None:
+    # The subfolders are kept: they are two files.
+    for name in ("web/Font.woff2", "old/Font.woff"):
+        (tmp_path / name).parent.mkdir()
+        shutil.copy(FIXTURES / "IBMPlexSans-Bold.ttf", tmp_path / "Font.ttf")
+        _web_font(tmp_path, "Font.ttf", name)
+    entries = dict(enumerate(open_workspace(tmp_path, recursive=True).fonts))
+    reasons = converter.why_not(entries, "desktop")
+    assert [e.file for i, e in entries.items() if reasons[i] is not None] == ["Font.ttf"]
+
+
+def test_desktop_from_a_collection_and_its_web_font(fonts_folder: Path) -> None:
+    _collection(fonts_folder, "Plex.ttc", "IBMPlexSans-Bold.ttf")
+    _web_font(fonts_folder, "IBMPlexSans-Bold.ttf", "IBMPlexSans-Bold.woff2")
+    reasons, commands = _reasons(fonts_folder)
+    assert reasons["Plex.ttc"] is None
+    assert reasons["IBMPlexSans-Bold.woff2"] == "Also in Plex.ttc"
+    assert commands == ["ftcli converter ttc2sfnt"]
 
 
 def _collection(folder: Path, name: str, *fonts: str) -> Path:
@@ -433,23 +491,19 @@ def test_desktop_from_a_collection(fonts_folder: Path, tmp_path: Path) -> None:
     assert [c.file for c in ws.collections] == ["Source.otc", "Twice.ttc"]
     assert len(ws.fonts) == 3 and ws.collections[0].format == "OTC"
     source, twice = ws.collections
-    from_ttc = converter.bind_options("desktop", {"source": "ttc"})
-    assert converter.not_applicable(source, "otf") == "A collection: choose Desktop, From TTC"
-    assert converter.not_applicable(source, "desktop") == "A collection: choose TTC in From"
-    assert converter.not_applicable(source, "desktop", from_ttc) is None
-    assert converter.changed_flags("desktop", from_ttc) == []
-    assert converter.command("desktop", from_ttc) == "ftcli converter ttc2sfnt"
+    assert converter.not_applicable(source, "otf") == "A collection: choose Desktop"
+    assert converter.not_applicable(source, "desktop") is None
     bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
-    assert converter.not_applicable(bold, "desktop", from_ttc) == "Already a desktop font"
+    assert converter.not_applicable(bold, "desktop") == "Already a desktop font"
 
     out = tmp_path / "out"
     for entry, names in (
         (source, ["SourceSans3-Regular.otf", "SourceSans3-It.otf"]),
         (twice, ["IBMPlexSans-Bold.ttf", "IBMPlexSans-Bold#1.ttf"]),
     ):
-        plan = converter.plan_font(entry, "desktop", out, True, from_ttc)
+        plan = converter.plan_font(entry, "desktop", out, True)
         assert [Path(f).name for f in plan["out_files"]] == names
-        result = converter.convert_font(entry, "desktop", from_ttc, out)
+        result = converter.convert_font(entry, "desktop", {}, out)
         assert result["status"] == "converted", result
         assert result["out_files"] == plan["out_files"]
 
@@ -472,8 +526,7 @@ def test_api_lists_and_extracts_collections(fonts_folder: Path) -> None:
             "upm": 1000,
         }
     ]
-    assert api.convert_plan("desktop")["-1"]["status"] == "n/a"
-    api.convert_set_option("desktop", "source", "ttc")
+    assert api.convert_plan("otf")["-1"]["status"] == "n/a"
     assert api.convert_plan("desktop", str(fonts_folder / "x"))["-1"]["status"] == "ok"
     api.convert_run("desktop", [-1, 0], str(fonts_folder / "x"))
     report = _wait(api)["report"]
