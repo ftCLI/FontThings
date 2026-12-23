@@ -150,3 +150,25 @@ def test_every_recalculation_is_in_a_topic() -> None:
         keys = {c.key for c in columns if c.recalc == op_id}
         assert keys & shown, f"{op_id}: add its values to a topic of FontsTool.tsx"
     assert f'STYLE_FLAGS = "{info.STYLE_FLAGS}"' in code
+
+
+def test_fonts_has_no_value_in_two_columns() -> None:
+    """A column of Base that is a value of the panel is that field, not a copy of it."""
+    code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
+    base = re.search(r"const BASE: .*?= \[\n(.*?)\n\]", code, re.S)
+    columns = re.search(r"const BASE_COLUMNS = \[(.*?)\]", code)
+    topics = code[code.index("const TOPICS") : code.index("const ABOUT")]
+    assert base and columns
+    own = set(re.findall(r'id: "([^"]+)"', base[1]))
+    fields = set(re.findall(r'key: "([^"]+)"', topics))
+    # What the folder reads of a font that is also a field: shown with the key of the field.
+    assert not own & {"weight", "width", "version"}
+    assert set(re.findall(r'"([^"]+)"', columns[1])) <= own | fields
+    # Two columns with one title would look like the same value twice (the names, and those of CFF).
+    names = code[code.index("const NAME_LABEL") : code.index("const nameKey")]
+    titles = [
+        *re.findall(r'title: "([^"]+)"', base[1]),
+        *re.findall(r'label: "([^"]+)"', topics),
+        *re.findall(r'\d+: "([^"]+)"', names),
+    ]
+    assert len(titles) == len(set(titles))

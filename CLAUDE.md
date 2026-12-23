@@ -91,7 +91,9 @@ way, and a new tool follows all of it. Naming is also Font Naming
 Assistant, whose CLAUDE.md has the same principles.
 
 Before showing a new screen or a change of one (screenshots, a wheel, a
-PR), go through the principles below and fix what breaks one. The PR says
+PR), go through the principles below and fix what breaks one. The rules
+of Nielsen, Shneiderman and Primer in full, with their links, are in
+`docs/usability-rules.md`: read it for a new screen or when in doubt. The PR says
 which principles the change touches. A mistake found once goes under
 "Not" of its principle, so that it is not made again. What a test can
 check goes in `tests/test_ui_rules.py`.
@@ -149,7 +151,10 @@ check goes in `tests/test_ui_rules.py`.
   of its footer.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
-- Not: a second menu of the row that differs from its right-click menu.
+- What a click shows, a second click in the same place hides, and the
+  control looks pressed meanwhile (`aria-pressed`).
+- Not: a second menu of the row that differs from its right-click menu; a
+  button that shows a column which only another part of the page can hide.
 
 ### 5. Errors are prevented (N5 · S5)
 
@@ -339,6 +344,12 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   columns (`layouts`); the hidden ones come back from the menu at the end
   of the header ("+" in Base, the columns of the view elsewhere). File
   stays first and can't be hidden.
+- A value never has two columns: a column of Base that is a field of a
+  topic (Weight class, Width class, Font revision) is that field, with its
+  key, its label and its edits (`BASE_COLUMNS`), and `BASE` has only what
+  is no field (Style, Format, Glyphs, Hinting).
+  Nor do two columns have one title: the names of CFF say it (CFF full
+  name), next to those of the name table.
 - Views (the tabs over the table): Base, with the base columns and the
   fields added with "+", then Names and one per topic with its fields as
   columns. In a narrow window the row of the views scrolls.
@@ -385,7 +396,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   (`query`: "typo", "fsSelection", "name ID 4"): only what has every word
   typed is shown, with its section open. A value shows itself as a column
   with the button at the end of its label (`showAsColumn`: in the view
-  that is open when the column is its own, else in Base). A word of the
+  that is open when the column is its own, else in Base); a second click
+  hides the column, and the button stays pressed while it is there. A word of the
   trade a label can't avoid has a line under its value (`ABOUT`), and
   "Bits" says what it opens (`BITS`).
 - Next to the filter field, the Format menu shows only the fonts of the
