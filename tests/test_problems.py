@@ -96,15 +96,15 @@ def test_a_problem_says_what_is_wrong_and_how_to_fix_it() -> None:
         "fixes": [{"id": "style-flags", "label": "Fix the style flags", "recalc": True}],
     }
     (problem,) = problems.find({**GOOD, "name.2": "Bold"})
-    assert problem.text == "RIBBI style is “Bold”, but the flags say Regular."
+    assert problem.text == "Style name is “Bold”, but the flags say Regular."
     assert [f["id"] for f in problem.json()["fixes"]] == ["flags-from-style", "style-from-flags"]
     (problem,) = problems.find({**GOOD, "os2.bold": True, "os2.regular": False, "head.bold": True})
-    assert problem.text == "RIBBI style is “Regular”, but Bold is on in the flags."
+    assert problem.text == "Style name is “Regular”, but Bold is on in the flags."
 
 
 def test_names_with_spaces_at_the_ends_are_named() -> None:
     (problem,) = problems.find({"name.records": {"3/1/1033/1": "Family ", "1/0/0/1": " Family"}})
-    assert problem.text == "Family “ Family” starts or ends with a space."
+    assert problem.text == "Family name “ Family” starts or ends with a space."
     assert problem.keys == ("name.1",)
     assert [f["label"] for f in problem.json()["fixes"]] == ["Strip the spaces"]
     records = {"3/1/1033/4": "Family Bold ", "3/1/1033/0": "\tCopyright", "3/1/1033/259": "Alt "}
@@ -170,7 +170,7 @@ def test_style_and_flags_that_differ_are_fixed_either_way(fonts_folder: Path) ->
     assert state["rows"][SOURCE_IT]["after"]["os2.bold"] is True
     assert state["undo"] == {
         "kind": "command",
-        "title": "Set the flags as the RIBBI style",
+        "title": "Set the flags as the style name",
         "fonts": 1,
     }
     assert app.info_problems() == {}
@@ -282,7 +282,7 @@ def test_spaces_at_the_ends_of_a_name_are_found_and_stripped(fonts_folder: Path)
     )
     assert _found(app, SOURCE_IT) == ["name-spaces"]
     (problem,) = app.info_problems()[str(SOURCE_IT)]
-    assert problem["text"] == "Family “Source Sans 3 ” starts or ends with a space."
+    assert problem["text"] == "Family name “Source Sans 3 ” starts or ends with a space."
     state = app.info_fix("name", [], "strip-names")
     assert app.info_problems() == {}
     assert state["undo"]["title"] == "Strip the spaces"

@@ -567,7 +567,7 @@ export const api = {
   infoProblems: () => call<Record<string, InfoProblem[]>>("info_problems"),
   /** Fix a problem in the fonts that have it: edits that wait, or a recalculation that starts. */
   infoFix: (tab: string, fontIds: number[], fix: string) => call<InfoState>("info_fix", tab, fontIds, fix),
-  /** `styles`: with a style flag (Bold, Italic, Regular), the fonts whose RIBBI style follows it. */
+  /** `styles`: with a style flag (Bold, Italic, Regular), the fonts whose style name follows it. */
   infoEdit: (tab: string, fontIds: number[], key: string, value: InfoValue) => call<InfoState & { styles?: number }>("info_edit", tab, fontIds, key, value),
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),

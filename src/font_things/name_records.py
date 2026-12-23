@@ -17,8 +17,8 @@ Json = dict[str, Any]
 #: The plain names of the name IDs (OpenType 1.9).
 NAME_IDS = {
     0: "Copyright",
-    1: "Family",
-    2: "RIBBI style",
+    1: "Family name",
+    2: "Style name",
     3: "Unique ID",
     4: "Full name",
     5: "Version",
@@ -31,8 +31,8 @@ NAME_IDS = {
     12: "Designer URL",
     13: "License",
     14: "License URL",
-    16: "Typographic family",
-    17: "Typographic style",
+    16: "OT family name",
+    17: "OT style name",
     18: "Compatible full name",
     19: "Sample text",
     20: "PostScript CID name",
@@ -121,12 +121,12 @@ def font_name_ids(records: dict[str, Any], first: int = 256) -> dict[int, str]:
 #: The names a font is told by: shown for every font, the others only font by font. Their
 #: titles are the ones of the table of Fonts.
 MAIN_NAMES = {
-    1: "Family",
-    2: "RIBBI style",
+    1: "Family name",
+    2: "Style name",
     4: "Full name",
     6: "PostScript name",
-    16: "Typographic family",
-    17: "Typographic style",
+    16: "OT family name",
+    17: "OT style name",
 }
 MAIN_IDS = tuple(MAIN_NAMES)
 _WINDOWS_ENGLISH = (3, 1, 0x409)

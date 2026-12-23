@@ -1997,7 +1997,7 @@ class Api:
         Set a value in the fonts: an edit that waits to be written. A value equal to the one a
         font has removes its edit.
 
-        With a style flag (Bold, Italic, Regular) the RIBBI style follows, as the flags follow
+        With a style flag (Bold, Italic, Regular) the style name follows, as the flags follow
         it (:meth:`info_style`): one step of Undo; ``styles`` says in how many fonts.
         """
         if key not in info.STYLE_KEYS:
@@ -2246,7 +2246,7 @@ class Api:
             self._info_set_value("OS/2", font_ids, "os2.regular", True)
 
     def _info_set_style_names(self, styles: dict[int, str]) -> None:
-        """Give each font its RIBBI style, in the record it is read from."""
+        """Give each font its style name, in the record it is read from."""
         rows = self.info_state("name")["rows"]
         for font_id, style in styles.items():
             record = rows[font_id]["names"]["2"]["set"] or {"name_id": 2}
@@ -2254,7 +2254,7 @@ class Api:
 
     def _info_style_follows(self, font_ids: list[int]) -> int:
         """
-        Set the RIBBI style as the Bold and Italic flags are after the edits, where they differ:
+        Set the style name as the Bold and Italic flags are after the edits, where they differ:
         in how many fonts. One that is not one of the four stays: it says something the flags
         don't, which would be lost.
         """
@@ -2346,7 +2346,7 @@ class Api:
     def info_reset_value(self, tab: str, font_ids: list[int], key: str) -> Json:
         """
         Drop the edit of one value in the fonts: the value set by hand, or else its
-        recalculation. The other edits of the fonts stay; the RIBBI style goes back with a style
+        recalculation. The other edits of the fonts stay; the style name goes back with a style
         flag, as it followed it.
         """
         column = info.COLUMNS.get(key)
@@ -2363,7 +2363,7 @@ class Api:
                     if edits and info.drop_style_name(edits, names[i]["names"]["2"]["set"]):
                         self._info_changed(i)
                 left = [i for i in font_ids if info.has_style_flags(self._info_edits.get(i))]
-            # Another style flag is still set: the RIBBI style is the one of the flags left.
+            # Another style flag is still set: the style name is the one of the flags left.
             self._info_style_follows(left)
         return self.info_state(tab)
 
