@@ -17,12 +17,12 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { FontCell, FontTable, useFontTable } from "@/components/font-table"
 import { JobBar } from "@/components/job-bar"
 import { OperationsPanel } from "@/components/operations-panel"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { UndoRedo } from "@/components/undo-redo"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { api, type Fix, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { keyText } from "@/lib/keys"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -44,8 +44,8 @@ const shortTitle = (fix: Fix) => fix.title.replace(/ of unhinted fonts$/, "").re
  * one needs; the fixes, grouped, in the panel. The fixes chosen run on the fonts selected (or on
  * all those shown), where they are needed.
  */
-export function FixTool(props: { folder: Folder; onChanged: () => void; onError: (message: string) => void }) {
-  const { folder, onChanged, onError } = props
+export function FixTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void }) {
+  const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<FixState | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [focusFix, setFocusFix] = useState<string | null>(null)
@@ -57,19 +57,24 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     localStorage.setItem("fontthings.fix.panel-open", open ? "1" : "0")
   }
   const [applyOpen, setApplyOpen] = useState(false)
+  const [report, setReport] = useState<{ said: ReportMessage; fonts?: FixReport["fonts"] } | null>(null)
   const [noFonts, setNoFonts] = useState(false)
   const running = Boolean(state?.job?.running)
   const lastResults = useRef<FixState["results"]>(null)
 
+  const showError = useCallback((e: unknown) => setReport({ said: { text: e instanceof Error ? e.message : String(e), error: true } }), [])
   const call = useCallback(
     async (fn: () => Promise<FixState>) => {
       try {
-        setState(await fn())
+        const s = await fn()
+        setState(s)
+        return s
       } catch (e) {
-        onError(e instanceof Error ? e.message : String(e))
+        showError(e)
+        return null
       }
     },
-    [onError],
+    [showError],
   )
 
   // Nothing is checked until asked: with many fonts a check takes a while.
@@ -77,8 +82,8 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     api
       .fixState()
       .then(setState)
-      .catch((e) => onError(e instanceof Error ? e.message : String(e)))
-  }, [folder.path, onError])
+      .catch(showError)
+  }, [folder.path, showError])
 
   // While a check or a fix runs, ask for its progress; when it ends, the folder may have changed.
   useEffect(() => {
@@ -91,10 +96,26 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     return () => clearInterval(timer)
   }, [running, onChanged])
 
+  // An Apply says how it went when its report comes, once: the state keeps the report after the bar
+  // is closed, and the job may be a check by then (the fonts written are checked again at once).
+  const applying = useRef(false)
+  useEffect(() => {
+    if (state?.job?.running && state.job.kind === "apply") applying.current = true
+    if (!applying.current || !state?.report) return
+    applying.current = false
+    setReport({ said: outcome(state.report), fonts: state.report.fonts })
+  }, [state])
+
   /** Undo and Redo of the last write over the fonts: the folder is read again. */
   const travel = async (back: boolean) => {
+    setReport(null)
     await call(back ? api.fixUndo : api.fixRedo)
     onChanged()
+  }
+
+  const check = (ids?: number[]) => {
+    setReport(null)
+    void call(() => api.fixCheck(ids))
   }
 
   const fixes = useMemo(() => state?.catalog ?? [], [state])
@@ -142,7 +163,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
       return {
         title: "The fonts are not checked yet",
         text: "Check runs every fix on copies of the fonts in memory and shows which ones each font needs. Nothing is written until you apply.",
-        action: { label: `Check ${plural(folder.fonts.length, "font")}`, run: () => call(() => api.fixCheck()) },
+        action: { label: `Check ${plural(folder.fonts.length, "font")}`, run: () => check() },
       }
     if (!chosen.size) {
       const choose = () => {
@@ -158,15 +179,15 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
     return null
   })()
   const checkButton = running ? null : !state.results ? (
-    <Button variant="primary" onClick={() => (folder.fonts.length ? call(() => api.fixCheck()) : setNoFonts(true))}>
+    <Button variant="primary" onClick={() => (folder.fonts.length ? check() : setNoFonts(true))}>
       <ChecklistIcon /> Check {folder.fonts.length ? plural(folder.fonts.length, "font") : "the fonts"}
     </Button>
   ) : unchecked ? (
-    <Button variant="primary" onClick={() => call(() => api.fixCheck())}>
+    <Button variant="primary" onClick={() => check()}>
       <SyncIcon /> Check {plural(unchecked, "font")} not checked
     </Button>
   ) : (
-    <Button variant={state.stale ? "primary" : "default"} onClick={() => call(() => api.fixCheck())} title="Run every fix again on copies of the fonts in memory">
+    <Button variant={state.stale ? "primary" : "default"} onClick={() => check()} title="Run every fix again on copies of the fonts in memory">
       <SyncIcon /> <span className="max-[1199px]:hidden">Check again</span>
     </Button>
   )
@@ -207,7 +228,6 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           onStop={() => call(api.fixCancel)}
         />
       )}
-      {state.report && !running && <ReportBar report={state.report} onUndo={state.undo ? () => void travel(true) : undefined} />}
       {(state.stale || unchecked > 0 || !state.results) && !running && (
         <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
           {!state.results
@@ -253,7 +273,7 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
           widthsKey="fontthings.fix.widths"
           commands={
             <>
-              <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => call(() => api.fixCheck(selectedIds))} title="Run every fix on copies of the selected fonts in memory">
+              <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => check(selectedIds)} title="Run every fix on copies of the selected fonts in memory">
                 <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
               </Button>
               <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => setApplyOpen(true)}>
@@ -353,6 +373,13 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         )}
       </div>
 
+      <ReportBar
+        report={report?.said ?? null}
+        onClose={() => setReport(null)}
+        onUndo={state.undo ? () => void travel(true) : undefined}
+        onShowLog={onShowLog}
+        details={report?.fonts && <FixedFonts fonts={report.fonts} />}
+      />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="min-w-0 truncate text-muted-foreground">
           {!state.results
@@ -382,9 +409,14 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onError:
         onWrite={(outputDir, save) => {
           setApplyOpen(false)
           // Fixes in the order of the list.
-          call(() => api.fixApply(fixes.filter((f) => chosen.has(f.id)).map((f) => f.id), target, outputDir, save.reorderTables, save.stamp))
+          setReport(null)
+          applying.current = true
+          void call(() => api.fixApply(fixes.filter((f) => chosen.has(f.id)).map((f) => f.id), target, outputDir, save.reorderTables, save.stamp)).then((s) => {
+            // Refused: no report comes.
+            if (!s) applying.current = false
+          })
         }}
-        onError={onError}
+        onError={showError}
       />
       <MissingDialog missing={noFonts ? { title: "No fonts to check", text: "The folder has no fonts." } : null} onClose={() => setNoFonts(false)} />
     </div>
@@ -471,44 +503,32 @@ function fixGroups(fixes: Fix[], count: (fix: Fix) => number) {
   return groups
 }
 
-function ReportBar({ report, onUndo }: { report: FixReport; /** Take the write back: for fonts saved over themselves. */ onUndo?: () => void }) {
+/** How an Apply went, in a line. */
+function outcome(report: FixReport): ReportMessage {
   const parts = [`${report.saved} saved`, `${report.unchanged} unchanged`, report.failed ? `${report.failed} failed` : "", report.cancelled ? "stopped" : ""].filter(Boolean)
-  return (
-    <div className={cn("relative shrink-0 border-b", report.failed ? "bg-danger-muted" : "bg-muted")}>
-      {/* The message of the write offers to take it back, next to how it went. */}
-      {onUndo && report.overwrite && report.saved > 0 && (
-        <Button size="sm" className="absolute top-1.5 right-4" title={`Put the fonts back as they were before the fixes (${keyText("Ctrl+Z")})`} onClick={onUndo}>
-          Undo
-        </Button>
+  return { text: `Fix applied: ${parts.join(" · ")}`, error: report.failed > 0, undo: report.saved > 0 && report.overwrite }
+}
+
+/** How an Apply went, font by font: what each fix did, or why the font was not saved. */
+function FixedFonts({ fonts }: { fonts: FixReport["fonts"] }) {
+  return fonts.map((f) => (
+    <div key={f.file} className="flex gap-2 py-1">
+      {f.status === "saved" ? (
+        <CheckCircleIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+      ) : f.status === "failed" ? (
+        <XCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
+      ) : (
+        <DashIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       )}
-      <details className="px-4 py-2">
-      <summary className="cursor-default pr-20">
-        <span className="font-medium">Fix applied:</span> {parts.join(" · ")}
-      </summary>
-      <div className="mt-2 max-h-48 overflow-auto">
-        {report.fonts.map((f) => (
-          <div key={f.file} className="flex gap-2 py-1">
-            {f.status === "saved" ? (
-              <CheckCircleIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-            ) : f.status === "failed" ? (
-              <XCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
-            ) : (
-              <DashIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            )}
-            <div className="min-w-0 flex-1 select-text">
-              <span>{f.file}</span> <span className="text-xs text-muted-foreground">{f.status}</span>
-              {f.status === "saved" && <div className="truncate font-mono text-xs text-muted-foreground">{f.out_file}</div>}
-              {f.messages.map((m, i) => (
-                <div key={i} className="text-xs text-muted-foreground">
-                  {m}
-                </div>
-              ))}
-            </div>
+      <div className="min-w-0 flex-1 select-text">
+        <span>{f.file}</span> <span className="text-xs text-muted-foreground">{f.status}</span>
+        {f.status === "saved" && <div className="truncate font-mono text-xs text-muted-foreground">{f.out_file}</div>}
+        {f.messages.map((m, i) => (
+          <div key={i} className="text-xs text-muted-foreground">
+            {m}
           </div>
         ))}
       </div>
-      </details>
     </div>
-  )
+  ))
 }
-

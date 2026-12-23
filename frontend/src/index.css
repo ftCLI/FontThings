@@ -46,7 +46,6 @@
   --track: #e6eaef;
   --track-hover: #e0e6eb;
   --knob: #ffffff;
-  --bar: #25292e;
   --tab: #fd8c73;
   --success: #1a7f37;
   --success-muted: #dafbe1;
@@ -117,7 +116,6 @@
   --track: #010409;
   --track-hover: #2a313c;
   --knob: #262c36;
-  --bar: #3d444d;
   --tab: #f78166;
   --success: #3fb950;
   --success-muted: #2ea04326;
@@ -192,7 +190,6 @@
   --color-button-hover: var(--button-hover);
   --color-pressed: var(--pressed);
   --color-pressed-border: var(--pressed-border);
-  --color-bar: var(--bar);
   --color-tab: var(--tab);
   --color-success: var(--success);
   --color-success-muted: var(--success-muted);

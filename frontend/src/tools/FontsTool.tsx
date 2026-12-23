@@ -79,7 +79,7 @@ import { UndoRedo } from "@/components/undo-redo"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
 import { WriteDialog } from "@/components/write-dialog"
-import { Toast, type ToastMessage } from "@/components/toast"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { BitsPanel } from "@/tools/info/BitsPanel"
 import { actionOf, OpDialog } from "@/tools/info/OpDialog"
 
@@ -448,7 +448,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   }
   const [job, setJob] = useState<InfoJob | null>(null)
   const [writeOpen, setWriteOpen] = useState(false)
-  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [report, setReport] = useState<ReportMessage | null>(null)
   const [reloadOpen, setReloadOpen] = useState(false)
   // Until the first edit, the panel says that its values are edited with a click.
   const [hinted, setHinted] = useState(() => stored("hinted") === "1")
@@ -598,18 +598,18 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   // While a write runs, ask how far it is; when it ends, say how it went and read the fonts again.
   const running = Boolean(job?.running)
   /** Say how the recalculation or the write that just ended went. */
-  const report = (s: InfoState) => {
+  const reportJob = (s: InfoState) => {
     if (s.job?.kind === "recalc" && s.report && "changed" in s.report && !s.job.cancelled) {
       const r = s.report
       const title = `Recalculate ${lower(plain(r.title))}`
       const how = r.changed === 0 ? (r.total === 1 ? "the font has the right value already" : `the ${r.total} fonts have the right value already`) : r.total === 1 ? "changes the font" : `changes ${r.changed} of ${r.total} fonts`
-      setToast({ text: `${title}: ${how}${r.failed ? ` · ${r.failed} failed, see the log` : ""}`, error: false, undo: r.changed > 0 })
+      setReport({ text: `${title}: ${how}${r.failed ? ` · ${r.failed} failed` : ""}`, error: r.failed > 0, undo: r.changed > 0 })
     }
     if (s.job?.kind === "write" && s.report && "saved" in s.report) {
       const r = s.report
       const parts = [`${r.saved} saved`, `${r.unchanged} unchanged`, r.failed ? `${r.failed} failed` : "", r.cancelled ? "stopped" : ""].filter(Boolean)
       // Written over the fonts: Undo puts them back, with the edits waiting again.
-      setToast({ text: `${r.failed ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${r.failed ? " · see the log" : ""}`, error: r.failed > 0, undo: r.saved > 0 && r.overwrite && !r.failed })
+      setReport({ text: `${r.failed ? "Written, with errors" : "Done"}: ${parts.join(" · ")}`, error: r.failed > 0, undo: r.saved > 0 && r.overwrite && !r.failed })
       if (r.failed) props.onShowLog()
     }
   }
@@ -622,16 +622,17 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         if (s.job?.running) return
         await load()
         props.onChanged()
-        report(s)
+        reportJob(s)
       } catch (e) {
-        setToast({ text: message(e), error: true })
+        setReport({ text: message(e), error: true })
       }
     }, 250)
     return () => clearInterval(timer)
   }, [running, load]) // eslint-disable-line react-hooks/exhaustive-deps
-  const fail = (e: unknown) => setToast({ text: message(e), error: true })
+  const fail = (e: unknown) => setReport({ text: message(e), error: true })
   const write = (outputDir: string | null, save: { reorderTables: boolean; stamp: boolean }) => {
     setWriteOpen(false)
+    setReport(null)
     api
       .infoWrite("OS/2", outputDir, save.reorderTables, save.stamp)
       .then((s) => setJob(s.job))
@@ -640,9 +641,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
 
   const selectedIds = [...selected]
   const targets = (id: number) => (selected.has(id) ? selectedIds : [id])
-  /** After an edit that went well: an error still shown is of an edit before it. */
+  /** After an edit that went well: what the bar still says is of a command before it, and its Undo would take back this edit. */
   const done = () => {
-    setToast((t) => (t?.error ? null : t))
+    setReport(null)
     return load()
   }
   /**
@@ -674,8 +675,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       return api
         .infoStyle("name", ids, value, own ?? null)
         .then((s) => {
-          if (s.flags) setToast({ text: `Style name “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
-          else setToast((t) => (t?.error ? null : t))
+          if (s.flags) setReport({ text: `Style name “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
+          else setReport(null)
           return load()
         })
         .then(() => null, refused)
@@ -710,7 +711,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       .infoEdit(tabOf(key), ids, key, value)
       .then((s) => {
         if (!s.styles) return done()
-        setToast({ text: `${labelOf(key)}: the style name follows the flags${ids.length > 1 ? ` in ${plural(s.styles, "font")}` : ""}`, error: false, undo: true })
+        setReport({ text: `${labelOf(key)}: the style name follows the flags${ids.length > 1 ? ` in ${plural(s.styles, "font")}` : ""}`, error: false, undo: true })
         return load()
       })
       .then(
@@ -730,7 +731,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         .then(async () => {
           // A short one is over before anyone asks how far it is: say how it went here.
           const now = await done()
-          if (!now.job?.running) report(now)
+          if (!now.job?.running) reportJob(now)
         })
         .catch(fail)
     api
@@ -740,7 +741,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         const title = commandTitle(op, tab, false)
         if (o) {
           const how = o.changed === 0 ? `nothing to change in ${o.total === 1 ? "this font" : `these ${o.total} fonts`}` : o.total === 1 ? "done, it waits for Write" : `changes ${o.changed} of ${o.total} fonts, they wait for Write`
-          setToast({ text: `${title}: ${how}`, error: false, undo: o.changed > 0 })
+          setReport({ text: `${title}: ${how}`, error: false, undo: o.changed > 0 })
         }
         return load()
       })
@@ -754,7 +755,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         const o = s.outcome
         if (o) {
           const how = o.changed === 0 ? (o.total === 1 ? "this font is already rebuilt when written" : "these fonts are already rebuilt when written") : o.total === 1 ? "done, it waits for Write" : `${o.changed} of ${o.total} fonts, they wait for Write`
-          setToast({ text: `Rebuild: ${how}`, error: false, undo: o.changed > 0 })
+          setReport({ text: `Rebuild: ${how}`, error: false, undo: o.changed > 0 })
         }
         return load()
       })
@@ -807,8 +808,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       .then(async () => {
         const now = await done()
         if (f.recalc) {
-          if (!now.job?.running) report(now)
-        } else setToast({ text: `${f.label}: done, it waits for Write`, error: false, undo: true })
+          if (!now.job?.running) reportJob(now)
+        } else if (ids.length > 1) setReport({ text: `${f.label} in ${plural(ids.length, "font")}: done, they wait for Write`, error: false, undo: true })
+        // In one font the problem goes from the box that was clicked: nothing to add.
       })
       .catch(fail)
   }
@@ -1472,6 +1474,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         )}
       </div>
 
+      <ReportBar report={report} onClose={() => setReport(null)} onUndo={history.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
           {fonts.length === folder.fonts.length ? plural(fonts.length, "font") : `${fonts.length} of ${plural(folder.fonts.length, "font")}`} ·{" "}
@@ -1514,8 +1517,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
               <span className="shrink-0 whitespace-nowrap text-muted-foreground">No changes</span>
             )}
             <div className="flex-1" />
-            {lastWrite && (
-              // How the last write went stays here: its message goes away after a few seconds.
+            {lastWrite && !report && (
+              // How the last write went stays here when the bar over the footer is closed.
               <button
                 className={cn("min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", lastWrite.failed ? "text-destructive" : "text-muted-foreground")}
                 title={`${lastWriteTitle(lastWrite)}\nSee the log`}
@@ -1551,11 +1554,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         copiesName="edited"
         action="Write"
         onWrite={write}
-        onError={(m) => setToast({ text: m, error: true })}
+        onError={(m) => setReport({ text: m, error: true })}
       >
         {data && <WriteReview fonts={folder.fonts.filter((f) => modified.all.has(f.id))} data={data} changes={changes} labelOf={labelOf} />}
       </WriteDialog>
-      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => travel(true)} />
 
       <Dialog open={reloadOpen} onOpenChange={setReloadOpen}>
         <DialogContent className="sm:max-w-lg">

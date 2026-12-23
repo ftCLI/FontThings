@@ -12,8 +12,8 @@ import { JobBar } from "@/components/job-bar"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { Banner } from "@/components/ui/banner"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Toast, type ToastMessage } from "@/components/toast"
-import { api, type FontFile, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesResult, type OutlinesState } from "@/lib/api"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { api, type FontFile, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesReport, type OutlinesResult, type OutlinesState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -45,10 +45,9 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
     setPanelOpen(open)
     localStorage.setItem("fontthings.outlines.panel-open", open ? "1" : "0")
   }
-  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [report, setReport] = useState<ReportMessage | null>(null)
   const [noCheck, setNoCheck] = useState(false)
   const running = Boolean(state?.job?.running)
-  const lastReport = useRef<OutlinesState["report"]>(null)
 
   const call = useCallback(
     async (fn: () => Promise<OutlinesState>) => {
@@ -57,7 +56,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         setState(s)
         return s
       } catch (e) {
-        setToast({ text: message(e), error: true, undo: false })
+        setReport({ text: message(e), error: true, undo: false })
         return null
       }
     },
@@ -79,19 +78,19 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
     return () => clearInterval(timer)
   }, [running, onChanged])
 
-  // The message after an Apply: how it went, and Undo.
+  // An Apply says how it went when its report comes, once: the state keeps the report after the bar
+  // is closed, and the job may be a check by then (the fonts written are checked again at once).
+  const applying = useRef(false)
   useEffect(() => {
-    const report = state?.report
-    if (!report || report === lastReport.current) return
-    lastReport.current = report
-    const failed = report.failed ? ` · ${report.failed} failed` : ""
-    const text = report.saved ? `${report.saved} of ${plural(report.total, "font")} changed${failed}` : `Nothing to change${failed}`
-    setToast({ text, error: report.failed > 0, undo: report.saved > 0 && report.overwrite })
-  }, [state?.report])
+    if (state?.job?.running && state.job.kind === "apply") applying.current = true
+    if (!applying.current || !state?.report) return
+    applying.current = false
+    setReport(outcome(state.report))
+  }, [state])
 
   const travel = useCallback(
     async (back: boolean) => {
-      setToast(null)
+      setReport(null)
       if (await call(back ? api.outlinesUndo : api.outlinesRedo)) onChanged()
     },
     [call, onChanged],
@@ -125,7 +124,11 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
   const changingFonts = new Set(chosen.flatMap(needed)).size
   const uncheckedFonts = [...new Set(chosen.flatMap(notChecked))]
   const uncheckedCommands = chosen.filter((id) => notChecked(id).length)
-  const check = (again = false) => (chosen.length ? call(() => api.outlinesCheck(chosen, targetIds, again)) : setNoCheck(true))
+  const check = (again = false) => {
+    if (!chosen.length) return setNoCheck(true)
+    setReport(null)
+    void call(() => api.outlinesCheck(chosen, targetIds, again))
+  }
   const apply = () => setApplyOpen(true)
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the commands…</div>
@@ -353,6 +356,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         )}
       </div>
 
+      <ReportBar report={report} onClose={() => setReport(null)} onUndo={state.undo ? () => void travel(true) : undefined} onShowLog={onShowLog} />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="flex min-w-0 items-center gap-1">
           <span className="truncate text-muted-foreground">
@@ -370,8 +374,6 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
           <PencilIcon /> {applyLabel}…
         </Button>
       </footer>
-
-      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => travel(true)} onShowLog={onShowLog} />
 
       <WriteDialog
         open={applyOpen}
@@ -412,9 +414,14 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
         )}
         onWrite={(outputDir, save) => {
           setApplyOpen(false)
-          void call(() => api.outlinesApply(chosen, fontIds, outputDir, save.reorderTables, save.stamp))
+          setReport(null)
+          applying.current = true
+          void call(() => api.outlinesApply(chosen, fontIds, outputDir, save.reorderTables, save.stamp)).then((s) => {
+            // Refused: no report comes.
+            if (!s) applying.current = false
+          })
         }}
-        onError={(text) => setToast({ text, error: true, undo: false })}
+        onError={(text) => setReport({ text, error: true, undo: false })}
       >
         {uncheckedFonts.length > 0 && (
           <Banner variant="warning">
@@ -714,4 +721,12 @@ function GlyphView(props: { title: string; d: GlyphDrawing | null; other: GlyphD
       </svg>
     </figure>
   )
+}
+
+/** How an Apply went, in a line. */
+function outcome(report: OutlinesReport): ReportMessage {
+  const parts = [report.saved ? `${report.saved} of ${plural(report.total, "font")} changed` : "Nothing to change"]
+  if (report.cancelled) parts.push("stopped")
+  if (report.failed) parts.push(`${report.failed} failed`)
+  return { text: parts.join(" · "), error: report.failed > 0, undo: report.saved > 0 && report.overwrite }
 }

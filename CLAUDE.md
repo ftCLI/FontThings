@@ -101,16 +101,18 @@ check goes in `tests/test_ui_rules.py`.
 ### 1. The state is always in sight (N1 · S3, S4)
 
 - A command on several fonts says how it went (`outcome`: "N of M fonts
-  changed", or "nothing to change"), in a message of 5 s (`Toast`); when
-  it changed something the message offers Undo. The message stays while
-  the pointer is on it or the keyboard in it, and an error until it is
-  closed. A value chosen in one cell gives no message.
+  changed", or "nothing to change"), in a bar over the footer
+  (`ReportBar`) that stays until it is closed or another command is run;
+  when it changed something the bar offers Undo. What the page already
+  shows gets no message (a value chosen in one cell, a box checked).
 - A long work shows its progress, with Pause and Stop (`JobBar`).
 - The footer counts what the command of the tool would do ("8 fonts to
   change", "39 static fonts"); on opening nothing was changed yet.
 - A panel that shows a font shows the first of the list until one is
   clicked: it never opens empty.
-- Not: a result that only the log tells; a count that says 0 on opening.
+- Not: a result that only the log tells; a count that says 0 on opening;
+  a message that leaves by itself, or that covers the page (Primer:
+  [no toasts](https://primer.style/accessibility/patterns/accessible-notifications-and-messages/)).
 
 ### 2. The words of the user, not of the file (N2)
 
@@ -295,12 +297,13 @@ hand. Each proposal lists the components it reuses.
   hand.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog, from its json (`_param_json`): `OperationsPanel` draws them.
-- `Toast` (`toast.tsx`): the message of a command, over the footer: how
-  it went, Undo when it changed something (`onUndo`), "Show log"
-  (`onShowLog`: with an error, or always). It leaves after 5 s, but not
-  while the pointer is on it or the keyboard in it; an error stays until
-  closed. A tool keeps the message (`ToastMessage`) and never builds the
-  box nor the timer.
+- `ReportBar` (`report-bar.tsx`): how the last command went, in a bar
+  just before the `<footer>` of every tool: Undo when it changed something
+  (`onUndo`), "Show log" (`onShowLog`: with an error, or always), "Font by
+  font" (`details`: Fix). It never leaves by itself. A tool keeps the
+  message (`ReportMessage`), sets it to null when another command starts
+  or an edit goes well (its Undo would take back that edit), and shows
+  its own errors there too.
 - `HelpMenu` and `ShortcutsDialog` (`help.tsx`): Help in the header: the
   list of the keys (also with "?") and the pages of the documentation,
   opened in the browser of the system (`open_link`, only the addresses
@@ -477,7 +480,8 @@ panel on the right, each checked on copies of the fonts in memory.
   a fix" filters them. A fix opened shows its options and what it does.
 - Apply goes to the selected fonts, or to those shown, where a chosen fix
   is needed. Saved over the fonts, it is one step of Undo and Redo (see
-  Writes that can be taken back); the bar of the report offers Undo.
+  Writes that can be taken back); the `ReportBar` offers Undo, and
+  opens what was done font by font.
 
 ## The Rename and organize tool
 

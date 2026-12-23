@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertIcon, CheckCircleIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Banner } from "@/components/ui/banner"
@@ -13,7 +13,7 @@ import { FontFilters, useFontView } from "@/components/font-view"
 import { UndoRedo } from "@/components/undo-redo"
 import type { SaveChoices } from "@/components/save-options"
 import { WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
-import { Toast, type ToastMessage } from "@/components/toast"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import {
   api,
   type FontFile,
@@ -110,7 +110,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   }
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
   const [writeOpen, setWriteOpen] = useState(false)
-  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [report, setReport] = useState<ReportMessage | null>(null)
   const job = state?.job
   const running = Boolean(job?.running)
 
@@ -125,7 +125,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
 
   /** Undo and Redo of the last write over the fonts: the folder is read again. */
   const travel = async (back: boolean) => {
-    setToast(null)
+    setReport(null)
     await call(back ? api.metricsUndo : api.metricsRedo)
     onChanged()
     // The fonts put back are measured again.
@@ -147,7 +147,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
       if (!s.job?.running) {
         if (s.job?.kind === "write") {
           onChanged()
-          if (s.report) setToast(outcome(s.report))
+          if (s.report) setReport(outcome(s.report))
           // The fonts written over are measured again.
           api.metricsMeasure().then(setState).catch((e) => setError(message(e)))
         } else if (!s.plan && !s.job?.cancelled) {
@@ -261,14 +261,6 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Details</span>
         </Button>
       </div>
-      {error && (
-        <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
-          <span className="flex-1 select-text">{error}</span>
-          <Button variant="invisible" size="sm" onClick={() => setError(null)} aria-label="Dismiss">
-            <XIcon />
-          </Button>
-        </div>
-      )}
       {job?.running && (
         <JobBar
           doing={job.kind === "measure" ? "Measuring" : "Writing"}
@@ -326,6 +318,15 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
         )}
       </div>
 
+      <ReportBar
+        report={error ? { text: error, error: true } : report}
+        onClose={() => {
+          setError(null)
+          setReport(null)
+        }}
+        onUndo={state.undo ? () => void travel(true) : undefined}
+        onShowLog={onShowLog}
+      />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="min-w-0 truncate text-muted-foreground">
           {!plan
@@ -338,8 +339,6 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
         </Button>
       </footer>
 
-      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => void travel(true)} onShowLog={onShowLog} />
-
       <MetricsWrite
         open={writeOpen}
         onOpenChange={setWriteOpen}
@@ -349,6 +348,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
         method={method?.title ?? ""}
         onWrite={(outputDir, save) => {
           setWriteOpen(false)
+          setReport(null)
           call(() => api.metricsWrite(chosen, outputDir, save.reorderTables, save.stamp))
         }}
         onError={setError}

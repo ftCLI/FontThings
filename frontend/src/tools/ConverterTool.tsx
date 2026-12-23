@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -17,7 +17,7 @@ import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { UndoRedo } from "@/components/undo-redo"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
-import { Toast, type ToastMessage } from "@/components/toast"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn, joinPath } from "@/lib/utils"
 
@@ -71,7 +71,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   }
   const [onlyConvertible, setOnlyConvertible] = useState(() => localStorage.getItem("fontthings.converter.only") === "1")
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
-  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [report, setReport] = useState<ReportMessage | null>(null)
   const [confirm, setConfirm] = useState<number[] | null>(null)
   const [why, setWhy] = useState<Missing | null>(null)
   const running = Boolean(state?.job?.running)
@@ -107,7 +107,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
 
   /** Undo and Redo of the last write over the fonts: the folder is read again. */
   const travel = async (back: boolean) => {
-    setToast(null)
+    setReport(null)
     await call(back ? api.convertUndo : api.convertRedo)
     onChanged()
   }
@@ -138,7 +138,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
       setState(s)
       if (!s.job?.running) {
         onChanged()
-        if (s.report) setToast(outcome(s.report, s.targets.find((t) => t.id === s.report!.target)?.title ?? ""))
+        if (s.report) setReport(outcome(s.report, s.targets.find((t) => t.id === s.report!.target)?.title ?? ""))
       }
     }, 250)
     return () => clearInterval(timer)
@@ -177,6 +177,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   const run = (ids: number[]) => {
     setConfirm(null)
     if (!target) return
+    setReport(null)
     call(() => api.convertRun(target.id, ids, outputDir, output.overwrite, save.reorderTables, save.stamp))
   }
   const problem = target ? state?.problems[target.id] : null
@@ -251,14 +252,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Options</span>
         </Button>
       </div>
-      {error && (
-        <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
-          <span className="flex-1 select-text">{error}</span>
-          <Button variant="invisible" size="sm" onClick={() => setError(null)} aria-label="Dismiss">
-            <XIcon />
-          </Button>
-        </div>
-      )}
       {state.job?.running && (
         <JobBar
           doing="Converting"
@@ -362,6 +355,15 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
         />}
       </div>
 
+      <ReportBar
+        report={error ? { text: error, error: true } : report}
+        onClose={() => {
+          setError(null)
+          setReport(null)
+        }}
+        onUndo={state.undo ? () => void travel(true) : undefined}
+        onShowLog={onShowLog}
+      />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="min-w-0 truncate text-muted-foreground">
           {plural(chosen.length, "font")} {selectedIds.length ? "selected" : "shown"} can be converted to {target.title}
@@ -372,8 +374,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           <ArrowSwitchIcon /> {convertLabel}
         </Button>
       </footer>
-
-      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => void travel(true)} onShowLog={onShowLog} />
 
       <MissingDialog missing={why} onClose={() => setWhy(null)} />
       <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
