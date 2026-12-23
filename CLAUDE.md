@@ -121,8 +121,8 @@ check goes in `tests/test_ui_rules.py`.
   Fonts, in the Details of Naming (`LABELS` of `naming/details.py`, the
   `field` of a line) and in the names of the fixes (`TITLES` of `fix.py`).
 - A label never counts zero ("Write…", not "Write 0 changed fonts…").
-- A word of the trade a label can't avoid is explained where it is shown
-  (`ABOUT` and `BITS` in Fonts).
+- A word of the trade a label can't avoid is explained where it is shown,
+  behind an "i" (`ABOUT` and `BITS` in Fonts).
 - Not: a field name or an id as the only label; "Add 0 instances".
 
 ### 3. Every change can be taken back (N3 · S6)
@@ -213,7 +213,8 @@ check goes in `tests/test_ui_rules.py`.
 - The commands of the selection that don't fit go in "More", by the width
   measured (not by fixed breakpoints). Buttons of a toolbar that would not
   fit keep only their icon, with an `aria-label` and the tooltip.
-- Not: the same information in the table and in the panel.
+- Not: the same information in the table and in the panel; a menu with one
+  item; a view of one topic that shows the fields of another.
 
 ### 9. An error says what happened and what to do (N9)
 
@@ -374,7 +375,11 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   IDs 16 and 17. Family and Style alone are the full ones of the font
   (Light Italic: IDs 21/22, or 16/17, or 1/2), as in the columns of every
   tool. "RIBBI style" is the command of the menus that sets the style name
-  and its flags. The view of the classes and the flags is "Weight and slope".
+  and its flags.
+- The classes are in "Weight and width" (with Monospaced), the flags of the
+  style, the angle and the caret in "Style and slope" (its flags two in a
+  row in the panel: `flags` of the topic). WWS consistent is in Names: it
+  says if the font needs IDs 21 and 22.
 - A name with a few right values is chosen, not typed: Style name is a menu
   of the four RIBBI styles (`LINKED_STYLES`), and the Bold, Italic and
   Regular flags of OS/2 and head follow the one chosen, in the same step
@@ -400,9 +405,14 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   typed is shown, with its section open. A value shows itself as a column
   with the button at the end of its label (`showAsColumn`: in the view
   that is open when the column is its own, else in Base); a second click
-  hides the column, and the button stays pressed while it is there. A word of the
-  trade a label can't avoid has a line under its value (`ABOUT`), and
-  "Bits" says what it opens (`BITS`).
+  hides the column. The button shows under the pointer, pressed while the
+  column is there, and stays in sight only for the columns added to Base.
+  A word of the trade a label can't avoid has an "i" that shows and hides
+  its line (`ABOUT`). "Bits" opens only the fields of its section (`BITS`,
+  `BitsPanel`), and its tooltip says which.
+- The panel opens with Names and the two sections of the style; the others
+  are closed. The view of a topic brings its section to the top, and the
+  button next to the search closes or opens them all.
 - Next to the filter field, the Format menu shows only the fonts of the
   kinds of file checked (TTF, OTF, WOFF2: the ones the folder has, each
   with its count) and only the variable or the static ones (`FormatMenu`,
@@ -438,8 +448,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   and in the Fix tool: it is not in the Recalculate menus.
 - Recalculate (row menu, selected fonts) has a submenu per topic of the
   panel (Metrics, Coverage; Slope alone is an item), and each of those
-  sections of the panel has a Recalculate button with its own, for the
-  font shown or the selected ones. Both come from `recalcsOf`: a new
+  sections of the panel has a Recalculate button with its own (a menu only
+  when they are several), for the font shown or the selected ones. Both come from `recalcsOf`: a new
   recalculation goes in the topic whose fields have it as their `recalc`.
 - Slope (`info.SLOPE`, `_info_slope`) puts right all that says how a font
   leans, in one step of Undo: the angle measured on the glyphs (the one
