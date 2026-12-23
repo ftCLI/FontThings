@@ -522,12 +522,22 @@ fonts).
 
 ## The Converter tool
 
-- To Desktop every web font and collection of the folder can be converted:
-  there is no kind of file to choose first. Only a font that would become
-  the same file as another one is left out (`why_not`: "Same as X.woff2",
-  "Also in X.ttc"). Of a WOFF2 and a WOFF with the same name the one of
-  "Prefer", in the options, is converted.
-- Not: a choice in the panel that leaves every font grey until it is made.
+- The four targets say what the new files are, from any file of the folder:
+  OTF is always an `.otf`, TTF always a `.ttf`, Web is WOFF2 and WOFF (also
+  from one to the other), Desktop the OTF or TTF of the outlines each font
+  has. A font that needs several commands of ftcli is converted in one go;
+  "Same as" lists the commands, in order.
+- Grey is only a font that is already what is asked ("Already OTF",
+  "Already WOFF2 and WOFF"), a variable font whose outlines would change,
+  and one that would become the same file as another (`why_not`: "Same as
+  X.woff2", "Also in X.ttc"). Of a WOFF2 and a WOFF with the same name the
+  one of "Prefer" is converted.
+- The panel shows the options that count for the target, by section
+  (`sectionsOf`): "Outlines" is the first option of Web (As they are,
+  TrueType, PostScript), and with the last two the options of TTF or OTF
+  come under it. An option is one, whichever target shows it.
+- Not: a choice in the panel that leaves every font grey until it is made;
+  a conversion that needs another one first, done by hand.
 
 ## The Specimen tool
 

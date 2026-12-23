@@ -312,11 +312,9 @@ export type ConvertReport = { target: string; converted: number; failed: number;
 export type ConvertState = {
   targets: ConvertTarget[]
   options: Record<string, Record<string, unknown>>
-  /** The ftcli options that the options set differ from the defaults with. */
-  flags: Record<string, string[]>
   /** Why the options of a target, together, can't convert anything ("Choose WOFF2, WOFF or both"). */
   problems: Record<string, string | null>
-  /** The ftcli command of each target with its options (ttc2sfnt for the collections). */
+  /** The ftcli commands of each target with their options, each on the files of the one before (wf2ft, then ttf2otf). */
   commands: Record<string, string[]>
   job: { kind: "convert"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string } | null
   report: ConvertReport | null

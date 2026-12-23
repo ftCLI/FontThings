@@ -116,8 +116,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   // The fonts and the collections of the folder: a collection is a row as a font is.
   const rows = useMemo(() => [...folder.fonts, ...(folder.collections ?? []).map(collectionRow)], [folder.fonts, folder.collections])
   const fontsKey = rows.map((f) => f.file).join("\n")
-  // The options name the files too (the formats of the web, the names obfuscated).
-  const optionsKey = JSON.stringify(state?.options[targetId] ?? null)
+  // The options name the files too (the formats of the web, the names obfuscated), those of the other targets as well (Prefer).
+  const optionsKey = JSON.stringify(state?.options ?? null)
   useEffect(() => {
     if (!target || running) return
     let live = true
@@ -180,7 +180,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
     setReport(null)
     call(() => api.convertRun(target.id, ids, outputDir, output.overwrite, save.reorderTables, save.stamp))
   }
-  const problem = target ? state?.problems[target.id] : null
+  const problem = target && state ? sectionsOf(target.id, state).map((s) => state.problems[s.id]).find(Boolean) : null
   const showOptions = panelOpen ? undefined : { label: "Show the options", run: () => showPanel(true) }
   /** Every font of the folder again: no filter, and not only the ones that change. */
   const showAll = () => {
@@ -326,7 +326,9 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
                       )}
                     </>
                   ) : (
-                    <span className="truncate text-muted-foreground">{p.reason}</span>
+                    <span className="truncate text-muted-foreground" title={p.reason}>
+                      {p.reason}
+                    </span>
                   )}
                 </FontCell>
                 <FontCell className={cn("truncate px-3", !ok && "text-muted-foreground")}>{f.format}</FontCell>
@@ -349,8 +351,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           save={save}
           setSave={setSave}
           running={running}
-          onOption={(name, value) => call(() => api.convertSetOption(target.id, name, value))}
-          onReset={() => call(() => api.convertResetOptions(target.id))}
+          onOption={(id, name, value) => call(() => api.convertSetOption(id, name, value))}
+          onReset={(id) => call(() => api.convertResetOptions(id))}
           onError={setError}
         />}
       </div>
@@ -417,6 +419,20 @@ function outcome(report: ConvertReport, title: string): { text: string; error: b
   return { text: parts.join(" · "), error: report.failed > 0, undo: report.replaced > 0 && !report.failed }
 }
 
+/**
+ * The options that count for a conversion, by the target they belong to: its own, those of the outlines that Web converts
+ * and, last, which of two web fonts of the same name is converted.
+ */
+function sectionsOf(targetId: string, state: ConvertState): { id: string; title: string }[] {
+  const outlines = targetId === "otf" ? "PostScript" : targetId === "ttf" ? "TrueType" : targetId === "web" ? String(state.options.web?.outlines ?? "keep") : "keep"
+  return [
+    ...(targetId === "web" ? [{ id: "web", title: "Options of Web" }] : []),
+    ...(outlines === "keep" ? [] : [{ id: outlines === "PostScript" ? "otf" : "ttf", title: `Conversion to ${outlines} outlines` }]),
+    // A web font that stays as it is never becomes the file of its twin, unless the names are hashes.
+    ...(targetId === "web" && outlines === "keep" && !state.options.web?.obfuscate_names ? [] : [{ id: "desktop", title: "Same font in WOFF2 and WOFF" }]),
+  ]
+}
+
 /** The font clicked, the options of the conversion and where the new fonts go. */
 function ConverterPanel(props: {
   state: ConvertState
@@ -429,16 +445,13 @@ function ConverterPanel(props: {
   save: ReturnType<typeof useSaveChoices>[0]
   setSave: ReturnType<typeof useSaveChoices>[1]
   running: boolean
-  onOption: (name: string, value: unknown) => void
-  onReset: () => void
+  onOption: (id: string, name: string, value: unknown) => void
+  onReset: (id: string) => void
   onError: (message: string) => void
 }) {
   const { state, font, plan, output } = props
   const [width, setWidth] = usePanelWidth("fontthings.converter.panel")
   const target = state.targets.find((t) => t.id === props.targetId)!
-  const options = state.options[target.id] ?? {}
-  const flags = state.flags[target.id] ?? []
-  const counts = (o: ConvertOption) => Object.entries(o.only).every(([k, values]) => values.includes(options[k]))
   const result = font ? state.report?.fonts.find((r) => r.id === font.id && state.report?.target === target.id) : undefined
   const browse = async () => {
     try {
@@ -448,8 +461,8 @@ function ConverterPanel(props: {
       props.onError(message(e))
     }
   }
-  // Desktop can be two commands: the web fonts and the collections.
-  const commands = (state.commands[target.id] ?? [target.command]).map((command) => [command, ...flags, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" "))
+  // Several commands are steps, each on the files of the one before.
+  const commands = (state.commands[target.id] ?? [target.command]).map((command) => [command, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" "))
   return (
     <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Conversion">
       <PanelResizer width={width} onResize={setWidth} />
@@ -478,7 +491,9 @@ function ConverterPanel(props: {
                 )}
               </>
             ) : (
-              plan && (
+              // Just converted, it is already what was asked: the result says it.
+              plan &&
+              result?.status !== "converted" && (
                 <p className="mt-2 flex items-center gap-1.5 text-muted-foreground">
                   <DashIcon className="shrink-0" /> {plan.reason}: not converted to {target.title}.
                 </p>
@@ -500,29 +515,36 @@ function ConverterPanel(props: {
           </section>
         )}
 
-        <section>
-          <div className="mb-2 flex items-center">
-            <h3 className="flex-1 text-xs font-semibold text-muted-foreground">Options of {target.title}</h3>
-            <Button variant="invisible" size="sm" disabled={props.running || target.options.every((o) => options[o.name] === o.default)} onClick={props.onReset} title="The options of ftcli">
-              Reset
-            </Button>
-          </div>
-          <p className="mb-3 text-xs text-muted-foreground">{target.summary}</p>
-          <div className="grid gap-3">
-            {target.options.map((o) => (
-              <OptionField
-                key={o.name}
-                option={o}
-                value={options[o.name]}
-                disabled={props.running || !counts(o)}
-                why={counts(o) ? null : needs(o, target.options, options)}
-                note={note(o, target.options, options, font)}
-                onChange={(v) => props.onOption(o.name, v)}
-              />
-            ))}
-            {state.problems[target.id] && <span className="text-xs text-destructive">{state.problems[target.id]}</span>}
-          </div>
-        </section>
+        <p className="mb-4 text-xs text-muted-foreground">{target.summary}</p>
+        {sectionsOf(target.id, state).map(({ id, title }, i) => {
+          const { options: all } = state.targets.find((t) => t.id === id)!
+          const options = state.options[id] ?? {}
+          const counts = (o: ConvertOption) => Object.entries(o.only).every(([k, values]) => values.includes(options[k]))
+          return (
+            <section key={id} className={i ? "mt-5 border-t pt-4" : undefined}>
+              <div className="mb-2 flex items-center">
+                <h3 className="flex-1 text-xs font-semibold text-muted-foreground">{title}</h3>
+                <Button variant="invisible" size="sm" disabled={props.running || all.every((o) => options[o.name] === o.default)} onClick={() => props.onReset(id)} aria-label={`Reset ${title}`} title="The options of ftcli">
+                  Reset
+                </Button>
+              </div>
+              <div className="grid gap-3">
+                {all.map((o) => (
+                  <OptionField
+                    key={o.name}
+                    option={o}
+                    value={options[o.name]}
+                    disabled={props.running || !counts(o)}
+                    why={counts(o) ? null : needs(o, all, options)}
+                    note={note(o, all, options, font)}
+                    onChange={(v) => props.onOption(id, o.name, v)}
+                  />
+                ))}
+                {state.problems[id] && <span className="text-xs text-destructive">{state.problems[id]}</span>}
+              </div>
+            </section>
+          )
+        })}
 
         <section className="mt-5 border-t pt-4">
           <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Output</h3>
@@ -565,6 +587,7 @@ function ConverterPanel(props: {
 
         <section className="mt-5 border-t pt-4">
           <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Same as</h3>
+          {commands.length > 1 && <p className="mb-2 text-xs text-muted-foreground">These commands, one after the other, each on the files of the one before.</p>}
           {commands.map((command) => (
             <code key={command} className="block font-mono text-xs break-words select-text not-first-of-type:mt-2">
               {command}
