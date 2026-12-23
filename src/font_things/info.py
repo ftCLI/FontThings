@@ -139,7 +139,7 @@ ITALIC_ANGLE, ITALIC_ANGLE_PARAM = "post.italic-angle", "italic_angle"
 CARET = caret.RECALC_CARET.id
 #: The recalculation of the whole slope (:func:`slope`): it is not an operation but edits of the
 #: angle, the caret and the Italic flag, each one seen and taken back as if set by hand.
-SLOPE, SLOPE_TITLE = "post.recalc-slope", "Slope (angle, caret and Italic)"
+SLOPE, SLOPE_TITLE = "post.recalc-slope", "Slope (angle, caret and italic bits)"
 #: Two angles (degrees) are the same within this, as for ``ftcli fix italic-angle``: the angle
 #: the designer declared (-11) stays when the glyphs measure about the same (-11.25).
 ANGLE_TOLERANCE = 0.5
