@@ -271,6 +271,12 @@ const lower = (title: string) => (/^(Unicode|PostScript|Macintosh|OS\/2|CFF|ID)\
 /** The title of a recalculation without the field (x-height, not x-height (sxHeight)). */
 const plain = (title: string) => title.replace(/ \([a-z]+[A-Z]\w*\)$/, "")
 const fieldOf = (title: string) => /\(([a-z]+[A-Z]\w*)\)$/.exec(title)?.[1]
+/** The fix of the style flags: run as a recalculation, but offered where a problem asks for it (and in Fix), not among the values to recalculate. */
+const STYLE_FLAGS = "fix.fs-selection"
+/** The recalculations of the values of a topic: the same in the menus, one submenu per topic, and in the section of the panel. */
+const recalcsOf = (data: Merged, topic: Topic) =>
+  data.recalcs.filter((r) => r.id !== STYLE_FLAGS && topic.fields.some((f) => data.columns.get(f.key)?.recalc === r.id))
+const recalcLabel = (op: InfoOp) => `${plain(op.title)}${op.params.length > 0 ? "…" : ""}`
 /** A command in words, as the title of its dialog and in the message that says how it went. */
 function commandTitle(op: InfoOp, tab: string, recalc: boolean): string {
   if (recalc) return `Recalculate ${lower(plain(op.title))}`
@@ -934,16 +940,27 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           </M.Item>
         )
       }),
-      recalc: (
-        <>
-          {data?.recalcs.map((r) => (
-            <M.Item key={r.id} title={fieldOf(r.title)} onSelect={() => run(tabOf(r.id), r, ids)}>
-              {plain(r.title)}
-              {r.params.length > 0 && "…"}
-            </M.Item>
-          ))}
-        </>
-      ),
+      // A submenu per topic, as the sections of the panel; a topic with one recalculation is that item, after them.
+      recalc:
+        data &&
+        TOPICS.map((topic) => ({ topic, ops: recalcsOf(data, topic) }))
+          .filter((x) => x.ops.length > 0)
+          .sort((a, b) => Number(a.ops.length === 1) - Number(b.ops.length === 1))
+          .map(({ topic, ops }) => {
+            const items = ops.map((r) => (
+              <M.Item key={r.id} title={fieldOf(r.title)} onSelect={() => run(tabOf(r.id), r, ids)}>
+                {recalcLabel(r)}
+              </M.Item>
+            ))
+            return items.length === 1 ? (
+              items[0]
+            ) : (
+              <M.Sub key={topic.id}>
+                <M.SubTrigger>{topic.title}</M.SubTrigger>
+                <M.SubContent>{items}</M.SubContent>
+              </M.Sub>
+            )
+          }),
       names: nameMenus && (
         <>
           {Object.values(nameMenus.others).map((op) => (
@@ -1437,6 +1454,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             onFix={fix}
             onEdit={edit}
             onResetValue={resetValue}
+            onRecalc={(op, ids) => run(tabOf(op.id), op, ids)}
             onName={(rec, value, typed) => setName(targets(focused.id), rec.name_id, value, typed)}
             onRecord={(rec, value) => setRecord(focused.id, rec, value)}
             onDeleteName={(rec) => api.infoCommand("name", targets(focused.id), "name.del-names", rec.remove ?? {}).then(done).catch(fail)}
@@ -1892,6 +1910,7 @@ function FontPanel(props: {
   onFix: (ids: number[], fix: InfoProblem["fixes"][number]) => void
   onEdit: (ids: number[], key: string, value: InfoValue, typed?: boolean) => Promise<string | null>
   onResetValue: (ids: number[], key: string) => void
+  onRecalc: (op: InfoOp, ids: number[]) => void
   onName: (record: NameRecord, value: string, typed: boolean) => Promise<string | null>
   /** Set one record of the font, typed in All names. */
   onRecord: (record: NameRecord, value: string) => Promise<string | null>
@@ -2354,11 +2373,29 @@ function FontPanel(props: {
                     </Fragment>
                   )
                 }),
-                BITS[t.id] ? (
-                  <Button size="sm" variant="invisible" onClick={() => setBits(BITS[t.id].tab)} title={BITS[t.id].about}>
-                    Bits
-                  </Button>
-                ) : undefined,
+                <>
+                  {recalcsOf(data, t).length > 0 && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="sm" variant="invisible" title={`Recalculate the values of ${t.title} from the glyphs and the other values of ${others > 0 ? `the ${targets.length} fonts` : "the font"}`}>
+                          Recalculate <ChevronDownIcon className="text-muted-foreground" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {recalcsOf(data, t).map((r) => (
+                          <DropdownMenuItem key={r.id} title={fieldOf(r.title)} onSelect={() => props.onRecalc(r, targets)}>
+                            {recalcLabel(r)}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                  {BITS[t.id] && (
+                    <Button size="sm" variant="invisible" onClick={() => setBits(BITS[t.id].tab)} title={BITS[t.id].about}>
+                      Bits
+                    </Button>
+                  )}
+                </>,
               )}
             </Fragment>
           )
