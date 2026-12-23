@@ -692,7 +692,11 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     learned()
     return api
       .infoEdit(tabOf(key), ids, key, value)
-      .then(done)
+      .then((s) => {
+        if (!s.styles) return done()
+        setToast({ text: `${labelOf(key)}: the Style follows the flags${ids.length > 1 ? ` in ${plural(s.styles, "font")}` : ""}`, error: false, undo: true })
+        return load()
+      })
       .then(
         () => null,
         (e: unknown) => {

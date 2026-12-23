@@ -1070,6 +1070,37 @@ LINKED_STYLES = {
     "Bold": (True, False),
     "Bold Italic": (True, True),
 }
+#: The style flags the Style name follows, in OS/2 and in head (the same edits).
+STYLE_KEYS = ("os2.bold", "os2.italic", "os2.regular", "head.bold", "head.italic")
+
+
+def has_style_flags(edits: FontEdits | None) -> bool:
+    """Whether the edits change the style flags: one set by hand, or recalculated."""
+    if edits is None:
+        return False
+    params = {COLUMNS[key].param for key in STYLE_KEYS}
+    return STYLE_FLAGS in edits.recalcs or not params.isdisjoint(
+        edits.params.get("os2.fsselection", {})
+    )
+
+
+def drop_style_name(edits: FontEdits, record: dict[str, Any] | None) -> bool:
+    """
+    Take the linked style away from the Style name (``record``: the parameters that set it), when
+    no style flag is changed any more. ``False`` if there is none.
+    """
+    if has_style_flags(edits):
+        return False
+    # As the commands keep them, with the parameters not given at their defaults.
+    styles = [
+        check_params("name.set-name", {**(record or {"name_id": 2}), "name_string": style})
+        for style in LINKED_STYLES
+    ]
+    left = [c for c in edits.commands if not (c[1] == "name.set-name" and c[2] in styles)]
+    dropped = len(left) != len(edits.commands)
+    edits.commands[:] = left
+    return dropped
+
 
 #: The commands that write or delete a record without reading the other names.
 _PLAIN_NAME_OPS = ("name.set-name", "name.del-names")

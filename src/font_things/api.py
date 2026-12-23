@@ -1996,7 +1996,19 @@ class Api:
         """
         Set a value in the fonts: an edit that waits to be written. A value equal to the one a
         font has removes its edit.
+
+        With a style flag (Bold, Italic, Regular) the Style name follows, as the flags follow the
+        Style (:meth:`info_style`): one step of Undo; ``styles`` says in how many fonts.
         """
+        if key not in info.STYLE_KEYS:
+            return self._info_set_value(tab, font_ids, key, value)
+        with self._info_one_step({"kind": "set", "key": key}):
+            self._info_set_value(tab, font_ids, key, value)
+            followed = self._info_style_follows(font_ids)
+        return {**self.info_state(tab), "styles": followed}
+
+    def _info_set_value(self, tab: str, font_ids: list[int], key: str, value: Any) -> Json:
+        """:meth:`info_edit`, for that value alone."""
         column = next((c for c in _info_columns(tab) if c.key == key), None)
         if column is None:
             raise ValueError(f"No column {key} in {tab}.")
@@ -2208,10 +2220,9 @@ class Api:
             raise ValueError(f"Style: one of {', '.join(info.LINKED_STYLES)}.")
         if not font_ids:
             raise ValueError("No font to edit.")
-        options = {**(record or {}), "name_id": 2, "name_string": style}
-        title = info.command_title("name.set-name", options)
+        title = info.command_title("name.set-name", {"name_id": 2, "name_string": style})
         with self._info_one_step({"kind": "command", "title": title}) as before:
-            self._info_set_style(font_ids, style, options)
+            self._info_set_style(font_ids, style, record)
 
         def flags(edits: dict[int, FontEdits], i: int) -> Json:
             return edits[i].params.get("os2.fsselection", {}) if i in edits else {}
@@ -2220,15 +2231,47 @@ class Api:
             followed = [i for i in set(font_ids) if flags(before, i) != flags(self._info_edits, i)]
         return {**self.info_state(tab), "flags": len(followed)}
 
-    def _info_set_style(self, font_ids: list[int], style: str, options: Json) -> None:
+    def _info_set_style(self, font_ids: list[int], style: str, record: Json | None = None) -> None:
         """The Style name and the flags of a linked style, as edits of their own."""
-        self.info_command("name", font_ids, "name.set-name", options)
+        if record is None:
+            self._info_set_style_names(dict.fromkeys(font_ids, style))
+        else:
+            options = {**record, "name_id": 2, "name_string": style}
+            self.info_command("name", font_ids, "name.set-name", options)
         bold, italic = info.LINKED_STYLES[style]
         if bold or italic:
-            self.info_edit("OS/2", font_ids, "os2.italic", italic)
-            self.info_edit("OS/2", font_ids, "os2.bold", bold)
+            self._info_set_value("OS/2", font_ids, "os2.italic", italic)
+            self._info_set_value("OS/2", font_ids, "os2.bold", bold)
         else:
-            self.info_edit("OS/2", font_ids, "os2.regular", True)
+            self._info_set_value("OS/2", font_ids, "os2.regular", True)
+
+    def _info_set_style_names(self, styles: dict[int, str]) -> None:
+        """Give each font its Style name, in the record the Style is read from."""
+        rows = self.info_state("name")["rows"]
+        for font_id, style in styles.items():
+            record = rows[font_id]["names"]["2"]["set"] or {"name_id": 2}
+            self.info_command("name", [font_id], "name.set-name", {**record, "name_string": style})
+
+    def _info_style_follows(self, font_ids: list[int]) -> int:
+        """
+        Set the Style name as the Bold and Italic flags are after the edits, where they differ:
+        in how many fonts. A Style that is not one of the four stays: it says something the flags
+        don't, which would be lost.
+        """
+        names, flags = self.info_state("name")["rows"], self.info_state("OS/2")["rows"]
+        styles: dict[int, str] = {}
+        for i in sorted(set(font_ids)):
+            if not 0 <= i < len(names):
+                continue
+            values = flags[i]["after"] or flags[i]["values"] or {}
+            bold, italic = values.get("os2.bold"), values.get("os2.italic")
+            if bold is None or italic is None:
+                continue
+            now, style = names[i]["names"]["2"]["after"], problems.style_of(bold, italic)
+            if now in info.LINKED_STYLES and now != style:
+                styles[i] = style
+        self._info_set_style_names(styles)
+        return len(styles)
 
     def _info_problems(self) -> dict[int, tuple[Json, list[problems.Problem]]]:
         """The values the checks read, and what they find, for each font that could be read."""
@@ -2297,17 +2340,35 @@ class Api:
                     if fix_id == "flags-from-style"
                     else problems.style_of(bool(values["os2.bold"]), bool(values["os2.italic"]))
                 )
-                self._info_set_style([i], style, {"name_id": 2, "name_string": style})
+                self._info_set_style([i], style)
         return self.info_state(tab)
 
     def info_reset_value(self, tab: str, font_ids: list[int], key: str) -> Json:
         """
         Drop the edit of one value in the fonts: the value set by hand, or else its
-        recalculation. The other edits of the fonts stay.
+        recalculation. The other edits of the fonts stay; the Style name goes back with a style
+        flag, as it followed it.
         """
         column = info.COLUMNS.get(key)
         if column is None:
             raise ValueError(f"Unknown value: {key}")
+        if key not in info.STYLE_KEYS:
+            return self._info_reset_value(tab, font_ids, column)
+        names = self.info_state("name")["rows"]
+        with self._info_one_step({"kind": "back", "key": key}):
+            self._info_reset_value(tab, font_ids, column)
+            with self._lock:
+                for i in font_ids:
+                    edits = self._info_edits.get(i)
+                    if edits and info.drop_style_name(edits, names[i]["names"]["2"]["set"]):
+                        self._info_changed(i)
+                left = [i for i in font_ids if info.has_style_flags(self._info_edits.get(i))]
+            # Another style flag is still set: the Style is the one of the flags left.
+            self._info_style_follows(left)
+        return self.info_state(tab)
+
+    def _info_reset_value(self, tab: str, font_ids: list[int], column: info.Column) -> Json:
+        """:meth:`info_reset_value`, for that value alone."""
         with self._lock:
             self._require()
             self._check_info_idle()
@@ -2322,7 +2383,7 @@ class Api:
                 raise ValueError(
                     f"{column.name} changes because of another edit: take that one back."
                 )
-            self._info_step({"kind": "back", "key": key, "fonts": found}, before)
+            self._info_step({"kind": "back", "key": column.key, "fonts": found}, before)
         return self.info_state(tab)
 
     def info_changes(self) -> list[Json]:

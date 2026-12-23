@@ -183,6 +183,82 @@ def test_style_and_flags_that_differ_are_fixed_either_way(fonts_folder: Path) ->
         app.info_fix("OS/2", [], "magic")
 
 
+def test_the_style_follows_a_flag_set_by_hand(fonts_folder: Path) -> None:
+    # As the variable italics that come with the Style Regular and the Italic flag on.
+    path = fonts_folder / "SourceSans3-It.otf"
+    font = TTFont(path)
+    for record in font["name"].names:
+        if record.nameID == 2:
+            record.string = "Regular"
+    font.save(path)
+    app = _open(fonts_folder)
+    assert _found(app, SOURCE_IT) == ["style-and-flags"]
+
+    def style() -> str | None:
+        after: str | None = app.info_state("name")["rows"][SOURCE_IT]["names"]["2"]["after"]
+        return after
+
+    app.info_edit("OS/2", [SOURCE_IT], "os2.italic", False)
+    assert style() == "Regular"
+    # Italic on again: the Style follows, in the same step, and nothing is wrong any more.
+    state = app.info_edit("OS/2", [SOURCE_IT], "os2.italic", True)
+    assert (style(), state["styles"]) == ("Italic", 1)
+    assert state["undo"] == {"kind": "set", "key": "os2.italic", "fonts": 1}
+    assert app.info_problems() == {}
+    app.info_undo("OS/2")
+    assert style() == "Regular"
+    app.info_redo("OS/2")
+    assert style() == "Italic" and app.info_problems() == {}
+
+    app.info_edit("head", [SOURCE_IT], "head.bold", True)
+    assert style() == "Bold Italic" and app.info_problems() == {}
+
+
+def test_the_style_goes_back_with_its_flag(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.italic", True)
+    app.info_edit("OS/2", [SOURCE_REGULAR], "os2.bold", True)
+
+    def style() -> str | None:
+        after: str | None = app.info_state("name")["rows"][SOURCE_REGULAR]["names"]["2"]["after"]
+        return after
+
+    assert style() == "Bold Italic"
+    app.info_reset_value("OS/2", [SOURCE_REGULAR], "os2.italic")
+    assert style() == "Bold"
+    state = app.info_reset_value("OS/2", [SOURCE_REGULAR], "os2.bold")
+    assert style() == "Regular" and state["edited"] == 0 and app.info_changes() == []
+    app.info_undo("OS/2")
+    assert style() == "Bold"
+
+
+def test_a_style_that_is_none_of_the_four_does_not_follow(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    app.info_command(
+        "name", [SOURCE_REGULAR], "name.set-name", {"name_id": 2, "name_string": "Light"}
+    )
+    state = app.info_edit("OS/2", [SOURCE_REGULAR], "os2.italic", True)
+    assert state["styles"] == 0
+    names = app.info_state("name")["rows"][SOURCE_REGULAR]["names"]
+    assert names["2"]["after"] == "Light"
+
+
+def test_the_style_is_set_in_the_record_it_is_read_from(fonts_folder: Path) -> None:
+    # British English only: no second record in American English next to it.
+    path = fonts_folder / "SourceSans3-It.otf"
+    font = TTFont(path)
+    font["name"].removeNames(nameID=2)
+    font["name"].setName("Regular", 2, 3, 1, 0x809)
+    font.save(path)
+    app = _open(fonts_folder)
+    app.info_fix("OS/2", [SOURCE_IT], "style-from-flags")
+    records = app.info_state("name", SOURCE_IT)["records"]
+    assert [(r["language"], r["after"]) for r in records if r["name_id"] == 2] == [
+        ("en-GB", "Italic")
+    ]
+    assert app.info_problems() == {}
+
+
 def test_the_cff_name_follows_the_postscript_name(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
     app.info_command(
