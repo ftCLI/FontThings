@@ -262,7 +262,7 @@ export function BitsPanel(props: {
           {props.tab === "OS/2" ? (
             <>
               <Box
-                title="Style"
+                title="Style flags"
                 field="OS/2.fsSelection"
                 now={num(row.values["os2.fs-selection-bits"])}
                 after={num(afterOf(row, "os2.fs-selection-bits"))}
@@ -307,7 +307,7 @@ export function BitsPanel(props: {
           ) : (
             <>
               <Box
-                title="Style"
+                title="Style flags"
                 field="head.macStyle"
                 now={num(row.values["head.mac-style-bits"])}
                 after={num(afterOf(row, "head.mac-style-bits"))}

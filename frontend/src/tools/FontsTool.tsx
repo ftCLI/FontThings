@@ -92,7 +92,7 @@ type Topic = { id: string; title: string; fields: Field[]; open?: boolean }
 const TOPICS: Topic[] = [
   {
     id: "style",
-    title: "Style",
+    title: "Weight and slope",
     open: true,
     fields: [
       { key: "os2.weight", label: "Weight class" },
@@ -181,6 +181,8 @@ const TOPICS: Topic[] = [
 ]
 /** The words of the trade that a label can't avoid, said in a line under the value. */
 const ABOUT: Record<string, string> = {
+  // "Style" alone is the full one of the font (Light Italic), as in the column of Base.
+  "name.2": "One of four: how the Bold and Italic buttons of apps link the font to its family. The full style, as Light Italic, goes in Typographic style.",
   "os2.wws": "On when weight, width and slope alone tell the fonts of the family apart (WWS): then the font needs no WWS names (IDs 21 and 22).",
   "os2.typo-metrics": "On: apps take the line height from the typographic ascender, descender and line gap of OS/2, not from the Windows ones.",
 }
@@ -194,7 +196,7 @@ const BITS: Record<string, { tab: "OS/2" | "head"; about: string }> = {
 const MAIN_NAMES = [1, 2, 4, 6, 16, 17]
 /** The names that the fonts of a family share: the only ones typed for several fonts at once. */
 const SHARED_NAMES = [1, 16]
-const NAME_LABEL: Record<number, string> = { 1: "Family", 2: "Style", 4: "Full name", 6: "PostScript name", 16: "Typographic family", 17: "Typographic style" }
+const NAME_LABEL: Record<number, string> = { 1: "Family", 2: "Linked style", 4: "Full name", 6: "PostScript name", 16: "Typographic family", 17: "Typographic style" }
 /** The main names as columns: their values are in the rows of the name table (`names`), and an edit is a set-name command. */
 const nameKey = (id: number) => `name.${id}`
 const nameIdOf = (key: string) => (key.startsWith("name.") ? Number(key.slice(5)) : null)
@@ -254,7 +256,7 @@ const NAMES_TOPIC: Topic = { id: "names", title: "Names", fields: MAIN_NAMES.map
 /** The topics of the views and of the "+" menu: the names first, as in the panel (which has its own Names section). */
 const VIEW_TOPICS = [NAMES_TOPIC, ...TOPICS]
 /** The views of the table: Base (the base columns and those added with "+"), then one per topic with its fields as columns. */
-const VIEW_TITLES: Record<string, string> = { style: "Style", metrics: "Metrics", version: "Version", embedding: "Embedding", legal: "Vendor and legal", coverage: "Coverage", cff: "CFF names", technical: "Technical" }
+const VIEW_TITLES: Record<string, string> = { metrics: "Metrics", version: "Version", embedding: "Embedding", legal: "Vendor and legal", coverage: "Coverage", cff: "CFF names", technical: "Technical" }
 const VIEWS = [{ id: "base", title: "Base" }, ...VIEW_TOPICS.map((t) => ({ id: t.id, title: VIEW_TITLES[t.id] ?? t.title }))]
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -658,7 +660,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       return api
         .infoStyle("name", ids, value, own ?? null)
         .then((s) => {
-          if (s.flags) setToast({ text: `Style “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
+          if (s.flags) setToast({ text: `Linked style “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
           else setToast((t) => (t?.error ? null : t))
           return load()
         })
@@ -694,7 +696,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       .infoEdit(tabOf(key), ids, key, value)
       .then((s) => {
         if (!s.styles) return done()
-        setToast({ text: `${labelOf(key)}: the Style follows the flags${ids.length > 1 ? ` in ${plural(s.styles, "font")}` : ""}`, error: false, undo: true })
+        setToast({ text: `${labelOf(key)}: the linked style follows the flags${ids.length > 1 ? ` in ${plural(s.styles, "font")}` : ""}`, error: false, undo: true })
         return load()
       })
       .then(
@@ -916,8 +918,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     // The CFF commands only where the fonts have CFF names (static .otf).
     const cffMenus = ids.some((id) => afterOf(data?.rows.get(id), "cff.font-name") != null) ? data?.states.CFF?.menus : null
     return {
-      // The four linked styles, as in the Style menu of the panel: the flags follow. The checked one is
-      // the Style of all the fonts, name and flags: where the two differ none is.
+      // The four linked styles, as in the Linked style menu of the panel: the flags follow. The checked one is
+      // that of all the fonts, name and flags: where the two differ none is.
       style: LINKED_STYLES.map((v) => {
         const on = ids.every((id) => {
           const row = data?.rows.get(id)
@@ -1035,13 +1037,13 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     )
     // The commands that fit in the row, with the panel open or in a narrow window; the others go in "More".
     const groups: [string, React.ReactNode][] = [
-      ["Style", m.style],
+      ["Linked style", m.style],
       ["Recalculate", m.recalc],
       ["Names", m.names],
       ["Embedding", m.embedding],
     ]
     const room = barWidth - (hidden > 0 ? 90 : 0)
-    const fit = !barWidth || room >= 740 ? groups.length + 1 : room >= 500 ? 3 : room >= 400 ? 2 : 1
+    const fit = !barWidth || room >= 790 ? groups.length + 1 : room >= 550 ? 3 : room >= 450 ? 2 : 1
     return (
       <div className="flex min-w-0 items-center gap-1">
         <span className="font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
@@ -1363,7 +1365,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                   <ContextMenuContent className="w-64">
                     <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">{isSel && selected.size > 1 ? `${selected.size} selected fonts` : f.file}</div>
                     <ContextMenuSub>
-                      <ContextMenuSubTrigger>Style</ContextMenuSubTrigger>
+                      <ContextMenuSubTrigger>Linked style</ContextMenuSubTrigger>
                       <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
                     </ContextMenuSub>
                     <ContextMenuSub>
@@ -2037,7 +2039,7 @@ function FontPanel(props: {
   const records = namesState?.records ?? []
   // The record a name is read from, as in the table: the Windows English one, else a Windows one, else the first.
   const main = MAIN_NAMES.map((id) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
-  // The record of the Style of the main names: in All names too it is chosen from the menu.
+  // The record of the linked style: in All names too it is chosen from the menu.
   const style = main.find((r) => r.name_id === 2)
   // What the search finds: the main names, the records of All names, the values of each topic, the lines read from the file.
   const mainFound = main.filter((r) => hit(NAME_LABEL[r.name_id], `name ID ${r.name_id}`, `nameID ${r.name_id}`, "Names"))
@@ -2736,34 +2738,37 @@ function NameLine(props: {
   // A name with a few right values (the style) is chosen from a menu, as in the table.
   if (props.choices && can)
     return (
-      <div className="group/value flex min-h-8 items-center gap-3 px-4">
-        <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
-          <span className="truncate" title={`name ID ${r.name_id}`}>
-            {props.label}
+      <>
+        <div className="group/value flex min-h-8 items-center gap-3 px-4">
+          <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+            <span className="truncate" title={`name ID ${r.name_id}`}>
+              {props.label}
+            </span>
+            {props.mark}
+            {props.column}
           </span>
-          {props.mark}
-          {props.column}
-        </span>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              className={cn("group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", r.status && "font-semibold text-accent-text")}
-              title={r.status === "changed" ? `${r.string} → ${r.after}` : value}
-            >
-              <span className="truncate">{value || show({ kind: "string" } as InfoColumn, null)}</span>
-              <EditMark choice />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {props.choices.map((c) => (
-              <DropdownMenuItem key={c} onSelect={() => c !== value && void props.onSet(c, false)}>
-                <span className={cn(c === value && "font-semibold")}>{c}</span>
-                {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className={cn("group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", r.status && "font-semibold text-accent-text")}
+                title={r.status === "changed" ? `${r.string} → ${r.after}` : value}
+              >
+                <span className="truncate">{value || show({ kind: "string" } as InfoColumn, null)}</span>
+                <EditMark choice />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {props.choices.map((c) => (
+                <DropdownMenuItem key={c} onSelect={() => c !== value && void props.onSet(c, false)}>
+                  <span className={cn(c === value && "font-semibold")}>{c}</span>
+                  {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        {ABOUT[nameKey(r.name_id)] && <p className="px-4 pb-1.5 text-xs text-muted-foreground">{ABOUT[nameKey(r.name_id)]}</p>}
+      </>
     )
   return (
     <div className="group/value flex min-h-8 items-center gap-3 px-4">

@@ -1,6 +1,6 @@
 """
 What looks wrong in a font, told from the values Fonts already shows: flags of the style that
-contradict each other, the Style name or the italic angle that say another thing, a PostScript
+contradict each other, the linked style or the italic angle that say another thing, a PostScript
 name a font can't have, names with spaces at their ends.
 
 The checks only compare values, so they cost nothing and follow the edits that wait. The Fix
@@ -21,8 +21,8 @@ TABS = ("OS/2", "head", "post", "CFF", "name")
 #: The fixes a problem can offer, by id: what the button says.
 FIXES = {
     "style-flags": "Fix the style flags",
-    "flags-from-style": "Set the flags as the Style",
-    "style-from-flags": "Set the Style as the flags",
+    "flags-from-style": "Set the flags as the linked style",
+    "style-from-flags": "Set the linked style as the flags",
     "cff-name": "Set the CFF name as the PostScript name",
     "strip-names": "Strip the spaces",
 }
@@ -31,8 +31,8 @@ TITLES = {
     "no-style-flag": "No style flag is on",
     "regular-with-style": "Regular is on with Bold or Italic",
     "mac-style": "OS/2 and head flags differ",
-    "style-name": "Style is not one of the four",
-    "style-and-flags": "Style and flags differ",
+    "style-name": "Linked style is not one of the four",
+    "style-and-flags": "Linked style and flags differ",
     "slanted-not-italic": "Italic angle without Italic",
     "italic-not-slanted": "Italic without italic angle",
     "no-postscript-name": "No PostScript name",
@@ -126,7 +126,7 @@ def _style_name(values: Json) -> list[Problem]:
         return []
     style = values["name.2"]
     if style not in LINKED_STYLES:
-        what = f"Style is “{style}”" if style else "The font has no Style name"
+        what = f"Linked style is “{style}”" if style else "The font has no linked style"
         return [
             Problem(
                 "style-name",
@@ -143,7 +143,7 @@ def _style_name(values: Json) -> list[Problem]:
     return [
         Problem(
             "style-and-flags",
-            f"Style is “{style}”, but {says}.",
+            f"Linked style is “{style}”, but {says}.",
             ("name.2", "os2.bold", "os2.italic"),
             ("flags-from-style", "style-from-flags"),
         )

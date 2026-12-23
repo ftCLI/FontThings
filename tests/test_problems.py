@@ -96,10 +96,10 @@ def test_a_problem_says_what_is_wrong_and_how_to_fix_it() -> None:
         "fixes": [{"id": "style-flags", "label": "Fix the style flags", "recalc": True}],
     }
     (problem,) = problems.find({**GOOD, "name.2": "Bold"})
-    assert problem.text == "Style is “Bold”, but the flags say Regular."
+    assert problem.text == "Linked style is “Bold”, but the flags say Regular."
     assert [f["id"] for f in problem.json()["fixes"]] == ["flags-from-style", "style-from-flags"]
     (problem,) = problems.find({**GOOD, "os2.bold": True, "os2.regular": False, "head.bold": True})
-    assert problem.text == "Style is “Regular”, but Bold is on in the flags."
+    assert problem.text == "Linked style is “Regular”, but Bold is on in the flags."
 
 
 def test_names_with_spaces_at_the_ends_are_named() -> None:
@@ -168,7 +168,11 @@ def test_style_and_flags_that_differ_are_fixed_either_way(fonts_folder: Path) ->
 
     state = app.info_fix("OS/2", [SOURCE_IT], "flags-from-style")
     assert state["rows"][SOURCE_IT]["after"]["os2.bold"] is True
-    assert state["undo"] == {"kind": "command", "title": "Set the flags as the Style", "fonts": 1}
+    assert state["undo"] == {
+        "kind": "command",
+        "title": "Set the flags as the linked style",
+        "fonts": 1,
+    }
     assert app.info_problems() == {}
 
     app.info_undo("OS/2")
