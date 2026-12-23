@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from font_things import info
+
 TOOLS = Path(__file__).parent.parent / "frontend" / "src" / "tools"
 #: Naming is also Font Naming Assistant, which doesn't have FormField yet.
 SKIPPED = {"naming"}
@@ -136,3 +138,15 @@ def test_the_line_of_a_menu_is_the_shared_one(path: Path) -> None:
         if 'role="separator"' in line
     ]
     assert not found, "\n".join(found)
+
+
+def test_every_recalculation_is_in_a_topic() -> None:
+    """The Recalculate menus list the recalculations by topic: one of no topic would be nowhere."""
+    code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
+    topics = code[code.index("const TOPICS") : code.index("const ABOUT")]
+    shown = set(re.findall(r'key: "([^"]+)"', topics))
+    columns = [c for groups in info.GROUPS.values() for g in groups for c in g.columns]
+    for op_id in info.RECALCS:
+        keys = {c.key for c in columns if c.recalc == op_id}
+        assert keys & shown, f"{op_id}: add its values to a topic of FontsTool.tsx"
+    assert f'STYLE_FLAGS = "{info.STYLE_FLAGS}"' in code

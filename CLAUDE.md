@@ -418,7 +418,13 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   so the previews leave it out and the font counts as changed; a font
   already waiting for one doesn't get a second.
 - The fix of the style flags is `ftcli fix fs-selection` as a
-  recalculation (`info.STYLE_FLAGS`): it is also in the Recalculate menu.
+  recalculation (`info.STYLE_FLAGS`), offered by the problems that need it
+  and in the Fix tool: it is not in the Recalculate menus.
+- Recalculate (row menu, selected fonts) has a submenu per topic of the
+  panel (Metrics, Coverage; Caret alone is an item), and each of those
+  sections of the panel has a Recalculate button with its own, for the
+  font shown or the selected ones. Both come from `recalcsOf`: a new
+  recalculation goes in the topic whose fields have it as their `recalc`.
 - The commands of a row are in its right-click menu and behind the "⋯"
   at its end, which opens that same menu (`openRowMenu`): one menu, not
   two to keep alike. With fonts selected, the commands that don't fit
