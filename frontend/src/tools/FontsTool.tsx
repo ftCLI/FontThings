@@ -83,7 +83,7 @@ import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
 import { WriteDialog } from "@/components/write-dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
-import { BitsPanel } from "@/tools/info/BitsPanel"
+import { BitsPanel, type BitsTopic } from "@/tools/info/BitsPanel"
 import { actionOf, OpDialog } from "@/tools/info/OpDialog"
 
 const TABS = ["OS/2", "hhea", "post", "head", "CFF"]
@@ -195,12 +195,13 @@ const ABOUT: Record<string, string> = {
   "os2.wws": "On when weight, width and slope alone tell the fonts of the family apart (WWS): then the font needs no WWS names (IDs 21 and 22).",
   "os2.typo-metrics": "On: apps take the line height from the typographic ascender, descender and line gap of OS/2, not from the Windows ones.",
 }
-/** What "Bits" opens, by topic: the fields whose flags are shown one by one. */
-const BITS: Record<string, { tab: "OS/2" | "head"; about: string }> = {
-  style: { tab: "OS/2", about: "The style flags one by one, as the font stores them: the bits of fsSelection (OS/2) and macStyle (head)" },
-  embedding: { tab: "OS/2", about: "The embedding permissions one by one, as the font stores them: the bits of fsType (OS/2)" },
-  technical: { tab: "head", about: "The flags of the head table one by one, as the font stores them: the bits of macStyle and flags" },
+/** What "Bits" opens, by topic: its own flags, one by one. */
+const BITS: Record<BitsTopic, string> = {
+  style: "The style flags one by one, as the font stores them: the bits of fsSelection (OS/2) and macStyle (head)",
+  embedding: "The embedding permissions one by one, as the font stores them: the bits of fsType (OS/2)",
+  technical: "The flags of the head table one by one, as the font stores them",
 }
+const hasBits = (id: string): id is BitsTopic => id in BITS
 /** The name IDs shown first in Names; the others under "All names". */
 const MAIN_NAMES = [1, 2, 4, 6, 16, 17]
 /** The names that the fonts of a family share: the only ones typed for several fonts at once. */
@@ -1991,7 +1992,7 @@ function FontPanel(props: {
   // The values whose words of the trade are explained now: a click on the "i" of the label.
   const [about, setAbout] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<string | null>(null)
-  const [bits, setBits] = useState<"OS/2" | "head" | null>(null)
+  const [bits, setBits] = useState<BitsTopic | null>(null)
   const [allNames, setAllNames] = useState(false)
   // The words typed in the field of the panel: only the values whose name or field has them all are shown.
   const [query, setQuery] = useState("")
@@ -2051,7 +2052,7 @@ function FontPanel(props: {
           <ArrowLeftIcon /> Back to {font.file}
         </button>
         <BitsPanel
-          tab={bits}
+          topic={bits}
           row={row}
           targets={targets.map((id) => data.rows.get(id)!).filter(Boolean)}
           columns={[...data.columns.values()]}
@@ -2551,8 +2552,8 @@ function FontPanel(props: {
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}
-                  {BITS[t.id] && (
-                    <Button size="sm" variant="invisible" onClick={() => setBits(BITS[t.id].tab)} title={BITS[t.id].about}>
+                  {hasBits(t.id) && (
+                    <Button size="sm" variant="invisible" onClick={() => setBits(t.id as BitsTopic)} title={BITS[t.id]}>
                       Bits
                     </Button>
                   )}
