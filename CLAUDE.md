@@ -339,6 +339,12 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   columns (`layouts`); the hidden ones come back from the menu at the end
   of the header ("+" in Base, the columns of the view elsewhere). File
   stays first and can't be hidden.
+- A value never has two columns: a column of Base that is a field of a
+  topic (Weight class, Width class, Font revision) is that field, with its
+  key, its label and its edits (`BASE_COLUMNS`), and `BASE` has only what
+  is no field (Style, Format, Glyphs, Hinting).
+  Nor do two columns have one title: the names of CFF say it (CFF full
+  name), next to those of the name table.
 - Views (the tabs over the table): Base, with the base columns and the
   fields added with "+", then Names and one per topic with its fields as
   columns. In a narrow window the row of the views scrolls.

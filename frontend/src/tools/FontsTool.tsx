@@ -156,12 +156,12 @@ const TOPICS: Topic[] = [
     id: "cff",
     title: "PostScript names (CFF)",
     fields: [
-      { key: "cff.font-name", label: "PostScript name" },
-      { key: "cff.full-name", label: "Full name" },
-      { key: "cff.family-name", label: "Family name" },
-      { key: "cff.weight", label: "Weight" },
-      { key: "cff.version", label: "Version" },
-      { key: "cff.unique-id", label: "Unique ID" },
+      { key: "cff.font-name", label: "CFF PostScript name" },
+      { key: "cff.full-name", label: "CFF full name" },
+      { key: "cff.family-name", label: "CFF family name" },
+      { key: "cff.weight", label: "CFF weight" },
+      { key: "cff.version", label: "CFF version" },
+      { key: "cff.unique-id", label: "CFF unique ID" },
     ],
   },
   {
@@ -335,16 +335,20 @@ function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
   return { rows, columns, recalcs, states }
 }
 
-/** The base columns, always shown; the fields added with "+" come after them. */
+/** The base columns that are not a value of a table: only shown. */
 const BASE: { id: keyof FontFile; title: string; width: number; numeric?: boolean }[] = [
   { id: "style", title: "Style", width: 120 },
   { id: "format", title: "Format", width: 84 },
-  { id: "weight", title: "Weight", width: 84, numeric: true },
-  { id: "width", title: "Width", width: 76, numeric: true },
-  { id: "version", title: "Version", width: 88, numeric: true },
   { id: "glyphs", title: "Glyphs", width: 80, numeric: true },
   { id: "hinting", title: "Hinting", width: 104 },
 ]
+/**
+ * The columns of Base as they come at first; the fields added with "+" come after them. Those with
+ * the key of a field are that field, edited as in its topic: a value never has two columns.
+ */
+const BASE_COLUMNS = ["style", "format", "os2.weight", "os2.width", "head.revision", "glyphs", "hinting"]
+/** The names the fields of Base had when they were columns of their own: in what the user left. */
+const FORMER: Record<string, string> = { weight: "os2.weight", width: "os2.width", version: "head.revision" }
 /** The columns of a view as the user left them: the order of the ones moved, and the ones hidden. */
 type Layout = { order: string[]; hidden: string[] }
 const NO_LAYOUT: Layout = { order: [], hidden: [] }
@@ -376,7 +380,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   useEffect(() => {
     store("details", panelOpen ? "1" : "0")
   }, [panelOpen])
-  const [added, setAdded] = useState<string[]>(() => (stored("fields") ?? "").split(",").filter(Boolean))
+  const [added, setAdded] = useState<string[]>(() => (stored("fields") ?? "").split(",").filter((k) => k && !BASE_COLUMNS.includes(k)))
   useEffect(() => {
     store("fields", added.join(","))
   }, [added])
@@ -400,7 +404,11 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   // The columns of each view as the user left them: their order, and the ones hidden.
   const [layouts, setLayouts] = useState<Record<string, Layout>>(() => {
     try {
-      return JSON.parse(stored("columns") ?? "{}") as Record<string, Layout>
+      const saved = JSON.parse(stored("columns") ?? "{}") as Record<string, Layout>
+      if (!saved.base) return saved
+      const { order, hidden } = saved.base
+      const current = (ids: string[]) => [...new Set(ids.map((id) => FORMER[id] ?? id))]
+      return { ...saved, base: { order: current(order), hidden: current(hidden) } }
     } catch {
       return {}
     }
@@ -823,7 +831,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (on && ids.length && !(focusId !== null && (selected.has(focusId) || ids.includes(focusId)))) setFocusId(ids[0])
   }
 
-  // The columns of the view: Base has the base columns and the added ones, a topic its fields.
+  // The columns of the view: Base has its own and the added ones, a topic its fields.
   const topicView = VIEW_TOPICS.find((t) => t.id === view)
   const widths = useColumnWidths("fontthings.fonts.widths", {
     family: 180,
@@ -834,7 +842,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   })
   // All the columns the view can show after File, as they come at first; then the ones not
   // hidden, in the order the user gave them.
-  const own: string[] = topicView ? topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k)) : [...(grouped ? [] : ["family"]), ...BASE.map((b) => b.id), ...added]
+  const own: string[] = topicView ? topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k)) : [...(grouped ? [] : ["family"]), ...BASE_COLUMNS, ...added]
   const layout = layouts[view] ?? NO_LAYOUT
   const place = (id: string) => {
     const at = layout.order.indexOf(id)
@@ -854,7 +862,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (own.includes(key)) showColumn(key)
     else {
       setView("base")
-      setAdded((a) => (a.includes(key) ? a : [...a, key]))
+      if (!BASE_COLUMNS.includes(key)) setAdded((a) => (a.includes(key) ? a : [...a, key]))
       setLayouts((all) => ({ ...all, base: { ...(all.base ?? NO_LAYOUT), hidden: (all.base ?? NO_LAYOUT).hidden.filter((x) => x !== key) } }))
     }
     setReveal({ key })
@@ -1212,11 +1220,11 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             {/* Fields are added to the Base view; a topic has its own, and both get back the columns hidden. */}
             <FieldsMenu
               fields={!topicView}
-              added={added}
+              shown={cols}
               labelOf={labelOf}
               pathOf={(k) => fieldPath(columnOf(k))}
               has={(k) => !!columnOf(k)}
-              onToggle={(k) => setAdded((a) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]))}
+              onToggle={(k) => (cols.includes(k) ? hideColumn(k) : own.includes(k) ? showColumn(k) : setAdded((a) => [...a, k]))}
               own={(topicView ? own : own.filter((id) => !added.includes(id))).map((id) => ({ id, label: id === "family" ? "Family" : (baseOf(id)?.title ?? labelOf(id)), on: !hiddenCols.includes(id) }))}
               onOwn={(id) => (hiddenCols.includes(id) ? showColumn(id) : hideColumn(id))}
               hidden={hiddenCols.length}
@@ -1726,7 +1734,8 @@ const fieldPath = (c: InfoColumn | undefined) =>
 function FieldsMenu(props: {
   /** The fields of the fonts by topic, added as columns: in the Base view. */
   fields: boolean
-  added: string[]
+  /** The columns the table shows, whether the view has them or they were added. */
+  shown: string[]
   labelOf: (k: string) => string
   pathOf: (k: string) => string
   has: (k: string) => boolean
@@ -1781,7 +1790,7 @@ function FieldsMenu(props: {
               <DropdownMenuSub key={t.id}>
                 <DropdownMenuSubTrigger>
                   {t.title}
-                  {t.fields.some((f) => props.added.includes(f.key)) && <Counter className="ml-auto">{t.fields.filter((f) => props.added.includes(f.key)).length}</Counter>}
+                  {t.fields.some((f) => props.shown.includes(f.key)) && <Counter className="ml-auto">{t.fields.filter((f) => props.shown.includes(f.key)).length}</Counter>}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="w-80">
                   {t.fields
@@ -1794,7 +1803,7 @@ function FieldsMenu(props: {
                           props.onToggle(f.key)
                         }}
                       >
-                        <Checkbox checked={props.added.includes(f.key)} tabIndex={-1} className="pointer-events-none" />
+                        <Checkbox checked={props.shown.includes(f.key)} tabIndex={-1} className="pointer-events-none" />
                         <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
                           <span className="truncate">{props.labelOf(f.key)}</span>
                           <span className="shrink-0 font-mono text-xs text-muted-foreground">{props.pathOf(f.key)}</span>
