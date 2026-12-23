@@ -916,20 +916,22 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     // The CFF commands only where the fonts have CFF names (static .otf).
     const cffMenus = ids.some((id) => afterOf(data?.rows.get(id), "cff.font-name") != null) ? data?.states.CFF?.menus : null
     return {
-      style: (
-        <>
-          {(["os2.italic", "os2.bold", "os2.regular", "os2.oblique"] as const).map((k) => {
-            const on = ids.every((id) => afterOf(data?.rows.get(id), k))
-            return (
-              <M.Item key={k} disabled={k === "os2.regular" && on} onSelect={() => edit(ids, k, !on)}>
-                {on ? "Clear" : "Set"} {labelOf(k)}
-              </M.Item>
-            )
-          })}
-          <M.Separator />
-          <M.Item onSelect={() => setPanelOpen(true)}>Weight, width and angle in the panel…</M.Item>
-        </>
-      ),
+      // The four linked styles, as in the Style menu of the panel: the flags follow. The checked one is
+      // the Style of all the fonts, name and flags: where the two differ none is.
+      style: LINKED_STYLES.map((v) => {
+        const on = ids.every((id) => {
+          const row = data?.rows.get(id)
+          const name = row?.names?.[2]
+          const flags = `${afterOf(row, "os2.bold") ? "Bold " : ""}${afterOf(row, "os2.italic") ? "Italic" : ""}`.trim() || "Regular"
+          return name?.after === v && flags === v
+        })
+        return (
+          <M.Item key={v} onSelect={() => void setName(ids, 2, v)}>
+            {v}
+            {on && <CheckIcon className="ml-auto text-muted-foreground" />}
+          </M.Item>
+        )
+      }),
       recalc: (
         <>
           {data?.recalcs.map((r) => (

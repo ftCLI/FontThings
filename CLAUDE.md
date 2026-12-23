@@ -358,10 +358,11 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - A name with a few right values is chosen, not typed: Style is a menu
   of the four linked styles (`LINKED_STYLES`), and the Bold, Italic and
   Regular flags of OS/2 and head follow the one chosen, in the same step
-  of Undo (`info_style`). The other way round too: a Bold, Italic or
-  Regular flag set or taken back (in the table, the panel or the menu of
-  the row) takes the Style with it (`_info_style_follows`), but not a
-  Style that is none of the four. A PostScript name that a
+  of Undo (`info_style`). Style in the menu of a row is the same four,
+  with the current one checked; Oblique is in the panel and the table. The
+  other way round too: a Bold, Italic or Regular flag set or taken back
+  (in the table or the panel) takes the Style with it
+  (`_info_style_follows`), but not a Style that is none of the four. A PostScript name that a
   font can't have (spaces, accents, brackets, over 63 characters) is
   refused with the reason, the same rule as the CFF names.
 - A value a font can be without (the names of CFF but the PostScript name,
