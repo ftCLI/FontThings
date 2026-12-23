@@ -305,7 +305,7 @@ def test_a_name_set_again_is_one_edit(fonts_folder: Path) -> None:
     set_style("Bold")
     set_style("Bold Italic")
     # The second one takes the place of the first: one line in the changes.
-    assert [c["title"] for c in app.info_changes()] == ["Linked style: “Bold Italic”"]
+    assert [c["title"] for c in app.info_changes()] == ["RIBBI style: “Bold Italic”"]
     assert app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["2"]["after"] == (
         "Bold Italic"
     )
@@ -314,17 +314,17 @@ def test_a_name_set_again_is_one_edit(fonts_folder: Path) -> None:
     assert app.info_changes() == []
     assert app.info_state("name")["edited"] == 0
     app.info_undo("name")
-    assert [c["title"] for c in app.info_changes()] == ["Linked style: “Bold Italic”"]
+    assert [c["title"] for c in app.info_changes()] == ["RIBBI style: “Bold Italic”"]
     # Another name set between the two doesn't keep the first.
     family = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["1"]
     app.info_command("name", [SOURCE_IT], "name.set-name", {**family["set"], "name_string": "S"})
     set_style("Bold")
-    assert [c["title"] for c in app.info_changes()] == ["Family: “S”", "Linked style: “Bold”"]
+    assert [c["title"] for c in app.info_changes()] == ["Family: “S”", "RIBBI style: “Bold”"]
     # A command that reads the names does: the first may have fed it.
     app.info_command("name", [SOURCE_IT], "name.build-full-name", {})
     set_style("Regular")
     titles = [c["title"] for c in app.info_changes()]
-    assert titles[1] == "Linked style: “Bold”" and titles[-1] == "Linked style: “Regular”"
+    assert titles[1] == "RIBBI style: “Bold”" and titles[-1] == "RIBBI style: “Regular”"
     assert len(titles) == 4
 
 
@@ -344,7 +344,7 @@ def test_a_style_sets_the_name_and_the_flags_in_one_step(fonts_folder: Path) -> 
     state = app.info_style("name", [SOURCE_IT], "Bold", record)
     assert state["flags"] == 1
     assert style(SOURCE_IT) == ("Bold", {"bold": True, "italic": False, "regular": False})
-    assert state["undo"]["title"] == "Linked style: “Bold”"
+    assert state["undo"]["title"] == "RIBBI style: “Bold”"
     # Regular clears the other two flags.
     app.info_style("name", [SOURCE_IT], "Regular", record)
     assert style(SOURCE_IT) == ("Regular", {"bold": False, "italic": False, "regular": True})
@@ -360,5 +360,5 @@ def test_a_style_sets_the_name_and_the_flags_in_one_step(fonts_folder: Path) -> 
     # Flags that already agree are left alone.
     state = app.info_style("name", [SOURCE_REGULAR], "Regular")
     assert state["flags"] == 0 and state["edited"] == 0
-    with pytest.raises(ValueError, match="Linked style"):
+    with pytest.raises(ValueError, match="RIBBI style"):
         app.info_style("name", [SOURCE_IT], "Regulares")

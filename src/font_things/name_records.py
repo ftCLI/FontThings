@@ -18,7 +18,7 @@ Json = dict[str, Any]
 NAME_IDS = {
     0: "Copyright",
     1: "Family",
-    2: "Linked style",
+    2: "RIBBI style",
     3: "Unique ID",
     4: "Full name",
     5: "Version",
@@ -122,7 +122,7 @@ def font_name_ids(records: dict[str, Any], first: int = 256) -> dict[int, str]:
 #: titles are the ones of the table of Fonts.
 MAIN_NAMES = {
     1: "Family",
-    2: "Linked style",
+    2: "RIBBI style",
     4: "Full name",
     6: "PostScript name",
     16: "Typographic family",

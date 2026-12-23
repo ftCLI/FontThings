@@ -182,7 +182,7 @@ const TOPICS: Topic[] = [
 /** The words of the trade that a label can't avoid, said in a line under the value. */
 const ABOUT: Record<string, string> = {
   // "Style" alone is the full one of the font (Light Italic), as in the column of Base.
-  "name.2": "One of four: how the Bold and Italic buttons of apps link the font to its family. The full style, as Light Italic, goes in Typographic style.",
+  "name.2": "Regular, Italic, Bold or Bold Italic: how the Bold and Italic buttons of apps link the font to its family. The full style, as Light Italic, goes in Typographic style.",
   "os2.wws": "On when weight, width and slope alone tell the fonts of the family apart (WWS): then the font needs no WWS names (IDs 21 and 22).",
   "os2.typo-metrics": "On: apps take the line height from the typographic ascender, descender and line gap of OS/2, not from the Windows ones.",
 }
@@ -196,7 +196,7 @@ const BITS: Record<string, { tab: "OS/2" | "head"; about: string }> = {
 const MAIN_NAMES = [1, 2, 4, 6, 16, 17]
 /** The names that the fonts of a family share: the only ones typed for several fonts at once. */
 const SHARED_NAMES = [1, 16]
-const NAME_LABEL: Record<number, string> = { 1: "Family", 2: "Linked style", 4: "Full name", 6: "PostScript name", 16: "Typographic family", 17: "Typographic style" }
+const NAME_LABEL: Record<number, string> = { 1: "Family", 2: "RIBBI style", 4: "Full name", 6: "PostScript name", 16: "Typographic family", 17: "Typographic style" }
 /** The main names as columns: their values are in the rows of the name table (`names`), and an edit is a set-name command. */
 const nameKey = (id: number) => `name.${id}`
 const nameIdOf = (key: string) => (key.startsWith("name.") ? Number(key.slice(5)) : null)
@@ -655,12 +655,12 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         .then(done)
         .then(() => null, refused)
     const own = ids.length === 1 ? data?.rows.get(ids[0])?.names?.[nameId]?.set : null
-    // A linked style is the name and its flags: Bold, Italic and Regular of OS/2 and head follow it.
+    // A RIBBI style is the name and its flags: Bold, Italic and Regular of OS/2 and head follow it.
     if (nameId === 2 && LINKED_STYLES.includes(value))
       return api
         .infoStyle("name", ids, value, own ?? null)
         .then((s) => {
-          if (s.flags) setToast({ text: `Linked style “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
+          if (s.flags) setToast({ text: `RIBBI style “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
           else setToast((t) => (t?.error ? null : t))
           return load()
         })
@@ -696,7 +696,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       .infoEdit(tabOf(key), ids, key, value)
       .then((s) => {
         if (!s.styles) return done()
-        setToast({ text: `${labelOf(key)}: the linked style follows the flags${ids.length > 1 ? ` in ${plural(s.styles, "font")}` : ""}`, error: false, undo: true })
+        setToast({ text: `${labelOf(key)}: the RIBBI style follows the flags${ids.length > 1 ? ` in ${plural(s.styles, "font")}` : ""}`, error: false, undo: true })
         return load()
       })
       .then(
@@ -918,7 +918,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     // The CFF commands only where the fonts have CFF names (static .otf).
     const cffMenus = ids.some((id) => afterOf(data?.rows.get(id), "cff.font-name") != null) ? data?.states.CFF?.menus : null
     return {
-      // The four linked styles, as in the Linked style menu of the panel: the flags follow. The checked one is
+      // The four RIBBI styles, as in the RIBBI style menu of the panel: the flags follow. The checked one is
       // that of all the fonts, name and flags: where the two differ none is.
       style: LINKED_STYLES.map((v) => {
         const on = ids.every((id) => {
@@ -1037,7 +1037,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     )
     // The commands that fit in the row, with the panel open or in a narrow window; the others go in "More".
     const groups: [string, React.ReactNode][] = [
-      ["Linked style", m.style],
+      ["RIBBI style", m.style],
       ["Recalculate", m.recalc],
       ["Names", m.names],
       ["Embedding", m.embedding],
@@ -1365,7 +1365,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                   <ContextMenuContent className="w-64">
                     <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">{isSel && selected.size > 1 ? `${selected.size} selected fonts` : f.file}</div>
                     <ContextMenuSub>
-                      <ContextMenuSubTrigger>Linked style</ContextMenuSubTrigger>
+                      <ContextMenuSubTrigger>RIBBI style</ContextMenuSubTrigger>
                       <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
                     </ContextMenuSub>
                     <ContextMenuSub>
@@ -2039,7 +2039,7 @@ function FontPanel(props: {
   const records = namesState?.records ?? []
   // The record a name is read from, as in the table: the Windows English one, else a Windows one, else the first.
   const main = MAIN_NAMES.map((id) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
-  // The record of the linked style: in All names too it is chosen from the menu.
+  // The record of the RIBBI style: in All names too it is chosen from the menu.
   const style = main.find((r) => r.name_id === 2)
   // What the search finds: the main names, the records of All names, the values of each topic, the lines read from the file.
   const mainFound = main.filter((r) => hit(NAME_LABEL[r.name_id], `name ID ${r.name_id}`, `nameID ${r.name_id}`, "Names"))

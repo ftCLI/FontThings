@@ -1062,7 +1062,7 @@ def reset_value(edits: FontEdits, column: Column) -> bool:
     return own is not None
 
 
-#: The four linked styles of a family, the values of the name (name ID 2), with the
+#: The four RIBBI styles of a family, the values of the name (name ID 2), with the
 #: Bold and Italic flags that go with each one.
 LINKED_STYLES = {
     "Regular": (False, False),
@@ -1070,7 +1070,7 @@ LINKED_STYLES = {
     "Bold": (True, False),
     "Bold Italic": (True, True),
 }
-#: The style flags the linked style follows, in OS/2 and in head (the same edits).
+#: The style flags the RIBBI style follows, in OS/2 and in head (the same edits).
 STYLE_KEYS = ("os2.bold", "os2.italic", "os2.regular", "head.bold", "head.italic")
 
 
@@ -1086,7 +1086,7 @@ def has_style_flags(edits: FontEdits | None) -> bool:
 
 def drop_style_name(edits: FontEdits, record: dict[str, Any] | None) -> bool:
     """
-    Take a style away from the linked style (``record``: the parameters that set it), when
+    Take a style away from the RIBBI style (``record``: the parameters that set it), when
     no style flag is changed any more. ``False`` if there is none.
     """
     if has_style_flags(edits):

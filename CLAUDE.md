@@ -342,7 +342,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - Views (the tabs over the table): Base, with the base columns and the
   fields added with "+", then Names and one per topic with its fields as
   columns. In a narrow window the row of the views scrolls.
-- The main names (Family, Linked style, Full name, PostScript name,
+- The main names (Family, RIBBI style, Full name, PostScript name,
   Typographic family and style) are values like the others: the rows of the name
   table carry them (`names`), and typing one, in the table or in the
   panel, is a set-name command on the platforms the font has. Emptied, a
@@ -352,20 +352,20 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   table: a click on its text changes that record alone (`setRecord`: a
   set-name with the platform and the language of the record), in a field
   of several lines. Emptied, a record is deleted, unless the font needs
-  the name. The linked style is chosen from its menu there too.
+  the name. The RIBBI style is chosen from its menu there too.
   In "Add a name" the ID is chosen from a menu (the standard names, those
   the fonts have, "Another ID" for any other).
 - Style alone is the full style of a font (Light Italic), as in the Style
-  column of every tool. Name ID 2 is always "Linked style", in every label
+  column of every tool. Name ID 2 is always "RIBBI style", in every label
   and message, and the view of the classes and the flags is "Weight and
   slope": never "Style" for another thing.
-- A name with a few right values is chosen, not typed: Linked style is a menu
-  of the four linked styles (`LINKED_STYLES`), and the Bold, Italic and
+- A name with a few right values is chosen, not typed: RIBBI style is a menu
+  of the four RIBBI styles (`LINKED_STYLES`), and the Bold, Italic and
   Regular flags of OS/2 and head follow the one chosen, in the same step
-  of Undo (`info_style`). Linked style in the menu of a row is the same four,
+  of Undo (`info_style`). RIBBI style in the menu of a row is the same four,
   with the current one checked; Oblique is in the panel and the table. The
   other way round too: a Bold, Italic or Regular flag set or taken back
-  (in the table or the panel) takes the linked style with it
+  (in the table or the panel) takes the RIBBI style with it
   (`_info_style_follows`), but not one that is none of the four. A PostScript name that a
   font can't have (spaces, accents, brackets, over 63 characters) is
   refused with the reason, the same rule as the CFF names.
