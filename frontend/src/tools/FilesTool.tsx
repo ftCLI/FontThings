@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertIcon, ArrowRightIcon, FileMovedIcon, SidebarCollapseIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, FileMovedIcon, SidebarCollapseIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
@@ -11,7 +11,7 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
-import { Toast, type ToastMessage } from "@/components/toast"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { api, type FilesOptions, type FilesReport, type FilesState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -59,7 +59,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.files.panel-open") !== "0")
   const [confirm, setConfirm] = useState<number[] | null>(null)
   const [why, setWhy] = useState<Missing | null>(null)
-  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [report, setReport] = useState<ReportMessage | null>(null)
   const [busy, setBusy] = useState(false)
   const [sortBy, setSortBy] = useState<{ id: string; desc: boolean }>({ id: "file", desc: false })
   const setMode = (m: Mode) => {
@@ -125,6 +125,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
 
   const apply = async (ids: number[]) => {
     setConfirm(null)
+    setReport(null)
     setBusy(true)
     try {
       const s = await api.filesApply(mode, ids)
@@ -132,7 +133,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
       setError(null)
       view.setSelected(new Set())
       onChanged()
-      if (s.report) setToast(outcome(s.report))
+      if (s.report) setReport(outcome(s.report))
     } catch (e) {
       setError(message(e))
     } finally {
@@ -143,7 +144,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   const travel = async (back: boolean) => {
     if (busy || blocked || !(back ? state?.undo : state?.redo)) return
     setBusy(true)
-    setToast(null)
+    setReport(null)
     if (await call(back ? api.filesUndo : api.filesRedo)) onChanged()
     setBusy(false)
   }
@@ -214,14 +215,6 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
         </Button>
       </div>
-      {error && (
-        <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
-          <span className="flex-1 select-text">{error}</span>
-          <Button variant="invisible" size="sm" onClick={() => setError(null)} aria-label="Dismiss">
-            <XIcon />
-          </Button>
-        </div>
-      )}
       {blocked && (
         <div className="flex items-center gap-2 border-b border-attention-border bg-attention-muted px-4 py-2">
           <AlertIcon className="shrink-0 text-attention" />
@@ -315,6 +308,15 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
         )}
       </div>
 
+      <ReportBar
+        report={error ? { text: error, error: true } : report}
+        onClose={() => {
+          setError(null)
+          setReport(null)
+        }}
+        onUndo={state.undo ? () => void travel(true) : undefined}
+        onShowLog={onShowLog}
+      />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="min-w-0 truncate text-muted-foreground">
           {nothingOn
@@ -327,8 +329,6 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
           <FileMovedIcon /> {action}
         </Button>
       </footer>
-
-      <Toast toast={toast} onClose={() => setToast(null)} onUndo={() => void travel(true)} onShowLog={onShowLog} />
 
       <MissingDialog missing={why} onClose={() => setWhy(null)} />
       <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>

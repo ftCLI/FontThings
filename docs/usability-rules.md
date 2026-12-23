@@ -121,8 +121,6 @@ states of each component are in its page on primer.style.
 
 - Shneiderman disables what can't be done; Primer doesn't. Here the main
   command is never disabled: clicked, it says what is missing.
-- Primer advises against toasts. Here a `Toast` says how a command went,
-  because it can be held, offers Undo and keeps the error until closed.
 - Primer checks a field when it is left. Here a value is checked while it
   is typed, because its limits are known; what is about the whole value (a
   duplicate) is said when it is complete.

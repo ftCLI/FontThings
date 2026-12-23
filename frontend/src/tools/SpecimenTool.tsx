@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
-import { Toast, type ToastMessage } from "@/components/toast"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { api, type Folder, type SpecimenExported, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -42,7 +42,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   const [buildError, setBuildError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const [noFonts, setNoFonts] = useState(false)
-  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [report, setReport] = useState<ReportMessage | null>(null)
   const [exported, setExported] = useState<SpecimenExported[]>([])
   const [updating, setUpdating] = useState(false)
   const [width, setWidth] = usePanelWidth("fontthings.specimen.panel")
@@ -120,14 +120,15 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
   const update = async (items: SpecimenExported[]) => {
     if (!exportFolder) return
     setUpdating(true)
+    setReport(null)
     try {
       const r = await api.specimenUpdate(
         exportFolder,
         items.map((e) => e.name),
       )
-      setToast({ text: `${r.outcome} in ${exportFolder}`, error: false })
+      setReport({ text: `${r.outcome} in ${exportFolder}`, error: false })
     } catch (e) {
-      setToast({ text: `Not updated: ${e instanceof Error ? e.message : String(e)}`, error: true })
+      setReport({ text: `Not updated: ${e instanceof Error ? e.message : String(e)}`, error: true })
     } finally {
       setUpdating(false)
       readExported(exportFolder)
@@ -300,6 +301,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
         )}
       </div>
 
+      <ReportBar report={report} onClose={() => setReport(null)} onShowLog={onShowLog} log="always" />
       {/* The command of the tool is at the bottom right, as in the other tools. */}
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="min-w-0 truncate text-muted-foreground" title={exportFolder ?? undefined}>
@@ -332,13 +334,12 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
         base={{ sections, sample_text: sample.trim() || SAMPLE, theme }}
         folder={exportFolder ?? state.folder}
         onDone={(t, where) => {
-          setToast(t)
+          setReport(t)
           if (where) localStorage.setItem(folderKey(folder.path), where)
           void api.specimenState().then(setState)
           if (where) readExported(where)
         }}
       />
-      <Toast toast={toast} onClose={() => setToast(null)} onShowLog={onShowLog} log="always" />
     </div>
   )
 }
@@ -354,7 +355,7 @@ function ExportDialog(props: {
   base: Base
   /** Where the last Export went (the default folder the first time). */
   folder: string
-  onDone: (toast: ToastMessage, folder?: string) => void
+  onDone: (report: ReportMessage, folder?: string) => void
 }) {
   const { state } = props
   const [web, setWeb] = useState(true)

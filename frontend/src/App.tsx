@@ -112,7 +112,6 @@ export default function App() {
   const refresh = useCallback(() => {
     api.snapshot().then(setSnap, (e) => setError(String(e)))
   }, [])
-  const showError = useCallback((message: string) => setError(message), [])
   const showLog = useCallback(() => setLogOpen(true), [])
 
   const folder = snap?.folder ?? null
@@ -198,7 +197,7 @@ export default function App() {
                 ) : current.id === "converter" ? (
                   <ConverterTool folder={folder} onChanged={refresh} onShowLog={showLog} />
                 ) : current.id === "fix" ? (
-                  <FixTool folder={folder} onChanged={refresh} onError={showError} />
+                  <FixTool folder={folder} onChanged={refresh} onShowLog={showLog} />
                 ) : current.id === "metrics" ? (
                   <MetricsTool folder={folder} onChanged={refresh} onShowLog={showLog} />
                 ) : current.id === "outlines" ? (

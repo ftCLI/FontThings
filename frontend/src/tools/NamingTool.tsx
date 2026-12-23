@@ -76,7 +76,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
-import { Toast, type ToastMessage } from "@/components/toast"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { keyText } from "@/lib/keys"
 
 // TanStack Table: sorting and the text filter. Ties sort by file name.
@@ -154,7 +154,7 @@ export function NamingTool(props: {
 }) {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<ToastMessage | null>(null)
+  const [message, setMessage] = useState<ReportMessage | null>(null)
   // The filter, the fonts selected and the one shown are the ones of the other tools (useFontView).
   const view = useFontView()
   const [onlyChanged, setOnlyChanged] = useState(false)
@@ -215,7 +215,8 @@ export function NamingTool(props: {
       if (s) setSnap(s)
       const said = typeof done === "function" ? done(before, s) : { text: done ?? "", undo: false }
       // A command that changed something offers to take it back, as in Fonts.
-      if (said.text) setMessage({ text: said.text, undo: said.undo && Boolean(s?.undo) })
+      // Nothing to say: what the bar still says is of a command before this one.
+      setMessage(said.text ? { text: said.text, undo: said.undo && Boolean(s?.undo) } : null)
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
     } finally {
@@ -301,11 +302,9 @@ export function NamingTool(props: {
   const editWords = (ids: number[], field: (typeof FIELDS)[number], v: OwnValue) =>
     run(() => api.editWords(ids, field.id, v.value, v.short, v.long), ids.length > 1 ? outcome(ids, field.title) : undefined)
   const recalc = (ids: number[], source: number) => run(() => api.recalc(ids, source), outcome(ids, "Recalculated"))
+  // The boxes and the count of the footer show it: nothing to say.
   const setChecked = (ids: number[], value: boolean) =>
-    run(
-      () => api.setChecked(ids, value),
-      () => ({ text: value ? `${plural(ids.length, "font")} will be written` : `${plural(ids.length, "font")} won't be written`, undo: true }),
-    )
+    run(() => api.setChecked(ids, value))
   /** Undo (back) or Redo, from the buttons, the keys or the message. */
   const travel = (back: boolean) => {
     if (busy || isWriting || !(back ? snap?.undo : snap?.redo)) return
@@ -329,6 +328,7 @@ export function NamingTool(props: {
   const showError = (e: unknown) => setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
 
   const write = async (outputDir: string | null, ids: number[] | null, count: number, save: SaveChoices) => {
+    setMessage(null)
     setWriting({ done: 0, total: count, file: "", started: false })
     try {
       const { report, snapshot } = await api.write(outputDir, ids, save.reorderTables, save.stamp)
@@ -357,6 +357,7 @@ export function NamingTool(props: {
   const attempt = async (call: () => Promise<Snapshot>) => {
     try {
       setSnap(await call())
+      setMessage(null)
       return true
     } catch (e) {
       showError(e)
@@ -993,7 +994,8 @@ export function NamingTool(props: {
         </>
       )}
 
-      <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", page !== "fonts" && "border-t")}>
+      <ReportBar report={message} onClose={() => setMessage(null)} onUndo={snap.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
+      <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", (page !== "fonts" || message) && "border-t")}>
         <span className="text-muted-foreground">
           {/* Not "changed": on opening nothing was changed yet, these are the fonts a write would change. */}
           {toWrite ? `${toWrite} font${toWrite === 1 ? "" : "s"} to change` : "No fonts to change"}
@@ -1150,7 +1152,6 @@ export function NamingTool(props: {
         </DialogContent>
       </Dialog>
 
-      <Toast toast={message} onClose={() => setMessage(null)} onUndo={() => travel(true)} />
     </div>
   )
 }
