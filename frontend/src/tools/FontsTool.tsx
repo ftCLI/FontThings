@@ -2528,7 +2528,14 @@ function FontPanel(props: {
                   )
                 })],
                 <>
-                  {recalcsOf(data, t).length > 0 && (
+                  {/* One recalculation is the button itself; a menu only to choose among several. */}
+                  {recalcsOf(data, t).length === 1 &&
+                    recalcsOf(data, t).map((r) => (
+                      <Button key={r.id} size="sm" variant="invisible" title={`${commandTitle(r, tabOf(r.id), true)} of ${others > 0 ? `the ${targets.length} fonts` : "the font"}`} onClick={() => props.onRecalc(r, targets)}>
+                        Recalculate{r.params.length > 0 && "…"}
+                      </Button>
+                    ))}
+                  {recalcsOf(data, t).length > 1 && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button size="sm" variant="invisible" title={`Recalculate the values of ${t.title} from the glyphs and the other values of ${others > 0 ? `the ${targets.length} fonts` : "the font"}`}>
