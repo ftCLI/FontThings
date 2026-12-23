@@ -422,7 +422,9 @@ def test_a_caret_recalculation_asked_for_stays_when_the_angle_goes_back(
 
 def test_the_caret_recalculation_sets_slope_and_offset_from_the_angle(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
-    assert "hhea.recalc-caret" in [r["id"] for r in app.info_state("hhea")["recalcs"]]
+    # Not offered alone: it is part of the slope.
+    assert app.info_state("hhea")["recalcs"] == []
+    assert [r["id"] for r in app.info_state("post")["recalcs"]] == ["post.recalc-slope"]
     app.info_edit("hhea", [SOURCE_IT], "hhea.rise", 1)
     app.info_edit("hhea", [SOURCE_IT], "hhea.run", 0)
     app.info_recalc("hhea", [SOURCE_IT], "hhea.recalc-caret")
@@ -712,3 +714,86 @@ def test_a_rebuild_waits_for_write_and_compiles_every_table(fonts_folder: Path) 
     _wait(app)
     assert path.read_bytes() != before
     assert app.info_state("OS/2")["pending"] == 0
+
+
+def _slope(app: Api, font_id: int) -> tuple[Any, ...]:
+    """Angle, caret, Italic (OS/2 and head) and style name of a font after its edits."""
+
+    def row(tab: str) -> Any:
+        return _rows(app.info_state(tab))[font_id]
+
+    def values(tab: str) -> Any:
+        return row(tab)["after"] or row(tab)["values"]
+
+    caret = tuple(values("hhea")[k] for k in ("hhea.rise", "hhea.run", "hhea.offset"))
+    italic = values("OS/2")["os2.italic"], values("head")["head.italic"]
+    return values("post")["post.italic-angle"], caret, italic, row("name")["names"]["2"]["after"]
+
+
+def test_the_slope_is_measured_on_the_glyphs_in_one_step(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-It.otf"
+    font = TTFont(path)
+    # A slanted font that says it is upright and Regular, everywhere.
+    font["post"].italicAngle = 0
+    font["hhea"].caretSlopeRise, font["hhea"].caretSlopeRun = 1, 0
+    font["hhea"].caretOffset = 0
+    font["OS/2"].fsSelection = 0x40
+    font["head"].macStyle = 0
+    for record in font["name"].names:
+        if record.nameID == 2:
+            record.string = "Regular"
+    font.save(path)
+    app = _open(fonts_folder)
+    before = _slope(app, SOURCE_IT)
+    state = app.info_recalc("post", [SOURCE_IT], "post.recalc-slope")
+    assert state["outcome"] == {"changed": 1, "total": 1, "failed": 0, "upright": 0}
+    angle, (rise, run, offset), italic, style = _slope(app, SOURCE_IT)
+    assert angle == -11.3
+    assert (rise, run) == (1000, round(math.tan(math.radians(11.3)) * 1000))
+    assert offset < 0
+    assert (italic, style) == ((True, True), "Italic")
+    app.info_undo("post")
+    assert _slope(app, SOURCE_IT) == before
+    assert app.info_state("post")["undo"] is None
+
+    app.info_redo("post")
+    app.info_write("post")
+    _wait(app)
+    font = TTFont(path)
+    assert font["post"].italicAngle == pytest.approx(-11.3, abs=0.001)
+    assert font["hhea"].caretSlopeRun == run
+    assert font["OS/2"].fsSelection & 0x41 == 1
+
+
+def test_the_slope_of_a_right_font_stays(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    # -11 declared, -11.25 measured: the declared one is right.
+    angle = _slope(app, SOURCE_IT)[0]
+    app.info_recalc("post", [SOURCE_IT], "post.recalc-slope")
+    assert _slope(app, SOURCE_IT)[0] == angle
+    state = app.info_recalc("post", [SOURCE_IT], "post.recalc-slope")
+    assert state["outcome"]["changed"] == 0
+    # What changes nothing is no step of Undo.
+    app = _open(fonts_folder)
+    if app.info_recalc("post", [SOURCE_IT], "post.recalc-slope")["outcome"]["changed"] == 0:
+        assert app.info_state("post")["undo"] is None
+
+
+def test_the_slope_never_turns_italic_off(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+    regular = next(
+        i
+        for i, r in enumerate(app.info_state("post")["rows"])
+        if r["values"] and r["values"]["post.italic-angle"] == 0 and _measurable(app, i)
+    )
+    app.info_edit("OS/2", [regular], "os2.italic", True)
+    app.info_edit("post", [regular], "post.italic-angle", -9)
+    state = app.info_recalc("post", [regular], "post.recalc-slope")
+    assert state["outcome"]["upright"] == 1
+    angle, caret, italic, _ = _slope(app, regular)
+    assert (angle, caret, italic) == (0, (1, 0, 0), (True, True))
+
+
+def _measurable(app: Api, font_id: int) -> bool:
+    assert app._workspace is not None
+    return 0x48 in TTFont(app._workspace.fonts[font_id].path).getBestCmap()

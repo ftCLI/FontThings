@@ -262,7 +262,7 @@ export type InfoState = {
   /** The last write of this folder: its numbers, when it ended (seconds since 1970) and the folder of the copies, if it wrote copies. */
   last_write: InfoLastWrite | null
   /** After a name or CFF command: how many of the fonts it was given to it changes. */
-  outcome?: { changed: number; total: number } | null
+  outcome?: { changed: number; total: number; /** Of the slope: fonts without an H to measure, and upright ones with Italic on. */ failed?: number; upright?: number } | null
 }
 export type InfoLastWrite = { saved: number; unchanged: number; failed: number; cancelled: boolean; at: number; copies: string | null }
 export type Details = {

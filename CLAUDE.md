@@ -426,7 +426,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   of Undo). The count in the footer shows only those fonts. The checks
   only compare values Fonts has read, as they are after the edits that
   wait; what needs the glyphs stays in Fix. A new check is a function of
-  `problems.find` with its title in `TITLES`.
+  `problems.find` with its title in `TITLES`. The caret is checked by its
+  slope against the declared angle (0.5°); its offset needs the glyphs.
 - Rebuild (`ftcli font rebuild`, `info.REBUILD`, `info_rebuild`) waits as
   the commands do, in the row menu and with the selection: every table is
   compiled again when the font is written. It changes no value Fonts shows,
@@ -436,10 +437,15 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   recalculation (`info.STYLE_FLAGS`), offered by the problems that need it
   and in the Fix tool: it is not in the Recalculate menus.
 - Recalculate (row menu, selected fonts) has a submenu per topic of the
-  panel (Metrics, Coverage; Caret alone is an item), and each of those
+  panel (Metrics, Coverage; Slope alone is an item), and each of those
   sections of the panel has a Recalculate button with its own, for the
   font shown or the selected ones. Both come from `recalcsOf`: a new
   recalculation goes in the topic whose fields have it as their `recalc`.
+- Slope (`info.SLOPE`, `_info_slope`) puts right all that says how a font
+  leans, in one step of Undo: the angle measured on the glyphs (the one
+  declared stays within 0.5°), the caret, Italic with the style name. It
+  never turns Italic off; a font with no H stays as it is, and the bar says
+  so. The caret is never offered alone: from a wrong angle it is wrong too.
 - The commands of a row are in its right-click menu and behind the "⋯"
   at its end, which opens that same menu (`openRowMenu`): one menu, not
   two to keep alike. With fonts selected, the commands that don't fit

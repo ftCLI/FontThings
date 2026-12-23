@@ -134,8 +134,15 @@ def _set_style_flags(font: Font, value: list[int]) -> None:
 STYLE_FLAGS = "fix.fs-selection"
 #: The italic angle, which the caret follows.
 ITALIC_ANGLE, ITALIC_ANGLE_PARAM = "post.italic-angle", "italic_angle"
-#: The recalculation of the caret, slope and offset.
+#: The recalculation of the caret, slope and offset: part of :data:`SLOPE` and of an edit of the
+#: angle, never offered alone.
 CARET = caret.RECALC_CARET.id
+#: The recalculation of the whole slope (:func:`slope`): it is not an operation but edits of the
+#: angle, the caret and the Italic flag, each one seen and taken back as if set by hand.
+SLOPE, SLOPE_TITLE = "post.recalc-slope", "Slope (angle, caret and italic bits)"
+#: Two angles (degrees) are the same within this, as for ``ftcli fix italic-angle``: the angle
+#: the designer declared (-11) stays when the glyphs measure about the same (-11.25).
+ANGLE_TOLERANCE = 0.5
 
 #: The Recalculate menu, in order.
 RECALCS: dict[str, Recalc] = {
@@ -469,6 +476,7 @@ POST_GROUPS = (
                 lambda f: round(f.t_post.italic_angle, 2),
                 "post.set-attrs",
                 "italic_angle",
+                recalc=SLOPE,
             ),
             Column(
                 "post.fixed-pitch",
@@ -922,6 +930,8 @@ def op_json(op_id: str, title: str) -> Json:
 
 def recalc_json(op_id: str) -> Json:
     """A recalculation of the menu, with the options of its operation (``-p``, ``-gn``)."""
+    if op_id == SLOPE:
+        return {"id": SLOPE, "title": SLOPE_TITLE, "command": "", "params": []}
     return op_json(op_id, RECALCS[op_id].title)
 
 
@@ -1381,6 +1391,24 @@ def recalc(
         return before, RECALCS[op_id].get(font)
     finally:
         font.close()
+
+
+def slope(path: Path, angle: float | None) -> float:
+    """
+    The italic angle of a font measured on its H, or ``angle`` (the one it has, after the edits
+    that wait) when the two are the same within :data:`ANGLE_TOLERANCE`.
+
+    :raises FontError: If the font has no H to measure.
+    """
+    font = _open(path)
+    try:
+        measured = float(font.calc_italic_angle())
+    finally:
+        font.close()
+    if angle is not None and abs(angle - measured) <= ANGLE_TOLERANCE:
+        return angle
+    # A tenth of a degree, as angles are declared; + 0.0 as -0.0 is 0.
+    return round(measured, 1) + 0.0
 
 
 def write_font(path: Path, edits: FontEdits, options: SaveOptions, stamp: bool = False) -> Json:

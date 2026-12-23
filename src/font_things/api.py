@@ -1969,10 +1969,11 @@ class Api:
             ],
             "groups": [info.group_json(g) for g in info.GROUPS[tab]],
             "columns": [info.column_json(c) for c in columns],
+            # Not the caret alone: from a wrong angle it would only look right.
             "recalcs": [
                 info.recalc_json(op_id)
-                for op_id in info.RECALCS
-                if any(c.recalc == op_id for c in columns)
+                for op_id in (info.SLOPE, *info.RECALCS)
+                if op_id != info.CARET and any(c.recalc == op_id for c in columns)
             ],
             "rows": rows,
             "focus": focus if records else None,
@@ -2059,6 +2060,8 @@ class Api:
         with the options of the operation (``params``): each result is an edit that waits to be
         written.
         """
+        if op_id == info.SLOPE:
+            return self._info_slope(tab, font_ids)
         if op_id not in info.RECALCS:
             raise ValueError(f"Unknown recalculation: {op_id}")
         options = info.check_params(op_id, params or {})
@@ -2085,6 +2088,72 @@ class Api:
             self._info_report = None
             self._info_job = Job("recalc", fonts, work, done).start()
         return self.info_state(tab)
+
+    def _info_slope(self, tab: str, font_ids: list[int]) -> Json:
+        """
+        Recalculate the whole slope of the fonts, in one step of Undo: the italic angle measured
+        on the glyphs (kept when it is right), the caret from it, and Italic turned on, with the
+        style name, in a slanted font that is neither Italic nor Oblique. Italic is never turned
+        off: an italic can be upright. ``outcome`` says how many fonts change, how many have no H
+        to measure (``failed``) and how many are upright with Italic on (``upright``).
+        """
+        for t in ("OS/2", "hhea", "post", "name"):
+            self.info_state(t)
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            ids = sorted(set(font_ids)) if font_ids else range(len(ws.fonts))
+            fonts = [(i, ws.fonts[i]) for i in ids if 0 <= i < len(ws.fonts)]
+            now = {
+                i: {**(self._info_values(i, "post") or {}), **(self._info_values(i, "OS/2") or {})}
+                for i, _ in fonts
+            }
+        caret = [c for c in info.COLUMNS.values() if c.recalc == info.CARET and c.op]
+        failed = upright = 0
+        slanted: list[int] = []
+        with self._info_one_step({"kind": "recalc", "title": info.SLOPE_TITLE}) as before:
+            for i, entry in fonts:
+                has = now[i].get(info.ITALIC_ANGLE)
+                try:
+                    angle = info.slope(entry.path, has)
+                except Exception as e:  # noqa: BLE001 - reported in the log
+                    self._add_log("warning", f"Slope not recalculated in {entry.file}: {e}")
+                    failed += 1
+                    continue
+                if angle != has:
+                    self._info_set_value("post", [i], info.ITALIC_ANGLE, angle)
+                with self._lock:
+                    edits = self._info_edits.setdefault(i, FontEdits())
+                    # The values of the caret set by hand give way.
+                    for column in caret:
+                        params = edits.params.get(column.op or "", {})
+                        params.pop(column.param or "", None)
+                        if not params:
+                            edits.params.pop(column.op or "", None)
+                    # With the angle edited the caret follows it already.
+                    if info.CARET not in edits.recalcs:
+                        old, new = info.recalc(entry.path, info.CARET, edits)
+                        if new != old:
+                            edits.set_recalc(info.CARET, new, {})
+                    if not edits:
+                        del self._info_edits[i]
+                    self._info_changed(i)
+                italic = now[i].get("os2.italic")
+                if angle and not (italic or now[i].get("os2.oblique")):
+                    slanted.append(i)
+                elif italic and not angle:
+                    upright += 1
+            if slanted:
+                self._info_set_value("OS/2", slanted, "os2.italic", True)
+                self._info_style_follows(slanted)
+        with self._lock:
+            changed = sum(
+                (before.get(i) or FontEdits()) != (self._info_edits.get(i) or FontEdits())
+                for i, _ in fonts
+            )
+            self._info_report = None
+        outcome = {"changed": changed, "total": len(fonts), "failed": failed, "upright": upright}
+        return {**self.info_state(tab), "outcome": outcome}
 
     def info_command(
         self, tab: str, font_ids: list[int], op_id: str, params: Json | None = None

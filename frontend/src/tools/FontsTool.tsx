@@ -273,6 +273,8 @@ const plain = (title: string) => title.replace(/ \([a-z]+[A-Z]\w*\)$/, "")
 const fieldOf = (title: string) => /\(([a-z]+[A-Z]\w*)\)$/.exec(title)?.[1]
 /** The fix of the style flags: run as a recalculation, but offered where a problem asks for it (and in Fix), not among the values to recalculate. */
 const STYLE_FLAGS = "fix.fs-selection"
+/** The recalculation of the whole slope: edits made at once, not a job. */
+const SLOPE = "post.recalc-slope"
 /** The recalculations of the values of a topic: the same in the menus, one submenu per topic, and in the section of the panel. */
 const recalcsOf = (data: Merged, topic: Topic) =>
   data.recalcs.filter((r) => r.id !== STYLE_FLAGS && topic.fields.some((f) => data.columns.get(f.key)?.recalc === r.id))
@@ -722,13 +724,26 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         },
       )
   }
+  /** How the recalculation of the slope went: it is over when it answers. */
+  const sayRecalc = async (s: InfoState, title: string) => {
+    await done()
+    const o = s.outcome
+    if (!o) return
+    const how = o.changed === 0 ? (o.total === 1 ? "nothing to change" : `nothing to change in the ${o.total} fonts`) : o.total === 1 ? "changes the font" : `changes ${o.changed} of ${o.total} fonts`
+    const left = [
+      o.upright ? `${o.total === 1 ? "the glyphs are" : `${plural(o.upright, "font is", "fonts are")}`} upright with Italic on, left on` : "",
+      o.failed ? `${o.total === 1 ? "the font has" : plural(o.failed, "font has", "fonts have")} no H to measure` : "",
+    ].filter(Boolean)
+    setReport({ text: [`Recalculate ${lower(plain(title))}: ${how}`, ...left].join(" · "), error: false, undo: o.changed > 0 })
+  }
   const isRecalc = (op: InfoOp) => !!data?.recalcs.some((r) => r.id === op.id)
   /** Run a command or a recalculation, and say how it went: a command may find nothing to change. */
   const start = (tab: string, op: InfoOp, ids: number[], params: Record<string, unknown>) => {
     if (isRecalc(op))
       return void api
         .infoRecalc(tab, ids, op.id, params as Record<string, InfoValue>)
-        .then(async () => {
+        .then(async (s) => {
+          if (op.id === SLOPE) return sayRecalc(s, op.title)
           // A short one is over before anyone asks how far it is: say how it went here.
           const now = await done()
           if (!now.job?.running) reportJob(now)
@@ -805,7 +820,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     learned()
     api
       .infoFix("OS/2", ids, f.id)
-      .then(async () => {
+      .then(async (s) => {
+        if (s.outcome) return sayRecalc(s, "Slope")
         const now = await done()
         if (f.recalc) {
           if (!now.job?.running) reportJob(now)
