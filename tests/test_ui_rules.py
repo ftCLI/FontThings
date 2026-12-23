@@ -4,8 +4,9 @@ with the shared components (``components/form-field.tsx``, ``components/number-f
 its table of fonts with ``components/font-table.tsx``, its list of commands with
 ``components/operations-panel.tsx``, its Undo and Redo with ``components/undo-redo.tsx``, its
 write dialog with ``components/write-dialog.tsx`` and its message with
-``components/report-bar.tsx``, never with a layout of its own that only looks the same. And the button
-of a command is never disabled for having nothing to do: the dialog it opens says what is missing.
+``components/report-bar.tsx``, never with a layout of its own that only looks the same. And the
+button of a command is never disabled for having nothing to do: the dialog it opens says what is
+missing.
 """
 
 import re
