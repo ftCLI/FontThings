@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from font_things import cff_names, name_records
-from font_things.info import ITALIC_ANGLE, LINKED_STYLES, STYLE_FLAGS
+from font_things.info import ITALIC_ANGLE, LINKED_STYLES, SLOPE, STYLE_FLAGS
 
 Json = dict[str, Any]
 
@@ -21,6 +21,7 @@ TABS = ("OS/2", "head", "post", "CFF", "name")
 #: The fixes a problem can offer, by id: what the button says.
 FIXES = {
     "style-flags": "Fix the style flags",
+    "slope": "Recalculate the slope",
     "flags-from-style": "Set the flags as the style name",
     "style-from-flags": "Set the style name as the flags",
     "cff-name": "Set the CFF name as the PostScript name",
@@ -43,7 +44,7 @@ TITLES = {
 #: The key of the values that holds every record of the name table: its string by record key.
 RECORDS = "name.records"
 #: The fix that is a recalculation, by id; the others are edits made at once.
-RECALC_FIXES = {"style-flags": STYLE_FLAGS}
+RECALC_FIXES = {"style-flags": STYLE_FLAGS, "slope": SLOPE}
 
 
 @dataclass(frozen=True)
@@ -155,19 +156,23 @@ def _italic_angle(values: Json) -> list[Problem]:
     if angle is None or italic is None:
         return []
     keys = (ITALIC_ANGLE, "os2.italic")
-    measure = "Fix, Italic angle measures it on the glyphs."
+    measure = "Recalculate the slope to measure it on the glyphs."
     if angle and not (italic or values.get("os2.oblique")):
         return [
             Problem(
                 "slanted-not-italic",
                 f"The italic angle is {angle:g}, but neither Italic nor Oblique is on. {measure}",
                 keys,
+                ("slope",),
             )
         ]
     if italic and not angle:
         return [
             Problem(
-                "italic-not-slanted", f"Italic is on, but the italic angle is 0. {measure}", keys
+                "italic-not-slanted",
+                f"Italic is on, but the italic angle is 0. {measure}",
+                keys,
+                ("slope",),
             )
         ]
     return []
