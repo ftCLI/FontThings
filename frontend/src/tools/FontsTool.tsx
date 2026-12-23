@@ -25,6 +25,9 @@ import {
   ArrowBothIcon,
   TableIcon,
   FilterIcon,
+  FoldIcon,
+  InfoIcon,
+  UnfoldIcon,
 } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -88,31 +91,38 @@ const tabOf = (key: string) => (key.startsWith("os2.") || key.startsWith("fix.")
 
 /** The topics of the fields: the same order in the "+" menu and in the panel. */
 type Field = { key: string; label?: string }
-type Topic = { id: string; title: string; fields: Field[]; open?: boolean }
+/** `flags`: the panel shows the flags of the topic together, two in a row, before the other values. */
+type Topic = { id: string; title: string; fields: Field[]; open?: boolean; flags?: boolean }
 const TOPICS: Topic[] = [
   {
-    id: "style",
-    title: "Weight and slope",
+    id: "weight",
+    title: "Weight and width",
     open: true,
     fields: [
       { key: "os2.weight", label: "Weight class" },
       { key: "os2.width", label: "Width class" },
-      { key: "os2.italic" },
-      { key: "os2.bold" },
+      { key: "post.fixed-pitch", label: "Monospaced" },
+    ],
+  },
+  {
+    id: "style",
+    title: "Style and slope",
+    open: true,
+    flags: true,
+    fields: [
       { key: "os2.regular" },
+      { key: "os2.bold" },
+      { key: "os2.italic" },
       { key: "os2.oblique" },
-      { key: "os2.wws", label: "WWS consistent" },
       { key: "post.italic-angle" },
       { key: "hhea.rise", label: "Caret slope rise" },
       { key: "hhea.run", label: "Caret slope run" },
       { key: "hhea.offset", label: "Caret offset" },
-      { key: "post.fixed-pitch", label: "Monospaced" },
     ],
   },
   {
     id: "metrics",
     title: "Metrics",
-    open: true,
     fields: [
       { key: "head.upm" },
       { key: "os2.x-height" },
@@ -129,7 +139,6 @@ const TOPICS: Topic[] = [
   {
     id: "version",
     title: "Version and dates",
-    open: true,
     fields: [
       { key: "head.revision", label: "Font revision" },
       { key: "head.created" },
@@ -252,7 +261,9 @@ const hintOf = (key: string) =>
 const typedKind = (c: InfoColumn) => c.kind === "int" || c.kind === "float" || c.kind === "text" || c.kind === "string"
 /** With several fonts, only the family names are typed for all of them. */
 const sharedName = (key: string) => SHARED_NAMES.includes(nameIdOf(key) ?? -1)
-const NAMES_TOPIC: Topic = { id: "names", title: "Names", fields: MAIN_NAMES.map((id) => ({ key: nameKey(id), label: NAME_LABEL[id] })) }
+/** The flag that says whether the font needs the WWS names (IDs 21 and 22): it goes with the names. */
+const WWS = "os2.wws"
+const NAMES_TOPIC: Topic = { id: "names", title: "Names", fields: MAIN_NAMES.map((id) => ({ key: nameKey(id), label: NAME_LABEL[id] })).concat({ key: WWS, label: "WWS consistent" }) }
 /** The topics of the views and of the "+" menu: the names first, as in the panel (which has its own Names section). */
 const VIEW_TOPICS = [NAMES_TOPIC, ...TOPICS]
 /** The views of the table: Base (the base columns and those added with "+"), then one per topic with its fields as columns. */
@@ -855,7 +866,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     family: 180,
     file: 240,
     ...Object.fromEntries(BASE.map((b) => [b.id, b.width])),
-    ...Object.fromEntries([...added, ...TOPICS.flatMap((t) => t.fields.map((f) => f.key))].map((k) => [k, 124])),
+    ...Object.fromEntries([...added, WWS, ...TOPICS.flatMap((t) => t.fields.map((f) => f.key))].map((k) => [k, 124])),
     ...Object.fromEntries(NAME_COLUMNS.map((c) => [c.key, 200])),
   })
   // All the columns the view can show after File, as they come at first; then the ones not
@@ -1474,6 +1485,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             targets={targets(focused.id)}
             labelOf={labelOf}
             columns={cols}
+            added={topicView ? [] : added}
+            view={view}
             onColumn={(key) => (cols.includes(key) ? hideColumn(key) : showAsColumn(key))}
             hint={!hinted}
             problems={problems}
@@ -1931,6 +1944,10 @@ function FontPanel(props: {
   /** The columns the table shows now, and the command that makes a value one of them. */
   columns: string[]
   onColumn: (key: string) => void
+  /** The columns added to the view by hand: the only ones whose button is always in sight. */
+  added: string[]
+  /** The view of the table: opening the one of a topic brings its section in sight. */
+  view: string
   /** Nothing edited yet: say how. */
   hint: boolean
   problems: Map<number, InfoProblem[]>
@@ -1953,10 +1970,26 @@ function FontPanel(props: {
   const frame = { className: "relative flex max-w-[50%] shrink-0 flex-col border-l", style: { width: props.width } }
   const notes = [...new Set([row?.error, ...(row?.messages ?? []), nameRow?.error, ...(nameRow?.messages ?? [])].filter((n): n is string => !!n))]
   // The sections open, remembered: the panel stays as it is from a font to the next.
-  const [open, setOpen] = useState<Set<string>>(() => new Set(stored("sections")?.split(",") ?? ["names", ...TOPICS.filter((t) => t.open).map((t) => t.id)]))
+  const [open, setOpen] = useState<Set<string>>(() => new Set(stored("panel-sections")?.split(",") ?? ["names", ...TOPICS.filter((t) => t.open).map((t) => t.id)]))
   useEffect(() => {
-    store("sections", [...open].join(","))
+    store("panel-sections", [...open].join(","))
   }, [open])
+  // The view of a topic opens its section here, at the top; the panel stays as it was when it opens.
+  const sections = useRef<HTMLDivElement>(null)
+  const shownView = useRef(props.view)
+  useEffect(() => {
+    if (shownView.current === props.view) return
+    shownView.current = props.view
+    if (!VIEW_TOPICS.some((t) => t.id === props.view)) return
+    setOpen((o) => new Set(o).add(props.view))
+    requestAnimationFrame(() => {
+      const list = sections.current
+      const el = list?.querySelector<HTMLElement>(`[data-section="${props.view}"]`)
+      if (list && el) list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top
+    })
+  }, [props.view])
+  // The values whose words of the trade are explained now: a click on the "i" of the label.
+  const [about, setAbout] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<string | null>(null)
   const [bits, setBits] = useState<"OS/2" | "head" | null>(null)
   const [allNames, setAllNames] = useState(false)
@@ -2030,7 +2063,7 @@ function FontPanel(props: {
     )
 
   const section = (id: string, title: string, count: number | null, body: React.ReactNode, action?: React.ReactNode) => (
-    <section className="border-b">
+    <section className="border-b" data-section={id}>
       <div className="flex h-10 items-center gap-1 pr-2 pl-2">
         <button
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left font-semibold hover:bg-accent disabled:hover:bg-transparent"
@@ -2089,6 +2122,7 @@ function FontPanel(props: {
   const style = main.find((r) => r.name_id === 2)
   // What the search finds: the main names, the records of All names, the values of each topic, the lines read from the file.
   const mainFound = main.filter((r) => hit(NAME_LABEL[r.name_id], `name ID ${r.name_id}`, `nameID ${r.name_id}`, "Names"))
+  const wwsFound = data.columns.has(WWS) && row.values[WWS] !== null && hit(props.labelOf(WWS), fieldPath(data.columns.get(WWS)), "Names", ABOUT[WWS])
   const recordsFound = words.length ? records.filter((r) => hit(r.name, `name ID ${r.name_id}`, `nameID ${r.name_id}`)) : records
   const topics = TOPICS.map((t) => ({
     topic: t,
@@ -2101,25 +2135,100 @@ function FontPanel(props: {
   const fileExtra = { tables: !!details?.tables && hit("Tables", "File"), features: !!details?.features && hit("Features", "File") }
   const fileShown = details?.file === font.file && (!words.length || fileLines.length > 0 || fileExtra.tables || fileExtra.features)
   const otherSections = details?.file === font.file ? (details.sections ?? []).filter((x) => x.title.startsWith("Axes") || x.title === "Named instances").map((x) => ({ title: x.title, lines: x.lines.filter(([label]) => hit(label, x.title)) })).filter((x) => x.lines.length > 0) : []
-  const nothing = words.length > 0 && !mainFound.length && !recordsFound.length && !topics.length && !fileShown && !otherSections.length
+  const nothing = words.length > 0 && !mainFound.length && !wwsFound && !recordsFound.length && !topics.length && !fileShown && !otherSections.length
   /**
    * The button that shows a value as a column of the table, and hides it again: at the end of the
-   * label, under the pointer; pressed and always in sight while the value is a column.
+   * label, under the pointer; pressed while the value is a column, and always in sight when it is
+   * one added by hand (in the view of a topic every value is a column already).
    */
   const asColumn = (key: string) => (
     <button
       className={cn(
         "absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-background opacity-0 outline-none group-hover/value:opacity-100 hover:bg-button-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
-        props.columns.includes(key) && "bg-pressed text-foreground opacity-100 hover:bg-pressed",
+        props.columns.includes(key) && "bg-pressed text-foreground hover:bg-pressed",
+        props.added.includes(key) && "opacity-100",
       )}
       title={props.columns.includes(key) ? "Hide column" : "Show as column"}
       aria-pressed={props.columns.includes(key)}
+      data-pinned={props.added.includes(key) || undefined}
       aria-label={`Show ${props.labelOf(key)} as column`}
       onClick={() => props.onColumn(key)}
     >
       <TableIcon size={14} />
     </button>
   )
+
+  /** The "i" after a label that needs a word more: it shows it, and hides it again. */
+  const aboutMark = (key: string) =>
+    ABOUT[key] && (
+      <button
+        className={cn("relative grid size-6 shrink-0 place-items-center rounded-md outline-none hover:bg-button-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", about.has(key) && "bg-pressed text-foreground")}
+        aria-expanded={about.has(key)}
+        aria-label={`What ${props.labelOf(key)} is`}
+        title={about.has(key) ? "Hide the explanation" : "What it is"}
+        onClick={() =>
+          setAbout((s) => {
+            const n = new Set(s)
+            if (!n.delete(key)) n.add(key)
+            return n
+          })
+        }
+      >
+        <InfoIcon size={14} />
+      </button>
+    )
+  const aboutText = (key: string) => about.has(key) && <p className="px-4 pb-1.5 text-xs text-muted-foreground">{ABOUT[key]}</p>
+  /** The button that takes back the edits a value has of its own. */
+  const takeBack = (key: string) => {
+    const own = targets.filter((id) => data.rows.get(id)?.own?.includes(key))
+    if (!own.length) return null
+    return (
+      <button
+        className="-mr-2 -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        title={others > 0 ? `Take this change back in ${own.length === targets.length ? `the ${targets.length} fonts` : plural(own.length, "font")}` : `Back to ${show(data.columns.get(key)!, row.values[key] ?? null, true)}`}
+        aria-label={`Take back the change of ${props.labelOf(key)}`}
+        onClick={() => props.onResetValue(own, key)}
+      >
+        <UndoIcon size={14} />
+      </button>
+    )
+  }
+  /** The check box of a flag, with its label after it when it has no line of its own. */
+  const flag = (c: InfoColumn, label?: React.ReactNode) => (
+    <label
+      className={cn("flex h-8 min-w-0 items-center gap-2", !label && "px-2", c.editable ? "cursor-pointer" : "cursor-default")}
+      title={changesTitle(c.key) || (c.set_only && afterOf(row, c.key) ? "Set Italic or Bold to clear it" : !c.editable ? "Only shown: ftcli doesn't set it" : label ? fieldPath(c) : undefined)}
+    >
+      <Checkbox
+        checked={mixed(c.key) ? "indeterminate" : !!afterOf(row, c.key)}
+        disabled={!c.editable || (c.set_only && !!afterOf(row, c.key))}
+        onCheckedChange={(v) => props.onEdit(targets, c.key, v === true)}
+      />
+      {label}
+      {!label && changedFonts(c.key).length > 0 && <ChangedNote count={changedFonts(c.key).length} of={targets.length} />}
+    </label>
+  )
+  /** The flags of a topic together, two in a row: a changed one has its label in blue. */
+  const flagGrid = (fields: Field[]) => (
+    <>
+      <div className="grid grid-cols-2 gap-x-3 px-4">
+        {fields.map((f) => (
+          <div key={f.key} className="group/value relative flex min-h-8 min-w-0 items-center gap-1.5 has-[[data-pinned]]:pr-7">
+            {flag(data.columns.get(f.key)!, <span className={cn("truncate", changedFonts(f.key).length > 0 && "font-semibold text-accent-text")}>{props.labelOf(f.key)}</span>)}
+            {problemMark(f.key)}
+            {aboutMark(f.key)}
+            {takeBack(f.key) && <span className="ml-1 flex">{takeBack(f.key)}</span>}
+            {asColumn(f.key)}
+          </div>
+        ))}
+      </div>
+      {fields.map((f) => (
+        <Fragment key={f.key}>{aboutText(f.key)}</Fragment>
+      ))}
+    </>
+  )
+  const ids = ["names", ...topics.map((x) => x.topic.id), "file", ...otherSections.map((x) => x.title)]
+  const anyOpen = ids.some((id) => open.has(id))
 
   return (
     <aside {...frame} aria-label="Font details">
@@ -2151,8 +2260,9 @@ function FontPanel(props: {
           <XIcon />
         </button>
       </div>
-      <div className="relative shrink-0 border-b px-4 py-2">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-6.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2">
+      <div className="relative min-w-0 flex-1">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -2167,10 +2277,21 @@ function FontPanel(props: {
           className="px-8"
         />
         {query && (
-          <button className="absolute top-1/2 right-5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setQuery("")} aria-label="Clear" title="Clear">
+          <button className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setQuery("")} aria-label="Clear" title="Clear">
             <XIcon />
           </button>
         )}
+      </div>
+        <Button
+          variant="invisible"
+          className="-mr-1 size-8 shrink-0 px-0 text-muted-foreground"
+          disabled={words.length > 0}
+          title={anyOpen ? "Close all the sections" : "Open all the sections"}
+          aria-label={anyOpen ? "Close all the sections" : "Open all the sections"}
+          onClick={() => setOpen(new Set(anyOpen ? [] : ids))}
+        >
+          {anyOpen ? <FoldIcon /> : <UnfoldIcon />}
+        </Button>
       </div>
       {props.hint && <p className="shrink-0 border-b bg-muted px-4 py-2 text-xs text-muted-foreground">Click a value to change it; the grey ones are only shown. The changes wait until Write.</p>}
       {notes.length > 0 && (
@@ -2205,7 +2326,7 @@ function FontPanel(props: {
           ))}
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={sections} className="min-h-0 flex-1 overflow-y-auto">
         {nothing && (
           <p className="px-4 py-6 text-center text-muted-foreground">
             No value has "{query.trim()}" in its name or field.{" "}
@@ -2214,10 +2335,10 @@ function FontPanel(props: {
             </button>
           </p>
         )}
-        {(mainFound.length > 0 || recordsFound.length > 0) && section(
+        {(mainFound.length > 0 || recordsFound.length > 0 || wwsFound) && section(
           "names",
           "Names",
-          records.filter((r) => r.status).length,
+          records.filter((r) => r.status).length + (changedFonts(WWS).length ? 1 : 0),
           <div className={cn(!props.names && "pointer-events-none opacity-50")}>
             {others > 0 && (
               <p className="px-4 pb-1 text-xs text-muted-foreground">
@@ -2232,11 +2353,33 @@ function FontPanel(props: {
                 // One string for all the fonts is right for the family names only.
                 locked={others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
                 choices={r.name_id === 2 ? LINKED_STYLES : undefined}
-                mark={problemMark(nameKey(r.name_id))}
+                mark={
+                  <>
+                    {problemMark(nameKey(r.name_id))}
+                    {aboutMark(nameKey(r.name_id))}
+                  </>
+                }
+                about={aboutText(nameKey(r.name_id))}
                 column={asColumn(nameKey(r.name_id))}
                 onSet={(v, typed) => props.onName(r, v, typed)}
               />
             ))}
+            {wwsFound && (
+              <>
+                <div className="group/value flex min-h-8 items-center gap-3 px-4">
+                  <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[data-pinned]]:pr-7">
+                    <span className="truncate" title={fieldPath(data.columns.get(WWS))}>
+                      {props.labelOf(WWS)}
+                    </span>
+                    {aboutMark(WWS)}
+                    {asColumn(WWS)}
+                  </span>
+                  <div className="flex h-8 min-w-0 flex-1 items-center">{flag(data.columns.get(WWS)!)}</div>
+                  {takeBack(WWS)}
+                </div>
+                {aboutText(WWS)}
+              </>
+            )}
             <button className="mx-4 mt-1 flex items-center gap-1 text-accent-text hover:underline" onClick={() => setAllNames(!allNames)}>
               {allNames ? <ChevronDownIcon /> : <ChevronRightIcon />} All names <Counter>{recordsFound.length}</Counter>
             </button>
@@ -2318,33 +2461,22 @@ function FontPanel(props: {
                 t.id,
                 t.title,
                 changedIn(t),
-                fields.map((f) => {
+                [t.flags && <Fragment key="flags">{flagGrid(fields.filter((f) => data.columns.get(f.key)!.kind === "flag"))}</Fragment>, ...fields.filter((f) => !t.flags || data.columns.get(f.key)!.kind !== "flag").map((f) => {
                   const c = data.columns.get(f.key)!
-                  // The fonts where the value has an edit of its own: it can be taken back alone.
-                  const own = targets.filter((id) => data.rows.get(id)?.own?.includes(f.key))
                   return (
                     <Fragment key={`${font.id}:${f.key}`}>
                     <div className="group/value flex min-h-8 items-center gap-3 px-4">
-                      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[aria-pressed=true]]:pr-7">
+                      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[data-pinned]]:pr-7">
                         <span className="truncate" title={fieldPath(c)}>
                           {props.labelOf(f.key)}
                         </span>
                         {problemMark(f.key)}
+                        {aboutMark(f.key)}
                         {asColumn(f.key)}
                       </span>
                       <div className="flex h-8 min-w-0 flex-1 items-center">
                         {c.kind === "flag" ? (
-                          <label
-                            className={cn("flex h-8 items-center gap-2 px-2", c.editable ? "cursor-pointer" : "cursor-default")}
-                            title={changesTitle(f.key) || (c.set_only && afterOf(row, f.key) ? "Set Italic or Bold to clear it" : !c.editable ? "Only shown: ftcli doesn't set it" : undefined)}
-                          >
-                            <Checkbox
-                              checked={mixed(f.key) ? "indeterminate" : !!afterOf(row, f.key)}
-                              disabled={!c.editable || (c.set_only && !!afterOf(row, f.key))}
-                              onCheckedChange={(v) => props.onEdit(targets, f.key, v === true)}
-                            />
-                            {changedFonts(f.key).length > 0 && <ChangedNote count={changedFonts(f.key).length} of={targets.length} />}
-                          </label>
+                          flag(c)
                         ) : others > 0 && (mixed(f.key) || changedFonts(f.key).length > 0) ? (
                           editing === f.key ? (
                             <EditBox
@@ -2389,21 +2521,12 @@ function FontPanel(props: {
                           />
                         )}
                       </div>
-                      {own.length > 0 && (
-                        <button
-                          className="-mr-2 -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                          title={others > 0 ? `Take this change back in ${own.length === targets.length ? `the ${targets.length} fonts` : plural(own.length, "font")}` : `Back to ${show(c, row.values[f.key] ?? null, true)}`}
-                          aria-label={`Take back the change of ${props.labelOf(f.key)}`}
-                          onClick={() => props.onResetValue(own, f.key)}
-                        >
-                          <UndoIcon size={14} />
-                        </button>
-                      )}
+                      {takeBack(f.key)}
                     </div>
-                    {ABOUT[f.key] && <p className="px-4 pb-1.5 text-xs text-muted-foreground">{ABOUT[f.key]}</p>}
+                    {aboutText(f.key)}
                     </Fragment>
                   )
-                }),
+                })],
                 <>
                   {recalcsOf(data, t).length > 0 && (
                     <DropdownMenu>
@@ -2794,6 +2917,8 @@ function NameLine(props: {
   locked?: string
   choices?: string[]
   mark?: React.ReactNode
+  /** What the name is, while its "i" is open. */
+  about?: React.ReactNode
   /** The button that shows the name as a column. */
   column?: React.ReactNode
   /** Set the name. `typed`: it comes from the field, which shows why a name is refused (the promise says it). */
@@ -2808,7 +2933,7 @@ function NameLine(props: {
     return (
       <>
         <div className="group/value flex min-h-8 items-center gap-3 px-4">
-          <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[aria-pressed=true]]:pr-7">
+          <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[data-pinned]]:pr-7">
             <span className="truncate" title={`name ID ${r.name_id}`}>
               {props.label}
             </span>
@@ -2835,12 +2960,12 @@ function NameLine(props: {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        {ABOUT[nameKey(r.name_id)] && <p className="px-4 pb-1.5 text-xs text-muted-foreground">{ABOUT[nameKey(r.name_id)]}</p>}
+        {props.about}
       </>
     )
   return (
     <div className="group/value flex min-h-8 items-center gap-3 px-4">
-      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[aria-pressed=true]]:pr-7">
+      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[data-pinned]]:pr-7">
         <span className="truncate" title={`name ID ${r.name_id}`}>
           {props.label}
         </span>
