@@ -1,7 +1,7 @@
 """
 Style words already in the family name (experimental).
 
-Fonts without a typographic family (nameID 16) give the assistant their nameID 1, where the
+Fonts without an OT family name (nameID 16) give the assistant their nameID 1, where the
 style words that do not fit in Regular / Italic / Bold / Bold Italic are part of the family:
 "Barlow ExtraBold", "Barlow Condensed". The assistant then adds the weight or width again
 ("Barlow ExtraBold ExtraBold") and every weight becomes a family of its own.

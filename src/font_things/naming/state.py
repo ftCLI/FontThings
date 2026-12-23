@@ -15,16 +15,16 @@ from foundrytools_cli.lib.core.font import Font
 
 #: The name IDs written by ``commit``, with their labels, in display order.
 NAME_IDS: dict[int, str] = {
-    1: "Family",
-    2: "Subfamily",
+    1: "Family name",
+    2: "Style name",
     3: "Unique ID",
     4: "Full name",
     5: "Version",
     6: "PostScript name",
-    16: "Typographic family",
-    17: "Typographic subfamily",
-    21: "WWS family",
-    22: "WWS subfamily",
+    16: "OT family name",
+    17: "OT style name",
+    21: "WWS family name",
+    22: "WWS style name",
 }
 
 

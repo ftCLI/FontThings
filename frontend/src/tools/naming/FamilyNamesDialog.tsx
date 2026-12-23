@@ -97,7 +97,7 @@ export function FamilyNamesDialog(props: {
         <DialogHeader>
           <DialogTitle>Clean family names</DialogTitle>
           <DialogDescription>
-            Fonts without a typographic family keep weights and widths in the family name, and the assistant adds them again
+            Fonts without an OT family name keep weights and widths in the family name, and the assistant adds them again
             ("Barlow ExtraBold ExtraBold"). Only the words at the end of a family are suggested, when the font's classes or its
             PostScript name confirm them. Nothing changes until you apply. Experimental.
           </DialogDescription>

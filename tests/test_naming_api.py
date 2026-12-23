@@ -91,6 +91,7 @@ def test_collisions_are_marked(fonts_folder: Path) -> None:
     snap = api.edit([0, 1, 2], "slope", "upright")
     snap = api.edit([0, 1, 2], "weight", 400)
     assert snap["collisions"]
+    assert any(c.startswith("Same family and style 'Same") for c in snap["collisions"])
     assert all(r["collision"] for r in snap["rows"])
     snap = api.set_checked([0, 1], False)
     assert not any(r["collision"] for r in snap["rows"])
@@ -303,7 +304,7 @@ def test_preview(fonts_folder: Path) -> None:
     api = Naming(fonts_folder)
     api.edit([2], "family", "Previewed")
     preview = api.preview(2)
-    family = next(line for line in preview["lines"] if line["label"] == "Family (ID 1)")
+    family = next(line for line in preview["lines"] if line["label"] == "Family name (ID 1)")
     assert family["new"] == "Previewed" and family["changed"] is True
     with pytest.raises(ValueError, match="No row"):
         api.preview(99)
@@ -322,7 +323,7 @@ def test_details(fonts_folder: Path) -> None:
     assert sections["Other names"]["compact"] and not sections["Names written"]["compact"]
     assert all(not line["label"].startswith("1 ·") for line in sections["Other names"]["lines"])
     family = next(
-        line for line in sections["Names written"]["lines"] if line["label"] == "1 · Family"
+        line for line in sections["Names written"]["lines"] if line["label"] == "1 · Family name"
     )
     assert family["old"] == "Source Sans 3" and family["new"] == "Detailed" and family["changed"]
     names = sections["Names written"]["lines"] + sections["Other names"]["lines"]
