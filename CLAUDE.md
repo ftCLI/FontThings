@@ -342,8 +342,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - Views (the tabs over the table): Base, with the base columns and the
   fields added with "+", then Names and one per topic with its fields as
   columns. In a narrow window the row of the views scrolls.
-- The main names (Family, Style, Full name, PostScript name, Typographic
-  family and style) are values like the others: the rows of the name
+- The main names (Family name, Style name, Full name, PostScript
+  name, OT family name, OT style name) are values like the others: the rows of the name
   table carry them (`names`), and typing one, in the table or in the
   panel, is a set-name command on the platforms the font has. Emptied, a
   typographic name is deleted; the others can't be empty. Set again,
@@ -352,13 +352,23 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   table: a click on its text changes that record alone (`setRecord`: a
   set-name with the platform and the language of the record), in a field
   of several lines. Emptied, a record is deleted, unless the font needs
-  the name. The Style of the main names is chosen from its menu there too.
+  the name. The style name is chosen from its menu there too.
   In "Add a name" the ID is chosen from a menu (the standard names, those
   the fonts have, "Another ID" for any other).
-- A name with a few right values is chosen, not typed: Style is a menu
-  of the four linked styles (`LINKED_STYLES`), and the Bold, Italic and
+- The names have one label each, everywhere in Fonts: "Family name" and
+  "Style name" are IDs 1 and 2, "OT family name" and "OT style name" are
+  IDs 16 and 17. Family and Style alone are the full ones of the font
+  (Light Italic: IDs 21/22, or 16/17, or 1/2), as in the columns of every
+  tool. "RIBBI style" is the command of the menus that sets the style name
+  and its flags. The view of the classes and the flags is "Weight and slope".
+- A name with a few right values is chosen, not typed: Style name is a menu
+  of the four RIBBI styles (`LINKED_STYLES`), and the Bold, Italic and
   Regular flags of OS/2 and head follow the one chosen, in the same step
-  of Undo (`info_style`). A PostScript name that a
+  of Undo (`info_style`). RIBBI style in the menu of a row is the same four,
+  with the current one checked; Oblique is in the panel and the table. The
+  other way round too: a Bold, Italic or Regular flag set or taken back
+  (in the table or the panel) takes the style name with it
+  (`_info_style_follows`), but not one that is none of the four. A PostScript name that a
   font can't have (spaces, accents, brackets, over 63 characters) is
   refused with the reason, the same rule as the CFF names.
 - A value a font can be without (the names of CFF but the PostScript name,
@@ -384,8 +394,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   `kinds`, `axes`). Its button counts the filters that are on. What clears
   the filters clears them all (`clearFilters`).
 - With several fonts, the panel, the cells of the selected rows and the
-  row of a family type only the names they share (Family, Typographic
-  family); the others change with the Names commands.
+  row of a family type only the names they share (Family name, OT
+  family name); the others change with the Names commands.
 - Every edit is one step of Undo and Redo (Ctrl+Z, Ctrl+Y): a value, a
   recalculation, a command, a value taken back, Reset. The step keeps the
   edits as they were before it (`Api._info_step`), and the tooltip says

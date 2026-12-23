@@ -38,7 +38,7 @@ def test_the_records_of_the_font_in_focus_are_listed(fonts_folder: Path) -> None
     assert [t["id"] for t in state["tabs"] if t["built"]][0] == "name"
     assert state["focus"] == SOURCE_IT
     family = _records(state)[(1, "Windows")]
-    assert family["name"] == "Family"
+    assert family["name"] == "Family name"
     assert (family["language"], family["string"], family["status"]) == ("en", "Source Sans 3", "")
     assert family["set"] == {"name_id": 1, "platform_id": 3, "language_string": "en"}
     assert [r["name_id"] for r in state["records"]] == sorted(
@@ -261,10 +261,10 @@ def test_the_main_names_of_every_font_are_in_the_rows(fonts_folder: Path) -> Non
     app.info_command(
         "name", [SOURCE_IT, SOURCE_REGULAR], "name.set-name", {**family["set"], "name_string": "S"}
     )
-    assert app.info_state("name")["undo"]["title"] == "Family: “S”"
+    assert app.info_state("name")["undo"]["title"] == "Family name: “S”"
     # The line of the change says which value of the table it is.
     assert [(c["title"], c.get("keys")) for c in app.info_changes()] == [
-        ("Family: “S”", ["name.1"])
+        ("Family name: “S”", ["name.1"])
     ]
     app.info_command("name", [SOURCE_IT], "name.del-names", {"name_ids": [4]})
     names = {r["id"]: r["names"] for r in app.info_state("name")["rows"]}
@@ -305,7 +305,7 @@ def test_a_name_set_again_is_one_edit(fonts_folder: Path) -> None:
     set_style("Bold")
     set_style("Bold Italic")
     # The second one takes the place of the first: one line in the changes.
-    assert [c["title"] for c in app.info_changes()] == ["Style: “Bold Italic”"]
+    assert [c["title"] for c in app.info_changes()] == ["Style name: “Bold Italic”"]
     assert app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["2"]["after"] == (
         "Bold Italic"
     )
@@ -314,17 +314,17 @@ def test_a_name_set_again_is_one_edit(fonts_folder: Path) -> None:
     assert app.info_changes() == []
     assert app.info_state("name")["edited"] == 0
     app.info_undo("name")
-    assert [c["title"] for c in app.info_changes()] == ["Style: “Bold Italic”"]
+    assert [c["title"] for c in app.info_changes()] == ["Style name: “Bold Italic”"]
     # Another name set between the two doesn't keep the first.
     family = app.info_state("name", SOURCE_IT)["rows"][SOURCE_IT]["names"]["1"]
     app.info_command("name", [SOURCE_IT], "name.set-name", {**family["set"], "name_string": "S"})
     set_style("Bold")
-    assert [c["title"] for c in app.info_changes()] == ["Family: “S”", "Style: “Bold”"]
+    assert [c["title"] for c in app.info_changes()] == ["Family name: “S”", "Style name: “Bold”"]
     # A command that reads the names does: the first may have fed it.
     app.info_command("name", [SOURCE_IT], "name.build-full-name", {})
     set_style("Regular")
     titles = [c["title"] for c in app.info_changes()]
-    assert titles[1] == "Style: “Bold”" and titles[-1] == "Style: “Regular”"
+    assert titles[1] == "Style name: “Bold”" and titles[-1] == "Style name: “Regular”"
     assert len(titles) == 4
 
 
@@ -344,7 +344,7 @@ def test_a_style_sets_the_name_and_the_flags_in_one_step(fonts_folder: Path) -> 
     state = app.info_style("name", [SOURCE_IT], "Bold", record)
     assert state["flags"] == 1
     assert style(SOURCE_IT) == ("Bold", {"bold": True, "italic": False, "regular": False})
-    assert state["undo"]["title"] == "Style: “Bold”"
+    assert state["undo"]["title"] == "Style name: “Bold”"
     # Regular clears the other two flags.
     app.info_style("name", [SOURCE_IT], "Regular", record)
     assert style(SOURCE_IT) == ("Regular", {"bold": False, "italic": False, "regular": True})
@@ -360,5 +360,5 @@ def test_a_style_sets_the_name_and_the_flags_in_one_step(fonts_folder: Path) -> 
     # Flags that already agree are left alone.
     state = app.info_style("name", [SOURCE_REGULAR], "Regular")
     assert state["flags"] == 0 and state["edited"] == 0
-    with pytest.raises(ValueError, match="Style"):
+    with pytest.raises(ValueError, match="RIBBI style"):
         app.info_style("name", [SOURCE_IT], "Regulares")

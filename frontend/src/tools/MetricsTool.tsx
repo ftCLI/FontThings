@@ -583,7 +583,7 @@ function MetricsPanel(props: {
             <ChoiceField
               control={<Checkbox className="mt-0.5" checked={options.single_family} disabled={props.running} onCheckedChange={(v) => props.onOption("single_family", v === true)} />}
               label="All the fonts are one family"
-              help="By default the fonts are grouped by their typographic family name (name ID 16, or 1)."
+              help="By default the fonts are grouped by their OT family name (name ID 16, or 1)."
               title="--single-family"
             />
           </div>
