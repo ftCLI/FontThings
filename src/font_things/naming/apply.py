@@ -11,6 +11,14 @@ from foundrytools_cli.lib.core.font import Font
 from font_things.naming.state import ProjectState
 
 
+def find_collisions(state: ProjectState) -> list[str]:
+    """The name collisions of the project, one message each, in the words of the UI."""
+    return [
+        message.replace("Same family/subfamily ", "Same family and style ", 1)
+        for message in state.project.find_collisions(state.rows, state.options)
+    ]
+
+
 class CollisionError(Exception):
     """Two checked rows would get the same names: nothing is written."""
 
@@ -55,7 +63,7 @@ def apply_rows(
 
     :raises CollisionError: If two checked rows would get the same names (nothing is written).
     """
-    collisions = state.project.find_collisions(state.rows, state.options)
+    collisions = find_collisions(state)
     if collisions:
         raise CollisionError(collisions)
     report = ApplyReport()

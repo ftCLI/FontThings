@@ -355,9 +355,9 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   the name. The style name is chosen from its menu there too.
   In "Add a name" the ID is chosen from a menu (the standard names, those
   the fonts have, "Another ID" for any other).
-- The names have one label each, everywhere in Fonts: "Family name" and
+- The names have one label each, in Fonts and in Naming: "Family name" and
   "Style name" are IDs 1 and 2, "OT family name" and "OT style name" are
-  IDs 16 and 17. Family and Style alone are the full ones of the font
+  IDs 16 and 17, "WWS family name" and "WWS style name" are IDs 21 and 22. Family and Style alone are the full ones of the font
   (Light Italic: IDs 21/22, or 16/17, or 1/2), as in the columns of every
   tool. "RIBBI style" is the command of the menus that sets the style name
   and its flags. The view of the classes and the flags is "Weight and slope".
