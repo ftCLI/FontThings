@@ -90,7 +90,7 @@ def test_preview_lines(fonts_folder: Path) -> None:
     row.family_name = "Test Sans"
     lines, warnings = preview_lines(state, row)
     by_label = {line.label: line for line in lines}
-    family = by_label["Family (ID 1)"]
+    family = by_label["Family name (ID 1)"]
     assert family.current == "Source Sans 3"
     assert family.new.startswith("Test Sans")
     assert family.changed

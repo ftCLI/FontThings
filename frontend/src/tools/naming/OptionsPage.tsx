@@ -7,16 +7,16 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 const NAME_ID_LABELS: Record<number, string> = {
-  1: "Family",
-  2: "Subfamily",
+  1: "Family name",
+  2: "Style name",
   3: "Unique ID",
   4: "Full name",
   5: "Version",
   6: "PostScript name",
-  16: "Typographic family",
-  17: "Typographic subfamily",
-  21: "WWS family",
-  22: "WWS subfamily",
+  16: "OT family name",
+  17: "OT style name",
+  21: "WWS family name",
+  22: "WWS style name",
 }
 
 const ELIDABLE = [
@@ -34,9 +34,9 @@ const SHORTEN = [
 
 const FLAGS: { key: keyof Options; title: string; description: string }[] = [
   { key: "auto_shorten", title: "Shorten long names", description: "Use the short words, one kind at a time, when a name is too long." },
-  { key: "super_family", title: "Super family", description: "Width and optical size words go in the subfamily names instead of the family names." },
+  { key: "super_family", title: "Super family", description: "Width and optical size words go in the style names instead of the family names." },
   { key: "oblique_not_italic", title: "Oblique is not italic", description: "Don't set the italic flags on oblique fonts (for families with italic and oblique)." },
-  { key: "alt_uid", title: "Alternative unique ID", description: "nameID 3 as “Manufacturer: Family-Subfamily: Year”." },
+  { key: "alt_uid", title: "Alternative unique ID", description: "nameID 3 as “Manufacturer: Family-Style: Year”." },
   { key: "cff", title: "Write CFF names", description: "Also write the names in the CFF table of PostScript fonts." },
 ]
 
