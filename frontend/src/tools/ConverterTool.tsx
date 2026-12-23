@@ -206,11 +206,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   const start = () => (missing ? setWhy(missing) : taken.length && output.overwrite ? setConfirm(chosen) : run(chosen))
 
   if (!state || !target) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the conversions…"}</div>
-  // The kind of files Desktop converts, next to it: with how many the folder has of each.
-  const from = target.options.find((o) => o.name === "source")
-  const fromValue = state.options[target.id]?.source
-  const fromCounts: Record<string, number> = { ttc: folder.collections?.length ?? 0 }
-  for (const f of folder.fonts) if (f.flavor) fromCounts[f.flavor] = (fromCounts[f.flavor] ?? 0) + 1
   // Never "Convert 0 fonts to OTF".
   const convertLabel = chosen.length ? `Convert ${plural(chosen.length, "font")} to ${target.title}` : `Convert to ${target.title}`
 
@@ -257,29 +252,6 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Options</span>
         </Button>
       </div>
-      {from && (
-        <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-          <span className="shrink-0 text-muted-foreground">From</span>
-          <div className="segmented" role="radiogroup" aria-label="From" title={from.help}>
-            {Object.entries(from.choices).map(([value, label]) => (
-              <button
-                key={value}
-                role="radio"
-                aria-checked={fromValue === value}
-                data-on={fromValue === value}
-                disabled={running}
-                onClick={() => fromValue !== value && call(() => api.convertSetOption(target.id, from.name, value))}
-              >
-                <span className="flex items-center gap-1.5">
-                  <span data-text={label}>{label}</span>
-                  <Counter>{fromCounts[value] ?? 0}</Counter>
-                </span>
-              </button>
-            ))}
-          </div>
-          <span className="ml-2 min-w-0 truncate text-xs text-muted-foreground">One kind at a time: a WOFF2 and a WOFF of the same font would become the same file.</span>
-        </div>
-      )}
       {state.job?.running && (
         <JobBar
           doing="Converting"
@@ -537,7 +509,7 @@ function ConverterPanel(props: {
           <p className="mb-3 text-xs text-muted-foreground">{target.summary}</p>
           <div className="grid gap-3">
             {target.options.length === 0 && <span className="text-xs text-muted-foreground">None: the fonts stay as they are, only no longer compressed.</span>}
-            {target.options.filter((o) => o.name !== "source").map((o) => (
+            {target.options.map((o) => (
               <OptionField
                 key={o.name}
                 option={o}
