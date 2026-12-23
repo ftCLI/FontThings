@@ -397,7 +397,20 @@ TARGETS: dict[str, Target] = {
             extension="",
             summary="WOFF2 or WOFF web fonts, or the fonts of TTC collections, to TTF or OTF, as "
             "their outlines are.",
-            options=(),
+            options=(
+                Option(
+                    "prefer",
+                    "Prefer",
+                    "choice",
+                    "woff2",
+                    "-f",
+                    "For a font that is there as WOFF2 and as WOFF with the same name: both would "
+                    "become the same file, so only this one is converted. The other fonts are "
+                    "converted whatever they are.",
+                    choices={"woff2": "WOFF2", "woff": "WOFF"},
+                    segmented=True,
+                ),
+            ),
         ),
     )
 }
@@ -430,20 +443,20 @@ def problem(target_id: str, options: Options) -> str | None:
     return None
 
 
-def commands(target_id: str, entries: Mapping[int, Entry]) -> list[str]:
+def commands(target_id: str, entries: Mapping[int, Entry], options: Options) -> list[str]:
     """
     The ftcli commands of the target on these fonts. Desktop is two of them: wf2ft for the web
-    fonts (with ``-f`` when only one kind is converted) and ttc2sfnt for the collections.
+    fonts and ttc2sfnt for the collections. wf2ft has no preference between the two kinds: with
+    both, it is run on one kind at a time, the preferred one last, over the files of the other.
     """
     t = target(target_id)
     if target_id != "desktop":
         return [t.command]
-    reasons = why_not(entries, target_id)
+    reasons = why_not(entries, target_id, options)
     chosen = [e for i, e in entries.items() if reasons[i] is None]
     flavors = {e.flavor for e in chosen if isinstance(e, FontFile)}
-    found = []
-    if flavors:
-        found.append(t.command + (f" -f {flavors.pop()}" if len(flavors) == 1 else ""))
+    first, *others = _web_order(options)
+    found = [f"{t.command} -f {flavor}" for flavor in (*others, first) if flavor in flavors]
     if any(isinstance(e, CollectionFile) for e in chosen):
         found.append("ftcli converter ttc2sfnt")
     return found or [t.command]
@@ -452,7 +465,10 @@ def commands(target_id: str, entries: Mapping[int, Entry]) -> list[str]:
 def changed_flags(target_id: str, options: Options) -> list[str]:
     """The ftcli options that give these options: those that differ from the defaults and count."""
     t = target(target_id)
-    flags = []
+    flags: list[str] = []
+    if target_id == "desktop":
+        # The preferred kind is in the commands (see commands).
+        return flags
     if target_id == "web":
         # ft2wf writes both formats, or the one of --format.
         formats = [f for f in WEB_FORMATS if options.get(f, True)]
@@ -505,12 +521,19 @@ def not_applicable(entry: Entry, target_id: str) -> str | None:
     return None
 
 
-def why_not(entries: Mapping[int, Entry], target_id: str) -> dict[int, str | None]:
+def _web_order(options: Options) -> list[str]:
+    """The web formats, the preferred one first."""
+    return sorted(WEB_FORMATS, key=lambda flavor: flavor != options.get("prefer", "woff2"))
+
+
+def why_not(
+    entries: Mapping[int, Entry], target_id: str, options: Options
+) -> dict[int, str | None]:
     """
     For each font, by id, why it can't be converted to the target, or ``None``. To Desktop, two
     files can become the same one (``font.woff2`` and ``font.woff``, both ``font.ttf``): only the
-    first is converted, a font of a collection before a WOFF2 and a WOFF2 before a WOFF, and the
-    others say which one it is.
+    first is converted, a font of a collection before the web fonts and, of these, the kind of
+    ``prefer`` before the other; the others say which one it is.
     """
     reasons = {i: not_applicable(entry, target_id) for i, entry in entries.items()}
     if target_id != "desktop":
@@ -526,8 +549,9 @@ def why_not(entries: Mapping[int, Entry], target_id: str) -> dict[int, str | Non
             continue
         for file in collection_files(entry, None, True):
             written.setdefault(os.path.normcase(file), f"Also in {entry.path.name}")
+    order = _web_order(options)
     # The sort is stable: two files of the same kind stay in the order of the folder.
-    for i, entry in sorted(web, key=lambda item: WEB_FORMATS.index(item[1].flavor)):
+    for i, entry in sorted(web, key=lambda item: order.index(item[1].flavor)):
         key = os.path.normcase(desktop_file(entry, None, True))
         if key in written:
             reasons[i] = written[key]

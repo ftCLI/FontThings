@@ -503,13 +503,12 @@ function ConverterPanel(props: {
         <section>
           <div className="mb-2 flex items-center">
             <h3 className="flex-1 text-xs font-semibold text-muted-foreground">Options of {target.title}</h3>
-            <Button variant="invisible" size="sm" disabled={props.running || !flags.length} onClick={props.onReset} title="The options of ftcli">
+            <Button variant="invisible" size="sm" disabled={props.running || target.options.every((o) => options[o.name] === o.default)} onClick={props.onReset} title="The options of ftcli">
               Reset
             </Button>
           </div>
           <p className="mb-3 text-xs text-muted-foreground">{target.summary}</p>
           <div className="grid gap-3">
-            {target.options.length === 0 && <span className="text-xs text-muted-foreground">None: the outlines of the fonts stay as they are.</span>}
             {target.options.map((o) => (
               <OptionField
                 key={o.name}

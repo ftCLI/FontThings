@@ -1546,7 +1546,7 @@ class Api:
             fonts = self._convert_entries(ws)
             options = dict(self._convert_options[converter.target(target_id).id])
         out = Path(output_dir).expanduser().resolve() if output_dir else None
-        reasons = converter.why_not(fonts, target_id)
+        reasons = converter.why_not(fonts, target_id, options)
         return {
             str(i): {"status": "n/a", "reason": reasons[i]}
             if reasons[i] is not None
@@ -1586,7 +1586,7 @@ class Api:
             converter.target(target_id)
             options = dict(self._convert_options[target_id])
             entries = self._convert_entries(ws)
-            reasons = converter.why_not(entries, target_id)
+            reasons = converter.why_not(entries, target_id, options)
             fonts = [
                 (i, entries[i])
                 for i in sorted(set(font_ids), key=lambda i: (i < 0, abs(i)))
@@ -1666,7 +1666,9 @@ class Api:
             "options": self._convert_options,
             "flags": {t: converter.changed_flags(t, o) for t, o in self._convert_options.items()},
             "problems": {t: converter.problem(t, o) for t, o in self._convert_options.items()},
-            "commands": {t: converter.commands(t, entries) for t in converter.TARGETS},
+            "commands": {
+                t: converter.commands(t, entries, o) for t, o in self._convert_options.items()
+            },
             "job": job.progress() if job is not None else None,
             "report": self._convert_report,
             "undo": self._writes.undo_title,

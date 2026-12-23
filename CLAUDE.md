@@ -510,6 +510,15 @@ fonts).
   read again (with its subfolders when fonts went into them) and the
   project of Naming (`fonts_data.json`) follows the new paths.
 
+## The Converter tool
+
+- To Desktop every web font and collection of the folder can be converted:
+  there is no kind of file to choose first. Only a font that would become
+  the same file as another one is left out (`why_not`: "Same as X.woff2",
+  "Also in X.ttc"). Of a WOFF2 and a WOFF with the same name the one of
+  "Prefer", in the options, is converted.
+- Not: a choice in the panel that leaves every font grey until it is made.
+
 ## The Specimen tool
 
 `ftcli utils build-specimen` on a family of the open folder, from

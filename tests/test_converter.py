@@ -405,11 +405,13 @@ def _web_font(folder: Path, source: str, name: str) -> None:
     font.save(folder / name)
 
 
-def _reasons(folder: Path) -> tuple[dict[str, str | None], list[str]]:
+def _reasons(folder: Path, prefer: str = "woff2") -> tuple[dict[str, str | None], list[str]]:
     ws = open_workspace(folder)
     entries = Api._convert_entries(ws)
-    reasons = converter.why_not(entries, "desktop")
-    return {e.file: reasons[i] for i, e in entries.items()}, converter.commands("desktop", entries)
+    options = converter.bind_options("desktop", {"prefer": prefer})
+    reasons = converter.why_not(entries, "desktop", options)
+    commands = converter.commands("desktop", entries, options)
+    return {e.file: reasons[i] for i, e in entries.items()}, commands
 
 
 @pytest.mark.parametrize("flavor", ["woff", "woff2"])
@@ -437,16 +439,26 @@ def test_desktop_from_several_kinds(fonts_folder: Path) -> None:
     assert reasons["Twin.woff"] == "Same as Twin.ttf.woff2"
     assert reasons["Twin.ttf.woff2"] is None
     assert reasons["Alone.woff"] is None and reasons["Alone.woff2"] is None
-    assert commands == ["ftcli converter wf2ft"]
+    # The kind preferred is run last: it writes over the file of the other.
+    woff2, woff = "ftcli converter wf2ft -f woff2", "ftcli converter wf2ft -f woff"
+    assert commands == [woff, woff2]
+
+    # WOFF preferred: only the font that is there twice changes.
+    preferred, commands = _reasons(fonts_folder, "woff")
+    assert preferred == reasons | {"Twin.woff": None, "Twin.ttf.woff2": "Same as Twin.woff"}
+    assert commands == [woff2, woff]
 
     api = Api()
     api.open(str(fonts_folder))
+    api.convert_set_option("desktop", "prefer", "woff")
+    assert api.convert_state()["commands"]["desktop"] == [woff2, woff]
     ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
     plan = api.convert_plan("desktop")
-    assert plan[str(ids["Twin.woff"])] == {"status": "n/a", "reason": reasons["Twin.woff"]}
+    assert plan[str(ids["Twin.ttf.woff2"])] == {"status": "n/a", "reason": "Same as Twin.woff"}
     api.convert_run("desktop", list(ids.values()))
     report = _wait(api)["report"]
     assert report["converted"] == report["total"] == 3
+    assert "Twin.woff" in {r["file"] for r in report["fonts"]}
     assert {Path(r["out_file"]).name for r in report["fonts"]} == {
         "Twin.ttf",
         "Alone.ttf",
@@ -461,7 +473,7 @@ def test_desktop_from_the_same_font_in_two_folders(tmp_path: Path) -> None:
         shutil.copy(FIXTURES / "IBMPlexSans-Bold.ttf", tmp_path / "Font.ttf")
         _web_font(tmp_path, "Font.ttf", name)
     entries = dict(enumerate(open_workspace(tmp_path, recursive=True).fonts))
-    reasons = converter.why_not(entries, "desktop")
+    reasons = converter.why_not(entries, "desktop", {})
     assert [e.file for i, e in entries.items() if reasons[i] is not None] == ["Font.ttf"]
 
 
