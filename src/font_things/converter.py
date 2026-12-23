@@ -528,11 +528,11 @@ def why_not(entries: Mapping[int, Entry], target_id: str) -> dict[int, str | Non
             written.setdefault(os.path.normcase(file), f"Also in {entry.path.name}")
     # The sort is stable: two files of the same kind stay in the order of the folder.
     for i, entry in sorted(web, key=lambda item: WEB_FORMATS.index(item[1].flavor)):
-        file = os.path.normcase(desktop_file(entry, None, True))
-        if file in written:
-            reasons[i] = written[file]
+        key = os.path.normcase(desktop_file(entry, None, True))
+        if key in written:
+            reasons[i] = written[key]
         else:
-            written[file] = f"Same as {entry.path.name}"
+            written[key] = f"Same as {entry.path.name}"
     return reasons
 
 
