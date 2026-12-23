@@ -60,6 +60,9 @@ const num = (v: InfoValue | undefined) => (typeof v === "number" ? v : null);
 const on = (v: number | null, bit: number) =>
   v === null ? null : Boolean((v >> bit) & 1);
 
+/** The sections of the panel with bits: the style (fsSelection, macStyle), the embedding (fsType), the technical values (head flags). */
+export type BitsTopic = "style" | "embedding" | "technical";
+
 /** The value as 16 binary digits in groups of four, the digits that change on writing in blue. */
 function BinaryValue(props: { now: number | null; after: number | null }) {
   const { now, after } = props;
@@ -175,7 +178,8 @@ function BitRow(props: {
  * the others greyed with the reason. An edit goes to the selected fonts when the font is one of them.
  */
 export function BitsPanel(props: {
-  tab: string;
+  /** The section of the panel they are opened from: only its own fields are shown. */
+  topic: BitsTopic;
   row: InfoRow | null;
   /** The selected fonts that the edits go to (the font in focus among them), else just the font. */
   targets: InfoRow[];
@@ -235,7 +239,7 @@ export function BitsPanel(props: {
   const level = embedding === null ? null : embedding & 0x0e;
   return (
     <aside
-      className="flex w-[380px] shrink-0 flex-col border-l"
+      className="flex min-h-0 flex-1 flex-col"
       aria-label="Bits"
     >
       <div className="flex shrink-0 items-start gap-2 border-b px-4 py-3">
@@ -259,7 +263,7 @@ export function BitsPanel(props: {
       </div>
       {row && (
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-          {props.tab === "OS/2" ? (
+          {props.topic === "style" && (
             <>
               <Box
                 title="Style flags"
@@ -271,42 +275,6 @@ export function BitsPanel(props: {
                 {bits("os2.fs-selection-bits", FS_SELECTION)}
               </Box>
               <Box
-                title="Embedding"
-                field="OS/2.fsType"
-                now={num(row.values["os2.fs-type-bits"])}
-                after={num(afterOf(row, "os2.fs-type-bits"))}
-              >
-                <div role="radiogroup" aria-label="Embedding" className="pb-1">
-                  {EMBEDDING.map(([value, name, bit]) => (
-                    <label
-                      key={value}
-                      className="flex h-8 cursor-pointer items-center gap-2 px-3 hover:bg-accent"
-                    >
-                      <Radio
-                        name="embedding"
-                        checked={level === value}
-                        disabled={props.disabled}
-                        onChange={() =>
-                          row &&
-                          column("os2.embedding") &&
-                          props.onSet(row, column("os2.embedding")!, value)
-                        }
-                      />
-                      <span className="min-w-0 flex-1 truncate">{name}</span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {bit}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                <div className="border-t pt-1">
-                  {bits("os2.fs-type-bits", FS_TYPE_FLAGS)}
-                </div>
-              </Box>
-            </>
-          ) : (
-            <>
-              <Box
                 title="Style flags"
                 field="head.macStyle"
                 now={num(row.values["head.mac-style-bits"])}
@@ -315,25 +283,62 @@ export function BitsPanel(props: {
               >
                 {bits("head.mac-style-bits", MAC_STYLE)}
               </Box>
-              <Box
-                title="Flags"
-                field="head.flags"
-                now={num(row.values["head.flags-bits"])}
-                after={num(afterOf(row, "head.flags-bits"))}
-                note="Only shown: no command sets them."
-              >
-                {HEAD_FLAGS.map(([bit, name]) => (
-                  <BitRow
-                    key={bit}
-                    bit={bit}
-                    name={name}
-                    state={stateOf("head.flags-bits", bit)}
-                    changed={false}
-                    disabled
-                  />
-                ))}
-              </Box>
             </>
+          )}
+          {props.topic === "embedding" && (
+            <Box
+              title="Embedding"
+              field="OS/2.fsType"
+              now={num(row.values["os2.fs-type-bits"])}
+              after={num(afterOf(row, "os2.fs-type-bits"))}
+            >
+              <div role="radiogroup" aria-label="Embedding" className="pb-1">
+                {EMBEDDING.map(([value, name, bit]) => (
+                  <label
+                    key={value}
+                    className="flex h-8 cursor-pointer items-center gap-2 px-3 hover:bg-accent"
+                  >
+                    <Radio
+                      name="embedding"
+                      checked={level === value}
+                      disabled={props.disabled}
+                      onChange={() =>
+                        row &&
+                        column("os2.embedding") &&
+                        props.onSet(row, column("os2.embedding")!, value)
+                      }
+                    />
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {bit}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <div className="border-t pt-1">
+                {bits("os2.fs-type-bits", FS_TYPE_FLAGS)}
+              </div>
+            </Box>
+          )}
+          {props.topic === "technical" && (
+            <Box
+              title="Flags"
+              field="head.flags"
+              now={num(row.values["head.flags-bits"])}
+              after={num(afterOf(row, "head.flags-bits"))}
+              note="Only shown: no command sets them."
+            >
+              {HEAD_FLAGS.map(([bit, name]) => (
+                <BitRow
+                  key={bit}
+                  bit={bit}
+                  name={name}
+                  state={stateOf("head.flags-bits", bit)}
+                  changed={false}
+                  disabled
+                />
+              ))}
+            </Box>
           )}
         </div>
       )}
