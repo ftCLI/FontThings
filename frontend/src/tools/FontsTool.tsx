@@ -1456,7 +1456,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             targets={targets(focused.id)}
             labelOf={labelOf}
             columns={cols}
-            onColumn={showAsColumn}
+            onColumn={(key) => (cols.includes(key) ? hideColumn(key) : showAsColumn(key))}
             hint={!hinted}
             problems={problems}
             onFix={fix}
@@ -2084,14 +2084,18 @@ function FontPanel(props: {
   const fileShown = details?.file === font.file && (!words.length || fileLines.length > 0 || fileExtra.tables || fileExtra.features)
   const otherSections = details?.file === font.file ? (details.sections ?? []).filter((x) => x.title.startsWith("Axes") || x.title === "Named instances").map((x) => ({ title: x.title, lines: x.lines.filter(([label]) => hit(label, x.title)) })).filter((x) => x.lines.length > 0) : []
   const nothing = words.length > 0 && !mainFound.length && !recordsFound.length && !topics.length && !fileShown && !otherSections.length
-  /** The button that shows a value as a column of the table: under the pointer, at the end of the label. */
+  /**
+   * The button that shows a value as a column of the table, and hides it again: at the end of the
+   * label, under the pointer; pressed and always in sight while the value is a column.
+   */
   const asColumn = (key: string) => (
     <button
       className={cn(
         "absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-background opacity-0 outline-none group-hover/value:opacity-100 hover:bg-button-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
-        props.columns.includes(key) && "text-accent-text",
+        props.columns.includes(key) && "bg-pressed text-foreground opacity-100 hover:bg-pressed",
       )}
-      title={props.columns.includes(key) ? "A column of the table: show where" : "Show as column"}
+      title={props.columns.includes(key) ? "Hide column" : "Show as column"}
+      aria-pressed={props.columns.includes(key)}
       aria-label={`Show ${props.labelOf(key)} as column`}
       onClick={() => props.onColumn(key)}
     >
@@ -2303,7 +2307,7 @@ function FontPanel(props: {
                   return (
                     <Fragment key={`${font.id}:${f.key}`}>
                     <div className="group/value flex min-h-8 items-center gap-3 px-4">
-                      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+                      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[aria-pressed=true]]:pr-7">
                         <span className="truncate" title={fieldPath(c)}>
                           {props.labelOf(f.key)}
                         </span>
@@ -2786,7 +2790,7 @@ function NameLine(props: {
     return (
       <>
         <div className="group/value flex min-h-8 items-center gap-3 px-4">
-          <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+          <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[aria-pressed=true]]:pr-7">
             <span className="truncate" title={`name ID ${r.name_id}`}>
               {props.label}
             </span>
@@ -2818,7 +2822,7 @@ function NameLine(props: {
     )
   return (
     <div className="group/value flex min-h-8 items-center gap-3 px-4">
-      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground">
+      <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[aria-pressed=true]]:pr-7">
         <span className="truncate" title={`name ID ${r.name_id}`}>
           {props.label}
         </span>
