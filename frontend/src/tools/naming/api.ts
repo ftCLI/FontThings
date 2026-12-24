@@ -84,7 +84,7 @@ export type FamilySuggestion = {
 export type FamilyProposal = {
   key: string
   word: string
-  kind: "weight" | "width"
+  kind: "weight" | "width" | "optical"
   value: number
   /** The long word the class has now; empty when it has none. */
   replaces: string
@@ -112,7 +112,10 @@ export type Snapshot = {
   collisions: string[]
   errors: string[]
   family_names: FamilyNames
+  /** Some row has an optical size: the table has its column. */
   uses_optical: boolean
+  /** How many fonts the Super family option gives other names; possible: some would, if all the names were written. */
+  super_family: { fonts: number; possible: boolean }
   choices: Record<Field | "recalc", Choice[]>
   mapping: Record<MappingKind, MappingEntry[]>
   options: Options

@@ -34,7 +34,7 @@ const SHORTEN = [
 
 const FLAGS: { key: keyof Options; title: string; description: string }[] = [
   { key: "auto_shorten", title: "Shorten long names", description: "Use the short words, one kind at a time, when a name is too long." },
-  { key: "super_family", title: "Super family", description: "Width and optical size words go in the style names instead of the family names." },
+  { key: "super_family", title: "Super family", description: "Width and optical size words go in the style names instead of the family names (OT family and style names, PostScript name)." },
   { key: "oblique_not_italic", title: "Oblique is not italic", description: "Don't set the italic flags on oblique fonts (for families with italic and oblique)." },
   { key: "alt_uid", title: "Alternative unique ID", description: "nameID 3 as “Manufacturer: Family-Style: Year”." },
   { key: "cff", title: "Write CFF names", description: "Also write the names in the CFF table of PostScript fonts." },
@@ -64,6 +64,14 @@ const SECTIONS: Section[] = [
 ]
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** What Super family does to the fonts of the folder: with no width or optical size it changes nothing. */
+function superFamilyEffect({ super_family: { fonts, possible } }: Snapshot) {
+  if (fonts) return `Changes the names of ${fonts} font${fonts === 1 ? "" : "s"}.`
+  return possible
+    ? "No effect now: the names it changes are not written (see Name IDs)."
+    : "No effect now: no font has a width or an optical size in its names. Set them in Fonts."
+}
 
 export function OptionsPage(props: { snap: Snapshot; onSet: (options: Options) => Promise<boolean> }) {
   const { snap } = props
@@ -117,6 +125,7 @@ export function OptionsPage(props: { snap: Snapshot; onSet: (options: Options) =
                 <span>
                   <span className="font-medium">{f.title}</span>
                   <span className="block text-xs text-muted-foreground">{f.description}</span>
+                  {f.key === "super_family" && <span className="block text-xs text-muted-foreground">{superFamilyEffect(snap)}</span>}
                 </span>
               </label>
             ))}

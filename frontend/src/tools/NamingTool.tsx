@@ -516,6 +516,7 @@ export function NamingTool(props: {
   const skipped = snap.rows.filter((r) => !r.checked).length
   const selSkipped = selectedRows.length > 0 && selectedRows.every((r) => !r.checked)
   const familyRows = familyIds ? snap.rows.filter((r) => familyIds.includes(r.id)) : EMPTY
+  // The column of the optical size shows when a font has one; its command is always there, to give the first.
   const fields = FIELDS.filter((f) => f.id !== "optical" || snap.uses_optical)
   // Grouped, the family is in the header rows; otherwise it is the first column. The full name
   // takes the rest of the width.
@@ -525,7 +526,7 @@ export function NamingTool(props: {
   const common = (field: Field) => {
     const text = FIELDS.find((f) => f.id === field)!.text
     return selectedRows.length && selectedRows.every((r) => r[text] === selectedRows[0][text])
-      ? String(selectedRows[0][text]) || "—"
+      ? String(selectedRows[0][text]) || undefined // With no value, the button keeps its title
       : undefined
   }
 
@@ -660,7 +661,7 @@ export function NamingTool(props: {
       ),
       more: <DropdownMenuItem onSelect={() => setFamilyIds(selectedIds)}>Family…</DropdownMenuItem>,
     },
-    ...fields.map((f) => {
+    ...FIELDS.map((f) => {
       const items = (
         <ChoiceItems
           Item={DropdownMenuChoice}
@@ -952,7 +953,7 @@ export function NamingTool(props: {
                   <ContextMenuItem onSelect={() => setFamilyIds(selectedIds)}>
                     Set family of {selectedIds.length === 1 ? "this font" : `the ${selectedIds.length} selected fonts`}…
                   </ContextMenuItem>
-                  {fields.map((f) => (
+                  {FIELDS.map((f) => (
                     <ContextMenuSub key={f.id}>
                       <ContextMenuSubTrigger>{f.title}</ContextMenuSubTrigger>
                       <ContextMenuSubContent>

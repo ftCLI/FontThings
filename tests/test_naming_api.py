@@ -695,3 +695,19 @@ def test_own_words_that_cannot_be(
     with pytest.raises(ValueError):
         api.edit_words([0], field, value, short, long)
     assert api.snapshot()["rows"] == before["rows"]
+
+
+def test_super_family_says_how_many_fonts_it_changes(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    snap = api.snapshot()
+    # No width and no optical size: the option has nothing to move.
+    assert snap["super_family"] == {"fonts": 0, "possible": False}
+    assert api.edit([2], "optical", "Display")["super_family"] == {"fonts": 1, "possible": True}
+    # The same with the option on: it is the difference it makes.
+    snap = api.set_options({**snap["options"], "super_family": True})
+    assert snap["super_family"] == {"fonts": 1, "possible": True}
+    # A skipped font doesn't count, nor do names that are not written.
+    assert api.set_checked([2], False)["super_family"]["fonts"] == 0
+    api.set_checked([2], True)
+    snap = api.set_options({**snap["options"], "exclude_name_ids": [3, 4, 6, 16, 17, 21, 22]})
+    assert snap["super_family"] == {"fonts": 0, "possible": True}

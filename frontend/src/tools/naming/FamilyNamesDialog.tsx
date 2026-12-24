@@ -97,9 +97,9 @@ export function FamilyNamesDialog(props: {
         <DialogHeader>
           <DialogTitle>Clean family names</DialogTitle>
           <DialogDescription>
-            Fonts without an OT family name keep weights and widths in the family name, and the assistant adds them again
-            ("Barlow ExtraBold ExtraBold"). Only the words at the end of a family are suggested, when the font's classes or its
-            PostScript name confirm them. Nothing changes until you apply. Experimental.
+            Fonts without an OT family name keep weights, widths and optical sizes in the family name, and the assistant adds them again
+            ("Barlow ExtraBold ExtraBold"). Only the words at the end of a family are suggested, when the font's classes, its
+            PostScript name or the other fonts of the family confirm them. Nothing changes until you apply. Experimental.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-4">
@@ -140,15 +140,15 @@ export function FamilyNamesDialog(props: {
               <h3 className="font-semibold">Words for the styles mapping</h3>
               <p className="text-xs text-muted-foreground">
                 These words are not in the styles mapping, but the fonts that have them differ from the rest of the family in one
-                class only. Once the mapping has the word, the family can be cleaned. The mapping is the project's: every font of
-                that class gets the word.
+                class only, or in the optical size. Once the mapping has the word, the family can be cleaned. The mapping is the
+                project's: every font of that class gets the word.
               </p>
               <div className="rounded-md border">
                 {proposals.map((p) => (
                   <div key={p.key} className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0">
                     <div className="min-w-0 flex-1">
                       <div>
-                        “{p.word}” looks like {p.kind} {p.value}
+                        “{p.word}” looks like {p.kind === "optical" ? "an optical size" : `${p.kind} ${p.value}`}
                         {p.replaces && <span className="text-muted-foreground"> (now {p.replaces})</span>}
                       </div>
                       <div className="text-xs text-muted-foreground">
