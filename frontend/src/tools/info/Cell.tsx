@@ -1,6 +1,7 @@
 import { AlertFillIcon, PencilIcon, TriangleDownIcon } from "@primer/octicons-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
+import { Checkbox } from "@/components/ui/checkbox"
 import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { InfoColumn, InfoRow, InfoValue } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -11,9 +12,9 @@ export const numeric = (c: InfoColumn) =>
   c.kind === "int" || c.kind === "float" || (c.kind === "choice" && c.choices.every(([, label]) => /^\d+$/.test(label)))
 
 /** A value as the table shows it. */
-export function show(column: InfoColumn, value: InfoValue, changed = false): string {
+export function show(column: InfoColumn, value: InfoValue): string {
   if (value === null || value === undefined) return "—"
-  if (column.kind === "flag") return value ? "✓" : changed ? "–" : ""
+  if (column.kind === "flag") return value ? "On" : "Off"
   if (column.kind === "choice") return column.choices.find(([v]) => v === value)?.[1] ?? String(value)
   if (column.kind === "float" && typeof value === "number") return String(Number(value.toFixed(2)))
   return String(value)
@@ -63,9 +64,9 @@ export function Cell(props: {
     )
   ) : changed ? (
     <span className="flex min-w-0 items-center gap-1">
-      <span className={cn("truncate text-muted-foreground", mono && "font-mono text-xs")}>{show(column, now, true)}</span>
+      <span className={cn("truncate text-muted-foreground", mono && "font-mono text-xs")}>{show(column, now)}</span>
       <span className="text-muted-foreground">→</span>
-      <span className={cn("truncate font-semibold", mono && "font-mono text-xs", "text-primary")}>{show(column, after, true)}</span>
+      <span className={cn("truncate font-semibold", mono && "font-mono text-xs", "text-primary")}>{show(column, after)}</span>
     </span>
   ) : (
     <span className={cn("truncate", mono && "font-mono text-xs", now === null && "text-muted-foreground")}>{show(column, now)}</span>
@@ -83,26 +84,31 @@ export function Cell(props: {
       ? "Set Italic or Bold to clear it"
       : undefined
 
+  // A check box, as in the panel and in the row of the family; changed, it has the dot of a changed font next to it.
+  if (column.kind === "flag" && now !== null)
+    return (
+      <div
+        data-key={column.key}
+        className={props.className}
+        title={[changed && `${show(column, now)} → ${show(column, after)}, waits for Write`, title].filter(Boolean).join("\n") || undefined}
+      >
+        <span className="relative flex items-center">
+          <Checkbox
+            checked={!!after}
+            disabled={!editable || (column.set_only && !!after)}
+            onCheckedChange={(v) => props.onSet(v === true)}
+            aria-label={column.name}
+          />
+          {changed && <span className="absolute left-full ml-1.5 size-2 rounded-full bg-primary" />}
+        </span>
+      </div>
+    )
+
   if (!editable)
     return (
       <div data-key={column.key} className={cn(props.className, "cursor-default", props.panel && "text-muted-foreground")} title={title}>
         {content}
       </div>
-    )
-
-  if (column.kind === "flag")
-    return (
-      <button
-        data-key={column.key}
-        className={cn(props.className, "outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
-        title={title ?? (after ? "Click to clear" : "Click to set")}
-        onClick={() => {
-          if (column.set_only && after) return
-          props.onSet(!after)
-        }}
-      >
-        {content}
-      </button>
     )
 
   if (column.kind === "choice")

@@ -1309,7 +1309,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             const rowChanges = valueColumns.filter((c) => isChanged(row, c.key))
             const rowChanged = modified.all.has(f.id)
             const changeList = [
-              ...rowChanges.map((c) => `${labelOf(c.key)}: ${show(c, row!.values[c.key] ?? null, true)} → ${show(c, afterOf(row, c.key) as InfoValue, true)}`),
+              ...rowChanges.map((c) => `${labelOf(c.key)}: ${show(c, row!.values[c.key] ?? null)} → ${show(c, afterOf(row, c.key) as InfoValue)}`),
               // The main names are among the values; "Names" stands for the other records.
               ...(modified.names.has(f.id) && !rowChanges.some((c) => nameIdOf(c.key) !== null) ? ["Names"] : []),
             ]
@@ -1745,11 +1745,11 @@ function FamilyRow(props: {
         const mixed = distinct.length > 1
         // Of the names, the fonts of a family share only the family names: the others are only summed up.
         const editable = c.editable && !single(c.key)
-        const title = mixed ? distinct.map((v) => `${show(c, v, true)} (${all.filter((x) => x === v).length})`).join(", ") : editable ? "Click to set it in all the fonts of the family" : undefined
+        const title = mixed ? distinct.map((v) => `${show(c, v)} (${all.filter((x) => x === v).length})`).join(", ") : editable ? "Click to set it in all the fonts of the family" : undefined
         const text = (
           // A style or a full name differs from font to font by its nature: no mark for that.
           <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (single(c.key) ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
-            {mixed ? `${distinct.length} values` : show(c, distinct[0], true)}
+            {mixed ? `${distinct.length} values` : show(c, distinct[0])}
           </span>
         )
         if (!editable)
@@ -2124,7 +2124,7 @@ function FontPanel(props: {
     const ids = changedFonts(key)
     const lines = ids.map((id) => {
       const r = data.rows.get(id)!
-      return `${fileOf(id)}: ${show(c, r.values[key] ?? null, true)} → ${show(c, afterOf(r, key) as InfoValue, true)}`
+      return `${fileOf(id)}: ${show(c, r.values[key] ?? null)} → ${show(c, afterOf(r, key) as InfoValue)}`
     })
     // With several fonts, how many of them the edits change.
     return (ids.length && targets.length > 1 ? [`Changed in ${ids.length} of ${targets.length} fonts:`, ...lines] : lines).join("\n")
@@ -2220,7 +2220,7 @@ function FontPanel(props: {
     return (
       <button
         className="-mr-2 -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        title={others > 0 ? `Take this change back in ${own.length === targets.length ? `the ${targets.length} fonts` : plural(own.length, "font")}` : `Back to ${show(data.columns.get(key)!, row.values[key] ?? null, true)}`}
+        title={others > 0 ? `Take this change back in ${own.length === targets.length ? `the ${targets.length} fonts` : plural(own.length, "font")}` : `Back to ${show(data.columns.get(key)!, row.values[key] ?? null)}`}
         aria-label={`Take back the change of ${props.labelOf(key)}`}
         onClick={() => props.onResetValue(own, key)}
       >
@@ -2612,10 +2612,10 @@ function BeforeAfter(props: { column: InfoColumn; row: InfoRow }) {
   const { column, row } = props
   const mono = (column.kind === "text" || numeric(column)) && "font-mono text-xs"
   return (
-    <span className="flex min-w-0 items-center gap-1" title={`${show(column, row.values[column.key] ?? null, true)} → ${show(column, afterOf(row, column.key) as InfoValue, true)}`}>
-      <span className={cn("truncate text-muted-foreground", mono)}>{show(column, row.values[column.key] ?? null, true)}</span>
+    <span className="flex min-w-0 items-center gap-1" title={`${show(column, row.values[column.key] ?? null)} → ${show(column, afterOf(row, column.key) as InfoValue)}`}>
+      <span className={cn("truncate text-muted-foreground", mono)}>{show(column, row.values[column.key] ?? null)}</span>
       <span className="text-muted-foreground">→</span>
-      <span className={cn("truncate font-semibold text-primary", mono)}>{show(column, afterOf(row, column.key) as InfoValue, true)}</span>
+      <span className={cn("truncate font-semibold text-primary", mono)}>{show(column, afterOf(row, column.key) as InfoValue)}</span>
     </span>
   )
 }
@@ -2959,7 +2959,7 @@ function ChangesPanel(props: {
                           <>
                             <span className="text-muted-foreground">→</span>
                             <span className={cn("truncate font-semibold text-primary", c.value !== null && c.value !== undefined && numeric(column) && "font-mono text-xs")}>
-                              {c.value === null || c.value === undefined ? "different values" : show(column, c.value, true)}
+                              {c.value === null || c.value === undefined ? "different values" : show(column, c.value)}
                             </span>
                           </>
                         )}
@@ -2979,7 +2979,7 @@ function ChangesPanel(props: {
                           {fontLink(id, "flex-1")}
                           {row && shown.length === 1 && <BeforeAfter column={shown[0]} row={row} />}
                           {row && shown.length > 1 && (
-                            <span className="shrink-0 text-xs text-muted-foreground" title={shown.map((col) => `${props.labelOf(col.key)}: ${show(col, row.values[col.key] ?? null, true)} → ${show(col, afterOf(row, col.key) as InfoValue, true)}`).join("\n")}>
+                            <span className="shrink-0 text-xs text-muted-foreground" title={shown.map((col) => `${props.labelOf(col.key)}: ${show(col, row.values[col.key] ?? null)} → ${show(col, afterOf(row, col.key) as InfoValue)}`).join("\n")}>
                               {plural(shown.length, "value")}
                             </span>
                           )}

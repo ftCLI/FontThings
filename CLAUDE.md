@@ -402,6 +402,9 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   its Unique ID) is deleted when its field is emptied (`delete` of the
   column, `deletable` in its json, `info_delete`): the field says so. The
   names of CFF are ASCII, as ftcli wants them.
+- A value that is on or off is a Checkbox everywhere (the rows, the row of
+  a family, the panel), never a "✓" typed; changed, it has the blue dot of
+  a changed font next to it. In words it is "On" or "Off".
 - The row of a family sums up each column: the value its fonts share, or
   "N values"; a value set there goes to all the fonts of the family.
 - In the panel, what is edited with a click shows it (EditMark: a pencil
