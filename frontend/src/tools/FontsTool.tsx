@@ -2757,12 +2757,12 @@ function FontLink(props: { file: string; current?: boolean; className?: string; 
 }
 
 /** The fonts with each problem: the most common first. */
-function byProblem(problems: Map<number, InfoProblem[]>): { problem: InfoProblem; fonts: { id: number; text: string }[] }[] {
-  const found = new Map<string, { problem: InfoProblem; fonts: { id: number; text: string }[] }>()
+function byProblem(problems: Map<number, InfoProblem[]>): { problem: InfoProblem; fonts: { id: number; text: string; values: string }[] }[] {
+  const found = new Map<string, { problem: InfoProblem; fonts: { id: number; text: string; values: string }[] }>()
   for (const [id, list] of problems)
     for (const problem of list) {
       const same = found.get(problem.id) ?? { problem, fonts: [] }
-      same.fonts.push({ id, text: problem.text })
+      same.fonts.push({ id, text: problem.text, values: problem.values })
       found.set(problem.id, same)
     }
   return [...found.values()].sort((a, b) => b.fonts.length - a.fonts.length || a.problem.title.localeCompare(b.problem.title))
@@ -2838,11 +2838,15 @@ function ProblemsPanel(props: {
             </div>
           )}
           {open.has(problem.id) &&
-            fonts.map(({ id, text }) => (
-              <div key={id} className="flex items-start gap-3 py-1.5 pr-4 pl-10">
+            fonts.map(({ id, text, values }) => (
+              <div key={id} className="flex min-h-10 items-center gap-3 py-1.5 pr-4 pl-10">
                 <div className="min-w-0 flex-1">
                   <FontLink file={fileOf(id)} current={id === props.shown} className="block max-w-full" onClick={() => props.onShow(id)} />
-                  <p className="text-xs break-words text-muted-foreground select-text">{text}</p>
+                  {values && (
+                    <p className="text-xs break-words text-muted-foreground select-text" title={text}>
+                      {values}
+                    </p>
+                  )}
                 </div>
                 {problem.fixes.length === 0 ? (
                   // The right value can't be told: it is typed in Details.

@@ -433,7 +433,11 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   `info_problems`): an attention icon in its row and next to the values
   in the panel, where a box says what is wrong and fixes it with a click
   when the right value can be told (`info_fix`: edits that wait, one step
-  of Undo). The count in the footer shows only those fonts. The checks
+  of Undo). The count in the footer opens Problems in the place of Details
+  (`ProblemsPanel`): each problem with its fonts, fixed in all or in one,
+  and the switch that shows only those fonts. Under a font there are only
+  its values (`values` of the problem), the text is in the tooltip. Changes
+  and Problems are a `SideList`. The checks
   only compare values Fonts has read, as they are after the edits that
   wait; what needs the glyphs stays in Fix. A new check is a function of
   `problems.find` with its title in `TITLES`. The caret is checked by its

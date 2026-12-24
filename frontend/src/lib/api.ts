@@ -234,7 +234,7 @@ export type InfoRow = {
 }
 /** A main name of a font: its string now and after the edits, and the options of set-name that write it (null: it can't be set). */
 /** Something wrong in a font, told from its values: the values it is about and the fixes of a click. */
-export type InfoProblem = { id: string; title: string; text: string; keys: string[]; fixes: { id: string; label: string; recalc: boolean }[] }
+export type InfoProblem = { id: string; title: string; text: string; values: string; keys: string[]; fixes: { id: string; label: string; recalc: boolean }[] }
 export type InfoName = { string: string | null; after: string | null; set: Record<string, unknown> | null }
 export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean }
 export type InfoState = {
