@@ -384,7 +384,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   of the four RIBBI styles (`LINKED_STYLES`), and the Bold, Italic and
   Regular flags of OS/2 and head follow the one chosen, in the same step
   of Undo (`info_style`). RIBBI style in the menu of a row is the same four,
-  with the current one checked; Oblique is in the panel and the table. The
+  with the current one checked, for one font at a time: the style is of a
+  font, not of a selection; Oblique is in the panel and the table. The
   other way round too: a Bold, Italic or Regular flag set or taken back
   (in the table or the panel) takes the style name with it
   (`_info_style_follows`), but not one that is none of the four. A PostScript name that a
@@ -422,7 +423,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   row of a family type only the names they share (Family name, OT
   family name); the others change with the Names commands.
 - Every edit is one step of Undo and Redo (Ctrl+Z, Ctrl+Y): a value, a
-  recalculation, a command, a value taken back, Reset. The step keeps the
+  recalculation, a command, a value taken back, all the edits
+  of some fonts taken back. The step keeps the
   edits as they were before it (`Api._info_step`), and the tooltip says
   what it takes back; a new kind of edit records its own step. The
   message after a command or a recalculation offers Undo.
@@ -462,8 +464,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   so. The caret is never offered alone: from a wrong angle it is wrong too.
 - The commands of a row are in its right-click menu and behind the "⋯"
   at its end, which opens that same menu (`openRowMenu`): one menu, not
-  two to keep alike. With fonts selected, the commands that don't fit
-  in the row of the views go in "More".
+  two to keep alike. With fonts selected the row of the views has their
+  commands, the most used first (Names, Recalculate), in the order of the
+  row menu; those seldom used, and what doesn't fit, go in "More". "View:"
+  at its end changes the view and keeps the selection.
 - The table takes the keyboard (`onListKey`): arrows, Home and End move
   the font, with Shift they check a range (as Shift+click on a check
   box); Space checks, Ctrl+A checks all, Enter opens the panel, Esc

@@ -1094,10 +1094,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     const groups: [string, React.ReactNode][] = [
       ["Names", m.names],
       ["Recalculate", m.recalc],
-      ["RIBBI style", m.style],
     ]
     const room = barWidth - (hidden > 0 ? 90 : 0)
-    const fit = !barWidth || room >= 790 ? 3 : room >= 670 ? 2 : 1
+    const fit = !barWidth || room >= 650 ? 2 : 1
     return (
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <span className="font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
@@ -1440,10 +1439,13 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                       <ContextMenuSubTrigger>Recalculate</ContextMenuSubTrigger>
                       <ContextMenuSubContent>{m.recalc}</ContextMenuSubContent>
                     </ContextMenuSub>
-                    <ContextMenuSub>
-                      <ContextMenuSubTrigger>RIBBI style</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
-                    </ContextMenuSub>
+                    {/* The style is of a font, not of a selection. */}
+                    {targets(f.id).length === 1 && (
+                      <ContextMenuSub>
+                        <ContextMenuSubTrigger>RIBBI style</ContextMenuSubTrigger>
+                        <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
+                      </ContextMenuSub>
+                    )}
                     <ContextMenuSub>
                       <ContextMenuSubTrigger>Embedding</ContextMenuSubTrigger>
                       <ContextMenuSubContent>{m.embedding}</ContextMenuSubContent>
@@ -2122,12 +2124,13 @@ function FontPanel(props: {
   /** What the edits do to a field, font by font: for the tooltip. */
   const changesTitle = (key: string) => {
     const c = data.columns.get(key)!
-    return changedFonts(key)
-      .map((id) => {
-        const r = data.rows.get(id)!
-        return `${fileOf(id)}: ${show(c, r.values[key] ?? null, true)} → ${show(c, afterOf(r, key) as InfoValue, true)}`
-      })
-      .join("\n")
+    const ids = changedFonts(key)
+    const lines = ids.map((id) => {
+      const r = data.rows.get(id)!
+      return `${fileOf(id)}: ${show(c, r.values[key] ?? null, true)} → ${show(c, afterOf(r, key) as InfoValue, true)}`
+    })
+    // With several fonts, how many of them the edits change.
+    return (ids.length && targets.length > 1 ? [`Changed in ${ids.length} of ${targets.length} fonts:`, ...lines] : lines).join("\n")
   }
 
   // What looks wrong in the font, or in the selected fonts: each problem once, with the fonts that have it.
@@ -2240,7 +2243,6 @@ function FontPanel(props: {
         onCheckedChange={(v) => props.onEdit(targets, c.key, v === true)}
       />
       {label}
-      {!label && changedFonts(c.key).length > 0 && <ChangedNote count={changedFonts(c.key).length} of={targets.length} />}
     </label>
   )
   /** The flags of a topic together, two in a row: a changed one has its label in blue. */
@@ -2534,7 +2536,6 @@ function FontPanel(props: {
                                 <span className={cn("truncate", changedFonts(f.key).length ? "font-semibold text-accent-text" : "text-muted-foreground italic", numeric(c) && "font-mono text-xs")}>
                                   {mixed(f.key) ? range(f.key) : show(c, afterOf(row, f.key) as InfoValue)}
                                 </span>
-                                {changedFonts(f.key).length > 0 && <ChangedNote count={changedFonts(f.key).length} of={targets.length} />}
                                 {c.editable && <EditMark choice={c.kind === "choice"} />}
                               </button>
                             </SpreadValue>
@@ -3083,11 +3084,6 @@ function SpreadValue(props: { choices: InfoColumn["choices"] | null; onChoose: (
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
-
-/** How many of the selected fonts an edit changes. */
-function ChangedNote(props: { count: number; of: number }) {
-  return <span className="shrink-0 text-xs text-muted-foreground">{props.count === props.of ? "changed" : `changed in ${props.count} of ${props.of}`}</span>
 }
 
 /** A line read from the file: shown only. */
