@@ -303,23 +303,21 @@ class NamesCache:
         """
 
         def differs(row: FontRow, info: FontInfo, options: NamingOptions) -> bool:
-            on, off = (
-                build_names(row, info, replace(options, super_family=v)) for v in (True, False)
-            )
+            try:
+                on = build_names(row, info, replace(options, super_family=True))
+                off = build_names(row, info, replace(options, super_family=False))
+            except Exception:  # noqa: BLE001 - its names can't be built: the table says so
+                return False
             cff = options.cff and row.file_name.lower().endswith(".otf")
             return on.names != off.names or (cff and on.cff_family_name != off.cff_family_name)
 
         count, possible = 0, False
         every_name = replace(state.options, exclude_name_ids=set())
         for row in state.rows:
-            if not row.selected:
-                continue
-            info = self._font(state.project.font_file(row))[0]
-            try:
+            if row.selected:
+                info = self._font(state.project.font_file(row))[0]
                 count += differs(row, info, state.options)
                 possible = possible or differs(row, info, every_name)
-            except Exception:  # noqa: BLE001 - its names can't be built: the table says so
-                continue
         return count, possible
 
 
