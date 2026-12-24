@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ChevronDownIcon, DeviceDesktopIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
+import { DeviceDesktopIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
@@ -149,7 +149,7 @@ export default function App() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button disabled={busy}>
-              Open folder… <ChevronDownIcon className="text-muted-foreground" />
+              Open folder… <TriangleDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

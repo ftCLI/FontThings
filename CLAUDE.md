@@ -46,7 +46,11 @@ and copy its sizes, colors and states. Don't invent new styles.
     in a dialog.
   - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
     text, `variant="danger"` for what deletes (red only when
-    highlighted).
+    highlighted). An item that can be on is a `DropdownMenuChoice` (or
+    `ContextMenuChoice`): the current one of several has the check mark on
+    the left, in normal weight; `multiple` has a check box and keeps the
+    menu open. The arrow of a menu button is `TriangleDownIcon`, never a
+    chevron (that opens a section).
   - The sidebar = NavList: the current tool has the `nav-selected` fill,
     semibold text and a 4 px blue bar; section titles 12 px semibold.
     A tool not built yet (`ready: false` in `tools/index.ts`) is grey
@@ -183,7 +187,8 @@ check goes in `tests/test_ui_rules.py`.
 ### 6. Seen, not remembered (N6 · S8)
 
 - What is edited with a click shows it (EditMark: a pencil under the
-  pointer, the arrow of a menu); what is only shown is grey.
+  pointer, the arrow of a menu, always in sight, in the tables too);
+  what is only shown is grey.
 - What a command will do is shown before it runs (the Becomes column, the
   dialog of Write font by font, the effect of a fix on each font).
 - The filter field finds a font by what the user sees of it (file, family,
@@ -377,16 +382,20 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   tool. "RIBBI style" is the command of the menus that sets the style name
   and its flags.
 - The classes are in "Weight and width" (with Monospaced), the flags of the
-  style, the angle and the caret in "Style and slope" (its flags two in a
-  row in the panel: `flags` of the topic). WWS consistent is in Names: it
+  style, the angle and the caret in "Style and slope". The Regular, Bold
+  and Italic flags are one value there, in the table and in the panel: the
+  RIBBI style (`RIBBI`, worked out from the flags in `merge`), a menu of
+  four that sets the flags and the style name (`info_style`), for one font
+  at a time (`single`); one by one they are in Bits. WWS consistent is in Names: it
   says if the font needs IDs 21 and 22.
 - A name with a few right values is chosen, not typed: Style name is a menu
   of the four RIBBI styles (`LINKED_STYLES`), and the Bold, Italic and
   Regular flags of OS/2 and head follow the one chosen, in the same step
   of Undo (`info_style`). RIBBI style in the menu of a row is the same four,
-  with the current one checked; Oblique is in the panel and the table. The
+  with the current one checked, for one font at a time: the style is of a
+  font, not of a selection; Oblique is in the panel and the table. The
   other way round too: a Bold, Italic or Regular flag set or taken back
-  (in the table or the panel) takes the style name with it
+  (in Bits) takes the style name with it
   (`_info_style_follows`), but not one that is none of the four. A PostScript name that a
   font can't have (spaces, accents, brackets, over 63 characters) is
   refused with the reason, the same rule as the CFF names.
@@ -394,6 +403,9 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   its Unique ID) is deleted when its field is emptied (`delete` of the
   column, `deletable` in its json, `info_delete`): the field says so. The
   names of CFF are ASCII, as ftcli wants them.
+- A value that is on or off is a Checkbox everywhere (the rows, the row of
+  a family, the panel), never a "✓" typed; changed, it has the blue dot of
+  a changed font next to it. In words it is "On" or "Off".
 - The row of a family sums up each column: the value its fonts share, or
   "N values"; a value set there goes to all the fonts of the family.
 - In the panel, what is edited with a click shows it (EditMark: a pencil
@@ -422,7 +434,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   row of a family type only the names they share (Family name, OT
   family name); the others change with the Names commands.
 - Every edit is one step of Undo and Redo (Ctrl+Z, Ctrl+Y): a value, a
-  recalculation, a command, a value taken back, Reset. The step keeps the
+  recalculation, a command, a value taken back, all the edits
+  of some fonts taken back. The step keeps the
   edits as they were before it (`Api._info_step`), and the tooltip says
   what it takes back; a new kind of edit records its own step. The
   message after a command or a recalculation offers Undo.
@@ -462,8 +475,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   so. The caret is never offered alone: from a wrong angle it is wrong too.
 - The commands of a row are in its right-click menu and behind the "⋯"
   at its end, which opens that same menu (`openRowMenu`): one menu, not
-  two to keep alike. With fonts selected, the commands that don't fit
-  in the row of the views go in "More".
+  two to keep alike. With fonts selected the row of the views has their
+  commands, the most used first (Names, Recalculate), in the order of the
+  row menu; those seldom used, and what doesn't fit, go in "More". "View:"
+  at its end changes the view and keeps the selection.
 - The table takes the keyboard (`onListKey`): arrows, Home and End move
   the font, with Shift they check a range (as Shift+click on a check
   box); Space checks, Ctrl+A checks all, Enter opens the panel, Esc

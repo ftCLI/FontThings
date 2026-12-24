@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { AlertIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon } from "@primer/octicons-react"
+import { AlertIcon, ArrowRightIcon, TriangleDownIcon } from "@primer/octicons-react"
 import { api, type MappingKind, type Options, type Preview, type Snapshot } from "@/tools/naming/api"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 const NAME_ID_LABELS: Record<number, string> = {
   1: "Family name",
@@ -149,15 +149,14 @@ function Picker(props: {
           )}
         >
           <span className="truncate">{props.label}</span>
-          <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <TriangleDownIcon className="shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {props.choices.map(([v, l]) => (
-          <DropdownMenuItem key={v} onSelect={() => props.onPick(v)} className={cn("pl-7", v === props.value && "font-semibold")}>
-            {v === props.value && <CheckIcon className="absolute left-2 text-primary" />}
+          <DropdownMenuChoice key={v} checked={v === props.value} onSelect={() => props.onPick(v)}>
             {l}
-          </DropdownMenuItem>
+          </DropdownMenuChoice>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

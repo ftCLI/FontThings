@@ -39,6 +39,7 @@ import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
 import { Input } from "@/components/ui/input"
 import {
   ContextMenu,
+  ContextMenuChoice,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -49,6 +50,7 @@ import {
 } from "@/components/ui/context-menu"
 import {
   DropdownMenu,
+  DropdownMenuChoice,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -91,8 +93,7 @@ const tabOf = (key: string) => (key.startsWith("os2.") || key.startsWith("fix.")
 
 /** The topics of the fields: the same order in the "+" menu and in the panel. */
 type Field = { key: string; label?: string }
-/** `flags`: the panel shows the flags of the topic together, two in a row, before the other values. */
-type Topic = { id: string; title: string; fields: Field[]; open?: boolean; flags?: boolean }
+type Topic = { id: string; title: string; fields: Field[]; open?: boolean }
 const TOPICS: Topic[] = [
   {
     id: "weight",
@@ -108,11 +109,9 @@ const TOPICS: Topic[] = [
     id: "style",
     title: "Style and slope",
     open: true,
-    flags: true,
     fields: [
-      { key: "os2.regular" },
-      { key: "os2.bold" },
-      { key: "os2.italic" },
+      // One menu for the Regular, Bold and Italic flags, which are one choice of four; one by one they are in Bits.
+      { key: "os2.ribbi", label: "RIBBI style" },
       { key: "os2.oblique" },
       { key: "post.italic-angle" },
       { key: "hhea.rise", label: "Caret slope rise" },
@@ -192,6 +191,7 @@ const TOPICS: Topic[] = [
 const ABOUT: Record<string, string> = {
   // "Style" alone is the full one of the font (Light Italic), as in the column of Base.
   "name.2": "Regular, Italic, Bold or Bold Italic: how the Bold and Italic buttons of apps link the font to its family. The full style, as Light Italic, goes in OT style name.",
+  "os2.ribbi": "Which of the four fonts of a family this one is, for the Bold and Italic buttons of apps. It sets the Regular, Bold and Italic flags (OS/2 and head) and the style name together.",
   "os2.wws": "On when weight, width and slope alone tell the fonts of the family apart (WWS): then the font needs no WWS names (IDs 21 and 22).",
   "os2.typo-metrics": "On: apps take the line height from the typographic ascender, descender and line gap of OS/2, not from the Windows ones.",
 }
@@ -229,6 +229,16 @@ const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
   help: "",
   recalc: null,
 }))
+/** The RIBBI style the flags say: Regular, Bold and Italic as one value, worked out here. Set, the flags and the style name go together. */
+const RIBBI = "os2.ribbi"
+const RIBBI_FLAGS = ["os2.regular", "os2.bold", "os2.italic"]
+const RIBBI_COLUMN: InfoColumn = { ...NAME_COLUMNS.find((c) => c.key === "name.2")!, key: RIBBI, name: "RIBBI style", field: "fsSelection bits 0, 5 and 6 (Italic, Bold, Regular)" }
+const ribbiOf = (values: Record<string, InfoValue>): InfoValue =>
+  values["os2.bold"] === null || values["os2.bold"] === undefined ? null : `${values["os2.bold"] ? "Bold " : ""}${values["os2.italic"] ? "Italic" : ""}`.trim() || "Regular"
+/** The columns that hold a value of the font: not the bits as numbers, nor the RIBBI style, which is the flags again. */
+const ownValues = (data: Merged) => [...data.columns.values()].filter((c) => c.kind !== "bits" && c.key !== RIBBI)
+/** The values that are of one font: with several selected, or in the row of a family, they are only shown. */
+const single = (key: string) => key === RIBBI || (nameIdOf(key) !== null && !sharedName(key))
 /** Why a main name can't be this string, or null: said under the field while it is typed, and before it is sent. */
 const nameProblem = (nameId: number, value: string): string | null => {
   // The four names every font has; the others, emptied, are deleted.
@@ -346,6 +356,12 @@ function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
   }
   // A font with edits in one table: the others are the same after writing.
   for (const m of rows.values()) if (m.after) m.after = { ...m.values, ...m.after }
+  columns.set(RIBBI, RIBBI_COLUMN)
+  for (const m of rows.values()) {
+    m.values[RIBBI] = ribbiOf(m.values)
+    if (m.after) m.after[RIBBI] = ribbiOf(m.after)
+    if (RIBBI_FLAGS.some((k) => m.own?.includes(k))) m.own = [...m.own!, RIBBI]
+  }
   return { rows, columns, recalcs, states }
 }
 
@@ -361,8 +377,8 @@ const BASE: { id: keyof FontFile; title: string; width: number; numeric?: boolea
  * the key of a field are that field, edited as in its topic: a value never has two columns.
  */
 const BASE_COLUMNS = ["style", "format", "os2.weight", "os2.width", "head.revision", "glyphs", "hinting"]
-/** The names the fields of Base had when they were columns of their own: in what the user left. */
-const FORMER: Record<string, string> = { weight: "os2.weight", width: "os2.width", version: "head.revision" }
+/** The columns of before, by the field that has their value now: in what the user left. */
+const FORMER: Record<string, string> = { weight: "os2.weight", width: "os2.width", version: "head.revision", "os2.regular": "os2.ribbi", "os2.bold": "os2.ribbi", "os2.italic": "os2.ribbi" }
 /** The columns of a view as the user left them: the order of the ones moved, and the ones hidden. */
 type Layout = { order: string[]; hidden: string[] }
 const NO_LAYOUT: Layout = { order: [], hidden: [] }
@@ -394,7 +410,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   useEffect(() => {
     store("details", panelOpen ? "1" : "0")
   }, [panelOpen])
-  const [added, setAdded] = useState<string[]>(() => (stored("fields") ?? "").split(",").filter((k) => k && !BASE_COLUMNS.includes(k)))
+  const [added, setAdded] = useState<string[]>(() => [...new Set((stored("fields") ?? "").split(",").map((k) => FORMER[k] ?? k))].filter((k) => k && !BASE_COLUMNS.includes(k)))
   useEffect(() => {
     store("fields", added.join(","))
   }, [added])
@@ -683,7 +699,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       return api
         .infoStyle("name", ids, value, own ?? null)
         .then((s) => {
-          if (s.flags) setReport({ text: `Style name “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
+          if (s.flags) setReport({ text: `RIBBI style set to ${value}: the style name with the Regular, Bold and Italic flags`, error: false, undo: true })
           else setReport(null)
           return load()
         })
@@ -712,6 +728,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const edit = (ids: number[], key: string, value: InfoValue, typed = false): Promise<string | null> => {
     const nameId = nameIdOf(key)
     if (nameId !== null) return setName(ids, nameId, String(value ?? ""), typed)
+    if (key === RIBBI) return setName(ids, 2, String(value))
     if (!typed) setEditing(null)
     return api
       .infoEdit(tabOf(key), ids, key, value)
@@ -804,7 +821,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (s.kind === "back") return `${labelOf(s.key ?? "")} taken back in ${n}`
     if (s.kind === "recalc") return `Recalculate ${lower(plain(s.title ?? ""))} in ${n}`
     if (s.kind === "drop") return `${changeTitle({ kind: s.change ?? "command", title: s.title ?? "", key: s.key }, labelOf)} taken back in ${n}`
-    return s.kind === "reset" ? `Reset of ${n}` : `${s.title} in ${n}`
+    return s.kind === "reset" ? `Edits taken back in ${n}` : `${s.title} in ${n}`
   }
   // The edits that wait, read again after each one while their list or the dialog of Write is open.
   useEffect(() => {
@@ -941,9 +958,12 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const columnOf = (key: string) => data?.columns.get(key)
   const labelOf = (key: string) => VIEW_TOPICS.flatMap((t) => t.fields).find((f) => f.key === key)?.label ?? columnOf(key)?.name ?? key
 
-  const valueColumns = data ? [...data.columns.values()].filter((c) => c.kind !== "bits") : []
+  const valueColumns = data ? ownValues(data) : []
   const changed = data ? [...data.rows.values()].filter((r) => r.after && valueColumns.some((c) => r.after![c.key] !== r.values[c.key])) : []
   const changedValues = changed.reduce((n, r) => n + valueColumns.filter((c) => r.after![c.key] !== r.values[c.key]).length, 0)
+
+  /** How many values of a view the edits change: the count next to its name. */
+  const changedIn = (id: string) => VIEW_TOPICS.find((t) => t.id === id)?.fields.filter((f) => changed.some((r) => isChanged(r, f.key))).length ?? 0
 
   const allIds = fonts.map((f) => f.id)
   const allChecked = allIds.length > 0 && allIds.every((id) => selected.has(id))
@@ -953,8 +973,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const menus = (ids: number[], kind: "context" | "dropdown") => {
     const M =
       kind === "context"
-        ? { Item: ContextMenuItem, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent, Separator: ContextMenuSeparator }
-        : { Item: DropdownMenuItem, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent, Separator: DropdownMenuSeparator }
+        ? { Item: ContextMenuItem, Choice: ContextMenuChoice, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent, Separator: ContextMenuSeparator }
+        : { Item: DropdownMenuItem, Choice: DropdownMenuChoice, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent, Separator: DropdownMenuSeparator }
     const nameMenus = names?.menus
     // The CFF commands only where the fonts have CFF names (static .otf).
     const cffMenus = ids.some((id) => afterOf(data?.rows.get(id), "cff.font-name") != null) ? data?.states.CFF?.menus : null
@@ -965,14 +985,12 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         const on = ids.every((id) => {
           const row = data?.rows.get(id)
           const name = row?.names?.[2]
-          const flags = `${afterOf(row, "os2.bold") ? "Bold " : ""}${afterOf(row, "os2.italic") ? "Italic" : ""}`.trim() || "Regular"
-          return name?.after === v && flags === v
+          return name?.after === v && afterOf(row, RIBBI) === v
         })
         return (
-          <M.Item key={v} onSelect={() => void setName(ids, 2, v)}>
+          <M.Choice key={v} checked={on} onSelect={() => void setName(ids, 2, v)}>
             {v}
-            {on && <CheckIcon className="ml-auto text-muted-foreground" />}
-          </M.Item>
+          </M.Choice>
         )
       }),
       // A submenu per topic, as the sections of the panel; a topic with one recalculation is that item, after them.
@@ -1054,10 +1072,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         // Checked: what the fonts have (all of them), after the edits.
         const on = ids.length > 0 && ids.every((id) => afterOf(data?.rows.get(id), "os2.embedding") === v)
         return (
-          <M.Item key={v} onSelect={() => edit(ids, "os2.embedding", v)}>
+          <M.Choice key={v} checked={on} onSelect={() => edit(ids, "os2.embedding", v)}>
             {l}
-            {on && <CheckIcon className="ml-auto text-muted-foreground" />}
-          </M.Item>
+          </M.Choice>
         )
       }),
     }
@@ -1081,23 +1098,21 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       <DropdownMenu key={title}>
         <DropdownMenuTrigger asChild>
           <Button variant="invisible" className="shrink-0">
-            {title} <ChevronDownIcon className="text-muted-foreground" />
+            {title} <TriangleDownIcon className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">{items}</DropdownMenuContent>
       </DropdownMenu>
     )
-    // The commands that fit in the row, with the panel open or in a narrow window; the others go in "More".
+    // The most used first; the ones that don't fit in the row go in "More", with those seldom used.
     const groups: [string, React.ReactNode][] = [
-      ["RIBBI style", m.style],
-      ["Recalculate", m.recalc],
       ["Names", m.names],
-      ["Embedding", m.embedding],
+      ["Recalculate", m.recalc],
     ]
     const room = barWidth - (hidden > 0 ? 90 : 0)
-    const fit = !barWidth || room >= 790 ? groups.length + 1 : room >= 550 ? 3 : room >= 450 ? 2 : 1
+    const fit = !barWidth || room >= 650 ? 2 : 1
     return (
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         <span className="font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
         {/* Next to the count, so that it stays in sight when the panel leaves little room for the commands. */}
         <Button variant="invisible" size="sm" className="mr-1 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
@@ -1113,37 +1128,50 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           </button>
         )}
         {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
-        {fit > groups.length ? (
-          <>
-            <Button variant="invisible" className="shrink-0" title={rebuildHint} onClick={() => void rebuild(selectedIds)}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
+              More <TriangleDownIcon className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            {groups.slice(fit).map(([title, items]) => (
+              <DropdownMenuSub key={title}>
+                <DropdownMenuSubTrigger>{title}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ))}
+            {fit < groups.length && <DropdownMenuSeparator />}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>Embedding</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>{m.embedding}</DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem title={rebuildHint} onSelect={() => void rebuild(selectedIds)}>
               Rebuild
+            </DropdownMenuItem>
+            {selectedIds.some((id) => modified.all.has(id)) && <DropdownMenuItem onSelect={() => reset(selectedIds)}>Take back the edits</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div className="flex-1" />
+        {/* The commands take the place of the tabs: the views stay a click away. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="invisible" className="shrink-0" title="Change the view: the fonts stay selected">
+              <span className="text-muted-foreground">View:</span> {VIEWS.find((v) => v.id === view)?.title} <TriangleDownIcon className="text-muted-foreground" />
             </Button>
-            <Button variant="invisible" className="shrink-0" onClick={() => reset(selectedIds)}>
-              <UndoIcon /> Reset
-            </Button>
-          </>
-        ) : (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
-                More <ChevronDownIcon className="text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
-              {groups.slice(fit).map(([title, items]) => (
-                <DropdownMenuSub key={title}>
-                  <DropdownMenuSubTrigger>{title}</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
-                </DropdownMenuSub>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem title={rebuildHint} onSelect={() => void rebuild(selectedIds)}>
-                Rebuild
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => reset(selectedIds)}>Reset the edits</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {VIEWS.map((v) => {
+              const n = changedIn(v.id)
+              return (
+                <DropdownMenuChoice key={v.id} checked={view === v.id} onSelect={() => setView(v.id)}>
+                  {v.title}
+                  {n > 0 && <Counter className="ml-auto">{n}</Counter>}
+                </DropdownMenuChoice>
+              )
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     )
   }
@@ -1189,7 +1217,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           // In a narrow window the views don't fit: their row scrolls (the line of the current one stays inside it).
           <UnderlineNav className="-mb-px min-w-0 shrink items-stretch self-stretch overflow-x-auto pb-px [scrollbar-width:none]">
             {VIEWS.map((v) => {
-              const n = VIEW_TOPICS.find((t) => t.id === v.id)?.fields.filter((f) => changed.some((r) => isChanged(r, f.key))).length
+              const n = changedIn(v.id)
               return (
                 <UnderlineNavItem
                   key={v.id}
@@ -1281,7 +1309,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             const rowChanges = valueColumns.filter((c) => isChanged(row, c.key))
             const rowChanged = modified.all.has(f.id)
             const changeList = [
-              ...rowChanges.map((c) => `${labelOf(c.key)}: ${show(c, row!.values[c.key] ?? null, true)} → ${show(c, afterOf(row, c.key) as InfoValue, true)}`),
+              ...rowChanges.map((c) => `${labelOf(c.key)}: ${show(c, row!.values[c.key] ?? null)} → ${show(c, afterOf(row, c.key) as InfoValue)}`),
               // The main names are among the values; "Names" stands for the other records.
               ...(modified.names.has(f.id) && !rowChanges.some((c) => nameIdOf(c.key) !== null) ? ["Names"] : []),
             ]
@@ -1374,13 +1402,13 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                         // A name is typed for one font; for the selected fonts together, only the family names.
                         const nameId = nameIdOf(k)
                         const locked =
-                          nameId === null
-                            ? undefined
-                            : isSel && selected.size > 1 && !sharedName(k)
-                              ? `With ${selected.size} fonts selected, only the family names are typed for all of them: this one differs from font to font. Use the Names menu (Find and replace, Build)`
-                              : row.names?.[nameId]?.set === null
-                                ? "Only shown: ftcli doesn't set a name in this language"
-                                : undefined
+                          isSel && selected.size > 1 && single(k)
+                            ? k === RIBBI
+                              ? "The RIBBI style is of one font: select only this one to change it"
+                              : `With ${selected.size} fonts selected, only the family names are typed for all of them: this one differs from font to font. Use the Names menu (Find and replace, Build)`
+                            : nameId !== null && row.names?.[nameId]?.set === null
+                              ? "Only shown: ftcli doesn't set a name in this language"
+                              : undefined
                         return (
                           // A click on a value edits it and, as anywhere in the row, shows the font in the panel.
                           <div key={k} role="gridcell" className="h-full min-w-0" title={locked}>
@@ -1417,17 +1445,20 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                   <ContextMenuContent className="w-64">
                     <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">{isSel && selected.size > 1 ? `${selected.size} selected fonts` : f.file}</div>
                     <ContextMenuSub>
-                      <ContextMenuSubTrigger>RIBBI style</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
+                      <ContextMenuSubTrigger>Names</ContextMenuSubTrigger>
+                      <ContextMenuSubContent>{m.names}</ContextMenuSubContent>
                     </ContextMenuSub>
                     <ContextMenuSub>
                       <ContextMenuSubTrigger>Recalculate</ContextMenuSubTrigger>
                       <ContextMenuSubContent>{m.recalc}</ContextMenuSubContent>
                     </ContextMenuSub>
-                    <ContextMenuSub>
-                      <ContextMenuSubTrigger>Names</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>{m.names}</ContextMenuSubContent>
-                    </ContextMenuSub>
+                    {/* The style is of a font, not of a selection. */}
+                    {targets(f.id).length === 1 && (
+                      <ContextMenuSub>
+                        <ContextMenuSubTrigger>RIBBI style</ContextMenuSubTrigger>
+                        <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
+                      </ContextMenuSub>
+                    )}
                     <ContextMenuSub>
                       <ContextMenuSubTrigger>Embedding</ContextMenuSubTrigger>
                       <ContextMenuSubContent>{m.embedding}</ContextMenuSubContent>
@@ -1437,8 +1468,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                     </ContextMenuItem>
                     <ContextMenuSeparator />
                     <ContextMenuItem onSelect={() => setPanelOpen(true)}>Show details</ContextMenuItem>
-                    <ContextMenuItem disabled={!rowChanged} onSelect={() => reset(targets(f.id))}>
-                      Reset the edits
+                    <ContextMenuItem disabled={!targets(f.id).some((id) => modified.all.has(id))} onSelect={() => reset(targets(f.id))}>
+                      Take back the edits
                     </ContextMenuItem>
                   </ContextMenuContent>
                 </ContextMenu>
@@ -1713,12 +1744,12 @@ function FamilyRow(props: {
         if (!all.length) return <span key={c.key} role="gridcell" />
         const mixed = distinct.length > 1
         // Of the names, the fonts of a family share only the family names: the others are only summed up.
-        const editable = c.editable && (nameIdOf(c.key) === null || sharedName(c.key))
-        const title = mixed ? distinct.map((v) => `${show(c, v, true)} (${all.filter((x) => x === v).length})`).join(", ") : editable ? "Click to set it in all the fonts of the family" : undefined
+        const editable = c.editable && !single(c.key)
+        const title = mixed ? distinct.map((v) => `${show(c, v)} (${all.filter((x) => x === v).length})`).join(", ") : editable ? "Click to set it in all the fonts of the family" : undefined
         const text = (
           // A style or a full name differs from font to font by its nature: no mark for that.
-          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (nameIdOf(c.key) !== null && !sharedName(c.key) ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
-            {mixed ? `${distinct.length} values` : show(c, distinct[0], true)}
+          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (single(c.key) ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
+            {mixed ? `${distinct.length} values` : show(c, distinct[0])}
           </span>
         )
         if (!editable)
@@ -1741,9 +1772,10 @@ function FamilyRow(props: {
         if (c.kind === "choice")
           return (
             <div key={c.key} role="gridcell" className="h-full min-w-0">
-              <SpreadValue choices={c.choices} onChoose={(v) => props.onEdit(ids, c.key, v)}>
-                <button className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title}>
+              <SpreadValue choices={c.choices} value={mixed ? undefined : distinct[0]} onChoose={(v) => props.onEdit(ids, c.key, v)}>
+                <button className={cn("flex h-full w-full min-w-0 items-center gap-1 px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title}>
                   {text}
+                  <EditMark choice />
                 </button>
               </SpreadValue>
             </div>
@@ -1798,16 +1830,9 @@ function FieldsMenu(props: {
   hidden: number
 }) {
   const ownItems = props.own.map((c) => (
-    <DropdownMenuItem
-      key={c.id}
-      onSelect={(e) => {
-        e.preventDefault()
-        props.onOwn(c.id)
-      }}
-    >
-      <Checkbox checked={c.on} tabIndex={-1} className="pointer-events-none" />
+    <DropdownMenuChoice key={c.id} multiple checked={c.on} onSelect={() => props.onOwn(c.id)}>
       <span className="truncate">{c.label}</span>
-    </DropdownMenuItem>
+    </DropdownMenuChoice>
   ))
   return (
     <div role="columnheader" className="sticky right-0 z-[2] h-full">
@@ -1847,19 +1872,12 @@ function FieldsMenu(props: {
                   {t.fields
                     .filter((f) => props.has(f.key))
                     .map((f) => (
-                      <DropdownMenuItem
-                        key={f.key}
-                        onSelect={(e) => {
-                          e.preventDefault()
-                          props.onToggle(f.key)
-                        }}
-                      >
-                        <Checkbox checked={props.shown.includes(f.key)} tabIndex={-1} className="pointer-events-none" />
+                      <DropdownMenuChoice key={f.key} multiple checked={props.shown.includes(f.key)} onSelect={() => props.onToggle(f.key)}>
                         <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
                           <span className="truncate">{props.labelOf(f.key)}</span>
                           <span className="shrink-0 font-mono text-xs text-muted-foreground">{props.pathOf(f.key)}</span>
                         </span>
-                      </DropdownMenuItem>
+                      </DropdownMenuChoice>
                     ))}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
@@ -1912,16 +1930,14 @@ function ColumnMenu(props: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align={props.side === "left" ? "start" : "end"} className="w-56">
         <DropdownMenuLabel>{props.name}</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={() => props.onSort(false)}>
+        <DropdownMenuChoice checked={props.sorted === "asc"} onSelect={() => props.onSort(false)}>
           <ArrowUpIcon />
           Sort ascending
-          {props.sorted === "asc" && <CheckIcon className="ml-auto" />}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => props.onSort(true)}>
+        </DropdownMenuChoice>
+        <DropdownMenuChoice checked={props.sorted === "desc"} onSelect={() => props.onSort(true)}>
           <ArrowDownIcon />
           Sort descending
-          {props.sorted === "desc" && <CheckIcon className="ml-auto" />}
-        </DropdownMenuItem>
+        </DropdownMenuChoice>
         {props.move && (
           <>
             <DropdownMenuSeparator />
@@ -2106,12 +2122,13 @@ function FontPanel(props: {
   /** What the edits do to a field, font by font: for the tooltip. */
   const changesTitle = (key: string) => {
     const c = data.columns.get(key)!
-    return changedFonts(key)
-      .map((id) => {
-        const r = data.rows.get(id)!
-        return `${fileOf(id)}: ${show(c, r.values[key] ?? null, true)} → ${show(c, afterOf(r, key) as InfoValue, true)}`
-      })
-      .join("\n")
+    const ids = changedFonts(key)
+    const lines = ids.map((id) => {
+      const r = data.rows.get(id)!
+      return `${fileOf(id)}: ${show(c, r.values[key] ?? null)} → ${show(c, afterOf(r, key) as InfoValue)}`
+    })
+    // With several fonts, how many of them the edits change.
+    return (ids.length && targets.length > 1 ? [`Changed in ${ids.length} of ${targets.length} fonts:`, ...lines] : lines).join("\n")
   }
 
   // What looks wrong in the font, or in the selected fonts: each problem once, with the fonts that have it.
@@ -2124,7 +2141,7 @@ function FontPanel(props: {
     }
   /** The mark next to a value that a problem is about, with what is wrong. */
   const problemMark = (key: string) => {
-    const about = found.filter((x) => x.problem.keys.includes(key))
+    const about = found.filter((x) => x.problem.keys.some((k) => k === key || (key === RIBBI && (RIBBI_FLAGS.includes(k) || k === "head.bold" || k === "head.italic"))))
     if (!about.length) return null
     const text = about.map((x) => (targets.length > 1 ? `${x.problem.title} (${plural(x.ids.length, "font")})` : x.problem.text)).join("\n")
     return (
@@ -2204,7 +2221,7 @@ function FontPanel(props: {
     return (
       <button
         className="-mr-2 -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        title={others > 0 ? `Take this change back in ${own.length === targets.length ? `the ${targets.length} fonts` : plural(own.length, "font")}` : `Back to ${show(data.columns.get(key)!, row.values[key] ?? null, true)}`}
+        title={others > 0 ? `Take this change back in ${own.length === targets.length ? `the ${targets.length} fonts` : plural(own.length, "font")}` : `Back to ${show(data.columns.get(key)!, row.values[key] ?? null)}`}
         aria-label={`Take back the change of ${props.labelOf(key)}`}
         onClick={() => props.onResetValue(own, key)}
       >
@@ -2212,39 +2229,18 @@ function FontPanel(props: {
       </button>
     )
   }
-  /** The check box of a flag, with its label after it when it has no line of its own. */
-  const flag = (c: InfoColumn, label?: React.ReactNode) => (
+  /** The check box of a flag. */
+  const flag = (c: InfoColumn) => (
     <label
-      className={cn("flex h-8 min-w-0 items-center gap-2", !label && "px-2", c.editable ? "cursor-pointer" : "cursor-default")}
-      title={changesTitle(c.key) || (c.set_only && afterOf(row, c.key) ? "Set Italic or Bold to clear it" : !c.editable ? "Only shown: ftcli doesn't set it" : label ? fieldPath(c) : undefined)}
+      className={cn("flex h-8 min-w-0 items-center gap-2 px-2", c.editable ? "cursor-pointer" : "cursor-default")}
+      title={changesTitle(c.key) || (c.set_only && afterOf(row, c.key) ? "Set Italic or Bold to clear it" : !c.editable ? "Only shown: ftcli doesn't set it" : undefined)}
     >
       <Checkbox
         checked={mixed(c.key) ? "indeterminate" : !!afterOf(row, c.key)}
         disabled={!c.editable || (c.set_only && !!afterOf(row, c.key))}
         onCheckedChange={(v) => props.onEdit(targets, c.key, v === true)}
       />
-      {label}
-      {!label && changedFonts(c.key).length > 0 && <ChangedNote count={changedFonts(c.key).length} of={targets.length} />}
     </label>
-  )
-  /** The flags of a topic together, two in a row: a changed one has its label in blue. */
-  const flagGrid = (fields: Field[]) => (
-    <>
-      <div className="grid grid-cols-2 gap-x-3 px-4">
-        {fields.map((f) => (
-          <div key={f.key} className="group/value relative flex min-h-8 min-w-0 items-center gap-1.5 has-[[data-pinned]]:pr-7">
-            {flag(data.columns.get(f.key)!, <span className={cn("truncate", changedFonts(f.key).length > 0 && "font-semibold text-accent-text")}>{props.labelOf(f.key)}</span>)}
-            {problemMark(f.key)}
-            {aboutMark(f.key)}
-            {takeBack(f.key) && <span className="ml-1 flex">{takeBack(f.key)}</span>}
-            {asColumn(f.key)}
-          </div>
-        ))}
-      </div>
-      {fields.map((f) => (
-        <Fragment key={f.key}>{aboutText(f.key)}</Fragment>
-      ))}
-    </>
   )
   const ids = ["names", ...topics.map((x) => x.topic.id), "file", ...otherSections.map((x) => x.title)]
   const anyOpen = ids.some((id) => open.has(id))
@@ -2439,10 +2435,10 @@ function FontPanel(props: {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
                               {LINKED_STYLES.map((c) => (
-                                <DropdownMenuItem key={c} onSelect={() => c !== text && void props.onName(r, c, false)}>
-                                  <span className={cn(c === text && "font-semibold")}>{c}</span>
-                                  {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
-                                </DropdownMenuItem>
+                                <DropdownMenuChoice key={c} checked={c === text} onSelect={() => c !== text && void props.onName(r, c, false)}>
+                                  {c}
+                                  {r.string !== text && c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+                                </DropdownMenuChoice>
                               ))}
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -2479,8 +2475,10 @@ function FontPanel(props: {
                 t.id,
                 t.title,
                 changedIn(t),
-                [t.flags && <Fragment key="flags">{flagGrid(fields.filter((f) => data.columns.get(f.key)!.kind === "flag"))}</Fragment>, ...fields.filter((f) => !t.flags || data.columns.get(f.key)!.kind !== "flag").map((f) => {
+                fields.map((f) => {
                   const c = data.columns.get(f.key)!
+                  // Of one font: with several it is only shown.
+                  const locked = others > 0 && single(f.key)
                   return (
                     <Fragment key={`${font.id}:${f.key}`}>
                     <div className="group/value flex min-h-8 items-center gap-3 px-4">
@@ -2492,7 +2490,7 @@ function FontPanel(props: {
                         {aboutMark(f.key)}
                         {asColumn(f.key)}
                       </span>
-                      <div className="flex h-8 min-w-0 flex-1 items-center">
+                      <div className="flex h-8 min-w-0 flex-1 items-center" title={locked ? "The RIBBI style is of one font: select only one to change it" : undefined}>
                         {c.kind === "flag" ? (
                           flag(c)
                         ) : others > 0 && (mixed(f.key) || changedFonts(f.key).length > 0) ? (
@@ -2508,18 +2506,17 @@ function FontPanel(props: {
                             />
                           ) : (
                             // A choice (the embedding) opens its menu: what is chosen goes to all the fonts.
-                            <SpreadValue choices={c.editable && c.kind === "choice" ? c.choices : null} onChoose={(v) => props.onEdit(targets, f.key, v)}>
+                            <SpreadValue choices={c.editable && !locked && c.kind === "choice" ? c.choices : null} value={mixed(f.key) ? undefined : (afterOf(row, f.key) as InfoValue)} onChoose={(v) => props.onEdit(targets, f.key, v)}>
                               <button
-                                className={cn("group flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", c.editable && "hover:bg-button-hover")}
-                                disabled={!c.editable}
+                                className={cn("group flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", c.editable && !locked && "hover:bg-button-hover")}
+                                disabled={!c.editable || locked}
                                 title={changesTitle(f.key) || spread(f.key).join(", ")}
                                 onClick={c.kind === "choice" ? undefined : () => setEditing(f.key)}
                               >
                                 <span className={cn("truncate", changedFonts(f.key).length ? "font-semibold text-accent-text" : "text-muted-foreground italic", numeric(c) && "font-mono text-xs")}>
                                   {mixed(f.key) ? range(f.key) : show(c, afterOf(row, f.key) as InfoValue)}
                                 </span>
-                                {changedFonts(f.key).length > 0 && <ChangedNote count={changedFonts(f.key).length} of={targets.length} />}
-                                {c.editable && <EditMark choice={c.kind === "choice"} />}
+                                {c.editable && !locked && <EditMark choice={c.kind === "choice"} />}
                               </button>
                             </SpreadValue>
                           )
@@ -2529,7 +2526,7 @@ function FontPanel(props: {
                             row={row}
                             className="flex h-8 w-full min-w-0 items-center justify-start gap-2 rounded-md px-2"
                             panel
-                            disabled={false}
+                            disabled={locked}
                             editing={editing === f.key}
                             onStartEdit={() => setEditing(f.key)}
                             check={checkOf(f.key)}
@@ -2544,7 +2541,7 @@ function FontPanel(props: {
                     {aboutText(f.key)}
                     </Fragment>
                   )
-                })],
+                }),
                 <>
                   {/* One recalculation is the button itself; a menu only to choose among several. */}
                   {recalcsOf(data, t).length === 1 &&
@@ -2557,7 +2554,7 @@ function FontPanel(props: {
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button size="sm" variant="invisible" title={`Recalculate the values of ${t.title} from the glyphs and the other values of ${others > 0 ? `the ${targets.length} fonts` : "the font"}`}>
-                          Recalculate <ChevronDownIcon className="text-muted-foreground" />
+                          Recalculate <TriangleDownIcon className="text-muted-foreground" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
@@ -2616,10 +2613,10 @@ function BeforeAfter(props: { column: InfoColumn; row: InfoRow }) {
   const { column, row } = props
   const mono = (column.kind === "text" || numeric(column)) && "font-mono text-xs"
   return (
-    <span className="flex min-w-0 items-center gap-1" title={`${show(column, row.values[column.key] ?? null, true)} → ${show(column, afterOf(row, column.key) as InfoValue, true)}`}>
-      <span className={cn("truncate text-muted-foreground", mono)}>{show(column, row.values[column.key] ?? null, true)}</span>
+    <span className="flex min-w-0 items-center gap-1" title={`${show(column, row.values[column.key] ?? null)} → ${show(column, afterOf(row, column.key) as InfoValue)}`}>
+      <span className={cn("truncate text-muted-foreground", mono)}>{show(column, row.values[column.key] ?? null)}</span>
       <span className="text-muted-foreground">→</span>
-      <span className={cn("truncate font-semibold text-primary", mono)}>{show(column, afterOf(row, column.key) as InfoValue, true)}</span>
+      <span className={cn("truncate font-semibold text-primary", mono)}>{show(column, afterOf(row, column.key) as InfoValue)}</span>
     </span>
   )
 }
@@ -2649,7 +2646,7 @@ function WriteReview(props: { fonts: Folder["fonts"]; data: Merged; changes: Inf
       else n.add(id)
       return n
     })
-  const valueColumns = [...data.columns.values()].filter((c) => c.kind !== "bits")
+  const valueColumns = ownValues(data)
   const all = fonts.length > 0 && fonts.every((f) => open.has(f.id))
   return (
     <div className="grid gap-2 border-b pb-4">
@@ -2913,7 +2910,7 @@ function ChangesPanel(props: {
       return n
     })
   const fileOf = (id: number) => props.fonts.find((f) => f.id === id)?.file ?? String(id)
-  const valueColumns = [...data.columns.values()].filter((c) => c.kind !== "bits")
+  const valueColumns = ownValues(data)
   const edited = new Set((changes ?? []).flatMap((c) => c.fonts))
   const fontLink = (id: number, className?: string) => <FontLink file={fileOf(id)} className={className} onClick={() => props.onShow(id)} />
   return (
@@ -2963,7 +2960,7 @@ function ChangesPanel(props: {
                           <>
                             <span className="text-muted-foreground">→</span>
                             <span className={cn("truncate font-semibold text-primary", c.value !== null && c.value !== undefined && numeric(column) && "font-mono text-xs")}>
-                              {c.value === null || c.value === undefined ? "different values" : show(column, c.value, true)}
+                              {c.value === null || c.value === undefined ? "different values" : show(column, c.value)}
                             </span>
                           </>
                         )}
@@ -2983,7 +2980,7 @@ function ChangesPanel(props: {
                           {fontLink(id, "flex-1")}
                           {row && shown.length === 1 && <BeforeAfter column={shown[0]} row={row} />}
                           {row && shown.length > 1 && (
-                            <span className="shrink-0 text-xs text-muted-foreground" title={shown.map((col) => `${props.labelOf(col.key)}: ${show(col, row.values[col.key] ?? null, true)} → ${show(col, afterOf(row, col.key) as InfoValue, true)}`).join("\n")}>
+                            <span className="shrink-0 text-xs text-muted-foreground" title={shown.map((col) => `${props.labelOf(col.key)}: ${show(col, row.values[col.key] ?? null)} → ${show(col, afterOf(row, col.key) as InfoValue)}`).join("\n")}>
                               {plural(shown.length, "value")}
                             </span>
                           )}
@@ -3053,25 +3050,20 @@ function ChangesPanel(props: {
 }
 
 /** A value of several fonts in the panel: with choices, its button opens their menu. */
-function SpreadValue(props: { choices: InfoColumn["choices"] | null; onChoose: (value: InfoValue) => void; children: React.ReactNode }) {
+function SpreadValue(props: { choices: InfoColumn["choices"] | null; /** The value, when the fonts share it. */ value?: InfoValue; onChoose: (value: InfoValue) => void; children: React.ReactNode }) {
   if (!props.choices) return <>{props.children}</>
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{props.children}</DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {props.choices.map(([value, label]) => (
-          <DropdownMenuItem key={value} onSelect={() => props.onChoose(value)}>
+          <DropdownMenuChoice key={value} checked={value === props.value} onSelect={() => props.onChoose(value)}>
             {label}
-          </DropdownMenuItem>
+          </DropdownMenuChoice>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
-
-/** How many of the selected fonts an edit changes. */
-function ChangedNote(props: { count: number; of: number }) {
-  return <span className="shrink-0 text-xs text-muted-foreground">{props.count === props.of ? "changed" : `changed in ${props.count} of ${props.of}`}</span>
 }
 
 /** A line read from the file: shown only. */
@@ -3126,10 +3118,10 @@ function NameLine(props: {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {props.choices.map((c) => (
-                <DropdownMenuItem key={c} onSelect={() => c !== value && void props.onSet(c, false)}>
-                  <span className={cn(c === value && "font-semibold")}>{c}</span>
-                  {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
-                </DropdownMenuItem>
+                <DropdownMenuChoice key={c} checked={c === value} onSelect={() => c !== value && void props.onSet(c, false)}>
+                  {c}
+                  {r.string !== value && c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+                </DropdownMenuChoice>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>

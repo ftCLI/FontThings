@@ -347,3 +347,21 @@ def test_the_values_alone_say_what_differs() -> None:
     assert [p.values for p in found] == ["Caret 0°, italic angle -11°"]
     found = problems.find({"name.2": "Bold", "os2.bold": False, "os2.italic": False})
     assert [p.values for p in found] == ["Style name “Bold”, flags Regular"]
+
+
+def test_the_ribbi_style_is_taken_back_whole(fonts_folder: Path) -> None:
+    app = _open(fonts_folder)
+
+    def style() -> str | None:
+        after: str | None = app.info_state("name")["rows"][SOURCE_REGULAR]["names"]["2"]["after"]
+        return after
+
+    app.info_style("name", [SOURCE_REGULAR], "Bold Italic", None)
+    state = app.info_reset_value("OS/2", [SOURCE_REGULAR], info.RIBBI)
+    row = state["rows"][SOURCE_REGULAR]
+    after = row["after"] or row["values"]
+    assert [after[k] for k in ("os2.bold", "os2.italic", "os2.regular")] == [False, False, True]
+    assert style() == "Regular"
+    assert state["undo"]["key"] == info.RIBBI
+    app.info_undo("OS/2")
+    assert style() == "Bold Italic"

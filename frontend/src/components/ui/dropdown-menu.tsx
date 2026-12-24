@@ -1,6 +1,7 @@
 import * as React from "react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
-import { ChevronRightIcon } from "@primer/octicons-react"
+import { CheckIcon, ChevronRightIcon } from "@primer/octicons-react"
+import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 
 const DropdownMenu = DropdownMenuPrimitive.Root
@@ -20,6 +21,24 @@ export const menuItemDanger =
 export const menuSeparator = "mt-[7px] mb-2 h-px bg-border-muted"
 export const menuLabel = "px-4 py-1.5 text-xs leading-[18px] font-semibold text-muted-foreground"
 
+/**
+ * An item that can be on, as in Primer's ActionList: one of several (`single`) has a check mark on the left
+ * when it is the current one, and the others keep its room; what is on or off by itself (`multiple`) has a
+ * check box, and the menu stays open. A screen reader hears which are on.
+ */
+export type ChoiceProps = { checked: boolean; multiple?: boolean; onSelect?: (event: Event) => void }
+export const choiceProps = ({ multiple, onSelect }: Omit<ChoiceProps, "checked">) => ({
+  role: multiple ? "menuitemcheckbox" : "menuitemradio",
+  onSelect: (event: Event) => {
+    if (multiple) event.preventDefault()
+    onSelect?.(event)
+  },
+})
+export function ChoiceMark({ checked, multiple }: ChoiceProps) {
+  if (multiple) return <Checkbox checked={checked} tabIndex={-1} aria-hidden className="pointer-events-none" />
+  return <CheckIcon className={checked ? undefined : "invisible"} />
+}
+
 type ItemProps = { variant?: "default" | "danger" }
 
 function DropdownMenuContent({ className, sideOffset = 4, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
@@ -32,6 +51,15 @@ function DropdownMenuContent({ className, sideOffset = 4, ...props }: React.Comp
 
 function DropdownMenuItem({ className, variant, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & ItemProps) {
   return <DropdownMenuPrimitive.Item className={cn(menuItem, variant === "danger" && menuItemDanger, className)} {...props} />
+}
+
+function DropdownMenuChoice({ className, checked, multiple, onSelect, children, ...props }: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>, keyof ChoiceProps> & ChoiceProps) {
+  return (
+    <DropdownMenuPrimitive.CheckboxItem checked={checked} className={cn(menuItem, className)} {...props} {...choiceProps({ multiple, onSelect })}>
+      <ChoiceMark checked={checked} multiple={multiple} />
+      {children}
+    </DropdownMenuPrimitive.CheckboxItem>
+  )
 }
 
 function DropdownMenuSubTrigger({ className, children, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
@@ -61,6 +89,7 @@ function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typ
 
 export {
   DropdownMenu,
+  DropdownMenuChoice,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
