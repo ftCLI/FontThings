@@ -162,6 +162,8 @@ class Api:
         self._convert_options: dict[str, Json] = {
             t: converter.bind_options(t, {}) for t in converter.TARGETS
         }
+        #: The ftcli commands of each target on the fonts of the folder.
+        self._convert_commands: dict[str, list[str]] = {}
         self._convert_job: Job | None = None
         self._convert_report: Json | None = None
         # Vertical metrics tool: the options, the values chosen by hand for each family, the
@@ -1544,10 +1546,13 @@ class Api:
         with self._lock:
             ws = self._require()
             fonts = self._convert_entries(ws)
-            options = dict(self._convert_options[converter.target(target_id).id])
+            options = converter.resolve(target_id, self._convert_options)
         out = Path(output_dir).expanduser().resolve() if output_dir else None
+        reasons = converter.why_not(fonts, target_id, options)
         return {
-            str(i): converter.plan_font(entry, target_id, out, overwrite, options)
+            str(i): {"status": "n/a", "reason": reasons[i]}
+            if reasons[i] is not None
+            else converter.plan_font(entry, target_id, out, overwrite, options)
             for i, entry in fonts.items()
         }
 
@@ -1580,13 +1585,13 @@ class Api:
                 raise RuntimeError("Wait for the running conversion to finish.")
             if self._unsaved()["writing"]:
                 raise RuntimeError("Wait for the fonts to be written.")
-            converter.target(target_id)
-            options = dict(self._convert_options[target_id])
+            options = converter.resolve(target_id, self._convert_options)
             entries = self._convert_entries(ws)
+            reasons = converter.why_not(entries, target_id, options)
             fonts = [
                 (i, entries[i])
                 for i in sorted(set(font_ids), key=lambda i: (i < 0, abs(i)))
-                if i in entries and converter.not_applicable(entries[i], target_id, options) is None
+                if i in entries and reasons[i] is None
             ]
             if not fonts:
                 raise ValueError("None of these fonts can be converted to that format.")
@@ -1656,12 +1661,22 @@ class Api:
 
     def _convert_state(self) -> Json:
         job = self._convert_job
+        # Not while it runs: they look at the files of the folder, and this is asked often.
+        if not self._converting():
+            ws = self._workspace
+            entries = self._convert_entries(ws) if ws is not None else {}
+            flags = {t: converter.changed_flags(t, o) for t, o in self._convert_options.items()}
+            self._convert_commands = {
+                t: converter.commands(
+                    t, entries, converter.resolve(t, self._convert_options), flags
+                )
+                for t in converter.TARGETS
+            }
         return {
             "targets": [t.json() for t in converter.TARGETS.values()],
             "options": self._convert_options,
-            "flags": {t: converter.changed_flags(t, o) for t, o in self._convert_options.items()},
             "problems": {t: converter.problem(t, o) for t, o in self._convert_options.items()},
-            "commands": {t: converter.command(t, o) for t, o in self._convert_options.items()},
+            "commands": self._convert_commands,
             "job": job.progress() if job is not None else None,
             "report": self._convert_report,
             "undo": self._writes.undo_title,

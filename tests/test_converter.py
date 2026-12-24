@@ -68,6 +68,12 @@ def test_changed_flags() -> None:
     ]
 
 
+def _file(entry, target_id: str, output_dir: Path | None = None, overwrite: bool = True) -> Path:
+    options = converter.bind_options(target_id, {})
+    (file,) = converter.output_files(entry, target_id, options, output_dir, overwrite)
+    return file
+
+
 def test_output_file_is_the_one_of_the_lib(tmp_path: Path) -> None:
     shutil.copy(FIXTURES / "IBMPlexSans-Bold.ttf", tmp_path / "IBMPlexSans-Bold.ttf")
     for flavor in ("woff", "woff2"):
@@ -86,20 +92,22 @@ def test_output_file_is_the_one_of_the_lib(tmp_path: Path) -> None:
                     output_dir=converter.output_folder(entry, output_dir),
                     overwrite=overwrite,
                 )
-                assert converter.output_file(entry, "otf", output_dir, overwrite) == expected
+                # The lib keeps a web font a web font; here OTF is always an .otf.
+                if not entry.flavor:
+                    assert _file(entry, "otf", output_dir, overwrite) == expected
         font.close()
-    names = {e.file: converter.output_file(e, "otf", None, True).name for e in ws.fonts}
+    names = {e.file: _file(e, "otf").name for e in ws.fonts}
     assert names == {
         "IBMPlexSans-Bold.ttf": "IBMPlexSans-Bold.otf",
-        "IBMPlexSans-Bold.woff": "IBMPlexSans-Bold.otf.woff",
-        "IBMPlexSans-Bold.woff2": "IBMPlexSans-Bold.otf.woff2",
+        "IBMPlexSans-Bold.woff": "IBMPlexSans-Bold.otf",
+        "IBMPlexSans-Bold.woff2": "IBMPlexSans-Bold.otf",
     }
 
 
 def test_plan(variable_folder: Path) -> None:
     ws = open_workspace(variable_folder)
     plans = {e.file: converter.plan_font(e, "otf", None, False) for e in ws.fonts}
-    assert plans["SourceSans3-Regular.otf"] == {"status": "n/a", "reason": "Already PostScript"}
+    assert plans["SourceSans3-Regular.otf"] == {"status": "n/a", "reason": "Already OTF"}
     assert plans["TestVF.ttf"] == {"status": "n/a", "reason": "A variable font"}
     bold = plans["IBMPlexSans-Bold.ttf"]
     assert bold["status"] == "ok" and bold["exists"] is False
@@ -112,7 +120,7 @@ def test_plan(variable_folder: Path) -> None:
     assert Path(numbered["out_file"]).name == "IBMPlexSans-Bold#1.otf"
     assert numbered["exists"] is False
     ttf = {e.file: converter.plan_font(e, "ttf", None, True) for e in ws.fonts}
-    assert ttf["IBMPlexSans-Bold.ttf"]["reason"] == "Already TrueType"
+    assert ttf["IBMPlexSans-Bold.ttf"]["reason"] == "Already TTF"
     assert ttf["SourceSans3VF-Upright.otf"]["reason"] == "A variable font"
     assert Path(ttf["SourceSans3-It.otf"]["out_file"]).name == "SourceSans3-It.ttf"
 
@@ -141,7 +149,7 @@ def test_convert_font_to_otf_and_back(fonts_folder: Path, tmp_path: Path) -> Non
     assert "fpgm" not in ttf
 
     skipped = converter.convert_font(it, "otf", converter.bind_options("otf", {}), out)
-    assert skipped == {"status": "skipped", "messages": ["Already PostScript"], "out_file": ""}
+    assert skipped == {"status": "skipped", "messages": ["Already OTF"], "out_file": ""}
 
 
 def test_convert_font_tx(fonts_folder: Path, tmp_path: Path) -> None:
@@ -167,11 +175,10 @@ def test_api_convert_adds_the_new_fonts(fonts_folder: Path) -> None:
     api.open(str(fonts_folder))
     state = api.convert_state()
     assert [t["id"] for t in state["targets"]] == ["otf", "ttf", "web", "desktop"]
-    assert state["flags"] == {"otf": [], "ttf": [], "web": [], "desktop": ["-f woff2"]}
+    assert state["commands"]["ttf"] == ["ftcli converter otf2ttf"]
     state = api.convert_set_option("ttf", "tolerance", 0.5)
-    assert state["options"]["ttf"]["tolerance"] == 0.5 and state["flags"]["ttf"] == [
-        "--tolerance 0.5"
-    ]
+    assert state["options"]["ttf"]["tolerance"] == 0.5
+    assert state["commands"]["ttf"] == ["ftcli converter otf2ttf --tolerance 0.5"]
     with pytest.raises(ValueError):
         api.convert_set_option("ttf", "tolerance", 9)
     assert api.convert_reset_options("ttf")["options"]["ttf"]["tolerance"] == 1.0
@@ -356,7 +363,7 @@ def test_web_and_desktop_files(fonts_folder: Path, tmp_path: Path) -> None:
     # Back to the desktop: font.ttf.woff2 becomes font.ttf, not font.ttf.ttf.
     result = converter.convert_font(bold, "web", web, out)
     woff2 = read_font_file(Path(result["out_files"][0]), out)
-    assert converter.not_applicable(woff2, "web") == "Already a web font"
+    assert converter.not_applicable(woff2, "web") == "Already WOFF2 and WOFF"
     back = tmp_path / "back"
     plan = converter.plan_font(woff2, "desktop", back, True)
     assert Path(plan["out_file"]).name == "IBMPlexSans-Bold.ttf"
@@ -399,21 +406,91 @@ def test_otf_to_ttf_without_correcting_contours(
     assert "Correcting contours…" not in steps
 
 
-def test_desktop_from_one_kind_of_web_font(fonts_folder: Path, tmp_path: Path) -> None:
-    ws = open_workspace(fonts_folder)
-    bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
-    web = converter.bind_options("web", {})
-    files = converter.convert_font(bold, "web", web, tmp_path)["out_files"]
-    woff2, woff = (read_font_file(Path(f), tmp_path) for f in files)
-    from_woff2 = converter.bind_options("desktop", {})
-    from_woff = converter.bind_options("desktop", {"source": "woff"})
-    assert converter.not_applicable(woff2, "desktop", from_woff2) is None
-    assert converter.not_applicable(woff, "desktop", from_woff2) == (
-        "A WOFF font: choose WOFF in From"
-    )
-    assert converter.not_applicable(woff, "desktop", from_woff) is None
-    assert converter.changed_flags("desktop", from_woff) == ["-f woff"]
-    assert converter.plan_font(woff, "desktop", None, True, from_woff2)["status"] == "n/a"
+def _web_font(folder: Path, source: str, name: str) -> None:
+    font = TTFont(folder / source)
+    font.flavor = name.rpartition(".")[2]
+    font.save(folder / name)
+
+
+def _reasons(folder: Path, prefer: str = "woff") -> tuple[dict[str, str | None], list[str]]:
+    ws = open_workspace(folder)
+    entries = Api._convert_entries(ws)
+    options = converter.bind_options("desktop", {"prefer": prefer})
+    reasons = converter.why_not(entries, "desktop", options)
+    commands = converter.commands("desktop", entries, options, {})
+    return {e.file: reasons[i] for i, e in entries.items()}, commands
+
+
+@pytest.mark.parametrize("flavor", ["woff", "woff2"])
+def test_desktop_from_a_folder_of_one_kind(tmp_path: Path, flavor: str) -> None:
+    shutil.copy(FIXTURES / "IBMPlexSans-Bold.ttf", tmp_path / "source.ttf")
+    _web_font(tmp_path, "source.ttf", f"A.{flavor}")
+    _web_font(tmp_path, "source.ttf", f"B.{flavor}")
+    (tmp_path / "source.ttf").unlink()
+    api = Api()
+    api.open(str(tmp_path))
+    assert {p["status"] for p in api.convert_plan("desktop").values()} == {"ok"}
+    assert api.convert_state()["commands"]["desktop"] == [f"ftcli converter wf2ft -f {flavor}"]
+
+
+def test_desktop_from_several_kinds(fonts_folder: Path) -> None:
+    bold = "IBMPlexSans-Bold.ttf"
+    # The same font in two formats, one of them named as ft2wf does; and two others.
+    _web_font(fonts_folder, bold, "Twin.woff")
+    _web_font(fonts_folder, bold, "Twin.ttf.woff2")
+    _web_font(fonts_folder, bold, "Alone.woff")
+    # The same name with other outlines is another file.
+    _web_font(fonts_folder, "SourceSans3-Regular.otf", "Alone.woff2")
+    reasons, commands = _reasons(fonts_folder)
+    assert reasons[bold] == "Already a desktop font"
+    assert reasons["Twin.woff"] is None
+    assert reasons["Twin.ttf.woff2"] == "Same as Twin.woff"
+    assert reasons["Alone.woff"] is None and reasons["Alone.woff2"] is None
+    # The kind preferred is run last: it writes over the file of the other.
+    woff2, woff = "ftcli converter wf2ft -f woff2", "ftcli converter wf2ft -f woff"
+    assert commands == [woff2, woff]
+
+    # WOFF2 preferred: only the font that is there twice changes.
+    preferred, commands = _reasons(fonts_folder, "woff2")
+    twins = {"Twin.woff": "Same as Twin.ttf.woff2", "Twin.ttf.woff2": None}
+    assert preferred == reasons | twins
+    assert commands == [woff, woff2]
+
+    api = Api()
+    api.open(str(fonts_folder))
+    assert api.convert_state()["commands"]["desktop"] == [woff2, woff]
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    plan = api.convert_plan("desktop")
+    assert plan[str(ids["Twin.ttf.woff2"])] == {"status": "n/a", "reason": "Same as Twin.woff"}
+    api.convert_run("desktop", list(ids.values()))
+    report = _wait(api)["report"]
+    assert report["converted"] == report["total"] == 3
+    assert "Twin.woff" in {r["file"] for r in report["fonts"]}
+    assert {Path(r["out_file"]).name for r in report["fonts"]} == {
+        "Twin.ttf",
+        "Alone.ttf",
+        "Alone.otf",
+    }
+
+
+def test_desktop_from_the_same_font_in_two_folders(tmp_path: Path) -> None:
+    # The subfolders are kept: they are two files.
+    for name in ("web/Font.woff2", "old/Font.woff"):
+        (tmp_path / name).parent.mkdir()
+        shutil.copy(FIXTURES / "IBMPlexSans-Bold.ttf", tmp_path / "Font.ttf")
+        _web_font(tmp_path, "Font.ttf", name)
+    entries = dict(enumerate(open_workspace(tmp_path, recursive=True).fonts))
+    reasons = converter.why_not(entries, "desktop", {})
+    assert [e.file for i, e in entries.items() if reasons[i] is not None] == ["Font.ttf"]
+
+
+def test_desktop_from_a_collection_and_its_web_font(fonts_folder: Path) -> None:
+    _collection(fonts_folder, "Plex.ttc", "IBMPlexSans-Bold.ttf")
+    _web_font(fonts_folder, "IBMPlexSans-Bold.ttf", "IBMPlexSans-Bold.woff2")
+    reasons, commands = _reasons(fonts_folder)
+    assert reasons["Plex.ttc"] is None
+    assert reasons["IBMPlexSans-Bold.woff2"] == "Also in Plex.ttc"
+    assert commands == ["ftcli converter ttc2sfnt"]
 
 
 def _collection(folder: Path, name: str, *fonts: str) -> Path:
@@ -433,23 +510,18 @@ def test_desktop_from_a_collection(fonts_folder: Path, tmp_path: Path) -> None:
     assert [c.file for c in ws.collections] == ["Source.otc", "Twice.ttc"]
     assert len(ws.fonts) == 3 and ws.collections[0].format == "OTC"
     source, twice = ws.collections
-    from_ttc = converter.bind_options("desktop", {"source": "ttc"})
-    assert converter.not_applicable(source, "otf") == "A collection: choose Desktop, From TTC"
-    assert converter.not_applicable(source, "desktop") == "A collection: choose TTC in From"
-    assert converter.not_applicable(source, "desktop", from_ttc) is None
-    assert converter.changed_flags("desktop", from_ttc) == []
-    assert converter.command("desktop", from_ttc) == "ftcli converter ttc2sfnt"
+    assert all(converter.not_applicable(source, t) is None for t in converter.TARGETS)
     bold = next(e for e in ws.fonts if e.file == "IBMPlexSans-Bold.ttf")
-    assert converter.not_applicable(bold, "desktop", from_ttc) == "Already a desktop font"
+    assert converter.not_applicable(bold, "desktop") == "Already a desktop font"
 
     out = tmp_path / "out"
     for entry, names in (
         (source, ["SourceSans3-Regular.otf", "SourceSans3-It.otf"]),
         (twice, ["IBMPlexSans-Bold.ttf", "IBMPlexSans-Bold#1.ttf"]),
     ):
-        plan = converter.plan_font(entry, "desktop", out, True, from_ttc)
+        plan = converter.plan_font(entry, "desktop", out, True)
         assert [Path(f).name for f in plan["out_files"]] == names
-        result = converter.convert_font(entry, "desktop", from_ttc, out)
+        result = converter.convert_font(entry, "desktop", {}, out)
         assert result["status"] == "converted", result
         assert result["out_files"] == plan["out_files"]
 
@@ -472,8 +544,7 @@ def test_api_lists_and_extracts_collections(fonts_folder: Path) -> None:
             "upm": 1000,
         }
     ]
-    assert api.convert_plan("desktop")["-1"]["status"] == "n/a"
-    api.convert_set_option("desktop", "source", "ttc")
+    assert api.convert_plan("otf")["-1"]["status"] == "ok"
     assert api.convert_plan("desktop", str(fonts_folder / "x"))["-1"]["status"] == "ok"
     api.convert_run("desktop", [-1, 0], str(fonts_folder / "x"))
     report = _wait(api)["report"]
@@ -497,9 +568,9 @@ def test_tricky_names_are_planned_as_the_lib_writes_them(tmp_path: Path) -> None
             expected = convert.converted_file_path(
                 font, ".otf", output_dir=converter.output_folder(entry, output_dir)
             )
-            assert converter.output_file(entry, "otf", output_dir, True) == expected
+            assert _file(entry, "otf", output_dir) == expected
         font.close()
-    names = {e.file: converter.output_file(e, "otf", None, True).name for e in ws.fonts}
+    names = {e.file: _file(e, "otf").name for e in ws.fonts}
     assert names["Font 1.5 Regular.ttf"] == "Font 1.5 Regular.otf"
     assert names["Plex#2.ttf"] == "Plex#2.otf"
 
@@ -509,3 +580,173 @@ def test_tricky_names_are_planned_as_the_lib_writes_them(tmp_path: Path) -> None
     assert result["status"] == "converted", result
     assert result["out_files"] == converter.plan_font(entry, "web", out, True, web)["out_files"]
     assert Path(result["out_files"][0]).name == "Font 1.5 Regular.ttf.woff2"
+
+
+def _plan(api: Api, target_id: str) -> dict[str, list[str] | str]:
+    """What each file of the folder becomes, or why it doesn't."""
+    folder = api.snapshot()["folder"]
+    files = {str(f["id"]): f["file"] for f in [*folder["fonts"], *folder["collections"]]}
+    return {
+        files[i]: [Path(f).name for f in p["out_files"]] if p["status"] == "ok" else p["reason"]
+        for i, p in api.convert_plan(target_id).items()
+    }
+
+
+def _convert_all(api: Api, target_id: str) -> dict[str, TTFont]:
+    folder = api.snapshot()["folder"]
+    ids = [f["id"] for f in [*folder["fonts"], *folder["collections"]]]
+    planned = [f for p in api.convert_plan(target_id).values() for f in p.get("out_files", [])]
+    api.convert_run(target_id, ids)
+    report = _wait(api)["report"]
+    assert report["failed"] == 0 and report["converted"] == report["total"], report
+    # The files written are the ones of the plan.
+    written = [f for r in report["fonts"] for f in r["out_files"]]
+    assert sorted(written) == sorted(planned)
+    return {Path(f).name: TTFont(f) for f in written}
+
+
+@pytest.fixture
+def web_folder(tmp_path: Path) -> Path:
+    """Two fonts, a TrueType and a PostScript one, only as WOFF."""
+    for name, source in (("Bold", "IBMPlexSans-Bold.ttf"), ("It", "SourceSans3-It.otf")):
+        font = TTFont(FIXTURES / source)
+        font.flavor = "woff"
+        font.save(tmp_path / f"{name}.woff")
+    return tmp_path
+
+
+def test_woff_to_each_target(web_folder: Path) -> None:
+    api = Api()
+    api.open(str(web_folder))
+    assert _plan(api, "otf") == {"Bold.woff": ["Bold.otf"], "It.woff": ["It.otf"]}
+    assert _plan(api, "ttf") == {"Bold.woff": ["Bold.ttf"], "It.woff": ["It.ttf"]}
+    assert _plan(api, "desktop") == {"Bold.woff": ["Bold.ttf"], "It.woff": ["It.otf"]}
+    # The other format, with the same name.
+    assert _plan(api, "web") == {"Bold.woff": ["Bold.woff2"], "It.woff": ["It.woff2"]}
+    wf2ft = "ftcli converter wf2ft -f woff"
+    assert api.convert_state()["commands"] == {
+        "otf": [wf2ft, "ftcli converter ttf2otf"],
+        "ttf": [wf2ft, "ftcli converter otf2ttf"],
+        "web": [wf2ft, "ftcli converter ft2wf"],
+        "desktop": [wf2ft],
+    }
+    fonts = _convert_all(api, "otf")
+    assert all("CFF " in f and f.flavor is None for f in fonts.values())
+    # The fonts are now there as OTF too: they are the ones converted to the web, not their twins.
+    assert _plan(api, "web")["It.woff"] == ["It.woff2"]
+    assert _plan(api, "ttf")["It.woff"] == "Same as It.otf"
+
+
+def test_woff_to_woff2(web_folder: Path) -> None:
+    api = Api()
+    api.open(str(web_folder))
+    fonts = _convert_all(api, "web")
+    assert {name: f.flavor for name, f in fonts.items()} == {
+        "Bold.woff2": "woff2",
+        "It.woff2": "woff2",
+    }
+    assert "glyf" in fonts["Bold.woff2"] and "CFF " in fonts["It.woff2"]
+    assert set(_plan(api, "web").values()) == {"Already WOFF2 and WOFF"}
+    api.convert_set_option("web", "woff", False)
+    assert set(_plan(api, "web").values()) == {"Already WOFF2"}
+    # With other outlines they are new fonts; of the two formats, the one preferred.
+    api.convert_set_option("web", "outlines", "PostScript")
+    assert _plan(api, "web") == {
+        "Bold.woff": ["Bold.otf.woff2"],
+        "Bold.woff2": "Same as Bold.woff",
+        "It.woff": "Already WOFF2",
+        "It.woff2": "Already WOFF2",
+    }
+    api.convert_set_option("desktop", "prefer", "woff2")
+    assert _plan(api, "web")["Bold.woff"] == "Same as Bold.woff2"
+
+
+def test_web_with_other_outlines(fonts_folder: Path) -> None:
+    api = Api()
+    api.open(str(fonts_folder))
+    api.convert_set_option("web", "outlines", "TrueType")
+    api.convert_set_option("web", "woff", False)
+    # The options of TTF count.
+    api.convert_set_option("ttf", "target_upm", 2048)
+    assert api.convert_state()["commands"]["web"] == [
+        "ftcli converter otf2ttf --target-upm 2048",
+        "ftcli converter ft2wf -f woff2",
+    ]
+    fonts = _convert_all(api, "web")
+    assert set(fonts) == {
+        "IBMPlexSans-Bold.ttf.woff2",
+        "SourceSans3-It.ttf.woff2",
+        "SourceSans3-Regular.ttf.woff2",
+    }
+    assert all("glyf" in f and f.flavor == "woff2" for f in fonts.values())
+    assert fonts["SourceSans3-It.ttf.woff2"]["head"].unitsPerEm == 2048
+    assert fonts["IBMPlexSans-Bold.ttf.woff2"]["head"].unitsPerEm == 1000
+
+
+def test_variable_fonts_keep_their_outlines(variable_folder: Path) -> None:
+    font = TTFont(variable_folder / "TestVF.ttf")
+    font.flavor = "woff2"
+    font.save(variable_folder / "Web.woff2")
+    api = Api()
+    api.open(str(variable_folder))
+    assert _plan(api, "otf")["Web.woff2"] == "A variable font"
+    assert _plan(api, "ttf")["Web.woff2"] == ["Web.ttf"]
+    assert _plan(api, "web")["TestVF.ttf"] == ["TestVF.ttf.woff2", "TestVF.ttf.woff"]
+    api.convert_set_option("web", "outlines", "PostScript")
+    assert _plan(api, "web")["TestVF.ttf"] == "A variable font"
+
+
+def test_a_collection_to_each_target(tmp_path: Path) -> None:
+    fonts = ("IBMPlexSans-Bold.ttf", "IBMPlexSans-Bold.ttf", "SourceSans3-It.otf")
+    for name in set(fonts):
+        shutil.copy(FIXTURES / name, tmp_path)
+    _collection(tmp_path, "Mixed.ttc", *fonts)
+    for name in set(fonts):
+        (tmp_path / name).unlink()
+    api = Api()
+    api.open(str(tmp_path))
+    # Two fonts with one name: the second gets a number.
+    assert _plan(api, "web")["Mixed.ttc"] == [
+        "IBMPlexSans-Bold.ttf.woff2",
+        "IBMPlexSans-Bold.ttf.woff",
+        "IBMPlexSans-Bold#1.ttf.woff2",
+        "IBMPlexSans-Bold#1.ttf.woff",
+        "SourceSans3-It.otf.woff2",
+        "SourceSans3-It.otf.woff",
+    ]
+    assert api.convert_state()["commands"]["otf"] == [
+        "ftcli converter ttc2sfnt",
+        "ftcli converter ttf2otf",
+    ]
+    otf = _convert_all(api, "otf")
+    assert set(otf) == {"IBMPlexSans-Bold.otf", "IBMPlexSans-Bold#1.otf", "SourceSans3-It.otf"}
+    assert all("CFF " in f for f in otf.values())
+    api.convert_set_option("web", "woff", False)
+    api.convert_set_option("web", "obfuscate_names", True)
+    web = _convert_all(api, "web")
+    # The three of the collection and the Bold.otf made above; the other two would be the same file.
+    assert len(web) == 4 and all(f.flavor == "woff2" for f in web.values())
+    assert not any("Plex" in name or "Source" in name for name in web)
+
+
+def test_a_font_of_a_collection_that_fails(
+    fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _collection(fonts_folder, "Source.otc", "SourceSans3-Regular.otf", "SourceSans3-It.otf")
+    (source,) = open_workspace(fonts_folder).collections
+    otf_to_ttf = convert.otf_to_ttf
+
+    def fails_on_italic(font: Font, **options: object) -> None:
+        if font.flags.is_italic:
+            raise ValueError("no")
+        otf_to_ttf(font, **options)
+
+    monkeypatch.setattr(convert, "otf_to_ttf", fails_on_italic)
+    out = fonts_folder / "out"
+    result = converter.convert_font(source, "ttf", converter.bind_options("ttf", {}), out)
+    assert result["status"] == "converted"
+    assert [Path(f).name for f in result["out_files"]] == ["SourceSans3-Regular.ttf"]
+    assert result["messages"][-2:] == [
+        "Warning: 1 of 2 fonts not converted",
+        "SourceSans3-It: ValueError: no",
+    ]

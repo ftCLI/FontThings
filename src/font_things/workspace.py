@@ -13,6 +13,7 @@ from fontTools.misc.psCharStrings import SimpleT2Decompiler
 from fontTools.ttLib import TTCollection, TTFont, TTLibError
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.font_finder import iter_files
+from pathvalidate import sanitize_filename
 
 #: The extensions of the files that are reported when they can't be read as fonts.
 FONT_SUFFIXES = {".ttf", ".otf", ".woff", ".woff2"}
@@ -76,6 +77,8 @@ class CollectionFile:
     styles: tuple[str, ...] = ()
     glyphs: int = 0
     upm: int = 0
+    #: Each font as the file it is once extracted: its PostScript name next to the collection.
+    fonts: tuple[FontFile, ...] = ()
 
     @property
     def format(self) -> str:
@@ -133,28 +136,38 @@ def obfuscated_name(font: Font) -> str:
     return f"f{digest(family, 10)}-{digest(original_ps, 8)}"
 
 
+def _font_file(font: Font, path: Path, folder: Path) -> FontFile:
+    return FontFile(
+        path=path,
+        file=path.relative_to(folder).as_posix(),
+        outlines="PostScript" if font.is_ps else "TrueType",
+        flavor="woff2" if font.is_woff2 else "woff" if font.is_woff else "",
+        variable=font.is_variable,
+        family=font.t_name.get_best_family_name(),
+        style=font.t_name.get_best_subfamily_name(),
+        weight=font.t_os_2.weight_class,
+        width=font.t_os_2.width_class,
+        version=f"{font.t_head.font_revision:.3f}",
+        glyphs=font.ttfont["maxp"].numGlyphs,
+        upm=font.t_head.units_per_em,
+        hinting=hinting_of(font),
+        obfuscated=obfuscated_name(font),
+    )
+
+
 def read_font_file(path: Path, folder: Path) -> FontFile:
     """What the window shows about one font. Raises ``TTLibError`` or ``OSError``."""
     font = Font(path, lazy=True)
     try:
-        return FontFile(
-            path=path,
-            file=path.relative_to(folder).as_posix(),
-            outlines="PostScript" if font.is_ps else "TrueType",
-            flavor="woff2" if font.is_woff2 else "woff" if font.is_woff else "",
-            variable=font.is_variable,
-            family=font.t_name.get_best_family_name(),
-            style=font.t_name.get_best_subfamily_name(),
-            weight=font.t_os_2.weight_class,
-            width=font.t_os_2.width_class,
-            version=f"{font.t_head.font_revision:.3f}",
-            glyphs=font.ttfont["maxp"].numGlyphs,
-            upm=font.t_head.units_per_em,
-            hinting=hinting_of(font),
-            obfuscated=obfuscated_name(font),
-        )
+        return _font_file(font, path, folder)
     finally:
         font.close()
+
+
+def _extracted(font: Font, collection: Path) -> Path:
+    """The file of a font of a collection once extracted, as the lib names it."""
+    stem = sanitize_filename(font.t_name.get_debug_name(6))
+    return collection.with_name(f"{stem}{'.otf' if font.is_ps else '.ttf'}")
 
 
 def read_collection_file(path: Path, folder: Path) -> CollectionFile:
@@ -175,6 +188,7 @@ def read_collection_file(path: Path, folder: Path) -> CollectionFile:
             styles=tuple(f.t_name.get_best_subfamily_name() for f in fonts),
             glyphs=fonts[0].ttfont["maxp"].numGlyphs if fonts else 0,
             upm=fonts[0].t_head.units_per_em if fonts else 0,
+            fonts=tuple(_font_file(f, _extracted(f, path), folder) for f in fonts),
         )
     finally:
         collection.close()
