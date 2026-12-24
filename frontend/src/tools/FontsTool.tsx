@@ -804,7 +804,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (s.kind === "back") return `${labelOf(s.key ?? "")} taken back in ${n}`
     if (s.kind === "recalc") return `Recalculate ${lower(plain(s.title ?? ""))} in ${n}`
     if (s.kind === "drop") return `${changeTitle({ kind: s.change ?? "command", title: s.title ?? "", key: s.key }, labelOf)} taken back in ${n}`
-    return s.kind === "reset" ? `Reset of ${n}` : `${s.title} in ${n}`
+    return s.kind === "reset" ? `Edits taken back in ${n}` : `${s.title} in ${n}`
   }
   // The edits that wait, read again after each one while their list or the dialog of Write is open.
   useEffect(() => {
@@ -944,6 +944,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const valueColumns = data ? [...data.columns.values()].filter((c) => c.kind !== "bits") : []
   const changed = data ? [...data.rows.values()].filter((r) => r.after && valueColumns.some((c) => r.after![c.key] !== r.values[c.key])) : []
   const changedValues = changed.reduce((n, r) => n + valueColumns.filter((c) => r.after![c.key] !== r.values[c.key]).length, 0)
+
+  /** How many values of a view the edits change: the count next to its name. */
+  const changedIn = (id: string) => VIEW_TOPICS.find((t) => t.id === id)?.fields.filter((f) => changed.some((r) => isChanged(r, f.key))).length ?? 0
 
   const allIds = fonts.map((f) => f.id)
   const allChecked = allIds.length > 0 && allIds.every((id) => selected.has(id))
@@ -1087,17 +1090,16 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         <DropdownMenuContent align="start">{items}</DropdownMenuContent>
       </DropdownMenu>
     )
-    // The commands that fit in the row, with the panel open or in a narrow window; the others go in "More".
+    // The most used first; the ones that don't fit in the row go in "More", with those seldom used.
     const groups: [string, React.ReactNode][] = [
-      ["RIBBI style", m.style],
-      ["Recalculate", m.recalc],
       ["Names", m.names],
-      ["Embedding", m.embedding],
+      ["Recalculate", m.recalc],
+      ["RIBBI style", m.style],
     ]
     const room = barWidth - (hidden > 0 ? 90 : 0)
-    const fit = !barWidth || room >= 790 ? groups.length + 1 : room >= 550 ? 3 : room >= 450 ? 2 : 1
+    const fit = !barWidth || room >= 790 ? 3 : room >= 670 ? 2 : 1
     return (
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         <span className="font-semibold whitespace-nowrap text-foreground">{selectedIds.length} selected</span>
         {/* Next to the count, so that it stays in sight when the panel leaves little room for the commands. */}
         <Button variant="invisible" size="sm" className="mr-1 px-1.5 text-muted-foreground" title="Clear selection" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
@@ -1113,37 +1115,51 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           </button>
         )}
         {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
-        {fit > groups.length ? (
-          <>
-            <Button variant="invisible" className="shrink-0" title={rebuildHint} onClick={() => void rebuild(selectedIds)}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
+              More <ChevronDownIcon className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            {groups.slice(fit).map(([title, items]) => (
+              <DropdownMenuSub key={title}>
+                <DropdownMenuSubTrigger>{title}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ))}
+            {fit < groups.length && <DropdownMenuSeparator />}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>Embedding</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>{m.embedding}</DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem title={rebuildHint} onSelect={() => void rebuild(selectedIds)}>
               Rebuild
+            </DropdownMenuItem>
+            {selectedIds.some((id) => modified.all.has(id)) && <DropdownMenuItem onSelect={() => reset(selectedIds)}>Take back the edits</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div className="flex-1" />
+        {/* The commands take the place of the tabs: the views stay a click away. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="invisible" className="shrink-0" title="Change the view: the fonts stay selected">
+              <span className="text-muted-foreground">View:</span> {VIEWS.find((v) => v.id === view)?.title} <ChevronDownIcon className="text-muted-foreground" />
             </Button>
-            <Button variant="invisible" className="shrink-0" onClick={() => reset(selectedIds)}>
-              <UndoIcon /> Reset
-            </Button>
-          </>
-        ) : (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
-                More <ChevronDownIcon className="text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
-              {groups.slice(fit).map(([title, items]) => (
-                <DropdownMenuSub key={title}>
-                  <DropdownMenuSubTrigger>{title}</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
-                </DropdownMenuSub>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem title={rebuildHint} onSelect={() => void rebuild(selectedIds)}>
-                Rebuild
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => reset(selectedIds)}>Reset the edits</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {VIEWS.map((v) => {
+              const n = changedIn(v.id)
+              return (
+                <DropdownMenuItem key={v.id} onSelect={() => setView(v.id)}>
+                  {v.title}
+                  {n > 0 && <Counter>{n}</Counter>}
+                  {view === v.id && <CheckIcon className="ml-auto text-muted-foreground" />}
+                </DropdownMenuItem>
+              )
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     )
   }
@@ -1189,7 +1205,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           // In a narrow window the views don't fit: their row scrolls (the line of the current one stays inside it).
           <UnderlineNav className="-mb-px min-w-0 shrink items-stretch self-stretch overflow-x-auto pb-px [scrollbar-width:none]">
             {VIEWS.map((v) => {
-              const n = VIEW_TOPICS.find((t) => t.id === v.id)?.fields.filter((f) => changed.some((r) => isChanged(r, f.key))).length
+              const n = changedIn(v.id)
               return (
                 <UnderlineNavItem
                   key={v.id}
@@ -1417,16 +1433,16 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                   <ContextMenuContent className="w-64">
                     <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">{isSel && selected.size > 1 ? `${selected.size} selected fonts` : f.file}</div>
                     <ContextMenuSub>
-                      <ContextMenuSubTrigger>RIBBI style</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
+                      <ContextMenuSubTrigger>Names</ContextMenuSubTrigger>
+                      <ContextMenuSubContent>{m.names}</ContextMenuSubContent>
                     </ContextMenuSub>
                     <ContextMenuSub>
                       <ContextMenuSubTrigger>Recalculate</ContextMenuSubTrigger>
                       <ContextMenuSubContent>{m.recalc}</ContextMenuSubContent>
                     </ContextMenuSub>
                     <ContextMenuSub>
-                      <ContextMenuSubTrigger>Names</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>{m.names}</ContextMenuSubContent>
+                      <ContextMenuSubTrigger>RIBBI style</ContextMenuSubTrigger>
+                      <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
                     </ContextMenuSub>
                     <ContextMenuSub>
                       <ContextMenuSubTrigger>Embedding</ContextMenuSubTrigger>
@@ -1437,8 +1453,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                     </ContextMenuItem>
                     <ContextMenuSeparator />
                     <ContextMenuItem onSelect={() => setPanelOpen(true)}>Show details</ContextMenuItem>
-                    <ContextMenuItem disabled={!rowChanged} onSelect={() => reset(targets(f.id))}>
-                      Reset the edits
+                    <ContextMenuItem disabled={!targets(f.id).some((id) => modified.all.has(id))} onSelect={() => reset(targets(f.id))}>
+                      Take back the edits
                     </ContextMenuItem>
                   </ContextMenuContent>
                 </ContextMenu>
