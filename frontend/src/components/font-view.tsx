@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
-import { CheckIcon, FileDirectoryIcon, RowsIcon, SearchIcon, TriangleDownIcon } from "@primer/octicons-react"
+import { FileDirectoryIcon, RowsIcon, SearchIcon, TriangleDownIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Counter } from "@/components/ui/badge"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import type { FontFile, Folder } from "@/lib/api"
@@ -159,11 +159,10 @@ function GroupByMenu(props: { value: GroupBy; folders: number; onChange: (g: Gro
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuLabel>Group by</DropdownMenuLabel>
         {GROUP_BY.map((g) => (
-          <DropdownMenuItem key={g.id} onSelect={() => props.onChange(g.id)}>
-            <CheckIcon className={cn("text-foreground", g.id !== props.value && "invisible")} />
+          <DropdownMenuChoice key={g.id} checked={g.id === props.value} onSelect={() => props.onChange(g.id)}>
             <span className="flex-1">{g.title}</span>
             {g.id === "folder" && <Counter>{props.folders}</Counter>}
-          </DropdownMenuItem>
+          </DropdownMenuChoice>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

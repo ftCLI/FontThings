@@ -46,7 +46,11 @@ and copy its sizes, colors and states. Don't invent new styles.
     in a dialog.
   - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
     text, `variant="danger"` for what deletes (red only when
-    highlighted).
+    highlighted). An item that can be on is a `DropdownMenuChoice` (or
+    `ContextMenuChoice`): the current one of several has the check mark on
+    the left, in normal weight; `multiple` has a check box and keeps the
+    menu open. The arrow of a menu button is `TriangleDownIcon`, never a
+    chevron (that opens a section).
   - The sidebar = NavList: the current tool has the `nav-selected` fill,
     semibold text and a 4 px blue bar; section titles 12 px semibold.
     A tool not built yet (`ready: false` in `tools/index.ts`) is grey

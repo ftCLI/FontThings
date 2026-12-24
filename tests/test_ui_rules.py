@@ -178,3 +178,17 @@ def test_fonts_has_no_value_in_two_columns() -> None:
         *re.findall(r'\d+: "([^"]+)"', names),
     ]
     assert len(titles) == len(set(titles))
+
+
+@pytest.mark.parametrize("path", sorted(SOURCES.rglob("*.tsx")), ids=lambda p: p.name)
+def test_menus_follow_primer(path: Path) -> None:
+    """A menu button has the triangle; an item that can be on is a Choice, with its mark."""
+    code = path.read_text(encoding="utf-8")
+    for trigger in re.findall(r"<DropdownMenuTrigger.*?</DropdownMenuTrigger>", code, re.S):
+        assert "ChevronDownIcon" not in trigger, "use TriangleDownIcon"
+    for item in re.findall(
+        r"<(?:Dropdown|Context)MenuItem\b.*?</(?:Dropdown|Context)MenuItem>", code, re.S
+    ):
+        assert not re.search(r"<(?:CheckIcon|Checkbox)\b", item), (
+            "use DropdownMenuChoice or ContextMenuChoice"
+        )

@@ -1,8 +1,7 @@
 import { FilterIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Counter } from "@/components/ui/badge"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { FontFile } from "@/lib/api"
 
 /** The kind of file of a font (TTF, OTF, WOFF2…) and whether it is variable: its format says both ("OTF VF"). */
@@ -22,17 +21,10 @@ export function FormatMenu(props: { fonts: FontFile[]; kinds: Set<string>; onKin
   // One kind and no mix of variable and static: nothing to choose.
   if (kinds.length < 2 && (variable === 0 || variable === props.fonts.length)) return null
   const item = (key: string, label: string, count: number, on: boolean, toggle: () => void) => (
-    <DropdownMenuItem
-      key={key}
-      onSelect={(e) => {
-        e.preventDefault()
-        toggle()
-      }}
-    >
-      <Checkbox checked={on} tabIndex={-1} className="pointer-events-none" />
+    <DropdownMenuChoice key={key} multiple checked={on} onSelect={toggle}>
       <span className="truncate">{label}</span>
       <Counter className="ml-auto">{count}</Counter>
-    </DropdownMenuItem>
+    </DropdownMenuChoice>
   )
   return (
     <DropdownMenu>

@@ -39,6 +39,7 @@ import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
 import { Input } from "@/components/ui/input"
 import {
   ContextMenu,
+  ContextMenuChoice,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -49,6 +50,7 @@ import {
 } from "@/components/ui/context-menu"
 import {
   DropdownMenu,
+  DropdownMenuChoice,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -971,8 +973,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const menus = (ids: number[], kind: "context" | "dropdown") => {
     const M =
       kind === "context"
-        ? { Item: ContextMenuItem, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent, Separator: ContextMenuSeparator }
-        : { Item: DropdownMenuItem, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent, Separator: DropdownMenuSeparator }
+        ? { Item: ContextMenuItem, Choice: ContextMenuChoice, Sub: ContextMenuSub, SubTrigger: ContextMenuSubTrigger, SubContent: ContextMenuSubContent, Separator: ContextMenuSeparator }
+        : { Item: DropdownMenuItem, Choice: DropdownMenuChoice, Sub: DropdownMenuSub, SubTrigger: DropdownMenuSubTrigger, SubContent: DropdownMenuSubContent, Separator: DropdownMenuSeparator }
     const nameMenus = names?.menus
     // The CFF commands only where the fonts have CFF names (static .otf).
     const cffMenus = ids.some((id) => afterOf(data?.rows.get(id), "cff.font-name") != null) ? data?.states.CFF?.menus : null
@@ -986,10 +988,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           return name?.after === v && afterOf(row, RIBBI) === v
         })
         return (
-          <M.Item key={v} onSelect={() => void setName(ids, 2, v)}>
+          <M.Choice key={v} checked={on} onSelect={() => void setName(ids, 2, v)}>
             {v}
-            {on && <CheckIcon className="ml-auto text-muted-foreground" />}
-          </M.Item>
+          </M.Choice>
         )
       }),
       // A submenu per topic, as the sections of the panel; a topic with one recalculation is that item, after them.
@@ -1071,10 +1072,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         // Checked: what the fonts have (all of them), after the edits.
         const on = ids.length > 0 && ids.every((id) => afterOf(data?.rows.get(id), "os2.embedding") === v)
         return (
-          <M.Item key={v} onSelect={() => edit(ids, "os2.embedding", v)}>
+          <M.Choice key={v} checked={on} onSelect={() => edit(ids, "os2.embedding", v)}>
             {l}
-            {on && <CheckIcon className="ml-auto text-muted-foreground" />}
-          </M.Item>
+          </M.Choice>
         )
       }),
     }
@@ -1098,7 +1098,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       <DropdownMenu key={title}>
         <DropdownMenuTrigger asChild>
           <Button variant="invisible" className="shrink-0">
-            {title} <ChevronDownIcon className="text-muted-foreground" />
+            {title} <TriangleDownIcon className="text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">{items}</DropdownMenuContent>
@@ -1131,7 +1131,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
-              More <ChevronDownIcon className="text-muted-foreground" />
+              More <TriangleDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
@@ -1157,18 +1157,17 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="invisible" className="shrink-0" title="Change the view: the fonts stay selected">
-              <span className="text-muted-foreground">View:</span> {VIEWS.find((v) => v.id === view)?.title} <ChevronDownIcon className="text-muted-foreground" />
+              <span className="text-muted-foreground">View:</span> {VIEWS.find((v) => v.id === view)?.title} <TriangleDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             {VIEWS.map((v) => {
               const n = changedIn(v.id)
               return (
-                <DropdownMenuItem key={v.id} onSelect={() => setView(v.id)}>
+                <DropdownMenuChoice key={v.id} checked={view === v.id} onSelect={() => setView(v.id)}>
                   {v.title}
-                  {n > 0 && <Counter>{n}</Counter>}
-                  {view === v.id && <CheckIcon className="ml-auto text-muted-foreground" />}
-                </DropdownMenuItem>
+                  {n > 0 && <Counter className="ml-auto">{n}</Counter>}
+                </DropdownMenuChoice>
               )
             })}
           </DropdownMenuContent>
@@ -1773,7 +1772,7 @@ function FamilyRow(props: {
         if (c.kind === "choice")
           return (
             <div key={c.key} role="gridcell" className="h-full min-w-0">
-              <SpreadValue choices={c.choices} onChoose={(v) => props.onEdit(ids, c.key, v)}>
+              <SpreadValue choices={c.choices} value={mixed ? undefined : distinct[0]} onChoose={(v) => props.onEdit(ids, c.key, v)}>
                 <button className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title}>
                   {text}
                 </button>
@@ -1830,16 +1829,9 @@ function FieldsMenu(props: {
   hidden: number
 }) {
   const ownItems = props.own.map((c) => (
-    <DropdownMenuItem
-      key={c.id}
-      onSelect={(e) => {
-        e.preventDefault()
-        props.onOwn(c.id)
-      }}
-    >
-      <Checkbox checked={c.on} tabIndex={-1} className="pointer-events-none" />
+    <DropdownMenuChoice key={c.id} multiple checked={c.on} onSelect={() => props.onOwn(c.id)}>
       <span className="truncate">{c.label}</span>
-    </DropdownMenuItem>
+    </DropdownMenuChoice>
   ))
   return (
     <div role="columnheader" className="sticky right-0 z-[2] h-full">
@@ -1879,19 +1871,12 @@ function FieldsMenu(props: {
                   {t.fields
                     .filter((f) => props.has(f.key))
                     .map((f) => (
-                      <DropdownMenuItem
-                        key={f.key}
-                        onSelect={(e) => {
-                          e.preventDefault()
-                          props.onToggle(f.key)
-                        }}
-                      >
-                        <Checkbox checked={props.shown.includes(f.key)} tabIndex={-1} className="pointer-events-none" />
+                      <DropdownMenuChoice key={f.key} multiple checked={props.shown.includes(f.key)} onSelect={() => props.onToggle(f.key)}>
                         <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
                           <span className="truncate">{props.labelOf(f.key)}</span>
                           <span className="shrink-0 font-mono text-xs text-muted-foreground">{props.pathOf(f.key)}</span>
                         </span>
-                      </DropdownMenuItem>
+                      </DropdownMenuChoice>
                     ))}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
@@ -1944,16 +1929,14 @@ function ColumnMenu(props: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align={props.side === "left" ? "start" : "end"} className="w-56">
         <DropdownMenuLabel>{props.name}</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={() => props.onSort(false)}>
+        <DropdownMenuChoice checked={props.sorted === "asc"} onSelect={() => props.onSort(false)}>
           <ArrowUpIcon />
           Sort ascending
-          {props.sorted === "asc" && <CheckIcon className="ml-auto" />}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => props.onSort(true)}>
+        </DropdownMenuChoice>
+        <DropdownMenuChoice checked={props.sorted === "desc"} onSelect={() => props.onSort(true)}>
           <ArrowDownIcon />
           Sort descending
-          {props.sorted === "desc" && <CheckIcon className="ml-auto" />}
-        </DropdownMenuItem>
+        </DropdownMenuChoice>
         {props.move && (
           <>
             <DropdownMenuSeparator />
@@ -2451,10 +2434,10 @@ function FontPanel(props: {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start">
                               {LINKED_STYLES.map((c) => (
-                                <DropdownMenuItem key={c} onSelect={() => c !== text && void props.onName(r, c, false)}>
-                                  <span className={cn(c === text && "font-semibold")}>{c}</span>
-                                  {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
-                                </DropdownMenuItem>
+                                <DropdownMenuChoice key={c} checked={c === text} onSelect={() => c !== text && void props.onName(r, c, false)}>
+                                  {c}
+                                  {r.string !== text && c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+                                </DropdownMenuChoice>
                               ))}
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -2522,7 +2505,7 @@ function FontPanel(props: {
                             />
                           ) : (
                             // A choice (the embedding) opens its menu: what is chosen goes to all the fonts.
-                            <SpreadValue choices={c.editable && !locked && c.kind === "choice" ? c.choices : null} onChoose={(v) => props.onEdit(targets, f.key, v)}>
+                            <SpreadValue choices={c.editable && !locked && c.kind === "choice" ? c.choices : null} value={mixed(f.key) ? undefined : (afterOf(row, f.key) as InfoValue)} onChoose={(v) => props.onEdit(targets, f.key, v)}>
                               <button
                                 className={cn("group flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", c.editable && !locked && "hover:bg-button-hover")}
                                 disabled={!c.editable || locked}
@@ -2570,7 +2553,7 @@ function FontPanel(props: {
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button size="sm" variant="invisible" title={`Recalculate the values of ${t.title} from the glyphs and the other values of ${others > 0 ? `the ${targets.length} fonts` : "the font"}`}>
-                          Recalculate <ChevronDownIcon className="text-muted-foreground" />
+                          Recalculate <TriangleDownIcon className="text-muted-foreground" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
@@ -3066,16 +3049,16 @@ function ChangesPanel(props: {
 }
 
 /** A value of several fonts in the panel: with choices, its button opens their menu. */
-function SpreadValue(props: { choices: InfoColumn["choices"] | null; onChoose: (value: InfoValue) => void; children: React.ReactNode }) {
+function SpreadValue(props: { choices: InfoColumn["choices"] | null; /** The value, when the fonts share it. */ value?: InfoValue; onChoose: (value: InfoValue) => void; children: React.ReactNode }) {
   if (!props.choices) return <>{props.children}</>
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{props.children}</DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         {props.choices.map(([value, label]) => (
-          <DropdownMenuItem key={value} onSelect={() => props.onChoose(value)}>
+          <DropdownMenuChoice key={value} checked={value === props.value} onSelect={() => props.onChoose(value)}>
             {label}
-          </DropdownMenuItem>
+          </DropdownMenuChoice>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -3134,10 +3117,10 @@ function NameLine(props: {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {props.choices.map((c) => (
-                <DropdownMenuItem key={c} onSelect={() => c !== value && void props.onSet(c, false)}>
-                  <span className={cn(c === value && "font-semibold")}>{c}</span>
-                  {c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
-                </DropdownMenuItem>
+                <DropdownMenuChoice key={c} checked={c === value} onSelect={() => c !== value && void props.onSet(c, false)}>
+                  {c}
+                  {r.string !== value && c === r.string && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+                </DropdownMenuChoice>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>

@@ -2,7 +2,7 @@ import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
 import { ChevronRightIcon } from "@primer/octicons-react"
 import { cn } from "@/lib/utils"
-import { menuContent, menuItem, menuItemDanger, menuSeparator } from "@/components/ui/dropdown-menu"
+import { ChoiceMark, choiceProps, type ChoiceProps, menuContent, menuItem, menuItemDanger, menuSeparator } from "@/components/ui/dropdown-menu"
 
 const ContextMenu = ContextMenuPrimitive.Root
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger
@@ -18,6 +18,15 @@ function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof
 
 function ContextMenuItem({ className, variant, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & { variant?: "default" | "danger" }) {
   return <ContextMenuPrimitive.Item className={cn(menuItem, variant === "danger" && menuItemDanger, className)} {...props} />
+}
+
+function ContextMenuChoice({ className, checked, multiple, onSelect, children, ...props }: Omit<React.ComponentProps<typeof ContextMenuPrimitive.CheckboxItem>, keyof ChoiceProps> & ChoiceProps) {
+  return (
+    <ContextMenuPrimitive.CheckboxItem checked={checked} className={cn(menuItem, className)} {...props} {...choiceProps({ multiple, onSelect })}>
+      <ChoiceMark checked={checked} multiple={multiple} />
+      {children}
+    </ContextMenuPrimitive.CheckboxItem>
+  )
 }
 
 function ContextMenuSubTrigger({ className, children, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger>) {
@@ -43,6 +52,7 @@ function ContextMenuSeparator({ className, ...props }: React.ComponentProps<type
 
 export {
   ContextMenu,
+  ContextMenuChoice,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,

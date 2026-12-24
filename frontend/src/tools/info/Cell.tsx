@@ -1,7 +1,7 @@
 import { AlertFillIcon, PencilIcon, TriangleDownIcon } from "@primer/octicons-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { InfoColumn, InfoRow, InfoValue } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { limits, typedProblem } from "@/lib/typed"
@@ -22,7 +22,7 @@ export function show(column: InfoColumn, value: InfoValue, changed = false): str
 /** What says that a value of the panel is edited with a click: a pencil when the pointer is on it, or the arrow of a menu. */
 export function EditMark(props: { choice?: boolean }) {
   return props.choice ? (
-    <TriangleDownIcon size={12} className="ml-auto shrink-0 text-muted-foreground" />
+    <TriangleDownIcon className="ml-auto shrink-0 text-muted-foreground" />
   ) : (
     <PencilIcon size={12} className="ml-auto shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
   )
@@ -120,15 +120,16 @@ export function Cell(props: {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           {column.choices.map(([value, label]) => (
-            <DropdownMenuItem
+            <DropdownMenuChoice
               key={value}
+              checked={value === after}
               // The OS/2 version only goes up.
               disabled={column.key === "os2.version" && typeof now === "number" && value < now}
               onSelect={() => props.onSet(value)}
             >
-              <span className={cn(value === after && "font-semibold")}>{label}</span>
-              {value === now && <span className="ml-auto text-xs text-muted-foreground">now</span>}
-            </DropdownMenuItem>
+              {label}
+              {changed && value === now && <span className="ml-auto text-xs text-muted-foreground">now</span>}
+            </DropdownMenuChoice>
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
