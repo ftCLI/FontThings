@@ -1773,8 +1773,9 @@ function FamilyRow(props: {
           return (
             <div key={c.key} role="gridcell" className="h-full min-w-0">
               <SpreadValue choices={c.choices} value={mixed ? undefined : distinct[0]} onChoose={(v) => props.onEdit(ids, c.key, v)}>
-                <button className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title}>
+                <button className={cn("flex h-full w-full min-w-0 items-center gap-1 px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title}>
                   {text}
+                  <EditMark choice />
                 </button>
               </SpreadValue>
             </div>

@@ -187,7 +187,8 @@ check goes in `tests/test_ui_rules.py`.
 ### 6. Seen, not remembered (N6 · S8)
 
 - What is edited with a click shows it (EditMark: a pencil under the
-  pointer, the arrow of a menu); what is only shown is grey.
+  pointer, the arrow of a menu, always in sight, in the tables too);
+  what is only shown is grey.
 - What a command will do is shown before it runs (the Becomes column, the
   dialog of Write font by font, the effect of a fix on each font).
 - The filter field finds a font by what the user sees of it (file, family,

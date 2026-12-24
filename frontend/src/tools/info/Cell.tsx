@@ -117,11 +117,11 @@ export function Cell(props: {
         <DropdownMenuTrigger asChild>
           <button
             data-key={column.key}
-            className={cn(props.className, "outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
+            className={cn(props.className, "gap-1 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
             title={changed ? `${show(column, now)} → ${show(column, after)}` : undefined}
           >
             {content}
-            {props.panel && <EditMark choice />}
+            <EditMark choice />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">

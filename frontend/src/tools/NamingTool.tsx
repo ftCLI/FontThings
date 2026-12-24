@@ -1169,7 +1169,7 @@ function ValueMenu(props: { /** What the value is (Slope): the name of the butto
             className="flex h-7 w-full items-center justify-between gap-1 rounded-md border border-transparent px-2 text-left outline-none group-hover:border-input hover:border-input focus-visible:border-ring data-[state=open]:border-ring"
           >
             <span className="truncate">{props.label}</span>
-            <TriangleDownIcon className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
+            <TriangleDownIcon className="shrink-0 text-muted-foreground" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
