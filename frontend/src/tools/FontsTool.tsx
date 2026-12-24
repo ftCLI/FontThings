@@ -464,13 +464,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const [writeOpen, setWriteOpen] = useState(false)
   const [report, setReport] = useState<ReportMessage | null>(null)
   const [reloadOpen, setReloadOpen] = useState(false)
-  // Until the first edit, the panel says that its values are edited with a click.
-  const [hinted, setHinted] = useState(() => stored("hinted") === "1")
-  const learned = () => {
-    if (hinted) return
-    setHinted(true)
-    store("hinted", "1")
-  }
   const [panelWidth, setPanelWidth] = usePanelWidth("fontthings.fonts.panel")
   // The table is scrolled sideways: the file column, which stays, gets a line on its right.
   const [scrolledX, setScrolledX] = useState(false)
@@ -479,7 +472,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const [history, setHistory] = useState<{ undo: InfoStep | null; redo: InfoStep | null }>({ undo: null, redo: null })
   const [pending, setPending] = useState(0)
   const [lastWrite, setLastWrite] = useState<InfoLastWrite | null>(null)
-  const [changesOpen, setChangesOpen] = useState(false)
+  // The list that takes the place of Details: the edits that wait, or the problems found.
+  const [sideList, setSideList] = useState<"changes" | "problems" | null>(null)
+  const changesOpen = sideList === "changes"
   const [changes, setChanges] = useState<InfoChange[] | null>(null)
   const load = useCallback(async () => {
     const states = await Promise.all([...TABS, "name"].map((t) => api.infoState(t)))
@@ -594,7 +589,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       select([focused.id], !selected.has(focused.id))
     } else if (e.key === "Enter") {
       done()
-      setChangesOpen(false)
+      setSideList(null)
       setPanelOpen(true)
     } else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       done()
@@ -668,7 +663,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
    */
   const setName = (ids: number[], nameId: number, value: string, typed = false): Promise<string | null> => {
     if (!typed) setEditing(null)
-    learned()
     const refused = (e: unknown) => {
       if (!typed) fail(e)
       return message(e)
@@ -705,7 +699,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
    * the name. Says how it went, as `setName` for a typed name.
    */
   const setRecord = (id: number, rec: NameRecord, value: string): Promise<string | null> => {
-    learned()
     const problem = nameProblem(rec.name_id, value)
     if (problem) return Promise.resolve(problem)
     const sent = value ? api.infoCommand("name", [id], "name.set-name", { ...rec.set, name_string: value }) : api.infoCommand("name", [id], "name.del-names", rec.remove ?? {})
@@ -720,7 +713,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     const nameId = nameIdOf(key)
     if (nameId !== null) return setName(ids, nameId, String(value ?? ""), typed)
     if (!typed) setEditing(null)
-    learned()
     return api
       .infoEdit(tabOf(key), ids, key, value)
       .then((s) => {
@@ -827,9 +819,14 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     }
   }, [changesOpen, writeOpen, data])
   /** Take back the edit of one value, where it has one of its own. */
+  /** Show a font of a side list in the table, also when the filters hide it. */
+  const showFont = (id: number) => {
+    if (!fonts.some((f) => f.id === id)) clearFilters()
+    setFocusId(id)
+    requestAnimationFrame(() => list.current?.querySelector(`[data-font="${id}"]`)?.scrollIntoView({ block: "nearest" }))
+  }
   /** Fix a problem in the fonts that have it: edits that wait, or (the style flags) a recalculation, which says how it went. */
   const fix = (ids: number[], f: InfoProblem["fixes"][number]) => {
-    learned()
     api
       .infoFix("OS/2", ids, f.id)
       .then(async (s) => {
@@ -1172,12 +1169,12 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           <SyncIcon /> Reload
         </Button>
         <Button
-          variant={panelOpen && !changesOpen ? "selected" : "default"}
-          aria-pressed={panelOpen && !changesOpen}
+          variant={panelOpen && !sideList ? "selected" : "default"}
+          aria-pressed={panelOpen && !sideList}
           onClick={() => {
-            // Details and Changes share the side of the table: one at a time.
-            setPanelOpen(changesOpen || !panelOpen)
-            setChangesOpen(false)
+            // Details, Changes and Problems share the side of the table: one at a time.
+            setPanelOpen(sideList !== null || !panelOpen)
+            setSideList(null)
           }}
         >
           <SidebarCollapseIcon className="-scale-x-100" /> Details
@@ -1350,7 +1347,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                             aria-label={plural(problems.get(f.id)!.length, "problem")}
                             title={[`${plural(problems.get(f.id)!.length, "problem")}:`, ...problems.get(f.id)!.map((p) => `• ${p.text}`)].join("\n")}
                             onClick={() => {
-                              setChangesOpen(false)
+                              setSideList(null)
                               setPanelOpen(true)
                             }}
                           >
@@ -1466,16 +1463,31 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                 .catch(fail)
             }
             onReset={reset}
-            onShow={(id) => {
-              // The font may be hidden by the filter: show it.
-              if (!fonts.some((f) => f.id === id)) clearFilters()
-              setFocusId(id)
-              requestAnimationFrame(() => list.current?.querySelector(`[data-font="${id}"]`)?.scrollIntoView({ block: "nearest" }))
-            }}
-            onClose={() => setChangesOpen(false)}
+            onShow={showFont}
+            onClose={() => setSideList(null)}
           />
         )}
-        {!changesOpen && panelOpen && focused && data && (
+        {sideList === "problems" && (
+          <ProblemsPanel
+            width={panelWidth}
+            onResize={setPanelWidth}
+            problems={problems}
+            fonts={folder.fonts}
+            shown={focused?.id ?? null}
+            only={onlyProblems}
+            onOnly={setOnlyProblems}
+            busy={running}
+            onFix={fix}
+            onShow={showFont}
+            onDetails={(id) => {
+              showFont(id)
+              setSideList(null)
+              setPanelOpen(true)
+            }}
+            onClose={() => setSideList(null)}
+          />
+        )}
+        {!sideList && panelOpen && focused && data && (
           <FontPanel
             width={panelWidth}
             onResize={setPanelWidth}
@@ -1489,7 +1501,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             added={topicView ? [] : added}
             view={view}
             onColumn={(key) => (cols.includes(key) ? hideColumn(key) : showAsColumn(key))}
-            hint={!hinted}
             problems={problems}
             onFix={fix}
             onEdit={edit}
@@ -1526,21 +1537,29 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           </>
         ) : (
           <>
-            {(problems.size > 0 || onlyProblems) && (
-              // As the counts over GitHub's issue list: a click shows only these fonts.
+            {(problems.size > 0 || onlyProblems || sideList === "problems") && (
+              // The problems, one by one: their list takes the place of Details.
               <Button
-                variant={onlyProblems ? "selected" : "invisible"}
-                aria-pressed={onlyProblems}
+                variant={sideList === "problems" ? "selected" : "invisible"}
+                aria-pressed={sideList === "problems"}
                 className="-mx-2 shrink-0"
-                title={onlyProblems ? "Show all the fonts again" : "Values that contradict each other, or that a font can't have. Click to show only these fonts"}
-                onClick={() => setOnlyProblems(!onlyProblems)}
+                title="Values that contradict each other, or that a font can't have: see which, and fix them"
+                onClick={() => setSideList(sideList === "problems" ? null : "problems")}
               >
-                <AlertIcon className="text-attention" /> {problems.size} with problems
+                {problems.size ? (
+                  <>
+                    <AlertIcon className="text-attention" /> {onlyProblems ? `Only the ${problems.size} with problems` : `${problems.size} with problems`}
+                  </>
+                ) : (
+                  <>
+                    <CheckIcon className="text-success" /> No problems
+                  </>
+                )}
               </Button>
             )}
             {pending || changesOpen ? (
               // The edits that wait, one by one: their list takes the place of Details.
-              <Button variant={changesOpen ? "selected" : "invisible"} aria-pressed={changesOpen} className="-ml-2" title="See the changes that wait for Write, and take them back one by one" onClick={() => setChangesOpen(!changesOpen)}>
+              <Button variant={changesOpen ? "selected" : "invisible"} aria-pressed={changesOpen} className="-ml-2" title="See the changes that wait for Write, and take them back one by one" onClick={() => setSideList(changesOpen ? null : "changes")}>
                 <ListUnorderedIcon /> {changesText(changedValues, changed.length, writable)}
               </Button>
             ) : (
@@ -1950,7 +1969,6 @@ function FontPanel(props: {
   /** The view of the table: opening the one of a topic brings its section in sight. */
   view: string
   /** Nothing edited yet: say how. */
-  hint: boolean
   problems: Map<number, InfoProblem[]>
   onFix: (ids: number[], fix: InfoProblem["fixes"][number]) => void
   onEdit: (ids: number[], key: string, value: InfoValue, typed?: boolean) => Promise<string | null>
@@ -2294,7 +2312,6 @@ function FontPanel(props: {
           {anyOpen ? <FoldIcon /> : <UnfoldIcon />}
         </Button>
       </div>
-      {props.hint && <p className="shrink-0 border-b bg-muted px-4 py-2 text-xs text-muted-foreground">Click a value to change it; the grey ones are only shown. The changes wait until Write.</p>}
       {notes.length > 0 && (
         <div className={cn("mx-4 mt-3 rounded-md border px-3 py-2 text-xs", nameRow?.error || row?.error ? "border-danger-border bg-danger-muted" : "border-attention-border bg-attention-muted")}>
           {notes.map((n) => (
@@ -2705,6 +2722,165 @@ function TakeBack(props: { title: string; disabled?: boolean; onClick: () => voi
   )
 }
 
+/** A list in the place of Details (Changes, Problems): its title, a line that says what it lists, a row of controls. */
+function SideList(props: { title: string; text: string; width: number; onResize: (width: number) => void; onClose: () => void; controls?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width: props.width }} aria-label={props.title}>
+      <PanelResizer width={props.width} onResize={props.onResize} />
+      <div className="flex shrink-0 items-start gap-2 border-b px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">{props.title}</h2>
+          <p className="text-xs text-muted-foreground">{props.text}</p>
+        </div>
+        <button className="-mr-1 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={props.onClose} aria-label="Close">
+          <XIcon />
+        </button>
+      </div>
+      {props.controls && <div className="flex shrink-0 items-center border-b px-4 py-2">{props.controls}</div>}
+      <div className="min-h-0 flex-1 overflow-y-auto">{props.children}</div>
+    </aside>
+  )
+}
+
+/** The file of a font in a side list: a click shows the font in the table. */
+function FontLink(props: { file: string; current?: boolean; className?: string; onClick: () => void }) {
+  return (
+    <button
+      className={cn("min-w-0 truncate rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", props.current && "font-semibold", props.className)}
+      title={`Show ${props.file} in the table`}
+      aria-current={props.current || undefined}
+      onClick={props.onClick}
+    >
+      {props.file}
+    </button>
+  )
+}
+
+/** The fonts with each problem: the most common first. */
+function byProblem(problems: Map<number, InfoProblem[]>): { problem: InfoProblem; fonts: { id: number; text: string; values: string }[] }[] {
+  const found = new Map<string, { problem: InfoProblem; fonts: { id: number; text: string; values: string }[] }>()
+  for (const [id, list] of problems)
+    for (const problem of list) {
+      const same = found.get(problem.id) ?? { problem, fonts: [] }
+      same.fonts.push({ id, text: problem.text, values: problem.values })
+      found.set(problem.id, same)
+    }
+  return [...found.values()].sort((a, b) => b.fonts.length - a.fonts.length || a.problem.title.localeCompare(b.problem.title))
+}
+
+/**
+ * Problems: what the checks made on opening found, in the place of Details. Each problem is a line
+ * with its fonts, fixed in all of them or in one; the fixes are edits that wait for Write.
+ */
+function ProblemsPanel(props: {
+  width: number
+  onResize: (width: number) => void
+  problems: Map<number, InfoProblem[]>
+  fonts: Folder["fonts"]
+  /** The font the table shows. */
+  shown: number | null
+  only: boolean
+  onOnly: (only: boolean) => void
+  busy: boolean
+  onFix: (ids: number[], fix: InfoProblem["fixes"][number]) => void
+  onShow: (id: number) => void
+  onDetails: (id: number) => void
+  onClose: () => void
+}) {
+  const groups = byProblem(props.problems)
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const toggle = (id: string) =>
+    setOpen((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const fileOf = (id: number) => props.fonts.find((f) => f.id === id)?.file ?? String(id)
+  return (
+    <SideList
+      title="Problems"
+      text="Values that contradict each other, or that a font can't have. The fixes wait for Write."
+      width={props.width}
+      onResize={props.onResize}
+      onClose={props.onClose}
+      controls={
+        (groups.length > 0 || props.only) && (
+          <ToggleSwitch checked={props.only} onCheckedChange={props.onOnly}>
+            Only fonts with problems
+          </ToggleSwitch>
+        )
+      }
+    >
+      {groups.length === 0 && <p className="px-4 py-6 text-muted-foreground">No problems in the values of the fonts. The Fix tool checks the glyphs too.</p>}
+      {groups.map(({ problem, fonts }) => (
+        <div key={problem.id} className="border-b py-2">
+          <div className="px-2">
+            <button
+              className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              aria-expanded={open.has(problem.id)}
+              onClick={() => toggle(problem.id)}
+            >
+              {open.has(problem.id) ? <ChevronDownIcon className="shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="shrink-0 text-muted-foreground" />}
+              <span className="min-w-0 flex-1">
+                <span className="block break-words">{problem.title}</span>
+                <span className="block text-xs text-muted-foreground">{fonts.length === 1 ? fileOf(fonts[0].id) : plural(fonts.length, "font")}</span>
+              </span>
+            </button>
+          </div>
+          {problem.fixes.length > 0 && (
+            <div className="flex flex-wrap gap-2 py-1 pr-4 pl-10">
+              {problem.fixes.map((f) => (
+                <Button key={f.id} size="sm" disabled={props.busy} title={fonts.length > 1 ? `In the ${fonts.length} fonts with this problem` : undefined} onClick={() => props.onFix(fonts.map((x) => x.id), f)}>
+                  {f.label}
+                </Button>
+              ))}
+            </div>
+          )}
+          {open.has(problem.id) &&
+            fonts.map(({ id, text, values }) => (
+              <div key={id} className="flex min-h-10 items-center gap-3 py-1.5 pr-4 pl-10">
+                <div className="min-w-0 flex-1">
+                  <FontLink file={fileOf(id)} current={id === props.shown} className="block max-w-full" onClick={() => props.onShow(id)} />
+                  {values && (
+                    <p className="text-xs break-words text-muted-foreground select-text" title={text}>
+                      {values}
+                    </p>
+                  )}
+                </div>
+                {problem.fixes.length === 0 ? (
+                  // The right value can't be told: it is typed in Details.
+                  <Button size="sm" title={`Open the details of ${fileOf(id)}, where the value can be changed`} onClick={() => props.onDetails(id)}>
+                    Details
+                  </Button>
+                ) : fonts.length === 1 ? null : problem.fixes.length === 1 ? (
+                  <Button size="sm" disabled={props.busy} title={`${problem.fixes[0].label} in ${fileOf(id)} only`} onClick={() => props.onFix([id], problem.fixes[0])}>
+                    Fix
+                  </Button>
+                ) : (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" disabled={props.busy} title={`Fix ${fileOf(id)} only`}>
+                        Fix <TriangleDownIcon />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {problem.fixes.map((f) => (
+                        <DropdownMenuItem key={f.id} onSelect={() => props.onFix([id], f)}>
+                          {f.label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+            ))}
+        </div>
+      ))}
+    </SideList>
+  )
+}
+
 /**
  * Changes: the edits that wait for Write, in the place of Details. By change, each edit is a line
  * with the fonts that have it, taken back from all of them or from one; by font, each font
@@ -2739,24 +2915,15 @@ function ChangesPanel(props: {
   const fileOf = (id: number) => props.fonts.find((f) => f.id === id)?.file ?? String(id)
   const valueColumns = [...data.columns.values()].filter((c) => c.kind !== "bits")
   const edited = new Set((changes ?? []).flatMap((c) => c.fonts))
-  const fontLink = (id: number, className?: string) => (
-    <button className={cn("min-w-0 truncate rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", className)} title={`Show ${fileOf(id)} in the table`} onClick={() => props.onShow(id)}>
-      {fileOf(id)}
-    </button>
-  )
+  const fontLink = (id: number, className?: string) => <FontLink file={fileOf(id)} className={className} onClick={() => props.onShow(id)} />
   return (
-    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width: props.width }} aria-label="Changes">
-      <PanelResizer width={props.width} onResize={props.onResize} />
-      <div className="flex shrink-0 items-start gap-2 border-b px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="font-semibold">Changes</h2>
-          <p className="text-xs text-muted-foreground">What waits for Write: nothing is written to the fonts until then.</p>
-        </div>
-        <button className="-mr-1 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={props.onClose} aria-label="Close">
-          <XIcon />
-        </button>
-      </div>
-      <div className="flex shrink-0 items-center border-b px-4 py-2">
+    <SideList
+      title="Changes"
+      text="What waits for Write: nothing is written to the fonts until then."
+      width={props.width}
+      onResize={props.onResize}
+      onClose={props.onClose}
+      controls={
         <div className="segmented" role="radiogroup" aria-label="List the changes">
           {(
             [
@@ -2771,8 +2938,8 @@ function ChangesPanel(props: {
             </button>
           ))}
         </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      }
+    >
         {changes?.length === 0 && <p className="px-4 py-6 text-muted-foreground">No changes: nothing waits for Write.</p>}
         {by === "change" &&
           changes?.map((c) => {
@@ -2881,8 +3048,7 @@ function ChangesPanel(props: {
                 </div>
               )
             })}
-      </div>
-    </aside>
+    </SideList>
   )
 }
 

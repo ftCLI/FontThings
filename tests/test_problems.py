@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from fontTools.ttLib import TTFont
 
-from font_things import problems
+from font_things import info, problems
 from font_things.api import Api
 
 PLEX_BOLD, SOURCE_IT, SOURCE_REGULAR = 0, 1, 2
@@ -117,6 +117,7 @@ def test_a_problem_says_what_is_wrong_and_how_to_fix_it() -> None:
         "id": "no-style-flag",
         "title": "No style flag is on",
         "text": "No style flag is on: a font that is not bold or italic has Regular on.",
+        "values": "",
         "keys": ["os2.regular"],
         "fixes": [{"id": "style-flags", "label": "Fix the style flags", "recalc": True}],
     }
@@ -337,3 +338,12 @@ def test_spaces_at_the_ends_of_a_name_are_found_and_stripped(fonts_folder: Path)
     assert state["undo"]["title"] == "Strip the spaces"
     app.info_undo("name")
     assert _found(app, SOURCE_IT) == ["name-spaces"]
+
+
+def test_the_values_alone_say_what_differs() -> None:
+    found = problems.find(
+        {info.ITALIC_ANGLE: -11, "os2.italic": True, "hhea.rise": 1, "hhea.run": 0}
+    )
+    assert [p.values for p in found] == ["Caret 0°, italic angle -11°"]
+    found = problems.find({"name.2": "Bold", "os2.bold": False, "os2.italic": False})
+    assert [p.values for p in found] == ["Style name “Bold”, flags Regular"]

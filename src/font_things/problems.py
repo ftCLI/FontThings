@@ -60,12 +60,15 @@ class Problem:
     keys: tuple[str, ...]
     #: The ids of :data:`FIXES`; none when the right value can't be told from the others.
     fixes: tuple[str, ...] = ()
+    #: The values alone, for a list whose title says the problem; empty when they add nothing.
+    values: str = ""
 
     def json(self) -> Json:
         return {
             "id": self.id,
             "title": TITLES[self.id],
             "text": self.text,
+            "values": self.values,
             "keys": list(self.keys),
             "fixes": [
                 {"id": f, "label": FIXES[f], "recalc": f in RECALC_FIXES} for f in self.fixes
@@ -105,21 +108,27 @@ def _style_flags(values: Json) -> list[Problem]:
                 "is not bold or italic.",
                 ("os2.regular",),
                 ("style-flags",),
+                f"Regular and {style_of(bool(bold), bool(italic))} on",
             )
         )
     differ = [
-        name
+        (name, bool(flag))
         for name, key, flag in (("Bold", "head.bold", bold), ("Italic", "head.italic", italic))
         if values.get(key) is not None and bool(values[key]) != bool(flag)
     ]
     if differ:
+        names = [name for name, _ in differ]
         found.append(
             Problem(
                 "mac-style",
-                f"{' and '.join(differ)}: OS/2 (fsSelection) and head (macStyle) say different "
+                f"{' and '.join(names)}: OS/2 (fsSelection) and head (macStyle) say different "
                 "things. OS/2 is the one that counts.",
-                tuple(f"head.{name.lower()}" for name in differ),
+                tuple(f"head.{name.lower()}" for name in names),
                 ("style-flags",),
+                "; ".join(
+                    f"{name} {'on' if on else 'off'} in OS/2, {'off' if on else 'on'} in head"
+                    for name, on in differ
+                ),
             )
         )
     return found
@@ -137,6 +146,7 @@ def _style_name(values: Json) -> list[Problem]:
                 f"{what}: it can only be {', '.join(LINKED_STYLES)}. Any other style goes in "
                 "OT style name.",
                 ("name.2",),
+                values=f"“{style}”" if style else "No style name",
             )
         ]
     bold, italic = values.get("os2.bold"), values.get("os2.italic")
@@ -150,6 +160,7 @@ def _style_name(values: Json) -> list[Problem]:
             f"Style name is “{style}”, but {says}.",
             ("name.2", "os2.bold", "os2.italic"),
             ("flags-from-style", "style-from-flags"),
+            f"Style name “{style}”, flags {style_of(bool(bold), bool(italic))}",
         )
     ]
 
@@ -167,6 +178,7 @@ def _italic_angle(values: Json) -> list[Problem]:
                 f"The italic angle is {angle:g}, but neither Italic nor Oblique is on. {measure}",
                 keys,
                 ("slope",),
+                f"Italic angle {angle:g}°, Italic off",
             )
         ]
     if italic and not angle:
@@ -176,6 +188,7 @@ def _italic_angle(values: Json) -> list[Problem]:
                 f"Italic is on, but the italic angle is 0. {measure}",
                 keys,
                 ("slope",),
+                "Italic on, italic angle 0°",
             )
         ]
     return []
@@ -191,14 +204,15 @@ def _caret(values: Json) -> list[Problem]:
     if angle is None or rise is None or run is None or _italic_angle(values):
         return []
     if rise == run == 0:
-        caret = "The caret has no slope (rise and run are both 0)"
+        caret, short = "The caret has no slope (rise and run are both 0)", "Caret with no slope"
     else:
         leans = math.degrees(math.atan2(-run, rise))
         if abs(leans - angle) <= ANGLE_TOLERANCE:
             return []
         caret = f"The caret leans by {round(leans, 1):g}°" if run else "The caret is upright"
+        short = f"Caret {round(leans, 1) + 0.0:g}°"
         if not run and rise < 0:
-            caret = "The caret is upside down (the rise is negative)"
+            caret, short = "The caret is upside down (the rise is negative)", "Caret upside down"
     return [
         Problem(
             "caret-and-angle",
@@ -206,6 +220,7 @@ def _caret(values: Json) -> list[Problem]:
             "the glyphs.",
             ("hhea.rise", "hhea.run", ITALIC_ANGLE),
             ("slope",),
+            f"{short}, italic angle {angle:g}°",
         )
     ]
 
@@ -218,7 +233,8 @@ def _postscript_name(values: Json) -> list[Problem]:
         return [Problem("no-postscript-name", "The font has no PostScript name.", ("name.6",))]
     reason = cff_names.postscript_name_error(name)
     if reason is not None:
-        return [Problem("postscript-name", f"PostScript name “{name}”: {reason}.", ("name.6",))]
+        text = f"“{name}”: {reason}"
+        return [Problem("postscript-name", f"PostScript name {text}.", ("name.6",), values=text)]
     cff_name = values.get("cff.font-name")
     if cff_name is not None and cff_name != name:
         return [
@@ -227,6 +243,7 @@ def _postscript_name(values: Json) -> list[Problem]:
                 f"The PostScript name ({name}) and the CFF font name ({cff_name}) differ.",
                 ("name.6", "cff.font-name"),
                 ("cff-name",),
+                f"PostScript {name}, CFF {cff_name}",
             )
         ]
     return []
@@ -247,11 +264,13 @@ def _name_spaces(values: Json) -> list[Problem]:
     }
     if len(found) == 1:
         ((name_id, string),) = found.items()
-        text = f"{labels[name_id]} “{string}” starts or ends with a space."
+        short = f"{labels[name_id]} “{string}”"
+        text = f"{short} starts or ends with a space."
     else:
-        text = f"{len(found)} names start or end with a space: {', '.join(labels.values())}."
+        short = ", ".join(labels.values())
+        text = f"{len(found)} names start or end with a space: {short}."
     keys = tuple(f"name.{i}" for i in labels if i in name_records.MAIN_NAMES)
-    return [Problem("name-spaces", text, keys, ("strip-names",))]
+    return [Problem("name-spaces", text, keys, ("strip-names",), short)]
 
 
 def find(values: Json) -> list[Problem]:
