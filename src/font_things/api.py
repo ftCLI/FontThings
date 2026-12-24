@@ -2433,14 +2433,20 @@ class Api:
         recalculation. The other edits of the fonts stay; the style name goes back with a style
         flag, as it followed it.
         """
-        column = info.COLUMNS.get(key)
-        if column is None:
+        # The RIBBI style is the Regular, Bold and Italic flags: all of them go back.
+        keys = info.STYLE_KEYS if key == info.RIBBI else (key,)
+        columns = [info.COLUMNS[k] for k in keys if k in info.COLUMNS]
+        if not columns:
             raise ValueError(f"Unknown value: {key}")
-        if key not in info.STYLE_KEYS:
+        column = columns[0]
+        if keys[0] not in info.STYLE_KEYS:
             return self._info_reset_value(tab, font_ids, column)
         names = self.info_state("name")["rows"]
         with self._info_one_step({"kind": "back", "key": key}):
-            self._info_reset_value(tab, font_ids, column)
+            for column in columns:
+                # A flag that no edit changes has nothing to take back.
+                if len(columns) == 1 or self._info_own(font_ids, column):
+                    self._info_reset_value(tab, font_ids, column)
             with self._lock:
                 for i in font_ids:
                     edits = self._info_edits.get(i)
@@ -2450,6 +2456,12 @@ class Api:
             # Another style flag is still set: the style name is the one of the flags left.
             self._info_style_follows(left)
         return self.info_state(tab)
+
+    def _info_own(self, font_ids: list[int], column: info.Column) -> bool:
+        """Whether an edit of its own changes the value in one of the fonts."""
+        with self._lock:
+            edits = [copy.deepcopy(e) for i in font_ids if (e := self._info_edits.get(i))]
+        return any(info.reset_value(e, column) for e in edits)
 
     def _info_reset_value(self, tab: str, font_ids: list[int], column: info.Column) -> Json:
         """:meth:`info_reset_value`, for that value alone."""

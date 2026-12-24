@@ -152,6 +152,8 @@ def test_every_recalculation_is_in_a_topic() -> None:
     columns = [c for groups in info.GROUPS.values() for g in groups for c in g.columns]
     for op_id in info.RECALCS:
         keys = {c.key for c in columns if c.recalc == op_id}
+        # The style flags are one field, the RIBBI style.
+        keys |= {info.RIBBI} if op_id == info.STYLE_FLAGS else set()
         assert keys & shown, f"{op_id}: add its values to a topic of FontsTool.tsx"
     assert f'STYLE_FLAGS = "{info.STYLE_FLAGS}"' in code
 

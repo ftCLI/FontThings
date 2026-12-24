@@ -91,8 +91,7 @@ const tabOf = (key: string) => (key.startsWith("os2.") || key.startsWith("fix.")
 
 /** The topics of the fields: the same order in the "+" menu and in the panel. */
 type Field = { key: string; label?: string }
-/** `flags`: the panel shows the flags of the topic together, two in a row, before the other values. */
-type Topic = { id: string; title: string; fields: Field[]; open?: boolean; flags?: boolean }
+type Topic = { id: string; title: string; fields: Field[]; open?: boolean }
 const TOPICS: Topic[] = [
   {
     id: "weight",
@@ -108,11 +107,9 @@ const TOPICS: Topic[] = [
     id: "style",
     title: "Style and slope",
     open: true,
-    flags: true,
     fields: [
-      { key: "os2.regular" },
-      { key: "os2.bold" },
-      { key: "os2.italic" },
+      // One menu for the Regular, Bold and Italic flags, which are one choice of four; one by one they are in Bits.
+      { key: "os2.ribbi", label: "RIBBI style" },
       { key: "os2.oblique" },
       { key: "post.italic-angle" },
       { key: "hhea.rise", label: "Caret slope rise" },
@@ -192,6 +189,7 @@ const TOPICS: Topic[] = [
 const ABOUT: Record<string, string> = {
   // "Style" alone is the full one of the font (Light Italic), as in the column of Base.
   "name.2": "Regular, Italic, Bold or Bold Italic: how the Bold and Italic buttons of apps link the font to its family. The full style, as Light Italic, goes in OT style name.",
+  "os2.ribbi": "Which of the four fonts of a family this one is, for the Bold and Italic buttons of apps. It sets the Regular, Bold and Italic flags (OS/2 and head) and the style name together.",
   "os2.wws": "On when weight, width and slope alone tell the fonts of the family apart (WWS): then the font needs no WWS names (IDs 21 and 22).",
   "os2.typo-metrics": "On: apps take the line height from the typographic ascender, descender and line gap of OS/2, not from the Windows ones.",
 }
@@ -229,6 +227,16 @@ const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
   help: "",
   recalc: null,
 }))
+/** The RIBBI style the flags say: Regular, Bold and Italic as one value, worked out here. Set, the flags and the style name go together. */
+const RIBBI = "os2.ribbi"
+const RIBBI_FLAGS = ["os2.regular", "os2.bold", "os2.italic"]
+const RIBBI_COLUMN: InfoColumn = { ...NAME_COLUMNS.find((c) => c.key === "name.2")!, key: RIBBI, name: "RIBBI style", field: "fsSelection bits 0, 5 and 6 (Italic, Bold, Regular)" }
+const ribbiOf = (values: Record<string, InfoValue>): InfoValue =>
+  values["os2.bold"] === null || values["os2.bold"] === undefined ? null : `${values["os2.bold"] ? "Bold " : ""}${values["os2.italic"] ? "Italic" : ""}`.trim() || "Regular"
+/** The columns that hold a value of the font: not the bits as numbers, nor the RIBBI style, which is the flags again. */
+const ownValues = (data: Merged) => [...data.columns.values()].filter((c) => c.kind !== "bits" && c.key !== RIBBI)
+/** The values that are of one font: with several selected, or in the row of a family, they are only shown. */
+const single = (key: string) => key === RIBBI || (nameIdOf(key) !== null && !sharedName(key))
 /** Why a main name can't be this string, or null: said under the field while it is typed, and before it is sent. */
 const nameProblem = (nameId: number, value: string): string | null => {
   // The four names every font has; the others, emptied, are deleted.
@@ -346,6 +354,12 @@ function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
   }
   // A font with edits in one table: the others are the same after writing.
   for (const m of rows.values()) if (m.after) m.after = { ...m.values, ...m.after }
+  columns.set(RIBBI, RIBBI_COLUMN)
+  for (const m of rows.values()) {
+    m.values[RIBBI] = ribbiOf(m.values)
+    if (m.after) m.after[RIBBI] = ribbiOf(m.after)
+    if (RIBBI_FLAGS.some((k) => m.own?.includes(k))) m.own = [...m.own!, RIBBI]
+  }
   return { rows, columns, recalcs, states }
 }
 
@@ -361,8 +375,8 @@ const BASE: { id: keyof FontFile; title: string; width: number; numeric?: boolea
  * the key of a field are that field, edited as in its topic: a value never has two columns.
  */
 const BASE_COLUMNS = ["style", "format", "os2.weight", "os2.width", "head.revision", "glyphs", "hinting"]
-/** The names the fields of Base had when they were columns of their own: in what the user left. */
-const FORMER: Record<string, string> = { weight: "os2.weight", width: "os2.width", version: "head.revision" }
+/** The columns of before, by the field that has their value now: in what the user left. */
+const FORMER: Record<string, string> = { weight: "os2.weight", width: "os2.width", version: "head.revision", "os2.regular": "os2.ribbi", "os2.bold": "os2.ribbi", "os2.italic": "os2.ribbi" }
 /** The columns of a view as the user left them: the order of the ones moved, and the ones hidden. */
 type Layout = { order: string[]; hidden: string[] }
 const NO_LAYOUT: Layout = { order: [], hidden: [] }
@@ -394,7 +408,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   useEffect(() => {
     store("details", panelOpen ? "1" : "0")
   }, [panelOpen])
-  const [added, setAdded] = useState<string[]>(() => (stored("fields") ?? "").split(",").filter((k) => k && !BASE_COLUMNS.includes(k)))
+  const [added, setAdded] = useState<string[]>(() => [...new Set((stored("fields") ?? "").split(",").map((k) => FORMER[k] ?? k))].filter((k) => k && !BASE_COLUMNS.includes(k)))
   useEffect(() => {
     store("fields", added.join(","))
   }, [added])
@@ -683,7 +697,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       return api
         .infoStyle("name", ids, value, own ?? null)
         .then((s) => {
-          if (s.flags) setReport({ text: `Style name “${value}”: the Bold, Italic and Regular flags follow it`, error: false, undo: true })
+          if (s.flags) setReport({ text: `RIBBI style set to ${value}: the style name with the Regular, Bold and Italic flags`, error: false, undo: true })
           else setReport(null)
           return load()
         })
@@ -712,6 +726,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const edit = (ids: number[], key: string, value: InfoValue, typed = false): Promise<string | null> => {
     const nameId = nameIdOf(key)
     if (nameId !== null) return setName(ids, nameId, String(value ?? ""), typed)
+    if (key === RIBBI) return setName(ids, 2, String(value))
     if (!typed) setEditing(null)
     return api
       .infoEdit(tabOf(key), ids, key, value)
@@ -941,7 +956,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const columnOf = (key: string) => data?.columns.get(key)
   const labelOf = (key: string) => VIEW_TOPICS.flatMap((t) => t.fields).find((f) => f.key === key)?.label ?? columnOf(key)?.name ?? key
 
-  const valueColumns = data ? [...data.columns.values()].filter((c) => c.kind !== "bits") : []
+  const valueColumns = data ? ownValues(data) : []
   const changed = data ? [...data.rows.values()].filter((r) => r.after && valueColumns.some((c) => r.after![c.key] !== r.values[c.key])) : []
   const changedValues = changed.reduce((n, r) => n + valueColumns.filter((c) => r.after![c.key] !== r.values[c.key]).length, 0)
 
@@ -968,8 +983,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         const on = ids.every((id) => {
           const row = data?.rows.get(id)
           const name = row?.names?.[2]
-          const flags = `${afterOf(row, "os2.bold") ? "Bold " : ""}${afterOf(row, "os2.italic") ? "Italic" : ""}`.trim() || "Regular"
-          return name?.after === v && flags === v
+          return name?.after === v && afterOf(row, RIBBI) === v
         })
         return (
           <M.Item key={v} onSelect={() => void setName(ids, 2, v)}>
@@ -1389,13 +1403,13 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                         // A name is typed for one font; for the selected fonts together, only the family names.
                         const nameId = nameIdOf(k)
                         const locked =
-                          nameId === null
-                            ? undefined
-                            : isSel && selected.size > 1 && !sharedName(k)
-                              ? `With ${selected.size} fonts selected, only the family names are typed for all of them: this one differs from font to font. Use the Names menu (Find and replace, Build)`
-                              : row.names?.[nameId]?.set === null
-                                ? "Only shown: ftcli doesn't set a name in this language"
-                                : undefined
+                          isSel && selected.size > 1 && single(k)
+                            ? k === RIBBI
+                              ? "The RIBBI style is of one font: select only this one to change it"
+                              : `With ${selected.size} fonts selected, only the family names are typed for all of them: this one differs from font to font. Use the Names menu (Find and replace, Build)`
+                            : nameId !== null && row.names?.[nameId]?.set === null
+                              ? "Only shown: ftcli doesn't set a name in this language"
+                              : undefined
                         return (
                           // A click on a value edits it and, as anywhere in the row, shows the font in the panel.
                           <div key={k} role="gridcell" className="h-full min-w-0" title={locked}>
@@ -1731,11 +1745,11 @@ function FamilyRow(props: {
         if (!all.length) return <span key={c.key} role="gridcell" />
         const mixed = distinct.length > 1
         // Of the names, the fonts of a family share only the family names: the others are only summed up.
-        const editable = c.editable && (nameIdOf(c.key) === null || sharedName(c.key))
+        const editable = c.editable && !single(c.key)
         const title = mixed ? distinct.map((v) => `${show(c, v, true)} (${all.filter((x) => x === v).length})`).join(", ") : editable ? "Click to set it in all the fonts of the family" : undefined
         const text = (
           // A style or a full name differs from font to font by its nature: no mark for that.
-          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (nameIdOf(c.key) !== null && !sharedName(c.key) ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
+          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (single(c.key) ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
             {mixed ? `${distinct.length} values` : show(c, distinct[0], true)}
           </span>
         )
@@ -2143,7 +2157,7 @@ function FontPanel(props: {
     }
   /** The mark next to a value that a problem is about, with what is wrong. */
   const problemMark = (key: string) => {
-    const about = found.filter((x) => x.problem.keys.includes(key))
+    const about = found.filter((x) => x.problem.keys.some((k) => k === key || (key === RIBBI && (RIBBI_FLAGS.includes(k) || k === "head.bold" || k === "head.italic"))))
     if (!about.length) return null
     const text = about.map((x) => (targets.length > 1 ? `${x.problem.title} (${plural(x.ids.length, "font")})` : x.problem.text)).join("\n")
     return (
@@ -2231,38 +2245,18 @@ function FontPanel(props: {
       </button>
     )
   }
-  /** The check box of a flag, with its label after it when it has no line of its own. */
-  const flag = (c: InfoColumn, label?: React.ReactNode) => (
+  /** The check box of a flag. */
+  const flag = (c: InfoColumn) => (
     <label
-      className={cn("flex h-8 min-w-0 items-center gap-2", !label && "px-2", c.editable ? "cursor-pointer" : "cursor-default")}
-      title={changesTitle(c.key) || (c.set_only && afterOf(row, c.key) ? "Set Italic or Bold to clear it" : !c.editable ? "Only shown: ftcli doesn't set it" : label ? fieldPath(c) : undefined)}
+      className={cn("flex h-8 min-w-0 items-center gap-2 px-2", c.editable ? "cursor-pointer" : "cursor-default")}
+      title={changesTitle(c.key) || (c.set_only && afterOf(row, c.key) ? "Set Italic or Bold to clear it" : !c.editable ? "Only shown: ftcli doesn't set it" : undefined)}
     >
       <Checkbox
         checked={mixed(c.key) ? "indeterminate" : !!afterOf(row, c.key)}
         disabled={!c.editable || (c.set_only && !!afterOf(row, c.key))}
         onCheckedChange={(v) => props.onEdit(targets, c.key, v === true)}
       />
-      {label}
     </label>
-  )
-  /** The flags of a topic together, two in a row: a changed one has its label in blue. */
-  const flagGrid = (fields: Field[]) => (
-    <>
-      <div className="grid grid-cols-2 gap-x-3 px-4">
-        {fields.map((f) => (
-          <div key={f.key} className="group/value relative flex min-h-8 min-w-0 items-center gap-1.5 has-[[data-pinned]]:pr-7">
-            {flag(data.columns.get(f.key)!, <span className={cn("truncate", changedFonts(f.key).length > 0 && "font-semibold text-accent-text")}>{props.labelOf(f.key)}</span>)}
-            {problemMark(f.key)}
-            {aboutMark(f.key)}
-            {takeBack(f.key) && <span className="ml-1 flex">{takeBack(f.key)}</span>}
-            {asColumn(f.key)}
-          </div>
-        ))}
-      </div>
-      {fields.map((f) => (
-        <Fragment key={f.key}>{aboutText(f.key)}</Fragment>
-      ))}
-    </>
   )
   const ids = ["names", ...topics.map((x) => x.topic.id), "file", ...otherSections.map((x) => x.title)]
   const anyOpen = ids.some((id) => open.has(id))
@@ -2497,8 +2491,10 @@ function FontPanel(props: {
                 t.id,
                 t.title,
                 changedIn(t),
-                [t.flags && <Fragment key="flags">{flagGrid(fields.filter((f) => data.columns.get(f.key)!.kind === "flag"))}</Fragment>, ...fields.filter((f) => !t.flags || data.columns.get(f.key)!.kind !== "flag").map((f) => {
+                fields.map((f) => {
                   const c = data.columns.get(f.key)!
+                  // Of one font: with several it is only shown.
+                  const locked = others > 0 && single(f.key)
                   return (
                     <Fragment key={`${font.id}:${f.key}`}>
                     <div className="group/value flex min-h-8 items-center gap-3 px-4">
@@ -2510,7 +2506,7 @@ function FontPanel(props: {
                         {aboutMark(f.key)}
                         {asColumn(f.key)}
                       </span>
-                      <div className="flex h-8 min-w-0 flex-1 items-center">
+                      <div className="flex h-8 min-w-0 flex-1 items-center" title={locked ? "The RIBBI style is of one font: select only one to change it" : undefined}>
                         {c.kind === "flag" ? (
                           flag(c)
                         ) : others > 0 && (mixed(f.key) || changedFonts(f.key).length > 0) ? (
@@ -2526,17 +2522,17 @@ function FontPanel(props: {
                             />
                           ) : (
                             // A choice (the embedding) opens its menu: what is chosen goes to all the fonts.
-                            <SpreadValue choices={c.editable && c.kind === "choice" ? c.choices : null} onChoose={(v) => props.onEdit(targets, f.key, v)}>
+                            <SpreadValue choices={c.editable && !locked && c.kind === "choice" ? c.choices : null} onChoose={(v) => props.onEdit(targets, f.key, v)}>
                               <button
-                                className={cn("group flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", c.editable && "hover:bg-button-hover")}
-                                disabled={!c.editable}
+                                className={cn("group flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", c.editable && !locked && "hover:bg-button-hover")}
+                                disabled={!c.editable || locked}
                                 title={changesTitle(f.key) || spread(f.key).join(", ")}
                                 onClick={c.kind === "choice" ? undefined : () => setEditing(f.key)}
                               >
                                 <span className={cn("truncate", changedFonts(f.key).length ? "font-semibold text-accent-text" : "text-muted-foreground italic", numeric(c) && "font-mono text-xs")}>
                                   {mixed(f.key) ? range(f.key) : show(c, afterOf(row, f.key) as InfoValue)}
                                 </span>
-                                {c.editable && <EditMark choice={c.kind === "choice"} />}
+                                {c.editable && !locked && <EditMark choice={c.kind === "choice"} />}
                               </button>
                             </SpreadValue>
                           )
@@ -2546,7 +2542,7 @@ function FontPanel(props: {
                             row={row}
                             className="flex h-8 w-full min-w-0 items-center justify-start gap-2 rounded-md px-2"
                             panel
-                            disabled={false}
+                            disabled={locked}
                             editing={editing === f.key}
                             onStartEdit={() => setEditing(f.key)}
                             check={checkOf(f.key)}
@@ -2561,7 +2557,7 @@ function FontPanel(props: {
                     {aboutText(f.key)}
                     </Fragment>
                   )
-                })],
+                }),
                 <>
                   {/* One recalculation is the button itself; a menu only to choose among several. */}
                   {recalcsOf(data, t).length === 1 &&
@@ -2666,7 +2662,7 @@ function WriteReview(props: { fonts: Folder["fonts"]; data: Merged; changes: Inf
       else n.add(id)
       return n
     })
-  const valueColumns = [...data.columns.values()].filter((c) => c.kind !== "bits")
+  const valueColumns = ownValues(data)
   const all = fonts.length > 0 && fonts.every((f) => open.has(f.id))
   return (
     <div className="grid gap-2 border-b pb-4">
@@ -2930,7 +2926,7 @@ function ChangesPanel(props: {
       return n
     })
   const fileOf = (id: number) => props.fonts.find((f) => f.id === id)?.file ?? String(id)
-  const valueColumns = [...data.columns.values()].filter((c) => c.kind !== "bits")
+  const valueColumns = ownValues(data)
   const edited = new Set((changes ?? []).flatMap((c) => c.fonts))
   const fontLink = (id: number, className?: string) => <FontLink file={fileOf(id)} className={className} onClick={() => props.onShow(id)} />
   return (

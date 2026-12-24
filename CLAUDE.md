@@ -377,8 +377,11 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   tool. "RIBBI style" is the command of the menus that sets the style name
   and its flags.
 - The classes are in "Weight and width" (with Monospaced), the flags of the
-  style, the angle and the caret in "Style and slope" (its flags two in a
-  row in the panel: `flags` of the topic). WWS consistent is in Names: it
+  style, the angle and the caret in "Style and slope". The Regular, Bold
+  and Italic flags are one value there, in the table and in the panel: the
+  RIBBI style (`RIBBI`, worked out from the flags in `merge`), a menu of
+  four that sets the flags and the style name (`info_style`), for one font
+  at a time (`single`); one by one they are in Bits. WWS consistent is in Names: it
   says if the font needs IDs 21 and 22.
 - A name with a few right values is chosen, not typed: Style name is a menu
   of the four RIBBI styles (`LINKED_STYLES`), and the Bold, Italic and
@@ -387,7 +390,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   with the current one checked, for one font at a time: the style is of a
   font, not of a selection; Oblique is in the panel and the table. The
   other way round too: a Bold, Italic or Regular flag set or taken back
-  (in the table or the panel) takes the style name with it
+  (in Bits) takes the style name with it
   (`_info_style_follows`), but not one that is none of the four. A PostScript name that a
   font can't have (spaces, accents, brackets, over 63 characters) is
   refused with the reason, the same rule as the CFF names.

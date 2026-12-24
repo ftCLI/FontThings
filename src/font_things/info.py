@@ -1081,6 +1081,8 @@ LINKED_STYLES = {
     "Bold Italic": (True, True),
 }
 #: The style flags the style name follows, in OS/2 and in head (the same edits).
+#: Fonts shows them as one value, the RIBBI style, which has this key.
+RIBBI = "os2.ribbi"
 STYLE_KEYS = ("os2.bold", "os2.italic", "os2.regular", "head.bold", "head.italic")
 
 
