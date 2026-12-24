@@ -423,10 +423,7 @@ TARGETS: dict[str, Target] = {
                     "choice",
                     "woff",
                     "-f",
-                    "For a font that is there as WOFF and as WOFF2 with the same name: both would "
-                    "become the same file, so only this one is converted. A WOFF keeps the tables "
-                    "of the original font as they were; a WOFF2 may rebuild the outlines. The "
-                    "other fonts are converted whatever they are.",
+                    "When a font is there in both formats, only this one is converted.",
                     choices={"woff": "WOFF", "woff2": "WOFF2"},
                     segmented=True,
                 ),
