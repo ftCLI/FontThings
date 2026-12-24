@@ -531,7 +531,8 @@ fonts).
   "Already WOFF2 and WOFF"), a variable font whose outlines would change,
   and one that would become the same file as another (`why_not`: "Same as
   X.woff2", "Also in X.ttc"). Of a WOFF2 and a WOFF with the same name the
-  one of "Prefer" is converted.
+  one of "Prefer" is converted: WOFF unless changed, as it keeps the tables
+  of the original font.
 - The panel shows the options that count for the target, by section
   (`sectionsOf`): "Outlines" is the first option of Web (As they are,
   TrueType, PostScript), and with the last two the options of TTF or OTF

@@ -429,7 +429,7 @@ function sectionsOf(targetId: string, state: ConvertState): { id: string; title:
     ...(targetId === "web" ? [{ id: "web", title: "Options of Web" }] : []),
     ...(outlines === "keep" ? [] : [{ id: outlines === "PostScript" ? "otf" : "ttf", title: `Conversion to ${outlines} outlines` }]),
     // A web font that stays as it is never becomes the file of its twin, unless the names are hashes.
-    ...(targetId === "web" && outlines === "keep" && !state.options.web?.obfuscate_names ? [] : [{ id: "desktop", title: "Same font in WOFF2 and WOFF" }]),
+    ...(targetId === "web" && outlines === "keep" && !state.options.web?.obfuscate_names ? [] : [{ id: "desktop", title: "Same font in WOFF and WOFF2" }]),
   ]
 }
 

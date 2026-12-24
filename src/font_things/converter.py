@@ -421,12 +421,13 @@ TARGETS: dict[str, Target] = {
                     "prefer",
                     "Prefer",
                     "choice",
-                    "woff2",
+                    "woff",
                     "-f",
-                    "For a font that is there as WOFF2 and as WOFF with the same name: both would "
-                    "become the same file, so only this one is converted. The other fonts are "
-                    "converted whatever they are.",
-                    choices={"woff2": "WOFF2", "woff": "WOFF"},
+                    "For a font that is there as WOFF and as WOFF2 with the same name: both would "
+                    "become the same file, so only this one is converted. A WOFF keeps the tables "
+                    "of the original font as they were; a WOFF2 may rebuild the outlines. The "
+                    "other fonts are converted whatever they are.",
+                    choices={"woff": "WOFF", "woff2": "WOFF2"},
                     segmented=True,
                 ),
             ),
@@ -600,7 +601,7 @@ def _formats_left(entry: FontFile, options: Options) -> list[str]:
 
 def _web_order(options: Options) -> list[str]:
     """The web formats, the preferred one first."""
-    return sorted(WEB_FORMATS, key=lambda flavor: flavor != options.get("prefer", "woff2"))
+    return sorted(WEB_FORMATS, key=lambda flavor: flavor != options.get("prefer", "woff"))
 
 
 def why_not(

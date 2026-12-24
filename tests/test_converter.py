@@ -412,7 +412,7 @@ def _web_font(folder: Path, source: str, name: str) -> None:
     font.save(folder / name)
 
 
-def _reasons(folder: Path, prefer: str = "woff2") -> tuple[dict[str, str | None], list[str]]:
+def _reasons(folder: Path, prefer: str = "woff") -> tuple[dict[str, str | None], list[str]]:
     ws = open_workspace(folder)
     entries = Api._convert_entries(ws)
     options = converter.bind_options("desktop", {"prefer": prefer})
@@ -443,21 +443,21 @@ def test_desktop_from_several_kinds(fonts_folder: Path) -> None:
     _web_font(fonts_folder, "SourceSans3-Regular.otf", "Alone.woff2")
     reasons, commands = _reasons(fonts_folder)
     assert reasons[bold] == "Already a desktop font"
-    assert reasons["Twin.woff"] == "Same as Twin.ttf.woff2"
-    assert reasons["Twin.ttf.woff2"] is None
+    assert reasons["Twin.woff"] is None
+    assert reasons["Twin.ttf.woff2"] == "Same as Twin.woff"
     assert reasons["Alone.woff"] is None and reasons["Alone.woff2"] is None
     # The kind preferred is run last: it writes over the file of the other.
     woff2, woff = "ftcli converter wf2ft -f woff2", "ftcli converter wf2ft -f woff"
-    assert commands == [woff, woff2]
-
-    # WOFF preferred: only the font that is there twice changes.
-    preferred, commands = _reasons(fonts_folder, "woff")
-    assert preferred == reasons | {"Twin.woff": None, "Twin.ttf.woff2": "Same as Twin.woff"}
     assert commands == [woff2, woff]
+
+    # WOFF2 preferred: only the font that is there twice changes.
+    preferred, commands = _reasons(fonts_folder, "woff2")
+    twins = {"Twin.woff": "Same as Twin.ttf.woff2", "Twin.ttf.woff2": None}
+    assert preferred == reasons | twins
+    assert commands == [woff, woff2]
 
     api = Api()
     api.open(str(fonts_folder))
-    api.convert_set_option("desktop", "prefer", "woff")
     assert api.convert_state()["commands"]["desktop"] == [woff2, woff]
     ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
     plan = api.convert_plan("desktop")
@@ -652,13 +652,13 @@ def test_woff_to_woff2(web_folder: Path) -> None:
     # With other outlines they are new fonts; of the two formats, the one preferred.
     api.convert_set_option("web", "outlines", "PostScript")
     assert _plan(api, "web") == {
-        "Bold.woff": "Same as Bold.woff2",
-        "Bold.woff2": ["Bold.otf.woff2"],
+        "Bold.woff": ["Bold.otf.woff2"],
+        "Bold.woff2": "Same as Bold.woff",
         "It.woff": "Already WOFF2",
         "It.woff2": "Already WOFF2",
     }
-    api.convert_set_option("desktop", "prefer", "woff")
-    assert _plan(api, "web")["Bold.woff2"] == "Same as Bold.woff"
+    api.convert_set_option("desktop", "prefer", "woff2")
+    assert _plan(api, "web")["Bold.woff"] == "Same as Bold.woff2"
 
 
 def test_web_with_other_outlines(fonts_folder: Path) -> None:
