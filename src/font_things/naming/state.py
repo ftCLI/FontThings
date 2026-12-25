@@ -5,28 +5,20 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
-from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.app import assistant_commit
 from foundrytools_cli.lib.assistant.fonts_data import FontRow
-from foundrytools_cli.lib.assistant.naming import FontInfo, NameSet, NamingOptions, build_names
+from foundrytools_cli.lib.assistant.naming import FontInfo, NamingOptions, build_names
 from foundrytools_cli.lib.assistant.session import AssistantProject
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
 from foundrytools_cli.lib.core.font import Font
 
-#: The name IDs written by ``commit``, with their labels, in display order.
-NAME_IDS: dict[int, str] = {
-    1: "Family name",
-    2: "Style name",
-    3: "Unique ID",
-    4: "Full name",
-    5: "Version",
-    6: "PostScript name",
-    16: "OT family name",
-    17: "OT style name",
-    21: "WWS family name",
-    22: "WWS style name",
-}
-
+from font_things.naming.values import (
+    NAME_IDS,
+    FontValues,
+    describe_changes,
+    read_values,
+    values_after_commit,
+)
 
 #: The weights linked as regular and bold by default (as ``ftcli assistant commit`` does since
 #: foundrytools-cli PR 497; set here too, for the releases before it).
@@ -134,60 +126,6 @@ class PreviewLine:
         return self.current != self.new
 
 
-def _yes_no(value: bool) -> str:
-    return "Yes" if value else "No"
-
-
-def current_values(file: Path) -> tuple[dict[int, str], dict[str, str]]:
-    """
-    The names of a font for :data:`NAME_IDS` (English Windows record, else the best other one),
-    and its classes and style flags.
-    """
-    with TTFont(file, lazy=True, fontNumber=0) as font:
-        names: dict[int, str] = {}
-        if "name" in font:
-            table = font["name"]
-            for name_id in NAME_IDS:
-                record = table.getName(name_id, 3, 1, 0x409)
-                value = record.toUnicode() if record is not None else table.getDebugName(name_id)
-                if value is not None:
-                    names[name_id] = value
-        other: dict[str, str] = {}
-        if "OS/2" in font:
-            os2 = font["OS/2"]
-            selection = os2.fsSelection
-            other = {
-                "usWeightClass": str(os2.usWeightClass),
-                "usWidthClass": str(os2.usWidthClass),
-                "Bold": _yes_no(bool(selection & 1 << 5)),
-                "Italic": _yes_no(bool(selection & 1)),
-                "Oblique": _yes_no(bool(selection & 1 << 9)),
-            }
-        return names, other
-
-
-def names_after_commit(
-    name_set: NameSet, current: dict[int, str], options: NamingOptions
-) -> dict[int, str]:
-    """
-    The names a font has after ``commit``, as ``assistant_commit.run`` writes them: nameID 16/17
-    are removed when equal to nameID 1/2, nameID 21/22 when the font is WWS-consistent (unless
-    excluded), and the other names are kept.
-    """
-    after = dict(current)
-    for name_id in sorted(name_set.names):
-        string = name_set.names[name_id]
-        if name_id in (16, 17) and after.get(name_id - 15) == string:
-            after.pop(name_id, None)
-        else:
-            after[name_id] = string
-    if name_set.wws_consistent:
-        for name_id in (21, 22):
-            if name_id not in options.exclude_name_ids:
-                after.pop(name_id, None)
-    return after
-
-
 def preview_lines(state: ProjectState, row: FontRow) -> tuple[list[PreviewLine], list[str]]:
     """
     What ``commit`` would write to the font of a row, next to the current values, and the
@@ -196,23 +134,22 @@ def preview_lines(state: ProjectState, row: FontRow) -> tuple[list[PreviewLine],
     name_set = state.project.preview(row, state.options)
     file = state.project.font_file(row)
     try:
-        names, other = current_values(file) if file.exists() else ({}, {})
+        current = read_values(file) if file.exists() else FontValues()
     except Exception:  # noqa: BLE001 - the preview still shows the new values
-        names, other = {}, {}
-    new = names_after_commit(name_set, names, state.options)
+        current = FontValues()
+    after = values_after_commit(name_set, current, state.options)
+    names, new = current.names, after.names
     lines = [
         PreviewLine(f"{label} (ID {name_id})", names.get(name_id, ""), new.get(name_id, ""))
         for name_id, label in NAME_IDS.items()
         if name_id in names or name_id in new
     ]
-    new_other = {
-        "usWeightClass": str(name_set.weight_class),
-        "usWidthClass": str(name_set.width_class),
-        "Bold": _yes_no(name_set.is_bold),
-        "Italic": _yes_no(name_set.is_italic),
-        "Oblique": _yes_no(name_set.is_oblique),
-    }
-    lines.extend(PreviewLine(k, other.get(k, ""), v) for k, v in new_other.items())
+    # The flags of head follow the ones of OS/2: shown only when they change by themselves.
+    lines.extend(
+        PreviewLine(label, old, after.flags[label])
+        for label, old in current.flags.items()
+        if not label.endswith("(head)") or old != after.flags[label]
+    )
     return lines, list(name_set.warnings)
 
 
@@ -222,7 +159,9 @@ class RowNames:
 
     current: str
     new: str
+    #: The PostScript name after writing, and now.
     postscript: str
+    current_postscript: str
     #: The names (and their IDs), classes and style flags that writing changes:
     #: "label: now → after".
     changes: list[str]
@@ -230,8 +169,8 @@ class RowNames:
 
     @property
     def changed(self) -> bool:
-        """Writing changes the font: any name of :data:`NAME_IDS`, a class or a style flag."""
-        return bool(self.changes) or self.current != self.new
+        """Writing changes the font: any name it writes, a class or a style flag."""
+        return bool(self.changes)
 
 
 class NamesCache:
@@ -241,57 +180,43 @@ class NamesCache:
     """
 
     def __init__(self) -> None:
-        self._fonts: dict[Path, tuple[FontInfo, dict[int, str], dict[str, str]]] = {}
+        self._fonts: dict[Path, tuple[FontInfo, FontValues]] = {}
 
     def clear(self) -> None:
         self._fonts.clear()
 
-    def _font(self, file: Path) -> tuple[FontInfo, dict[int, str], dict[str, str]]:
+    def _font(self, file: Path) -> tuple[FontInfo, FontValues]:
         if file not in self._fonts:
             try:
                 with Font(file, lazy=True) as font:
                     info = assistant_commit.get_font_info(font)
-                names, other = current_values(file)
+                values = read_values(file)
             except Exception:  # noqa: BLE001 - a missing or broken font has no current names
-                info, names, other = FontInfo(font_revision=1.0), {}, {}
-            self._fonts[file] = (info, names, other)
+                info, values = FontInfo(font_revision=1.0), FontValues()
+            self._fonts[file] = (info, values)
         return self._fonts[file]
 
     def current_name(self, state: ProjectState, row: FontRow, name_id: int) -> str:
         """A name of the row's font as it is now ("" when the font has none or cannot be read)."""
-        return self._font(state.project.font_file(row))[1].get(name_id, "")
+        return self._font(state.project.font_file(row))[1].names.get(name_id, "")
 
     def names(self, state: ProjectState, row: FontRow) -> RowNames:
-        info, current, other = self._font(state.project.font_file(row))
+        info, values = self._font(state.project.font_file(row))
+        current = values.names
         try:
             name_set = build_names(row, info, state.options)
         except Exception as e:  # noqa: BLE001 - shown in the table
-            return RowNames(current.get(4, ""), "", "", [], [f"Cannot build the names: {e}"])
-        after = names_after_commit(name_set, current, state.options)
-        changes = [
-            f"{label} (ID {name_id}): {current.get(name_id) or '—'}"
-            f" → {after.get(name_id) or '— (removed)'}"
-            for name_id, label in NAME_IDS.items()
-            if current.get(name_id, "") != after.get(name_id, "")
-        ]
-        if other:
-            new_other = {
-                "usWeightClass": str(name_set.weight_class),
-                "usWidthClass": str(name_set.width_class),
-                "Bold": _yes_no(name_set.is_bold),
-                "Italic": _yes_no(name_set.is_italic),
-                "Oblique": _yes_no(name_set.is_oblique),
-            }
-            changes.extend(
-                f"{label}: {other.get(label) or '—'} → {value}"
-                for label, value in new_other.items()
-                if other.get(label) != value
+            return RowNames(
+                current.get(4, ""), "", "", current.get(6, ""), [], [f"Cannot build the names: {e}"]
             )
+        values_after = values_after_commit(name_set, values, state.options)
+        after = values_after.names
         return RowNames(
             current=current.get(4, ""),
             new=after.get(4, ""),
             postscript=after.get(6, ""),
-            changes=changes,
+            current_postscript=current.get(6, ""),
+            changes=describe_changes(values, values_after),
             warnings=list(name_set.warnings),
         )
 
