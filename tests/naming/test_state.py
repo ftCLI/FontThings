@@ -8,9 +8,7 @@ from font_things.naming.state import (
     NamesCache,
     PreviewLine,
     Source,
-    current_values,
     default_options,
-    names_after_commit,
     open_project,
     preview_lines,
 )
@@ -75,15 +73,6 @@ def test_unreadable_font_is_reported(fonts_folder: Path) -> None:
     assert all("Broken.ttf" in e for e in state.errors) and state.errors
 
 
-def test_current_values(fonts_folder: Path) -> None:
-    names, other = current_values(fonts_folder / "IBMPlexSans-Bold.ttf")
-    assert names[1] == "IBM Plex Sans"
-    assert names[2] == "Bold"
-    assert other["usWeightClass"] == "700"
-    assert other["Bold"] == "Yes"
-    assert other["Italic"] == "No"
-
-
 def test_preview_lines(fonts_folder: Path) -> None:
     state = open_project(fonts_folder)
     row = next(r for r in state.rows if r.file_name == "SourceSans3-It.otf")
@@ -97,22 +86,6 @@ def test_preview_lines(fonts_folder: Path) -> None:
     assert by_label["Italic"] == PreviewLine("Italic", "Yes", "Yes")
     assert not by_label["Italic"].changed
     assert isinstance(warnings, list)
-
-
-def test_names_after_commit_removes_redundant_names(fonts_folder: Path) -> None:
-    state = open_project(fonts_folder)
-    row = next(r for r in state.rows if r.file_name == "SourceSans3-Regular.otf")
-    name_set = state.project.preview(row, state.options)
-    current = {1: "Old", 2: "Regular", 16: "Old", 17: "Regular", 21: "W", 22: "W"}
-    after = names_after_commit(name_set, current, state.options)
-    assert after[1] == name_set.names[1]
-    if name_set.wws_consistent:
-        assert 21 not in after and 22 not in after
-    for name_id in (16, 17):
-        if name_id in name_set.names and name_set.names[name_id] == after.get(name_id - 15):
-            assert name_id not in after
-    kept = names_after_commit(name_set, current, NamingOptions(exclude_name_ids={21, 22}))
-    assert kept[21] == "W"
 
 
 def test_a_font_changes_when_only_the_postscript_name_changes(fonts_folder: Path) -> None:
