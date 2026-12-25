@@ -92,31 +92,33 @@ const TABS = ["OS/2", "hhea", "post", "head", "CFF"]
 const tabOf = (key: string) => (key.startsWith("os2.") || key.startsWith("fix.") ? "OS/2" : key.startsWith("cff.") ? "CFF" : key.split(".")[0])
 
 /** The topics of the fields: the same order in the "+" menu and in the panel. */
-type Field = { key: string; label?: string }
-type Topic = { id: string; title: string; fields: Field[]; open?: boolean }
+type Field = {
+  key: string
+  label?: string
+  /** Seldom needed: behind "more values" in the panel, and hidden at first in the view of its topic. */
+  more?: boolean
+  /** A flag that is on in many fonts: on, it stays behind "more values". */
+  usual?: boolean
+}
+type Topic = { id: string; title: string; fields: Field[]; open?: boolean; bits?: BitsTopic }
 const TOPICS: Topic[] = [
   {
-    id: "weight",
-    title: "Weight and width",
+    id: "style",
+    title: "Style",
     open: true,
+    bits: "style",
     fields: [
+      // One menu for the style name and the Regular, Bold and Italic flags: one choice of four; one by one the flags are in Bits.
+      { key: "os2.ribbi", label: "RIBBI style" },
       { key: "os2.weight", label: "Weight class" },
       { key: "os2.width", label: "Width class" },
-      { key: "post.fixed-pitch", label: "Monospaced" },
-    ],
-  },
-  {
-    id: "style",
-    title: "Style and slope",
-    open: true,
-    fields: [
-      // One menu for the Regular, Bold and Italic flags, which are one choice of four; one by one they are in Bits.
-      { key: "os2.ribbi", label: "RIBBI style" },
-      { key: "os2.oblique" },
       { key: "post.italic-angle" },
-      { key: "hhea.rise", label: "Caret slope rise" },
-      { key: "hhea.run", label: "Caret slope run" },
-      { key: "hhea.offset", label: "Caret offset" },
+      { key: "os2.oblique", more: true },
+      { key: "post.fixed-pitch", label: "Monospaced", more: true },
+      { key: "os2.wws", label: "WWS consistent", more: true, usual: true },
+      { key: "hhea.rise", label: "Caret slope rise", more: true },
+      { key: "hhea.run", label: "Caret slope run", more: true },
+      { key: "hhea.offset", label: "Caret offset", more: true },
     ],
   },
   {
@@ -126,72 +128,66 @@ const TOPICS: Topic[] = [
       { key: "head.upm" },
       { key: "os2.x-height" },
       { key: "os2.cap-height" },
-      { key: "os2.avg-width", label: "Average width" },
       { key: "hhea.ascent", label: "Ascender (hhea)" },
       { key: "hhea.descent", label: "Descender (hhea)" },
       { key: "hhea.line-gap", label: "Line gap (hhea)" },
-      { key: "os2.typo-metrics", label: "Use typo metrics" },
-      { key: "post.underline-position", label: "Underline position" },
-      { key: "post.underline-thickness", label: "Underline thickness" },
+      { key: "os2.typo-metrics", label: "Use typo metrics", more: true, usual: true },
+      { key: "os2.avg-width", label: "Average width", more: true },
+      { key: "post.underline-position", label: "Underline position", more: true },
+      { key: "post.underline-thickness", label: "Underline thickness", more: true },
     ],
   },
   {
-    id: "version",
-    title: "Version and dates",
+    id: "license",
+    title: "Version and license",
+    bits: "embedding",
     fields: [
       { key: "head.revision", label: "Font revision" },
-      { key: "head.created" },
-      { key: "head.modified" },
-      { key: "os2.version", label: "OS/2 table version" },
+      { key: "os2.vendor", label: "Vendor ID" },
+      { key: "os2.embedding", label: "Embedding" },
+      { key: "os2.no-subsetting", more: true },
+      { key: "os2.bitmap-only", label: "Bitmap embedding only", more: true },
+      { key: "head.created", more: true },
+      { key: "head.modified", more: true },
     ],
-  },
-  {
-    id: "embedding",
-    title: "Embedding",
-    fields: [{ key: "os2.embedding", label: "Embedding" }, { key: "os2.no-subsetting" }, { key: "os2.bitmap-only", label: "Bitmap embedding only" }],
-  },
-  {
-    id: "legal",
-    title: "Vendor and legal",
-    fields: [{ key: "os2.vendor", label: "Vendor ID" }, { key: "cff.notice", label: "CFF notice" }, { key: "cff.copyright", label: "CFF copyright" }],
-  },
-  {
-    id: "coverage",
-    title: "Coverage",
-    fields: [{ key: "os2.unicode-ranges", label: "Unicode ranges" }, { key: "os2.code-pages", label: "Code page ranges" }, { key: "os2.max-context" }],
   },
   {
     id: "cff",
-    title: "PostScript names (CFF)",
+    title: "CFF names",
     fields: [
       { key: "cff.font-name", label: "CFF PostScript name" },
       { key: "cff.full-name", label: "CFF full name" },
       { key: "cff.family-name", label: "CFF family name" },
       { key: "cff.weight", label: "CFF weight" },
-      { key: "cff.version", label: "CFF version" },
-      { key: "cff.unique-id", label: "CFF unique ID" },
+      { key: "cff.version", label: "CFF version", more: true },
+      { key: "cff.notice", label: "CFF notice", more: true },
+      { key: "cff.copyright", label: "CFF copyright", more: true },
+      { key: "cff.unique-id", label: "CFF unique ID", more: true },
     ],
   },
   {
     id: "technical",
     title: "Technical",
+    bits: "technical",
     fields: [
-      { key: "head.x-min", label: "Bounding box x min" },
-      { key: "head.y-min", label: "Bounding box y min" },
-      { key: "head.x-max", label: "Bounding box x max" },
-      { key: "head.y-max", label: "Bounding box y max" },
-      { key: "head.lowest-ppem", label: "Smallest readable size (ppem)" },
-      { key: "head.direction", label: "Font direction hint" },
+      { key: "os2.unicode-ranges", label: "Unicode ranges" },
+      { key: "os2.code-pages", label: "Code page ranges" },
+      { key: "os2.version", label: "OS/2 table version" },
       { key: "post.format", label: "post table format" },
-      { key: "hhea.angle", label: "Caret angle (from slope rise and run)" },
+      { key: "os2.max-context", more: true },
+      { key: "head.x-min", label: "Bounding box x min", more: true },
+      { key: "head.y-min", label: "Bounding box y min", more: true },
+      { key: "head.x-max", label: "Bounding box x max", more: true },
+      { key: "head.y-max", label: "Bounding box y max", more: true },
+      { key: "head.lowest-ppem", label: "Smallest readable size (ppem)", more: true },
+      { key: "head.direction", label: "Font direction hint", more: true },
+      { key: "hhea.angle", label: "Caret angle (from slope rise and run)", more: true },
     ],
   },
 ]
 /** The words of the trade that a label can't avoid, said in a line under the value. */
 const ABOUT: Record<string, string> = {
-  // "Style" alone is the full one of the font (Light Italic), as in the column of Base.
-  "name.2": "Regular, Italic, Bold or Bold Italic: how the Bold and Italic buttons of apps link the font to its family. The full style, as Light Italic, goes in OT style name.",
-  "os2.ribbi": "Which of the four fonts of a family this one is, for the Bold and Italic buttons of apps. It sets the Regular, Bold and Italic flags (OS/2 and head) and the style name together.",
+  "os2.ribbi": "Which of the four fonts of a family this one is, for the Bold and Italic buttons of apps. It sets the style name (name ID 2) and the Regular, Bold and Italic flags (OS/2 and head) together. The full style, as Light Italic, goes in OT style name.",
   "os2.wws": "On when weight, width and slope alone tell the fonts of the family apart (WWS): then the font needs no WWS names (IDs 21 and 22).",
   "os2.typo-metrics": "On: apps take the line height from the typographic ascender, descender and line gap of OS/2, not from the Windows ones.",
 }
@@ -201,9 +197,8 @@ const BITS: Record<BitsTopic, string> = {
   embedding: "The embedding permissions one by one, as the font stores them: the bits of fsType (OS/2)",
   technical: "The flags of the head table one by one, as the font stores them",
 }
-const hasBits = (id: string): id is BitsTopic => id in BITS
 /** The name IDs shown first in Names; the others under "All names". */
-const MAIN_NAMES = [1, 2, 4, 6, 16, 17]
+const MAIN_NAMES = [1, 16, 17, 4, 6]
 /** The names that the fonts of a family share: the only ones typed for several fonts at once. */
 const SHARED_NAMES = [1, 16]
 const NAME_LABEL: Record<number, string> = { 1: "Family name", 2: "Style name", 4: "Full name", 6: "PostScript name", 16: "OT family name", 17: "OT style name" }
@@ -212,18 +207,18 @@ const nameKey = (id: number) => `name.${id}`
 const nameIdOf = (key: string) => (key.startsWith("name.") ? Number(key.slice(5)) : null)
 /** The style of the four linked fonts of a family: the only values name ID 2 should have, so it is chosen, not typed. */
 const LINKED_STYLES = ["Regular", "Italic", "Bold", "Bold Italic"]
-const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
+// The style name has no line of its own: it is part of the RIBBI style, but its edits are said with it.
+const NAME_COLUMNS: InfoColumn[] = [...MAIN_NAMES, 2].map((id) => ({
   key: nameKey(id),
   name: NAME_LABEL[id],
   field: `ID ${id}`,
   letter: "",
-  kind: id === 2 ? "choice" : "string",
+  kind: "string",
   width: 0,
   editable: true,
   deletable: false,
   set_only: false,
-  // The values of a choice are numbers everywhere else; here they are the strings themselves.
-  choices: id === 2 ? (LINKED_STYLES.map((v) => [v, v]) as unknown as InfoColumn["choices"]) : [],
+  choices: [],
   min: null,
   max: null,
   help: "",
@@ -232,9 +227,17 @@ const NAME_COLUMNS: InfoColumn[] = MAIN_NAMES.map((id) => ({
 /** The RIBBI style the flags say: Regular, Bold and Italic as one value, worked out here. Set, the flags and the style name go together. */
 const RIBBI = "os2.ribbi"
 const RIBBI_FLAGS = ["os2.regular", "os2.bold", "os2.italic"]
-const RIBBI_COLUMN: InfoColumn = { ...NAME_COLUMNS.find((c) => c.key === "name.2")!, key: RIBBI, name: "RIBBI style", field: "fsSelection bits 0, 5 and 6 (Italic, Bold, Regular)" }
-const ribbiOf = (values: Record<string, InfoValue>): InfoValue =>
-  values["os2.bold"] === null || values["os2.bold"] === undefined ? null : `${values["os2.bold"] ? "Bold " : ""}${values["os2.italic"] ? "Italic" : ""}`.trim() || "Regular"
+const RIBBI_COLUMN: InfoColumn = { ...NAME_COLUMNS[0], key: RIBBI, kind: "choice", name: "RIBBI style", field: "name ID 2, fsSelection bits 0, 5 and 6 (Italic, Bold, Regular)",
+  // The values of a choice are numbers everywhere else; here they are the strings themselves.
+  choices: LINKED_STYLES.map((v) => [v, v]) as unknown as InfoColumn["choices"],
+}
+const ribbiOf = (values: Record<string, InfoValue>): InfoValue => {
+  if (values["os2.bold"] === null || values["os2.bold"] === undefined) return null
+  // A style name that is none of the four is shown as it is: choosing one of the four puts it right.
+  const name = values["name.2"]
+  if (typeof name === "string" && name && !LINKED_STYLES.includes(name)) return name
+  return `${values["os2.bold"] ? "Bold " : ""}${values["os2.italic"] ? "Italic" : ""}`.trim() || "Regular"
+}
 /** The columns that hold a value of the font: not the bits as numbers, nor the RIBBI style, which is the flags again. */
 const ownValues = (data: Merged) => [...data.columns.values()].filter((c) => c.kind !== "bits" && c.key !== RIBBI)
 /** The values that are of one font: with several selected, or in the row of a family, they are only shown. */
@@ -272,14 +275,11 @@ const hintOf = (key: string) =>
 const typedKind = (c: InfoColumn) => c.kind === "int" || c.kind === "float" || c.kind === "text" || c.kind === "string"
 /** With several fonts, only the family names are typed for all of them. */
 const sharedName = (key: string) => SHARED_NAMES.includes(nameIdOf(key) ?? -1)
-/** The flag that says whether the font needs the WWS names (IDs 21 and 22): it goes with the names. */
-const WWS = "os2.wws"
-const NAMES_TOPIC: Topic = { id: "names", title: "Names", fields: MAIN_NAMES.map((id) => ({ key: nameKey(id), label: NAME_LABEL[id] })).concat({ key: WWS, label: "WWS consistent" }) }
+const NAMES_TOPIC: Topic = { id: "names", title: "Names", fields: MAIN_NAMES.map((id) => ({ key: nameKey(id), label: NAME_LABEL[id] })) }
 /** The topics of the views and of the "+" menu: the names first, as in the panel (which has its own Names section). */
 const VIEW_TOPICS = [NAMES_TOPIC, ...TOPICS]
 /** The views of the table: Base (the base columns and those added with "+"), then one per topic with its fields as columns. */
-const VIEW_TITLES: Record<string, string> = { metrics: "Metrics", version: "Version", embedding: "Embedding", legal: "Vendor and legal", coverage: "Coverage", cff: "CFF names", technical: "Technical" }
-const VIEWS = [{ id: "base", title: "Base" }, ...VIEW_TOPICS.map((t) => ({ id: t.id, title: VIEW_TITLES[t.id] ?? t.title }))]
+const VIEWS = [{ id: "base", title: "Base" }, ...VIEW_TOPICS.map((t) => ({ id: t.id, title: t.title }))]
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const stored = (key: string) => localStorage.getItem(`fontthings.fonts.${key}`)
@@ -360,7 +360,7 @@ function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
   for (const m of rows.values()) {
     m.values[RIBBI] = ribbiOf(m.values)
     if (m.after) m.after[RIBBI] = ribbiOf(m.after)
-    if (RIBBI_FLAGS.some((k) => m.own?.includes(k))) m.own = [...m.own!, RIBBI]
+    if (RIBBI_FLAGS.some((k) => m.own?.includes(k)) || (m.after && m.after["name.2"] !== m.values["name.2"])) m.own = [...(m.own ?? []), RIBBI]
   }
   return { rows, columns, recalcs, states }
 }
@@ -378,10 +378,12 @@ const BASE: { id: keyof FontFile; title: string; width: number; numeric?: boolea
  */
 const BASE_COLUMNS = ["style", "format", "os2.weight", "os2.width", "head.revision", "glyphs", "hinting"]
 /** The columns of before, by the field that has their value now: in what the user left. */
-const FORMER: Record<string, string> = { weight: "os2.weight", width: "os2.width", version: "head.revision", "os2.regular": "os2.ribbi", "os2.bold": "os2.ribbi", "os2.italic": "os2.ribbi" }
+const FORMER: Record<string, string> = { weight: "os2.weight", width: "os2.width", version: "head.revision", "os2.regular": "os2.ribbi", "os2.bold": "os2.ribbi", "os2.italic": "os2.ribbi", "name.2": "os2.ribbi" }
 /** The columns of a view as the user left them: the order of the ones moved, and the ones hidden. */
 type Layout = { order: string[]; hidden: string[] }
 const NO_LAYOUT: Layout = { order: [], hidden: [] }
+/** A view as it comes at first: the values seldom needed wait in the menu of the columns. */
+const firstLayout = (view: string): Layout => ({ order: [], hidden: VIEW_TOPICS.find((t) => t.id === view)?.fields.filter((f) => f.more).map((f) => f.key) ?? [] })
 /** A value of a base column as the table shows it. */
 const baseText = (f: FontFile, id: keyof FontFile) => (id === "hinting" ? f.hinting || "none" : String(f[id]))
 
@@ -414,7 +416,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   useEffect(() => {
     store("fields", added.join(","))
   }, [added])
-  const [view, setView] = useState(() => stored("view") ?? "base")
+  const [view, setView] = useState(() => VIEWS.find((v) => v.id === stored("view"))?.id ?? "base")
   // The column to bring in sight, once it is drawn (showAsColumn).
   const [reveal, setReveal] = useState<{ key: string } | null>(null)
   useEffect(() => {
@@ -434,17 +436,18 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   // The columns of each view as the user left them: their order, and the ones hidden.
   const [layouts, setLayouts] = useState<Record<string, Layout>>(() => {
     try {
-      const saved = JSON.parse(stored("columns") ?? "{}") as Record<string, Layout>
-      if (!saved.base) return saved
-      const { order, hidden } = saved.base
+      const saved = stored("columns-2")
+      if (saved) return JSON.parse(saved) as Record<string, Layout>
+      // From when the topics were others: only Base is still the same.
+      const { base } = JSON.parse(stored("columns") ?? "{}") as Record<string, Layout | undefined>
       const current = (ids: string[]) => [...new Set(ids.map((id) => FORMER[id] ?? id))]
-      return { ...saved, base: { order: current(order), hidden: current(hidden) } }
+      return base ? { base: { order: current(base.order), hidden: current(base.hidden) } } : ({} as Record<string, Layout>)
     } catch {
       return {}
     }
   })
   useEffect(() => {
-    store("columns", JSON.stringify(layouts))
+    store("columns-2", JSON.stringify(layouts))
   }, [layouts])
   /** The column whose menu is open: its button and a right click on its title open the same one. */
   const [columnMenu, setColumnMenu] = useState<string | null>(null)
@@ -881,20 +884,20 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     family: 180,
     file: 240,
     ...Object.fromEntries(BASE.map((b) => [b.id, b.width])),
-    ...Object.fromEntries([...added, WWS, ...TOPICS.flatMap((t) => t.fields.map((f) => f.key))].map((k) => [k, 124])),
+    ...Object.fromEntries([...added, ...TOPICS.flatMap((t) => t.fields.map((f) => f.key))].map((k) => [k, 124])),
     ...Object.fromEntries(NAME_COLUMNS.map((c) => [c.key, 200])),
   })
   // All the columns the view can show after File, as they come at first; then the ones not
   // hidden, in the order the user gave them.
   const own: string[] = topicView ? topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k)) : [...(grouped ? [] : ["family"]), ...BASE_COLUMNS, ...added]
-  const layout = layouts[view] ?? NO_LAYOUT
+  const layout = layouts[view] ?? firstLayout(view)
   const place = (id: string) => {
     const at = layout.order.indexOf(id)
     return at < 0 ? layout.order.length + own.indexOf(id) : at
   }
   const cols = own.filter((id) => !layout.hidden.includes(id)).sort((a, b) => place(a) - place(b))
   const hiddenCols = own.filter((id) => layout.hidden.includes(id))
-  const setLayout = (change: (l: Layout) => Layout) => setLayouts((all) => ({ ...all, [view]: change(all[view] ?? NO_LAYOUT) }))
+  const setLayout = (change: (l: Layout) => Layout) => setLayouts((all) => ({ ...all, [view]: change(all[view] ?? firstLayout(view)) }))
   /** Hide a column: a field added with "+" leaves the view as from "+"; the others wait in the menu of the columns. */
   const hideColumn = (id: string) => (!topicView && added.includes(id) ? setAdded((a) => a.filter((x) => x !== id)) : setLayout((l) => ({ ...l, hidden: [...l.hidden.filter((x) => x !== id), id] })))
   const showColumn = (id: string) => setLayout((l) => ({ ...l, hidden: l.hidden.filter((x) => x !== id) }))
@@ -2005,9 +2008,9 @@ function FontPanel(props: {
   const frame = { className: "relative flex max-w-[50%] shrink-0 flex-col border-l", style: { width: props.width } }
   const notes = [...new Set([row?.error, ...(row?.messages ?? []), nameRow?.error, ...(nameRow?.messages ?? [])].filter((n): n is string => !!n))]
   // The sections open, remembered: the panel stays as it is from a font to the next.
-  const [open, setOpen] = useState<Set<string>>(() => new Set(stored("panel-sections")?.split(",") ?? ["names", ...TOPICS.filter((t) => t.open).map((t) => t.id)]))
+  const [open, setOpen] = useState<Set<string>>(() => new Set(stored("panel-open")?.split(",") ?? ["names", ...TOPICS.filter((t) => t.open).map((t) => t.id)]))
   useEffect(() => {
-    store("panel-sections", [...open].join(","))
+    store("panel-open", [...open].join(","))
   }, [open])
   // The view of a topic opens its section here, at the top; the panel stays as it was when it opens.
   const sections = useRef<HTMLDivElement>(null)
@@ -2028,6 +2031,8 @@ function FontPanel(props: {
   const [editing, setEditing] = useState<string | null>(null)
   const [bits, setBits] = useState<BitsTopic | null>(null)
   const [allNames, setAllNames] = useState(false)
+  // The sections that show the values seldom needed too.
+  const [moreOf, setMoreOf] = useState<Set<string>>(new Set())
   // The words typed in the field of the panel: only the values whose name or field has them all are shown.
   const [query, setQuery] = useState("")
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -2141,7 +2146,7 @@ function FontPanel(props: {
     }
   /** The mark next to a value that a problem is about, with what is wrong. */
   const problemMark = (key: string) => {
-    const about = found.filter((x) => x.problem.keys.some((k) => k === key || (key === RIBBI && (RIBBI_FLAGS.includes(k) || k === "head.bold" || k === "head.italic"))))
+    const about = found.filter((x) => x.problem.keys.some((k) => k === key || (key === RIBBI && (k === "name.2" || RIBBI_FLAGS.includes(k) || k === "head.bold" || k === "head.italic"))))
     if (!about.length) return null
     const text = about.map((x) => (targets.length > 1 ? `${x.problem.title} (${plural(x.ids.length, "font")})` : x.problem.text)).join("\n")
     return (
@@ -2153,12 +2158,12 @@ function FontPanel(props: {
 
   const records = namesState?.records ?? []
   // The record a name is read from, as in the table: the Windows English one, else a Windows one, else the first.
-  const main = MAIN_NAMES.map((id) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)).filter((r): r is NameRecord => !!r)
+  const recordOf = (id: number) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)
+  const main = MAIN_NAMES.map(recordOf).filter((r): r is NameRecord => !!r)
   // The record of the style name: in All names too it is chosen from the menu.
-  const style = main.find((r) => r.name_id === 2)
+  const style = recordOf(2)
   // What the search finds: the main names, the records of All names, the values of each topic, the lines read from the file.
   const mainFound = main.filter((r) => hit(NAME_LABEL[r.name_id], `name ID ${r.name_id}`, `nameID ${r.name_id}`, "Names"))
-  const wwsFound = data.columns.has(WWS) && row.values[WWS] !== null && hit(props.labelOf(WWS), fieldPath(data.columns.get(WWS)), "Names", ABOUT[WWS])
   const recordsFound = words.length ? records.filter((r) => hit(r.name, `name ID ${r.name_id}`, `nameID ${r.name_id}`)) : records
   const topics = TOPICS.map((t) => ({
     topic: t,
@@ -2171,7 +2176,7 @@ function FontPanel(props: {
   const fileExtra = { tables: !!details?.tables && hit("Tables", "File"), features: !!details?.features && hit("Features", "File") }
   const fileShown = details?.file === font.file && (!words.length || fileLines.length > 0 || fileExtra.tables || fileExtra.features)
   const otherSections = details?.file === font.file ? (details.sections ?? []).filter((x) => x.title.startsWith("Axes") || x.title === "Named instances").map((x) => ({ title: x.title, lines: x.lines.filter(([label]) => hit(label, x.title)) })).filter((x) => x.lines.length > 0) : []
-  const nothing = words.length > 0 && !mainFound.length && !wwsFound && !recordsFound.length && !topics.length && !fileShown && !otherSections.length
+  const nothing = words.length > 0 && !mainFound.length && !recordsFound.length && !topics.length && !fileShown && !otherSections.length
   /**
    * The button that shows a value as a column of the table, and hides it again: at the end of the
    * label, under the pointer; pressed while the value is a column, and always in sight when it is
@@ -2349,10 +2354,10 @@ function FontPanel(props: {
             </button>
           </p>
         )}
-        {(mainFound.length > 0 || recordsFound.length > 0 || wwsFound) && section(
+        {(mainFound.length > 0 || recordsFound.length > 0) && section(
           "names",
           "Names",
-          records.filter((r) => r.status).length + (changedFonts(WWS).length ? 1 : 0),
+          records.filter((r) => r.status && r.name_id !== 2).length, // the style name counts in Style
           <div className={cn(!props.names && "pointer-events-none opacity-50")}>
             {others > 0 && (
               <p className="px-4 pb-1 text-xs text-muted-foreground">
@@ -2366,7 +2371,6 @@ function FontPanel(props: {
                 record={r}
                 // One string for all the fonts is right for the family names only.
                 locked={others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
-                choices={r.name_id === 2 ? LINKED_STYLES : undefined}
                 mark={
                   <>
                     {problemMark(nameKey(r.name_id))}
@@ -2378,22 +2382,6 @@ function FontPanel(props: {
                 onSet={(v, typed) => props.onName(r, v, typed)}
               />
             ))}
-            {wwsFound && (
-              <>
-                <div className="group/value flex min-h-8 items-center gap-3 px-4">
-                  <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[data-pinned]]:pr-7">
-                    <span className="truncate" title={fieldPath(data.columns.get(WWS))}>
-                      {props.labelOf(WWS)}
-                    </span>
-                    {aboutMark(WWS)}
-                    {asColumn(WWS)}
-                  </span>
-                  <div className="flex h-8 min-w-0 flex-1 items-center">{flag(data.columns.get(WWS)!)}</div>
-                  {takeBack(WWS)}
-                </div>
-                {aboutText(WWS)}
-              </>
-            )}
             <button className="mx-4 mt-1 flex items-center gap-1 text-accent-text hover:underline" onClick={() => setAllNames(!allNames)}>
               {allNames ? <ChevronDownIcon /> : <ChevronRightIcon />} All names <Counter>{recordsFound.length}</Counter>
             </button>
@@ -2468,14 +2456,19 @@ function FontPanel(props: {
             )}
           </div>,
         )}
-        {topics.map(({ topic: t, fields }) => {
+        {topics.map(({ topic: t, fields: all }) => {
+          // Behind "more values": the seldom needed ones that say nothing now. One that is on, changed or has a problem is in sight.
+          const quiet = all.filter((f) => f.more && !words.length && !changedFonts(f.key).length && !problemMark(f.key) && !props.added.includes(f.key) && (f.usual || !targets.some((id) => afterOf(data.rows.get(id), f.key) === true)))
+          const showMore = moreOf.has(t.id)
+          const fields = showMore ? all : all.filter((f) => !quiet.includes(f))
           return (
             <Fragment key={t.id}>
               {section(
                 t.id,
                 t.title,
                 changedIn(t),
-                fields.map((f) => {
+                <>
+                {fields.map((f) => {
                   const c = data.columns.get(f.key)!
                   // Of one font: with several it is only shown.
                   const locked = others > 0 && single(f.key)
@@ -2541,7 +2534,24 @@ function FontPanel(props: {
                     {aboutText(f.key)}
                     </Fragment>
                   )
-                }),
+                })}
+                {quiet.length > 0 && (
+                  <button
+                    className="mx-4 mt-1 flex items-center gap-1 text-accent-text hover:underline"
+                    aria-expanded={showMore}
+                    title={quiet.map((f) => props.labelOf(f.key)).join(", ")}
+                    onClick={() =>
+                      setMoreOf((s) => {
+                        const n = new Set(s)
+                        if (!n.delete(t.id)) n.add(t.id)
+                        return n
+                      })
+                    }
+                  >
+                    {showMore ? <ChevronDownIcon /> : <ChevronRightIcon />} {showMore ? "Fewer values" : "More values"} <Counter>{quiet.length}</Counter>
+                  </button>
+                )}
+                </>,
                 <>
                   {/* One recalculation is the button itself; a menu only to choose among several. */}
                   {recalcsOf(data, t).length === 1 &&
@@ -2566,8 +2576,8 @@ function FontPanel(props: {
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}
-                  {hasBits(t.id) && (
-                    <Button size="sm" variant="invisible" onClick={() => setBits(t.id as BitsTopic)} title={BITS[t.id]}>
+                  {t.bits && (
+                    <Button size="sm" variant="invisible" onClick={() => setBits(t.bits!)} title={BITS[t.bits]}>
                       Bits
                     </Button>
                   )}
