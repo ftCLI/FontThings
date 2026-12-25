@@ -1,7 +1,7 @@
 """An open project: what ``ftcli assistant`` keeps in ``ftCLI_files``, read without writing."""
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
@@ -219,6 +219,31 @@ class NamesCache:
             changes=describe_changes(values, values_after),
             warnings=list(name_set.warnings),
         )
+
+    def super_family_effect(self, state: ProjectState) -> tuple[int, bool]:
+        """
+        How many of the checked rows the Super family option gives other names, on or off, and
+        whether any would with every name written: with none, no font has a width or an optical
+        size in its names.
+        """
+
+        def differs(row: FontRow, info: FontInfo, options: NamingOptions) -> bool:
+            try:
+                on = build_names(row, info, replace(options, super_family=True))
+                off = build_names(row, info, replace(options, super_family=False))
+            except Exception:  # noqa: BLE001 - its names can't be built: the table says so
+                return False
+            cff = options.cff and row.file_name.lower().endswith(".otf")
+            return on.names != off.names or (cff and on.cff_family_name != off.cff_family_name)
+
+        count, possible = 0, False
+        every_name = replace(state.options, exclude_name_ids=set())
+        for row in state.rows:
+            if row.selected:
+                info = self._font(state.project.font_file(row))[0]
+                count += differs(row, info, state.options)
+                possible = possible or differs(row, info, every_name)
+        return count, possible
 
 
 def colliding_rows(rows: list[FontRow], names: list[RowNames]) -> set[int]:

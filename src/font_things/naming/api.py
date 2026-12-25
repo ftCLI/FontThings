@@ -317,6 +317,7 @@ class NamingApi:
         names = [self._names.names(state, row) for row in state.rows]
         collisions = colliding_rows(state.rows, names)
         mapping = state.mapping
+        super_family, super_family_possible = self._names.super_family_effect(state)
         return {
             "folder": str(state.project.root),
             "source": SOURCE_TEXT[state.source],
@@ -332,6 +333,7 @@ class NamingApi:
             "errors": list(state.errors),
             "family_names": self._family_names(state, names),
             "uses_optical": any(row.optical or row.opt for row in state.rows),
+            "super_family": {"fonts": super_family, "possible": super_family_possible},
             "mapping": mapping_to_json(mapping),
             "options": options_to_dict(state.options),
             "default_options": options_to_dict(default_options()),

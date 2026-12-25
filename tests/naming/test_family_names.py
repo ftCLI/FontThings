@@ -136,3 +136,48 @@ def test_unknown_words_become_mapping_proposals() -> None:
         "Barlow Backslant",
         "Brand",
     ]
+
+
+def test_optical_sizes_of_a_family_are_given_to_the_rows() -> None:
+    names = ["Acme Caption", "Acme Text", "Acme Display", "Acme Display ExtraBold", "Other Text"]
+    rows = [row(n, 800 if "Extra" in n else 500) for n in names]
+    analysis = analyze(rows, [""] * 5, MAPPING)
+    assert analysis.suggestions[0].reasons == [
+        "“Caption” is one of the optical sizes of this family: optical size set to Caption"
+    ]
+    # One optical size alone may be the name of the family ("Other Text").
+    assert families(rows, [""] * 5) == ["Acme"] * 4 + ["Other Text"]
+    assert [r.optical for r in rows] == ["Caption", "Text", "Display", "Display", ""]
+
+
+def test_unknown_optical_sizes_become_mapping_proposals() -> None:
+    mapping = StylesMapping()
+    names = ["Acme Caption", "Acme Display", "Acme Micro", "Acme Sm Text"]
+    rows = [row(n, w) for n in names for w in (400, 700)]
+    # "Text" of "Sm Text" is not taken alone, even if the PostScript name has it.
+    ps = [f"Acme-{r.family_name[5:].replace(' ', '')}{r.weight}" for r in rows]
+    analysis = analyze(rows, ps, mapping)
+    assert [(p.word, p.kind, p.value, len(p.rows)) for p in analysis.proposals] == [
+        ("Micro", "optical", 0, 2),
+        ("Sm Text", "optical", 0, 2),
+    ]
+    for proposal in analysis.proposals:
+        accept_proposal(proposal, rows, mapping)
+    assert families(rows, ps, mapping) == ["Acme"] * 8
+    assert [r.optical for r in rows[4:]] == ["Micro", "Micro", "Sm Text", "Sm Text"]
+
+
+def test_optical_sizes_in_points() -> None:
+    mapping = StylesMapping()
+    rows = [row("Acme 9pt"), row("Acme 72pt")]
+    proposals = analyze(rows, ["", ""], mapping).proposals
+    assert [(p.word, p.kind) for p in proposals] == [("9pt", "optical"), ("72pt", "optical")]
+    for proposal in proposals:
+        accept_proposal(proposal, rows, mapping)
+    assert families(rows, ["", ""], mapping) == ["Acme", "Acme"]
+
+
+def test_a_class_next_to_optical_sizes_is_still_a_class() -> None:
+    rows = [row("Acme Caption"), row("Acme Display"), row("Acme Hairline", 100)]
+    proposals = analyze(rows, [""] * 3, StylesMapping()).proposals
+    assert [(p.word, p.kind, p.value) for p in proposals] == [("Hairline", "weight", 100)]

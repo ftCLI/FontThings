@@ -20,11 +20,15 @@ whole name:
    ("Barlow Hairline" next to "Barlow"), with a weight or width class that differs from all of
    those fonts, gives a proposal: add the word to the styles mapping for that class (or use it
    instead of the class's words). Once the mapping has it, rule 1 removes it.
+4. An optical size of the styles mapping is removed, and given to the row, when the fonts of the
+   folder have at least two optical sizes after the same family ("Acme Caption" next to "Acme
+   Display"). In such a family a word that is not in the styles mapping ("Acme Micro", "Acme
+   9pt") is proposed as an optical size, unless rule 3 finds its class.
 """
 
 import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Container, Sequence
 from dataclasses import dataclass, field
 
 from foundrytools_cli.lib.assistant.fonts_data import FontRow
@@ -37,7 +41,12 @@ ITALIC, OBLIQUE = "italic", "oblique"
 #: Longest run of words taken as one style word ("Semi Condensed", "Extra Light").
 MAX_WORDS = 3
 
+#: The kinds as the reasons name them.
+KIND_TITLES = {WEIGHT: "weight", WIDTH: "width", SLOPE: "slope", OPTICAL: "optical size"}
+
 _SEPARATORS = re.compile(r"[\s\-_.]+")
+#: An optical size named by its points ("9pt"), known even if the styles mapping lacks it.
+_POINTS = re.compile(r"\d+pt")
 
 
 def normalized(text: str) -> str:
@@ -75,7 +84,8 @@ class Proposal:
     """A word to add to the styles mapping (or to use instead of the words of a class)."""
 
     word: str
-    kind: str  # WEIGHT or WIDTH
+    kind: str  # WEIGHT, WIDTH or OPTICAL
+    #: The class; 0 for an optical size, which has none.
     value: int
     #: The long word the class has now; empty when the class has no words.
     replaces: str
@@ -138,6 +148,11 @@ def _own_words(row: FontRow) -> dict[str, str]:
     return own
 
 
+def _a(kind: str) -> str:
+    """A kind with its article."""
+    return ("an " if kind == OPTICAL else "a ") + KIND_TITLES[kind]
+
+
 def _style_part(postscript_name: str) -> str:
     """The normalized part of a PostScript name after the dash ("bolditalic")."""
     return normalized(postscript_name.split("-", 1)[1]) if "-" in postscript_name else ""
@@ -156,10 +171,41 @@ def _can_take(change: RowChange, row: FontRow, mapping: StylesMapping, kind: str
     return False
 
 
+def _optical_words(
+    rows: Sequence[FontRow], changes: Sequence[RowChange], vocabulary: dict
+) -> dict[str, set[str]]:
+    """The optical sizes that follow each family (normalized) in the names or in the rows."""
+    sizes: dict[str, set[str]] = defaultdict(set)
+    for row, change in zip(rows, changes, strict=True):
+        if optical := row.optical or change.optical:
+            sizes[normalized(change.family)].add(normalized(optical))
+        tokens = change.family.split()
+        for n in range(1, min(MAX_WORDS, len(tokens) - 1) + 1):
+            word = normalized(" ".join(tokens[-n:]))
+            kind, value = vocabulary.get(word, ("", ""))
+            if kind == OPTICAL or _POINTS.fullmatch(word):
+                size = normalized(str(value)) if kind == OPTICAL else word
+                sizes[normalized(" ".join(tokens[:-n]))].add(size)
+    return sizes
+
+
+def _optical_stem(tokens: Sequence[str], optical_families: Container[str]) -> int:
+    """How many words at the start are a family with optical sizes, followed by 1-3 words; or 0."""
+    for n in range(max(1, len(tokens) - MAX_WORDS), len(tokens)):
+        if normalized(" ".join(tokens[:n])) in optical_families:
+            return n
+    return 0
+
+
 def _clean(
-    row: FontRow, postscript_name: str, mapping: StylesMapping, vocabulary: dict, kept: list[str]
+    row: FontRow,
+    postscript_name: str,
+    mapping: StylesMapping,
+    vocabulary: dict,
+    kept: list[str],
+    optical_families: Container[str] = (),
 ) -> tuple[RowChange, list[str]]:
-    """Rules 1 and 2 for one row: the words removed from the end of its family, and why."""
+    """Rules 1, 2 and 4 for one row: the words removed from the end of its family, and why."""
     change = RowChange(family=row.family_name)
     reasons: list[str] = []
     own = _own_words(row)
@@ -173,22 +219,32 @@ def _clean(
             kind = own.get(key)
             if kind and kind not in done:
                 done.add(kind)
-                reasons.append(f"“{text}” is the {kind} of the font")
+                reasons.append(f"“{text}” is the {KIND_TITLES[kind]} of the font")
                 tokens = tokens[:-n]
                 break
-            if key in vocabulary and key in style:
-                kind, value = vocabulary[key]
+            kind, value = vocabulary.get(key, ("", ""))
+            stem = _optical_stem(tokens, optical_families) if kind == OPTICAL else 0
+            if stem and stem < len(tokens) - n:
+                continue  # "Text" in "Acme Sm Text", next to "Acme Caption": a part of the size
+            if kind and (key in style or stem):
                 if kind in done:
                     continue
                 if not _can_take(change, row, mapping, kind):
                     kept.append(
-                        f"{row.family_name}: “{text}” is a {kind} in the styles mapping, "
-                        f"but the font has another {kind}"
+                        f"{row.family_name}: “{text}” is {_a(kind)} in the styles mapping, "
+                        f"but the font has another {KIND_TITLES[kind]}"
                     )
                     continue
                 done.add(kind)
                 setattr(change, kind, value)
-                reasons.append(f"“{text}” is in the PostScript name: {kind} set to {text}")
+                why = (
+                    "is in the PostScript name"
+                    if key in style
+                    else "is one of the optical sizes of this family"
+                )
+                reasons.append(
+                    f"“{text}” {why}: {KIND_TITLES[kind]} set to {value if stem else text}"
+                )
                 tokens = tokens[:-n]
                 break
         else:
@@ -207,10 +263,19 @@ def analyze(
     """
     analysis = Analysis()
     vocabulary = _vocabulary(mapping)
-    cleaned: list[tuple[RowChange, list[str]]] = [
-        _clean(row, ps, mapping, vocabulary, analysis.kept)
-        for row, ps in zip(rows, postscript_names, strict=True)
-    ]
+
+    def clean(
+        kept: list[str], optical_families: Container[str] = ()
+    ) -> list[tuple[RowChange, list[str]]]:
+        return [
+            _clean(row, ps, mapping, vocabulary, kept, optical_families)
+            for row, ps in zip(rows, postscript_names, strict=True)
+        ]
+
+    # Rule 4 needs the families without the other style words ("Acme Caption ExtraBold").
+    sizes = _optical_words(rows, [change for change, _ in clean([])], vocabulary)
+    optical_families = {family for family, words in sizes.items() if len(words) > 1}
+    cleaned = clean(analysis.kept, optical_families)
 
     groups: dict[tuple[str, str], Suggestion] = {}
     for i, (row, (change, reasons)) in enumerate(zip(rows, cleaned, strict=True)):
@@ -225,7 +290,7 @@ def analyze(
         group.reasons.extend(r for r in reasons if r not in group.reasons)
     analysis.suggestions = list(groups.values())
 
-    # Rule 3: unknown words after a family that other fonts have.
+    # Rules 3 and 4: unknown words after a family that other fonts have.
     by_family: dict[str, list[int]] = defaultdict(list)
     for i, (change, _) in enumerate(cleaned):
         by_family[normalized(change.family)].append(i)
@@ -234,17 +299,23 @@ def analyze(
         tokens = change.family.split()
         if len(tokens) < 2:
             continue
-        word, stem = tokens[-1], " ".join(tokens[:-1])
+        n = _optical_stem(tokens, optical_families) or len(tokens) - 1
+        word, stem = " ".join(tokens[n:]), " ".join(tokens[:n])
         if normalized(word) in vocabulary:
             continue
+        optical = normalized(stem) in optical_families
         mates = [j for j in by_family.get(normalized(stem), []) if j != i]
-        if not mates:
+        if not mates and not optical:
             continue
+        # An optical size has all the weights and widths of its family; a class has one value.
+        same = [rows[j] for j in by_family[normalized(change.family)]] if optical else [row]
         differs = []
-        if all(rows[j].us_weight_class != row.us_weight_class for j in mates):
-            differs.append(WEIGHT)
-        if all(rows[j].us_width_class != row.us_width_class for j in mates):
-            differs.append(WIDTH)
+        for class_kind, attribute in ((WEIGHT, "us_weight_class"), (WIDTH, "us_width_class")):
+            values = {getattr(r, attribute) for r in same}
+            if len(values) == 1 and all(getattr(rows[j], attribute) not in values for j in mates):
+                differs.append(class_kind)
+        if optical and (len(differs) != 1 or _POINTS.fullmatch(normalized(word))):
+            differs = [OPTICAL]
         if len(differs) != 1:
             if normalized(word) in _style_part(postscript_names[i]):
                 note = (
@@ -255,9 +326,11 @@ def analyze(
                     analysis.kept.append(note)
             continue
         kind = differs[0]
-        value = row.us_weight_class if kind == WEIGHT else row.us_width_class
-        table = mapping.weights if kind == WEIGHT else mapping.widths
-        replaces = table[value][1] if value in table else ""
+        value, replaces = 0, ""
+        if kind != OPTICAL:
+            value = row.us_weight_class if kind == WEIGHT else row.us_width_class
+            table = mapping.weights if kind == WEIGHT else mapping.widths
+            replaces = table[value][1] if value in table else ""
         key3 = (kind, value, normalized(word))
         if key3 not in proposals:
             proposals[key3] = Proposal(word, kind, value, replaces, [], [])
@@ -285,8 +358,11 @@ def apply_change(row: FontRow, change: RowChange, mapping: StylesMapping) -> Non
 def accept_proposal(proposal: Proposal, rows: Sequence[FontRow], mapping: StylesMapping) -> None:
     """
     Put the word in the styles mapping for its class (as both the short and the long word), and
-    give the new words to every row of that class.
+    give the new words to every row of that class. An optical size goes at the end of the list.
     """
+    if proposal.kind == OPTICAL:
+        mapping.optical_sizes.append((proposal.word, proposal.word))
+        return
     table = mapping.weights if proposal.kind == WEIGHT else mapping.widths
     table[proposal.value] = (proposal.word, proposal.word)
     for row in rows:
