@@ -447,18 +447,19 @@ class NamingApi:
             self._changed(before, "Clean family names")
             return self._snapshot()
 
-    def accept_family_proposal(self, key: str) -> Json:
-        """Put a proposed word in the styles mapping; the rows of its class get it."""
+    def accept_family_proposals(self, keys: list[str]) -> Json:
+        """Put proposed words in the styles mapping, in one step; their rows get them."""
         with self._lock:
             state = self._require()
             before = self._copy()
-            for proposal in self._family_analysis(state).proposals:
-                if proposal.key == key:
-                    family_names.accept_proposal(proposal, state.rows, state.mapping)
-                    break
-            else:
+            chosen = set(keys)
+            proposals = [p for p in self._family_analysis(state).proposals if p.key in chosen]
+            if not proposals:
                 raise ValueError("This proposal no longer applies.")
-            self._changed(before, f"Add “{proposal.word}” to the styles mapping")
+            for proposal in proposals:
+                family_names.accept_proposal(proposal, state.rows, state.mapping)
+            what = f"“{proposals[0].word}”" if len(proposals) == 1 else f"{len(proposals)} words"
+            self._changed(before, f"Add {what} to the styles mapping")
             return self._snapshot()
 
     def dismiss_family_names(self, value: bool = True) -> Json:
