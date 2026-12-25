@@ -696,6 +696,8 @@ ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
 
 ## Code
 
+- A tool saves its fonts with `save_font` of `saving.py`, never with the one of
+  the lib: over itself a font keeps its file, also a CFF font named `.ttf`.
 - Never return a value from a `useEffect` arrow: some calls return a
   Promise in WebView2, and React then calls it as a cleanup.
 - Python: `uv run ruff format`, `uv run ruff check .`, `uv run mypy src`;

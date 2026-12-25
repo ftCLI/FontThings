@@ -5,10 +5,11 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from foundrytools_cli.lib.assistant.session import commit_row
-from foundrytools_cli.lib.batch import FontResult, FontStatus, SaveOptions, run_batch
+from foundrytools_cli.lib.batch import FontResult, FontStatus, SaveOptions, SavePolicy, run_batch
 from foundrytools_cli.lib.core.font import Font
 
 from font_things.naming.state import ProjectState
+from font_things.saving import save_font
 
 
 def find_collisions(state: ProjectState) -> list[str]:
@@ -78,6 +79,7 @@ def apply_rows(
             report.missing.append(row.file_name)
     total = len(rows_by_file)
     warnings: dict[Path, list[str]] = {}
+    saved: dict[Path, Path] = {}
 
     done = 0
 
@@ -94,21 +96,23 @@ def apply_rows(
                 continue
             yield font
 
-    def task(font: Font) -> bool:
+    def task(font: Font, options: SaveOptions) -> None:
         if font.file is None:
-            return False
+            return
         file = font.file.resolve()
         result = commit_row(font, rows_by_file[file], state.options)
         warnings[file] = result.warnings
-        return result.modified
+        if result.modified:
+            saved[file] = save_font(font, options)
 
     def on_result(font: Font, result: FontResult) -> None:
         file = Path(result.file or "").resolve()
         report.fonts.append(
             FontReport(
                 file=file,
-                status=result.status,
-                out_file=result.out_file,
+                # The task saves the font: for run_batch it is unchanged.
+                status=FontStatus.SAVED if file in saved else result.status,
+                out_file=saved.get(file),
                 warnings=warnings.get(file, []),
                 error=str(result.error) if result.error else "",
             )
@@ -118,7 +122,11 @@ def apply_rows(
         rows_by_file, state.project.root, save_options.output_dir
     ).items():
         run_batch(
-            fonts(files), task, replace(save_options, output_dir=output_dir), on_result=on_result
+            fonts(files),
+            task,
+            policy=SavePolicy.NEVER,
+            task_options={"options": replace(save_options, output_dir=output_dir)},
+            on_result=on_result,
         )
     return report
 
