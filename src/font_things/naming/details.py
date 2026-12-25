@@ -11,7 +11,8 @@ from foundrytools_cli.lib.assistant.fonts_data import FontRow
 from foundrytools_cli.lib.assistant.session import commit_row
 from foundrytools_cli.lib.core.font import Font
 
-from font_things.naming.state import NAME_IDS, ProjectState
+from font_things.naming.state import ProjectState
+from font_things.naming.values import NAME_IDS, platform_label
 
 #: The labels of the name IDs (OpenType spec).
 NAME_LABELS: dict[int, str] = {
@@ -129,23 +130,6 @@ class FontDetails:
     warnings: list[str]
 
 
-def _platform(platform_id: int, encoding_id: int, language_id: int) -> str:
-    """A short label of a name record's platform, empty for Windows English (US)."""
-    if (platform_id, encoding_id, language_id) == (3, 1, 0x409):
-        return ""
-    if platform_id == 1:
-        return "Mac" if language_id == 0 else f"Mac, language {language_id}"
-    if platform_id == 3:
-        return (
-            f"Windows {language_id:#06x}"
-            if encoding_id == 1
-            else f"Windows {encoding_id}/{language_id:#06x}"
-        )
-    if platform_id == 0:
-        return "Unicode"
-    return f"Platform {platform_id}/{encoding_id}/{language_id:#x}"
-
-
 def _bits(value: int, names: dict[int, str]) -> str:
     return ", ".join(name for bit, name in names.items() if value & 1 << bit) or "none"
 
@@ -237,7 +221,7 @@ def font_details(state: ProjectState, row: FontRow) -> FontDetails:
         name_id = key[0]
         default = "Font-specific" if name_id >= 256 else "Reserved"
         label = f"{name_id} · {NAME_LABELS.get(name_id, default)}"
-        platform = _platform(*key[1:])
+        platform = platform_label(*key[1:])
         if platform:
             label += f" · {platform}"
         (names if name_id in NAME_IDS else others).lines.append(

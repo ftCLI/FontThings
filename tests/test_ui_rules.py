@@ -192,3 +192,12 @@ def test_menus_follow_primer(path: Path) -> None:
         assert not re.search(r"<(?:CheckIcon|Checkbox)\b", item), (
             "use DropdownMenuChoice or ContextMenuChoice"
         )
+
+
+def test_the_ribbi_style_has_one_place():
+    """The style name is part of the RIBBI style: the panel has no other choice of it."""
+    code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
+    main = re.search(r"const MAIN_NAMES = \[([\d, ]+)\]", code)
+    assert main and "2" not in main[1].split(", ")
+    topics = code[code.index("const TOPICS") : code.index("const ABOUT")]
+    assert topics.count('"os2.ribbi"') == 1

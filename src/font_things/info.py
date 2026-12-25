@@ -16,11 +16,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from foundrytools_cli.lib.batch import SaveOptions, save_font
+from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Level, Operation, Param
 
 from font_things import caret, cff_names, name_records
+from font_things.saving import save_font
 
 Json = dict[str, Any]
 Value = int | float | str | bool | None

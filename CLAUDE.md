@@ -362,8 +362,13 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 - Views (the tabs over the table): Base, with the base columns and the
   fields added with "+", then Names and one per topic with its fields as
   columns. In a narrow window the row of the views scrolls.
-- The main names (Family name, Style name, Full name, PostScript
-  name, OT family name, OT style name) are values like the others: the rows of the name
+- A field seldom needed is `more` in `TOPICS`: in the panel it is behind
+  "More values" of its section, and hidden at first in the view of its
+  topic (`firstLayout`). It is in sight by itself when it is changed, has a
+  problem, is on (unless `usual`: on in most fonts), is a column of Base or
+  is found by the search. A new field is `more` unless most fonts need it.
+- The main names (Family name, OT family name, OT style name, Full name,
+  PostScript name) are values like the others: the rows of the name
   table carry them (`names`), and typing one, in the table or in the
   panel, is a set-name command on the platforms the font has. Emptied, a
   typographic name is deleted; the others can't be empty. Set again,
@@ -381,15 +386,15 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   (Light Italic: IDs 21/22, or 16/17, or 1/2), as in the columns of every
   tool. "RIBBI style" is the command of the menus that sets the style name
   and its flags.
-- The classes are in "Weight and width" (with Monospaced), the flags of the
-  style, the angle and the caret in "Style and slope". The Regular, Bold
-  and Italic flags are one value there, in the table and in the panel: the
-  RIBBI style (`RIBBI`, worked out from the flags in `merge`), a menu of
-  four that sets the flags and the style name (`info_style`), for one font
-  at a time (`single`); one by one they are in Bits. WWS consistent is in Names: it
-  says if the font needs IDs 21 and 22.
-- A name with a few right values is chosen, not typed: Style name is a menu
-  of the four RIBBI styles (`LINKED_STYLES`), and the Bold, Italic and
+- The Regular, Bold and Italic flags and the style name (ID 2) are one
+  value, in the table and in the panel: the RIBBI style (`RIBBI`, worked
+  out in `merge`), in Style, a menu of four that sets them all
+  (`info_style`), for one font at a time (`single`). A style name that is
+  none of the four is shown as it is, with its problem. One by one the
+  flags are in Bits and the name in All names; Names has no line for it.
+- Not: the same choice in two sections of the panel.
+- A name with a few right values is chosen, not typed: RIBBI style is a menu
+  of the four (`LINKED_STYLES`), and the Bold, Italic and
   Regular flags of OS/2 and head follow the one chosen, in the same step
   of Undo (`info_style`). RIBBI style in the menu of a row is the same four,
   with the current one checked, for one font at a time: the style is of a
@@ -422,7 +427,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   A word of the trade a label can't avoid has an "i" that shows and hides
   its line (`ABOUT`). "Bits" opens only the fields of its section (`BITS`,
   `BitsPanel`), and its tooltip says which.
-- The panel opens with Names and the two sections of the style; the others
+- The panel opens with Names and Style; the others
   are closed. The view of a topic brings its section to the top, and the
   button next to the search closes or opens them all.
 - Next to the filter field, the Format menu shows only the fonts of the
@@ -464,7 +469,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   recalculation (`info.STYLE_FLAGS`), offered by the problems that need it
   and in the Fix tool: it is not in the Recalculate menus.
 - Recalculate (row menu, selected fonts) has a submenu per topic of the
-  panel (Metrics, Coverage; Slope alone is an item), and each of those
+  panel (Metrics, Technical; Slope alone is an item), and each of those
   sections of the panel has a Recalculate button with its own (a menu only
   when they are several), for the font shown or the selected ones. Both come from `recalcsOf`: a new
   recalculation goes in the topic whose fields have it as their `recalc`.
@@ -691,6 +696,8 @@ ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
 
 ## Code
 
+- A tool saves its fonts with `save_font` of `saving.py`, never with the one of
+  the lib: over itself a font keeps its file, also a CFF font named `.ttf`.
 - Never return a value from a `useEffect` arrow: some calls return a
   Promise in WebView2, and React then calls it as a cleanup.
 - Python: `uv run ruff format`, `uv run ruff check .`, `uv run mypy src`;

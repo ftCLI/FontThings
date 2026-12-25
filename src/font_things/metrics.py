@@ -17,9 +17,10 @@ from typing import Any
 
 from foundrytools_cli.lib import Font
 from foundrytools_cli.lib.app import fix_vertical_metrics as vm
-from foundrytools_cli.lib.batch import SaveOptions, save_font
+from foundrytools_cli.lib.batch import SaveOptions
 
 from font_things import jobs
+from font_things.saving import save_font
 
 Json = dict[str, Any]
 
