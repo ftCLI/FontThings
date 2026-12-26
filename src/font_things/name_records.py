@@ -9,7 +9,11 @@ other tabs; the page gets them as a list, with what each record becomes after th
 
 from typing import Any
 
-from fontTools.ttLib.tables._n_a_m_e import _MAC_LANGUAGES, _WINDOWS_LANGUAGES
+from fontTools.ttLib.tables._n_a_m_e import (
+    _MAC_LANGUAGES,
+    _WINDOWS_LANGUAGES,
+    NameRecordVisitor,
+)
 from foundrytools_cli.lib.core.font import Font
 
 Json = dict[str, Any]
@@ -66,10 +70,43 @@ OTHERS = (
 TITLES = dict(DELETE_MENU + BUILD_MENU + OTHERS)
 
 
+#: The name IDs a font can use for names of its own, and the last standard one: those between
+#: (26 to 255) are reserved.
+FIRST_FONT_ID = 256
+LAST_FONT_ID = 32767
+LAST_STANDARD_ID = 25
+
+
+def valid_name_id(name_id: int) -> bool:
+    """Whether the OpenType format lets a font have a name with this ID."""
+    return name_id <= LAST_STANDARD_ID or FIRST_FONT_ID <= name_id <= LAST_FONT_ID
+
+
 def name_label(name_id: int) -> str:
-    if name_id >= 256:
+    if name_id > LAST_FONT_ID:
+        return "Not valid"
+    if name_id >= FIRST_FONT_ID:
         return "Font-specific"
     return NAME_IDS.get(name_id, "Reserved")
+
+
+def used_name_ids(font: Font) -> set[int]:
+    """
+    The name IDs the other tables of the font point to: the names of the axes, the instances
+    and the palettes, those of the features. The lookups, which have none, are not read.
+    """
+    tt = font.ttfont
+    visitor = NameRecordVisitor()
+    visitor.font = tt
+    for tag in ("fvar", "STAT", "CPAL"):
+        if tag in tt:
+            visitor.visit(tt[tag])
+    for tag in ("GSUB", "GPOS"):
+        features = tt[tag].table.FeatureList if tag in tt else None
+        for record in features.FeatureRecord if features else ():
+            if record.Feature.FeatureParams is not None:
+                visitor.visit(record.Feature.FeatureParams)
+    return set(visitor.seen)
 
 
 def language_code(platform_id: int, lang_id: int) -> str | None:

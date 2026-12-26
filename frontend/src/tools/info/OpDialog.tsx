@@ -70,7 +70,7 @@ function NameIdPicker(props: { value: string; nameIds: Record<string, string>; f
   }
   const entries = new Map<number, string>(Object.entries(props.nameIds).map(([id, name]) => [Number(id), name]))
   for (const [id, text] of Object.entries(props.fontIds ?? {})) if (!entries.has(Number(id))) entries.set(Number(id), text)
-  for (const id of [...typed, ...checked]) if (!entries.has(id)) entries.set(id, id >= 256 ? "Font-specific" : "")
+  for (const id of [...typed, ...checked]) if (!entries.has(id)) entries.set(id, id > NAME_ID.max ? "Not valid" : id >= 256 ? "Font-specific" : "")
   const list = [...entries].sort(([a], [b]) => a - b)
   const add = (n: number | null) => {
     if (n === null) return
@@ -84,7 +84,7 @@ function NameIdPicker(props: { value: string; nameIds: Record<string, string>; f
         {list.map(([id, name]) => (
           <label key={id} className="flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-sm px-1 hover:bg-accent" title={name}>
             <Checkbox checked={checked.has(id)} onCheckedChange={() => toggle(id)} />
-            <span className="w-7 shrink-0 text-right font-mono text-xs text-muted-foreground">{id}</span>
+            <span className="w-9 shrink-0 text-right font-mono text-xs text-muted-foreground">{id}</span>
             <span className={cn("truncate", id >= 256 && "text-muted-foreground")}>{name}</span>
           </label>
         ))}
@@ -226,7 +226,7 @@ export function OpDialog(props: {
 
   const idNames = (text: string) =>
     (integers(text) ?? [])
-      .map((n) => (n >= 256 ? `${n} Font-specific` : props.nameIds?.[String(n)] ? `${n} ${props.nameIds[String(n)]}` : ""))
+      .map((n) => (n > NAME_ID.max ? `${n} Not valid` : n >= 256 ? `${n} Font-specific` : props.nameIds?.[String(n)] ? `${n} ${props.nameIds[String(n)]}` : ""))
       .filter(Boolean)
       .join(" · ")
 

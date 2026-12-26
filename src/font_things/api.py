@@ -2553,6 +2553,8 @@ class Api:
         ]
         if not ids:
             raise ValueError("No font with this problem.")
+        # Read before the step: when nothing can be deleted there is no step.
+        delete = self._info_names_to_delete(ids, found) if fix_id == "delete-names" else {}
         if fix_id in problems.RECALC_FIXES:
             if problems.RECALC_FIXES[fix_id] == info.SLOPE:
                 # As the fix of Check: the caret offset stays.
@@ -2561,6 +2563,10 @@ class Api:
         with self._info_one_step({"kind": "command", "title": problems.FIXES[fix_id]}):
             if fix_id == "strip-names":
                 self.info_command("name", ids, "name.strip-names", {})
+                ids = []
+            if fix_id == "delete-names":
+                for name_ids, fonts in delete.items():
+                    self.info_command("name", fonts, "name.del-names", {"name_ids": [*name_ids]})
                 ids = []
             for i in ids:
                 values = found[i][0]
@@ -2574,6 +2580,30 @@ class Api:
                 )
                 self._info_set_style([i], style)
         return self.info_state(tab)
+
+    def _info_names_to_delete(
+        self, font_ids: list[int], found: dict[int, tuple[Json, list[problems.Problem]]]
+    ) -> dict[tuple[int, ...], list[int]]:
+        """
+        The names with an ID that is not valid, with the fonts that have the same ones. A name
+        that another table points to (a feature, an axis) stays: without it the font would lose it.
+        """
+        with self._lock:
+            paths = {i: self._require().fonts[i].path for i in font_ids}
+        fonts: dict[tuple[int, ...], list[int]] = {}
+        for i in font_ids:
+            font = Font(paths[i], lazy=True)
+            try:
+                used = name_records.used_name_ids(font)
+            finally:
+                font.close()
+            if name_ids := tuple(sorted(problems.invalid_name_ids(found[i][0]).keys() - used)):
+                fonts.setdefault(name_ids, []).append(i)
+        if not fonts:
+            raise ValueError(
+                "Other tables of the font use these names (for a feature or an axis): they stay."
+            )
+        return fonts
 
     def info_reset_value(self, tab: str, font_ids: list[int], key: str) -> Json:
         """
