@@ -184,7 +184,8 @@ check goes in `tests/test_ui_rules.py`.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
 - What a click shows, a second click in the same place hides, and the
-  control looks pressed meanwhile (`aria-pressed`).
+  control looks pressed meanwhile (`aria-pressed`). A menu item says what
+  its click does now ("Show details", "Hide details" when they are in sight).
 - Not: a second menu of the row that differs from its right-click menu; a
   button that shows a column which only another part of the page can hide.
 

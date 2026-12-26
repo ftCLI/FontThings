@@ -391,6 +391,12 @@ function ValuesPage(props: PageProps) {
   // The list that takes the place of Details: the edits that wait, or the problems found.
   const [sideList, setSideList] = useState<"changes" | "problems" | null>(page.mode === "fix" ? "problems" : null)
   const changesOpen = sideList === "changes"
+  // Details, Changes and Problems share the side of the table: one at a time.
+  const detailsShown = panelOpen && !sideList
+  const showDetails = (show: boolean) => {
+    setSideList(null)
+    setPanelOpen(show)
+  }
   const [changes, setChanges] = useState<InfoChange[] | null>(null)
   const load = useCallback(async () => {
     const states = await Promise.all([...TABS, "name"].map((t) => api.infoState(t)))
@@ -510,8 +516,7 @@ function ValuesPage(props: PageProps) {
       select([focused.id], !selected.has(focused.id))
     } else if (e.key === "Enter") {
       done()
-      setSideList(null)
-      setPanelOpen(true)
+      showDetails(true)
     } else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       done()
       openRowMenu(focused.id)
@@ -1088,13 +1093,9 @@ function ValuesPage(props: PageProps) {
           <SyncIcon /> Reload
         </Button>
         <Button
-          variant={panelOpen && !sideList ? "selected" : "default"}
-          aria-pressed={panelOpen && !sideList}
-          onClick={() => {
-            // Details, Changes and Problems share the side of the table: one at a time.
-            setPanelOpen(sideList !== null || !panelOpen)
-            setSideList(null)
-          }}
+          variant={detailsShown ? "selected" : "default"}
+          aria-pressed={detailsShown}
+          onClick={() => showDetails(!detailsShown)}
         >
           <SidebarCollapseIcon className="-scale-x-100" /> Details
         </Button>
@@ -1230,7 +1231,7 @@ function ValuesPage(props: PageProps) {
                           anchor.current = f.id
                         }
                       }}
-                      // The menu is of this font: the panel shows it, as its "Show details" says.
+                      // The menu is of this font: the panel shows it, as its "Show details" or "Hide details" says.
                       onContextMenu={() => setFocusId(f.id)}
                       className={cn(
                         "group relative grid h-9 items-center border-b hover:bg-accent",
@@ -1270,8 +1271,7 @@ function ValuesPage(props: PageProps) {
                             aria-label={plural(problems.get(f.id)!.length, "problem")}
                             title={[`${plural(problems.get(f.id)!.length, "problem")}:`, ...problems.get(f.id)!.map((p) => `• ${p.text}`)].join("\n")}
                             onClick={() => {
-                              setSideList(null)
-                              setPanelOpen(true)
+                              showDetails(true)
                             }}
                           >
                             <AlertIcon />
@@ -1362,7 +1362,7 @@ function ValuesPage(props: PageProps) {
                       </ContextMenuItem>
                     )}
                     <ContextMenuSeparator />
-                    <ContextMenuItem onSelect={() => setPanelOpen(true)}>Show details</ContextMenuItem>
+                    <ContextMenuItem onSelect={() => showDetails(!detailsShown)}>{detailsShown ? "Hide details" : "Show details"}</ContextMenuItem>
                     {editable && (
                       <ContextMenuItem disabled={!targets(f.id).some((id) => modified.all.has(id))} onSelect={() => reset(targets(f.id))}>
                         Take back the edits
