@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PauseIcon, PlayIcon, SquareCircleIcon } from "@primer/octicons-react";
+import { ProgressBar } from "@/components/progress";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -70,16 +71,13 @@ export function JobBar(props: {
           )}
         </span>
       )}
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-        <div
-          className={
-            job.paused
-              ? "h-full bg-attention-emphasis"
-              : "h-full bg-primary transition-[width]"
-          }
-          style={{ width: `${(100 * job.done) / Math.max(1, job.total)}%` }}
-        />
-      </div>
+      <ProgressBar
+        label={props.doing}
+        done={job.done}
+        total={job.total}
+        paused={job.paused}
+        className="flex-1"
+      />
       <span className="shrink-0 text-muted-foreground tabular-nums">
         {job.done} of {plural(job.total, "font")}
       </span>

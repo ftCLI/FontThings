@@ -6,6 +6,7 @@ window shows about each font, never an open :class:`~foundrytools_cli.lib.core.f
 """
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -203,15 +204,54 @@ def in_specimen(path: Path, root: Path) -> bool:
     return fonts != root and fonts.name == "fonts" and (fonts.parent / "index.html").is_file()
 
 
-def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
-    """Find the fonts of a folder, and of its subfolders with ``recursive``. Nothing is written."""
+class ScanStoppedError(Exception):
+    """The scan of a folder was stopped before its end: there is no workspace."""
+
+
+@dataclass
+class Scan:
+    """How far the scan of a folder is, read and stopped from another thread."""
+
+    folder: Path
+    done: int = 0
+    #: The files to read; 0 while the folder is being listed.
+    total: int = 0
+    #: The file being read, relative to the folder.
+    current: str = ""
+    stopped: bool = False
+
+
+def open_workspace(
+    folder: str | Path,
+    recursive: bool = False,
+    scan: Scan | None = None,
+    also: Callable[[int, Path, Font], None] | None = None,
+) -> Workspace:
+    """
+    Find the fonts of a folder, and of its subfolders with ``recursive``. Nothing is written.
+
+    :param scan: Told how far the scan is; it can stop it.
+    :param also: Called with the index, the path and the font of each font found, while its file
+        is open: what else is read of it, without opening the file again.
+    :raises ScanStoppedError: If ``scan`` was stopped.
+    """
     root = Path(folder).expanduser().resolve()
     if not root.is_dir():
         raise NotADirectoryError(f"Not a folder: {folder}")
     workspace = Workspace(root, recursive)
-    for path in sorted(iter_files((root,), recursive), key=lambda p: p.as_posix().lower()):
-        if in_specimen(path, root):
-            continue
+    scan = scan or Scan(root)
+    paths: list[Path] = []
+    for path in iter_files((root,), recursive):
+        if scan.stopped:
+            raise ScanStoppedError
+        if not in_specimen(path, root):
+            paths.append(path)
+    paths.sort(key=lambda p: p.as_posix().lower())
+    scan.total = len(paths)
+    for done, path in enumerate(paths):
+        if scan.stopped:
+            raise ScanStoppedError
+        scan.done, scan.current = done, path.relative_to(root).as_posix()
         if path.suffix.lower() in COLLECTION_SUFFIXES:
             try:
                 workspace.collections.append(read_collection_file(path, root))
@@ -219,8 +259,16 @@ def open_workspace(folder: str | Path, recursive: bool = False) -> Workspace:
                 workspace.errors.append(f"{path.relative_to(root).as_posix()}: {e}")
             continue
         try:
-            workspace.fonts.append(read_font_file(path, root))
+            font = Font(path, lazy=True)
+            try:
+                entry = _font_file(font, path, root)
+                if also is not None:
+                    also(len(workspace.fonts), path, font)
+            finally:
+                font.close()
+            workspace.fonts.append(entry)
         except (TTLibError, OSError, AssertionError, KeyError) as e:
             if path.suffix.lower() in FONT_SUFFIXES:
                 workspace.errors.append(f"{path.relative_to(root).as_posix()}: {e}")
+    scan.done, scan.current = scan.total, ""
     return workspace

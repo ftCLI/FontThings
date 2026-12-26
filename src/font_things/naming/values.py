@@ -86,32 +86,37 @@ class FontValues:
 def read_values(file: Path) -> FontValues:
     """The values a font has now."""
     with TTFont(file, lazy=True, fontNumber=0) as font:
-        records: dict[RecordKey, str] = {}
-        if "name" in font:
-            for record in font["name"].names:
-                if record.nameID in NAME_IDS:
-                    key = (record.nameID, record.platformID, record.platEncID, record.langID)
-                    records[key] = record.toUnicode(errors="replace")
-        flags: dict[str, str] = {}
-        if "OS/2" in font:
-            os2 = font["OS/2"]
-            flags = {
-                "usWeightClass": str(os2.usWeightClass),
-                "usWidthClass": str(os2.usWidthClass),
-            }
-            bits = SELECTION_BITS | (SELECTION_BITS_V4 if os2.version >= 4 else {})
-            flags |= {label: _yes_no(os2.fsSelection >> bit & 1) for label, bit in bits.items()}
-        if "head" in font:
-            style = font["head"].macStyle
-            flags |= {label: _yes_no(style >> bit & 1) for label, bit in MAC_STYLE_BITS.items()}
-        cff: dict[str, str | None] = {}
-        if "CFF " in font:
-            table = font["CFF "].cff
-            top_dict = table.topDictIndex[0]
-            values: list[str | None] = [", ".join(table.fontNames)]
-            values += [getattr(top_dict, attr, None) for attr in CFF_NAME_ATTRS]
-            cff = dict(zip(CFF_LABELS, values, strict=True))
-        return FontValues(records, flags, cff)
+        return values_of(font)
+
+
+def values_of(font: TTFont) -> FontValues:
+    """The values of an open font (see :func:`read_values`)."""
+    records: dict[RecordKey, str] = {}
+    if "name" in font:
+        for record in font["name"].names:
+            if record.nameID in NAME_IDS:
+                key = (record.nameID, record.platformID, record.platEncID, record.langID)
+                records[key] = record.toUnicode(errors="replace")
+    flags: dict[str, str] = {}
+    if "OS/2" in font:
+        os2 = font["OS/2"]
+        flags = {
+            "usWeightClass": str(os2.usWeightClass),
+            "usWidthClass": str(os2.usWidthClass),
+        }
+        bits = SELECTION_BITS | (SELECTION_BITS_V4 if os2.version >= 4 else {})
+        flags |= {label: _yes_no(os2.fsSelection >> bit & 1) for label, bit in bits.items()}
+    if "head" in font:
+        style = font["head"].macStyle
+        flags |= {label: _yes_no(style >> bit & 1) for label, bit in MAC_STYLE_BITS.items()}
+    cff: dict[str, str | None] = {}
+    if "CFF " in font:
+        table = font["CFF "].cff
+        top_dict = table.topDictIndex[0]
+        values: list[str | None] = [", ".join(table.fontNames)]
+        values += [getattr(top_dict, attr, None) for attr in CFF_NAME_ATTRS]
+        cff = dict(zip(CFF_LABELS, values, strict=True))
+    return FontValues(records, flags, cff)
 
 
 def values_after_commit(

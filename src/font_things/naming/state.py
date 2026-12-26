@@ -5,13 +5,16 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
+from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.app import assistant_commit
-from foundrytools_cli.lib.assistant.fonts_data import FontRow
+from foundrytools_cli.lib.assistant.fonts_data import FontRow, row_from_font
 from foundrytools_cli.lib.assistant.naming import FontInfo, NamingOptions, build_names
 from foundrytools_cli.lib.assistant.session import AssistantProject
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
 from foundrytools_cli.lib.core.font import Font
+from foundrytools_cli.lib.utils.font_finder import iter_files
 
+from font_things.naming.reads import FontReads
 from font_things.naming.values import (
     NAME_IDS,
     FontValues,
@@ -56,10 +59,39 @@ class ProjectState:
     errors: list[str] = field(default_factory=list)
 
 
+def _known_rows(
+    project: AssistantProject,
+    mapping: StylesMapping,
+    reads: FontReads,
+    on_error: Callable[[Path, Exception], None],
+) -> list[FontRow]:
+    """As ``AssistantProject.scan_rows``, opening only the files that ``reads`` doesn't know."""
+    rows: list[FontRow] = []
+    for path in iter_files((project.input_path,), project.recursive):
+        known, row = reads.row(path, mapping)
+        if not known:
+            try:
+                font = Font(path, lazy=True)
+            except (TTLibError, OSError, AssertionError, KeyError):
+                # Not a font: as in the scan of the folder.
+                continue
+            with font:
+                try:
+                    if not font.is_variable:
+                        row = row_from_font(font, mapping, project.root)
+                except Exception as e:  # noqa: BLE001 - reported with its file
+                    on_error(path, e)
+        if row is not None:
+            rows.append(row)
+    rows.sort(key=lambda r: r.file_name)
+    return rows
+
+
 def open_project(
     folder: Path,
     recursive: bool = False,
     on_progress: Callable[[str], None] | None = None,
+    reads: FontReads | None = None,
 ) -> ProjectState:
     """
     Read the project of a fonts folder. Nothing is written: a missing styles mapping is the
@@ -100,7 +132,10 @@ def open_project(
         def on_error(file: Path | None, error: Exception) -> None:
             errors.append(f"{file}: {error}")
 
-        rows = project.scan_rows(mapping, on_error=on_error)
+        if reads is None:
+            rows = project.scan_rows(mapping, on_error=on_error)
+        else:
+            rows = _known_rows(project, mapping, reads, on_error)
 
     return ProjectState(
         project=project,
@@ -179,7 +214,9 @@ class NamesCache:
     names depend on (version, vendor, dates) and the current names are read once per file.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, reads: FontReads | None = None) -> None:
+        #: What was read when the folder was opened: taken from there while the file is the same.
+        self._reads = reads
         self._fonts: dict[Path, tuple[FontInfo, FontValues]] = {}
 
     def clear(self) -> None:
@@ -187,6 +224,10 @@ class NamesCache:
 
     def _font(self, file: Path) -> tuple[FontInfo, FontValues]:
         if file not in self._fonts:
+            known = self._reads.values(file) if self._reads is not None else None
+            if known is not None:
+                self._fonts[file] = known
+                return known
             try:
                 with Font(file, lazy=True) as font:
                     info = assistant_commit.get_font_info(font)

@@ -220,6 +220,20 @@ def plan_font(
     }
 
 
+def set_metrics(
+    font: Font,
+    family: vm.FamilyMeasure,
+    options: Options,
+    manual: dict[str, int | None],
+    messages: list[str],
+) -> bool:
+    """Put the values into an open font; whether they change it. ``messages`` gets what was done."""
+    result = vm.run(font, family, **_arguments(options, manual))
+    messages.append(result.metrics.describe(result.current))
+    messages += [n.text for n in vm.notes(result)]
+    return bool(result.modified)
+
+
 def write_font(
     path: Path,
     family: vm.FamilyMeasure,
@@ -235,10 +249,8 @@ def write_font(
         return {"status": "failed", "messages": [f"The font can't be read: {e}"], "out_file": ""}
     try:
         jobs.step("Setting the metrics…")
-        result = vm.run(font, family, **_arguments(options, manual))
-        messages = [result.metrics.describe(result.current)]
-        messages += [n.text for n in vm.notes(result)]
-        if not result.modified:
+        messages: list[str] = []
+        if not set_metrics(font, family, options, manual, messages):
             return {"status": "unchanged", "messages": messages, "out_file": ""}
         jobs.step("Saving…")
         out_file = save_font(font, save)

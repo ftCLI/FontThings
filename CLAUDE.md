@@ -109,7 +109,8 @@ check goes in `tests/test_ui_rules.py`.
   (`ReportBar`) that stays until it is closed or another command is run;
   when it changed something the bar offers Undo. What the page already
   shows gets no message (a value chosen in one cell, a box checked).
-- A long work shows its progress, with Pause and Stop (`JobBar`).
+- A long work shows its progress, with Pause and Stop (`JobBar`). Opening a
+  folder shows how many files were read, with Cancel (`OpeningProgress`).
 - The footer counts what the command of the tool would do ("8 fonts to
   change", "39 static fonts"); on opening nothing was changed yet.
 - A panel that shows a font shows the first of the list until one is
@@ -315,12 +316,15 @@ hand. Each proposal lists the components it reuses.
   opened in the browser of the system (`open_link`, only the addresses
   of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
   shortcut is added there. A key is shown in a `Kbd`.
+- `PendingProvider`, `PendingUndoRedo` and `PendingFooter` (`pending.tsx`):
+  the shared Write and Undo (see One Write).
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
   with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
   typing in a field or under a dialog). A tool gives what each takes back
   and `onTravel`; `narrow` is the width under which only the icons stay.
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
+  `ProgressBar` (`progress.tsx`) = Primer's ProgressBar: the bar itself.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
@@ -664,28 +668,48 @@ metrics, Outlines and glyphs, Fonts, Naming and the Converter.
   A check that was running starts again; only a write, or a recalculation
   of Fonts, keeps a step from being taken back (`_writes_blocked`).
 - The message or the report of a write over the fonts offers Undo.
-- Fonts and Naming have steps of their own (the edits, the changes to the
-  project), which a write ends: with none left, their Undo takes back the
-  last write over the fonts, and Redo makes it again (`_write_step`,
-  `_naming_steps`). A write of theirs taken back leaves them as before it
-  (the `extra` of the step): in Fonts the edits wait again, each a step of
-  Undo as it was (`_InfoWrite`; edits made since stay, and then only the
-  fonts without any get theirs back); in Naming the names wait again, as
-  its project keeps them, with the steps of the changes (`_NamingWrite`).
+- What waits for Write has steps of its own (see One Write), which a write
+  ends: with none left, Undo takes back the last write over the fonts and
+  Redo makes it again. A write of theirs taken back leaves them as before it
+  (`_PendingWrite`, the `extra` of the step): the edits, the names and the
+  line height wait again, with their steps; edits made since stay, and then
+  only the fonts without any get theirs back.
 - A conversion never changes the fonts it converts, but writes over the
   files that have the names of the new ones: those are its step
   ("Converter: 2 files replaced"). Undo puts them back; the new files
   stay. A conversion that replaces nothing is no step.
 
+## One Write
+
+Fonts, Naming and Vertical metrics share one Write and one Undo
+(`components/pending.tsx`, the `pending_*` methods of `api.py`,
+`waiting.py`): what is changed in one waits with what is changed in the
+others, and each font is opened and saved once.
+
+- A write has three parts, put into the font in this order: the line height,
+  the names built, the edits by hand. So a value typed by hand wins over one
+  that is built.
+- The dialog has a check box for each part that changes some fonts, with how
+  many. A part where nothing was changed (`touched`: the names Naming would
+  give, the line height its method would give) is listed unchecked, unless
+  Write was clicked in its tool. "Only the N selected fonts" leaves the
+  others waiting, and "What changes" lists it font by font.
+- Undo takes back the last change, whichever of the three tools made it: a
+  change has a number (`_step_made`), and a new one ends the Redo of all.
+- A page gives `PendingUndoRedo` in its toolbar and `PendingFooter` at the
+  end of its footer, reads its values again when `version` changes and calls
+  `refresh` after a change of its own. A new tool whose changes wait adds
+  its part here and never has a Write of its own. Fix and Outlines and
+  glyphs run commands at once: their Apply is not a part.
+
 ## Work that waits
 
-Edits that wait for Write live in memory (`Api._info_edits`): closing the
+Edits that wait for Write live in memory (`Api._info_edits`, the line height
+of Vertical metrics): closing the
 folder, opening another one or closing the window drops them. Each of the
 three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
 window, the closing event in `__main__.py` keeps it open and the page
 asks). A new tool that keeps edits in memory adds them to `Api._unsaved`.
-Naming's Write warns when fonts it writes over have edits waiting in Fonts
-(`info_waiting`): the Write of Fonts would put them on top.
 
 ## Same UI as Font Naming Assistant
 
@@ -693,6 +717,17 @@ The Naming tool and the shared components are also in
 ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
 `frontend/src/tools/naming` = its `pages`). A change to the tokens,
 `components/ui` or the Naming tool goes to both repos.
+
+## Opening a folder
+
+A font file is opened once, when its folder is opened (`open_workspace`):
+opening it costs, where an antivirus looks at it each time. What a tool needs
+of every font at once is read there too, while the file is open (the values
+of Fonts and of its checks, `naming/reads.py` for Naming), each with the
+stamp of its file: a file that changed since is read again.
+`test_opening_reads_each_file_once` keeps it so. The scan takes no lock
+(`Scan`): the page asks how far it is (`opening`) and can stop it
+(`stop_opening`), and then what was open stays open.
 
 ## Code
 

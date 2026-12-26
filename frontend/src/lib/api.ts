@@ -18,6 +18,8 @@ export type FontFile = {
   /** "ttfautohint", "TrueType", "PostScript", or "" when the font is not hinted. */
   hinting: string
 }
+/** The scan of a folder being opened: `total` is 0 while its files are being listed. */
+export type Opening = { name: string; done: number; total: number; current: string }
 export type CollectionFile = { id: number; file: string; format: "TTC" | "OTC"; family: string; styles: string[]; count: number; glyphs: number; upm: number }
 export type Folder = {
   path: string
@@ -236,7 +238,7 @@ export type InfoRow = {
 /** Something wrong in a font, told from its values: the values it is about and the fixes of a click. */
 export type InfoProblem = { id: string; title: string; text: string; values: string; keys: string[]; fixes: { id: string; label: string; recalc: boolean }[] }
 export type InfoName = { string: string | null; after: string | null; set: Record<string, unknown> | null }
-export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean }
+export type InfoJob = { kind: "recalc" | "write"; done: number; total: number; running: boolean; cancelled: boolean; current?: string }
 export type InfoState = {
   tab: string
   tabs: { id: string; built: boolean; command: string }[]
@@ -264,6 +266,23 @@ export type InfoState = {
   /** After a name or CFF command: how many of the fonts it was given to it changes. */
   outcome?: { changed: number; total: number; /** Of the slope: fonts without an H to measure, and upright ones with Italic on. */ failed?: number; upright?: number } | null
 }
+/** What a write does, by part: the values changed by hand, the names built, the line height. */
+export type PendingPart = "edits" | "names" | "line"
+/** A change of any page, or the last write over the fonts (`write`). */
+export type PendingStep = { kind: string; title?: string; key?: string; name?: string | null; fonts?: number; /** Of an edit taken back: what it was. */ change?: string }
+export type Pending = {
+  /** The fonts a write changes, and whether something was changed there. */
+  parts: Record<PendingPart, { fonts: number[]; touched: boolean }>
+  collisions: string[]
+  /** Every font is measured: `line` is known. */
+  measured: boolean
+  undo: PendingStep | null
+  redo: PendingStep | null
+  job: InfoJob | null
+  report: InfoState["report"]
+  last_write: InfoLastWrite | null
+}
+export type PendingReview = { id: number; file: string; lines: { part: PendingPart; label: string; old: unknown; new: unknown }[] }
 export type InfoLastWrite = { saved: number; unchanged: number; failed: number; cancelled: boolean; at: number; copies: string | null }
 export type Details = {
   file: string
@@ -475,12 +494,14 @@ export const api = {
   initial: () => call<Snapshot>("initial"),
   snapshot: () => call<Snapshot>("snapshot"),
   pickFolder: (recursive: boolean) => call<Snapshot | null>("pick_folder", recursive),
-  open: (folder: string, recursive: boolean) => call<Snapshot>("open", folder, recursive),
+  /** Null when it was stopped (as reload). */
+  open: (folder: string, recursive: boolean) => call<Snapshot | null>("open", folder, recursive),
+  /** How far the folder being opened is; null when none is. */
+  opening: () => call<Opening | null>("opening"),
+  stopOpening: () => call<void>("stop_opening"),
   close: () => call<Snapshot>("close"),
-  reload: () => call<Snapshot>("reload"),
+  reload: () => call<Snapshot | null>("reload"),
   unsaved: () => call<Unsaved>("unsaved"),
-  /** The files of the fonts whose edits wait for Write in Fonts. */
-  infoWaiting: () => call<string[]>("info_waiting"),
   /** The window was asked to close and the page shows its question. */
   quitAsked: () => call<Unsaved>("quit_asked"),
   /** Close the window, whatever waits. */
@@ -504,8 +525,6 @@ export const api = {
     call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp),
   fixUndo: () => call<FixState>("fix_undo"),
   fixRedo: () => call<FixState>("fix_redo"),
-  metricsUndo: () => call<MetricsState>("metrics_undo"),
-  metricsRedo: () => call<MetricsState>("metrics_redo"),
   outlinesUndo: () => call<OutlinesState>("outlines_undo"),
   outlinesRedo: () => call<OutlinesState>("outlines_redo"),
   outlinesPause: (paused: boolean) => call<OutlinesState>("outlines_pause", paused),
@@ -535,8 +554,6 @@ export const api = {
   metricsReset: () => call<MetricsState>("metrics_reset"),
   /** The glyphs the preview of a font draws, as SVG paths in font units (y up). */
   metricsGlyphs: (fontId: number) => call<MetricsGlyphs>("metrics_glyphs", fontId),
-  metricsWrite: (fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
-    call<MetricsState>("metrics_write", fontIds, outputDir, reorderTables, stamp),
   metricsPause: (paused: boolean) => call<MetricsState>("metrics_pause", paused),
   metricsCancel: () => call<MetricsState>("metrics_cancel"),
   convertState: () => call<ConvertState>("convert_state"),
@@ -553,8 +570,12 @@ export const api = {
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   infoRebuild: (tab: string, fontIds: number[]) => call<InfoState>("info_rebuild", tab, fontIds),
-  infoUndo: (tab: string) => call<InfoState>("info_undo", tab),
-  infoRedo: (tab: string) => call<InfoState>("info_redo", tab),
+  pending: () => call<Pending>("pending"),
+  pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),
+  pendingReview: () => call<PendingReview[]>("pending_review"),
+  /** Write the parts chosen, in every font or only in some, each saved once. */
+  pendingWrite: (parts: PendingPart[], fontIds: number[] | null, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
+    call<Pending>("pending_write", parts, fontIds, outputDir, reorderTables, stamp),
   infoChanges: () => call<InfoChange[]>("info_changes"),
   infoDropChange: (tab: string, change: string, fontIds: number[] | null = null) => call<InfoState>("info_drop_change", tab, change, fontIds),
   infoNameIds: (fontIds: number[]) => call<Record<string, string>>("info_name_ids", fontIds),
@@ -570,8 +591,6 @@ export const api = {
   infoRecalc: (tab: string, fontIds: number[], op: string, params: Record<string, InfoValue> = {}) => call<InfoState>("info_recalc", tab, fontIds, op, params),
   infoReset: (tab: string, fontIds: number[] | null) => call<InfoState>("info_reset", tab, fontIds),
   infoResetValue: (tab: string, fontIds: number[], key: string) => call<InfoState>("info_reset_value", tab, fontIds, key),
-  infoWrite: (tab: string, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
-    call<InfoState>("info_write", tab, outputDir, reorderTables, stamp),
   infoCancel: (tab: string) => call<InfoState>("info_cancel", tab),
   log: () => call<LogEntry[]>("log"),
   clearLog: () => call<Snapshot>("clear_log"),

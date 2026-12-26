@@ -1289,11 +1289,16 @@ def read_values(path: Path, tab: str) -> dict[str, Value]:
     """The values of a tab in a font, as it is now; ``None`` where the font has none."""
     font = _open(path)
     try:
-        if not _has(font, tab):
-            return dict.fromkeys((c.key for c in TABS[tab]), None)
-        return _read_tab(font, tab)
+        return values_of(font, tab)
     finally:
         font.close()
+
+
+def values_of(font: Font, tab: str) -> dict[str, Value]:
+    """The values of a tab in an open font (see :func:`read_values`)."""
+    if not _has(font, tab):
+        return dict.fromkeys((c.key for c in TABS[tab]), None)
+    return _read_tab(font, tab)
 
 
 def _run(font: Font, op_id: str, params: dict[str, Any]) -> list[str]:
@@ -1412,6 +1417,14 @@ def slope(path: Path, angle: float | None) -> float:
         return angle
     # A tenth of a degree, as angles are declared; + 0.0 as -0.0 is 0.
     return round(measured, 1) + 0.0
+
+
+def run_edits(font: Font, edits: FontEdits, messages: list[str]) -> bool:
+    """Run the operations of the edits on an open font; whether they change it."""
+    cff = _cff_names(font, edits)
+    for op_id, params in edits.calls():
+        messages.extend(_run(font, op_id, params))
+    return edits.rebuilds() or _modified(font, cff)
 
 
 def write_font(path: Path, edits: FontEdits, options: SaveOptions, stamp: bool = False) -> Json:
