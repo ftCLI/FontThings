@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Select } from "@/components/ui/select"
 import { api, type FontFile, type Folder, type GlyphData, type GlyphEntry, type GlyphFilter, type GlyphList } from "@/lib/api"
-import { typing } from "@/lib/keys"
+import { layerOpen, typing } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import { GlyphDrawing, LAYERS, type Layer } from "@/tools/fonts/GlyphDrawing"
 
@@ -72,6 +72,10 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
   const [large, setLarge] = useState(false)
   const [width, setWidth] = usePanelWidth("fontthings.glyphs.panel-width")
   const [layers, setLayers] = useState<Set<Layer>>(() => new Set((stored("layers")?.split(",") as Layer[]) ?? ["points", "coordinates", "lines", "anchors", "fill"]))
+  const showLayers = (l: Set<Layer>) => {
+    setLayers(l)
+    store("layers", [...l].join(","))
+  }
   const [location, setLocation] = useState<Record<string, number>>(NOWHERE)
 
   useEffect(() => {
@@ -182,7 +186,8 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
   useEffect(() => {
     if (!large) return
     const onKey = (e: KeyboardEvent) => {
-      if (typing() || document.querySelector("[role=menu]")) return
+      // The Esc that closed a menu is not for the page: by now the menu is gone.
+      if (e.defaultPrevented || typing() || layerOpen()) return
       if (e.key === "Escape") setLarge(false)
       else if (e.key === "ArrowLeft") step(-1)
       else if (e.key === "ArrowRight") step(1)
@@ -298,7 +303,7 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
         {error ? (
           <p className="flex-1 px-4 py-6 text-destructive select-text">{error}</p>
         ) : large && list && drawn ? (
-          <LargeGlyph list={list} glyph={drawn} place={order.indexOf(drawn.gid)} total={order.length} layers={layers} onStep={step} onClose={() => setLarge(false)} />
+          <LargeGlyph list={list} glyph={drawn} place={order.indexOf(drawn.gid)} total={order.length} layers={layers} onLayers={showLayers} onStep={step} onClose={() => setLarge(false)} />
         ) : scanning || !list ? (
           <p className="flex-1 px-4 py-6 text-muted-foreground">{list ? `Reading every glyph of ${font.file}…` : "Reading the glyphs…"}</p>
         ) : order.length === 0 ? (
@@ -319,10 +324,7 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
               glyph={drawn}
               layers={layers}
               large={large}
-              onLayers={(l) => {
-                setLayers(l)
-                store("layers", [...l].join(","))
-              }}
+              onLayers={showLayers}
               onEnlarge={() => setLarge(true)}
               onGlyph={goGlyph}
               onClose={() => {
@@ -574,8 +576,39 @@ function Cell(props: { id: number; entry: GlyphEntry; path?: [string, number]; l
   )
 }
 
+/** What the drawing shows: in the bar over the drawing, wherever it is (the panel, or the large glyph). */
+function ShowMenu(props: { glyph: GlyphData; layers: Set<Layer>; onLayers: (layers: Set<Layer>) => void }) {
+  const { layers } = props
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="invisible" size="sm" title="What the drawing shows">
+          <EyeIcon /> Show <TriangleDownIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel>In the drawing</DropdownMenuLabel>
+        {LAYERS.filter((l) => l.id !== "hints" || props.glyph.stems).map((l) => (
+          <DropdownMenuChoice
+            key={l.id}
+            multiple
+            checked={layers.has(l.id)}
+            onSelect={() => {
+              const next = new Set(layers)
+              if (!next.delete(l.id)) next.add(l.id)
+              props.onLayers(next)
+            }}
+          >
+            {l.title}
+          </DropdownMenuChoice>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /** The glyph in the place of the grid: Esc or the button goes back, the arrows go to the ones next to it. */
-function LargeGlyph(props: { list: GlyphList; glyph: GlyphData; place: number; total: number; layers: Set<Layer>; onStep: (by: number) => void; onClose: () => void }) {
+function LargeGlyph(props: { list: GlyphList; glyph: GlyphData; place: number; total: number; layers: Set<Layer>; onLayers: (layers: Set<Layer>) => void; onStep: (by: number) => void; onClose: () => void }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b bg-muted px-2">
@@ -594,6 +627,7 @@ function LargeGlyph(props: { list: GlyphList; glyph: GlyphData; place: number; t
         <Button variant="invisible" size="sm" disabled={props.place >= props.total - 1} title="The glyph after (Right arrow)" onClick={() => props.onStep(1)}>
           Next <ChevronRightIcon />
         </Button>
+        <ShowMenu glyph={props.glyph} layers={props.layers} onLayers={props.onLayers} />
       </div>
       <GlyphDrawing glyph={props.glyph} list={props.list} layers={props.layers} zoom className="min-h-0 flex-1" />
     </div>
@@ -622,30 +656,7 @@ function GlyphPanel(props: {
         <h2 className="min-w-0 flex-1 truncate font-semibold select-text" title={entry[0]}>
           {entry[0]}
         </h2>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="invisible" size="sm" title="What the drawing shows">
-              <EyeIcon /> Show <TriangleDownIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel>In the drawing</DropdownMenuLabel>
-            {LAYERS.filter((l) => l.id !== "hints" || g.stems).map((l) => (
-              <DropdownMenuChoice
-                key={l.id}
-                multiple
-                checked={layers.has(l.id)}
-                onSelect={() => {
-                  const next = new Set(layers)
-                  if (!next.delete(l.id)) next.add(l.id)
-                  props.onLayers(next)
-                }}
-              >
-                {l.title}
-              </DropdownMenuChoice>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {!props.large && <ShowMenu glyph={g} layers={layers} onLayers={props.onLayers} />}
         {!props.large && (
           <Button variant="invisible" size="sm" className="px-1.5" aria-label="Enlarge the glyph" title="Enlarge the glyph (Enter, or double click)" onClick={props.onEnlarge}>
             <ScreenFullIcon />

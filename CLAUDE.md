@@ -554,6 +554,9 @@ Fonts › Glyphs (`fonts/GlyphsPage.tsx`, `glyphs.py`, the `glyphs_*` methods of
 - The large glyph is read with fontTools as the file has it: points,
   components, anchors, hints. What reads the whole font (Composites, Empty,
   Unreachable, Overlaps) runs only when its filter is chosen.
+- Show (`ShowMenu`: points, lines, anchors...) is in the bar over the drawing
+  it changes: in the panel while the glyphs are listed, in the bar of the
+  large glyph when that takes their place, also with the panel closed.
 - It shows the font files: edits that wait for Write are not in it.
 
 ## Check › Fixes
