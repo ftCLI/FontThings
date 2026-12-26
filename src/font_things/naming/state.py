@@ -8,7 +8,12 @@ from pathlib import Path
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.app import assistant_commit
 from foundrytools_cli.lib.assistant.fonts_data import FontRow, row_from_font
-from foundrytools_cli.lib.assistant.naming import FontInfo, NamingOptions, build_names
+from foundrytools_cli.lib.assistant.naming import (
+    MENU_NAME_LEN,
+    FontInfo,
+    NamingOptions,
+    build_names,
+)
 from foundrytools_cli.lib.assistant.session import AssistantProject
 from foundrytools_cli.lib.assistant.styles_mapping import StylesMapping
 from foundrytools_cli.lib.core.font import Font
@@ -201,11 +206,22 @@ class RowNames:
     #: "label: now → after".
     changes: list[str]
     warnings: list[str]
+    #: The OT family and style name, as font menus show them ("" when they are not written, or
+    #: the same as the family and style name).
+    menu_name: str = ""
 
     @property
     def changed(self) -> bool:
         """Writing changes the font: any name it writes, a class or a style flag."""
         return bool(self.changes)
+
+
+def _menu_name(names: dict[int, str]) -> str:
+    if 16 not in names or 17 not in names:
+        return ""
+    if (names[16], names[17]) == (names.get(1), names.get(2)):
+        return ""
+    return f"{names[16]} {names[17]}"
 
 
 class NamesCache:
@@ -259,6 +275,7 @@ class NamesCache:
             current_postscript=current.get(6, ""),
             changes=describe_changes(values, values_after),
             warnings=list(name_set.warnings),
+            menu_name=_menu_name(name_set.names),
         )
 
     def super_family_effect(self, state: ProjectState) -> tuple[int, bool]:
@@ -299,3 +316,13 @@ def colliding_rows(rows: list[FontRow], names: list[RowNames]) -> set[int]:
         if row_names.postscript:
             postscript.setdefault(row_names.postscript, []).append(i)
     return {i for group in (*full.values(), *postscript.values()) if len(group) > 1 for i in group}
+
+
+def similar_rows(rows: list[FontRow], names: list[RowNames]) -> set[int]:
+    """The checked rows whose name differs from another's only after what Word on Windows shows."""
+    starts: dict[str, dict[str, list[int]]] = {}
+    for i, (row, row_names) in enumerate(zip(rows, names, strict=True)):
+        if row.selected and row_names.menu_name:
+            group = starts.setdefault(row_names.menu_name[:MENU_NAME_LEN], {})
+            group.setdefault(row_names.menu_name, []).append(i)
+    return {i for g in starts.values() if len(g) > 1 for ids in g.values() for i in ids}

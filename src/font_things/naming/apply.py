@@ -20,6 +20,17 @@ def find_collisions(state: ProjectState) -> list[str]:
     ]
 
 
+def find_similar_names(state: ProjectState) -> list[str]:
+    """
+    The checked fonts that Word on Windows shows with the same name, as it cuts it at 31
+    characters: one message per name. They can be written all the same.
+    """
+    return [
+        message.replace(" of nameID 16 and 17 ", " ", 1)
+        for message in state.project.find_similar_names(state.rows, state.options)
+    ]
+
+
 class CollisionError(Exception):
     """Two checked rows would get the same names: nothing is written."""
 
