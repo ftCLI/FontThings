@@ -181,3 +181,35 @@ def test_a_class_next_to_optical_sizes_is_still_a_class() -> None:
     rows = [row("Acme Caption"), row("Acme Display"), row("Acme Hairline", 100)]
     proposals = analyze(rows, [""] * 3, StylesMapping()).proposals
     assert [(p.word, p.kind, p.value) for p in proposals] == [("Hairline", "weight", 100)]
+
+
+def test_optical_sizes_as_numbers() -> None:
+    mapping = StylesMapping()
+    sizes = [str(n) for n in range(100, 501, 50)]
+    rows = [row(f"Acme {n}", w) for n in sizes for w in (400, 700)]
+    ps = [f"{r.family_name.replace(' ', '')}-{r.weight}" for r in rows]
+    proposals = analyze(rows, ps, mapping).proposals
+    assert [(p.word, p.kind, len(p.rows)) for p in proposals] == [(n, "optical", 2) for n in sizes]
+    for proposal in proposals:
+        accept_proposal(proposal, rows, mapping)
+    assert families(rows, ps, mapping) == ["Acme"] * 18
+    assert [r.optical for r in rows[::2]] == sizes
+
+
+def test_an_optical_size_of_the_font_that_is_a_number_is_removed() -> None:
+    rows = [row("Acme 100", optical="100"), row("Acme 150", optical="150")]
+    assert families(rows, ["", ""]) == ["Acme", "Acme"]
+
+
+def test_numbers_that_tell_the_weight_are_not_optical_sizes() -> None:
+    rows = [
+        row("Univers 45", 300),
+        row("Univers 46", 300, italic=True),
+        row("Univers 55", 400),
+        row("Univers 57", 400, 3),
+        row("Univers 65", 700),
+        row("Studio 54"),
+    ]
+    analysis = analyze(rows, [""] * 6, StylesMapping())
+    assert analysis.suggestions == []
+    assert all(p.kind != "optical" for p in analysis.proposals)
