@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { AlertIcon, ArrowRightIcon, TriangleDownIcon } from "@primer/octicons-react"
 import { api, type MappingKind, type Options, type Preview, type Snapshot } from "@/tools/naming/api"
 import { cn } from "@/lib/utils"
+import { ChoiceField } from "@/components/form-field"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -41,7 +42,7 @@ const FLAGS: { key: keyof Options; title: string; description: string }[] = [
 ]
 
 type Section = { id: string; title: string; description: string; keys: (keyof Options)[] }
-const SECTIONS: Section[] = [
+export const OPTION_SECTIONS: Section[] = [
   {
     id: "elidable",
     title: "Elidable words",
@@ -70,71 +71,47 @@ function superFamilyEffect({ super_family: { fonts, possible } }: Snapshot) {
   if (fonts) return `Changes the names of ${fonts} font${fonts === 1 ? "" : "s"}.`
   return possible
     ? "No effect now: the names it changes are not written (see Name IDs)."
-    : "No effect now: no font has a width or an optical size in its names. Set them in Fonts."
+    : "No effect now: no font has a width or an optical size in its names. Set them in Names."
 }
 
-export function OptionsPage(props: { snap: Snapshot; onSet: (options: Options) => Promise<boolean> }) {
-  const { snap } = props
-  const options = snap.options
-  const defaults = snap.default_options
-  const [current, setCurrent] = useState("elidable")
-  const section = SECTIONS.find((s) => s.id === current)!
-  const modified = (s: Section) => s.keys.some((k) => !same(options[k], defaults[k]))
+/** Whether some option of a section is not the default one. */
+export const sectionChanged = (s: Section, snap: Snapshot) => s.keys.some((k) => !same(snap.options[k], snap.default_options[k]))
+
+/** One section of the options. */
+export function OptionsSection(props: { id: string; snap: Snapshot; onSet: (options: Options) => Promise<boolean> }) {
+  const { snap, id } = props
+  const { options, default_options: defaults } = snap
+  const section = OPTION_SECTIONS.find((s) => s.id === id)!
   const set = (next: Partial<Options>) => props.onSet({ ...options, ...next })
-  const reset = (s: Section) => set(Object.fromEntries(s.keys.map((k) => [k, defaults[k]])) as Partial<Options>)
-
   return (
-    <div className="flex min-h-0 flex-1">
-      <nav className="flex w-52 shrink-0 flex-col gap-0.5 border-r p-3">
-        {SECTIONS.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => setCurrent(s.id)}
-            className={cn(
-              "flex items-center gap-2 rounded-sm px-2.5 py-1.5 text-left outline-none hover:bg-muted",
-              current === s.id && "bg-accent font-medium text-accent-text hover:bg-accent",
-            )}
-          >
-            <span className="flex-1">{s.title}</span>
-            {modified(s) && <span className="size-1.5 rounded-full bg-primary" title="Changed from the defaults" />}
-          </button>
-        ))}
-        <p className="mt-auto px-2.5 text-xs text-muted-foreground">
-          Saved in <span className="break-all">ftCLI_files/assistant_options.json</span>, the file that <span className="font-mono">ftcli assistant commit</span> reads too.
-        </p>
-      </nav>
-
-      <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
-        <div className="mb-4 flex items-start gap-3">
-          <div className="flex-1">
-            <h2 className="text-base font-semibold">{section.title}</h2>
-            <p className="text-xs text-muted-foreground">{section.description}</p>
-          </div>
-          <Button disabled={!modified(section)} onClick={() => reset(section)}>
-            Reset
-          </Button>
+    <>
+      <div className="mb-4 flex items-start gap-3">
+        <div className="flex-1">
+          <h2 className="text-base font-semibold">{section.title}</h2>
+          <p className="text-xs text-muted-foreground">{section.description}</p>
         </div>
-        {current === "elidable" && <Elidable snap={snap} set={set} />}
-        {current === "linked" && <Linked snap={snap} set={set} />}
-        {current === "names" && <NameIds snap={snap} set={set} />}
-        {current === "other" && (
-          <div className="grid max-w-xl gap-4">
-            {FLAGS.map((f) => (
-              <label key={f.key} className="flex items-start gap-2.5">
-                <Checkbox className="mt-0.5" checked={options[f.key] === true} onCheckedChange={(v) => set({ [f.key]: v === true })} />
-                <span>
-                  <span className="font-medium">{f.title}</span>
-                  <span className="block text-xs text-muted-foreground">{f.description}</span>
-                  {f.key === "super_family" && <span className="block text-xs text-muted-foreground">{superFamilyEffect(snap)}</span>}
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
+        <Button disabled={!sectionChanged(section, snap)} onClick={() => set(Object.fromEntries(section.keys.map((k) => [k, defaults[k]])) as Partial<Options>)}>
+          Reset
+        </Button>
       </div>
-
-      <PreviewPanel snap={snap} />
-    </div>
+      {id === "elidable" && <Elidable snap={snap} set={set} />}
+      {id === "linked" && <Linked snap={snap} set={set} />}
+      {id === "names" && <NameIds snap={snap} set={set} />}
+      {id === "other" && (
+        <div className="grid max-w-xl gap-4">
+          {FLAGS.map((f) => (
+            <ChoiceField
+              key={f.key}
+              control={<Checkbox className="mt-0.5" checked={options[f.key] === true} onCheckedChange={(v) => set({ [f.key]: v === true })} />}
+              label={f.title}
+              help={f.description}
+            >
+              {f.key === "super_family" && <span className="block text-xs text-muted-foreground">{superFamilyEffect(snap)}</span>}
+            </ChoiceField>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -284,7 +261,7 @@ function NameIds({ snap, set }: Part) {
 }
 
 /** The names that writing would give the chosen font, with the options as they are now. */
-function PreviewPanel({ snap }: { snap: Snapshot }) {
+export function PreviewPanel({ snap }: { snap: Snapshot }) {
   const [rowId, setRowId] = useState(() => (snap.rows.find((r) => r.checked) ?? snap.rows[0])?.id ?? 0)
   const [preview, setPreview] = useState<Preview | null>(null)
   useEffect(() => {

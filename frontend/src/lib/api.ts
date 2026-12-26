@@ -18,6 +18,35 @@ export type FontFile = {
   /** "ttfautohint", "TrueType", "PostScript", or "" when the font is not hinted. */
   hinting: string
 }
+/** The glyph view: the glyphs of a font, [name, code points, width, block, kind] by index. */
+export type GlyphEntry = [name: string, codes: number[], width: number, block: string, kind: string]
+export type GlyphAxis = { tag: string; name: string; min: number; default: number; max: number }
+export type GlyphList = {
+  glyphs: GlyphEntry[]
+  upm: number
+  ascent: number
+  descent: number
+  lines: [label: string, y: number][]
+  axes: GlyphAxis[]
+  instances: { name: string; at: Record<string, number> }[]
+  truetype: boolean
+}
+export type GlyphFilter = "composites" | "empty" | "unreachable" | "overlaps"
+/** A glyph as the file has it: `contours` are [x, y, on-curve]. */
+export type GlyphData = {
+  gid: number
+  names: [code: number, name: string][]
+  d: string
+  contours: [number, number, 0 | 1][][]
+  components: { name: string; gid: number; at: number[]; d: string }[]
+  width: number
+  bounds: [number, number, number, number] | null
+  anchors: { x: number; y: number; name: string }[]
+  features: [tag: string, from: string][]
+  used_by: [gid: number, name: string][]
+  stems: { h: [number, number][]; v: [number, number][] } | null
+  zones: [number, number][]
+}
 /** The scan of a folder being opened: `total` is 0 while its files are being listed. */
 export type Opening = { name: string; done: number; total: number; current: string }
 export type CollectionFile = { id: number; file: string; format: "TTC" | "OTC"; family: string; styles: string[]; count: number; glyphs: number; upm: number }
@@ -140,6 +169,8 @@ export type InfoColumn = {
   help: string
   /** The recalculation that computes the value, if any. */
   recalc: string | null
+  /** Where the value is changed, in a page that only shows it. */
+  note?: string
   /** The value can be removed from the font (a name of CFF, its unique ID): emptied, it is deleted. */
   deletable: boolean
 }
@@ -522,6 +553,10 @@ export const api = {
   outlinesSetParam: (op: string, name: string, value: unknown) => call<OutlinesState>("outlines_set_param", op, name, value),
   outlinesResetParams: () => call<OutlinesState>("outlines_reset_params"),
   outlinesCheck: (ops: string[], fontIds: number[], again = false) => call<OutlinesState>("outlines_check", ops, fontIds, again),
+  glyphsList: (fontId: number) => call<GlyphList>("glyphs_list", fontId),
+  glyphsPaths: (fontId: number, gids: number[], at: Record<string, number>) => call<Record<string, [d: string, width: number]>>("glyphs_paths", fontId, gids, at),
+  glyphsGlyph: (fontId: number, gid: number, at: Record<string, number>) => call<GlyphData>("glyphs_glyph", fontId, gid, at),
+  glyphsFilter: (fontId: number, kind: GlyphFilter) => call<number[]>("glyphs_filter", fontId, kind),
   outlinesGlyph: (fontId: number, op: string, glyph: string) => call<GlyphDrawings>("outlines_glyph", fontId, op, glyph),
   outlinesApply: (ops: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp),

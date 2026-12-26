@@ -145,7 +145,7 @@ def test_names_with_spaces_at_the_ends_are_named() -> None:
     records = {"3/1/1033/4": "Family Bold ", "3/1/1033/0": "\tCopyright", "3/1/1033/259": "Alt "}
     (problem,) = problems.find({"name.records": records})
     assert problem.text == ("3 names start or end with a space: Copyright, Full name, Name ID 259.")
-    assert problem.keys == ("name.4",)
+    assert problem.keys == ("name.0", "name.4")
 
 
 def _break_flags(path: Path) -> None:

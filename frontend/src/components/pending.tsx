@@ -10,16 +10,16 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { UndoRedo } from "@/components/undo-redo"
 import { WriteDialog } from "@/components/write-dialog"
 import { api, type Folder, type Pending, type PendingPart, type PendingReview, type PendingStep } from "@/lib/api"
-import { lower, plain, topicLabel } from "@/tools/info/topics"
+import { lower, plain, topicLabel } from "@/tools/info/pages"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** The parts of a write, in the order of its dialog. */
 const PARTS: { id: PendingPart; title: string; help: string; untouched: string; short: string }[] = [
-  { id: "edits", title: "Values changed by hand", help: "The edits of Fonts.", untouched: "", short: "with edits" },
-  { id: "names", title: "New names", help: "The names built in Naming.", untouched: "You changed nothing in Naming: these are the names it would give.", short: "with new names" },
-  { id: "line", title: "New line height", help: "The line height of the families, from Vertical metrics.", untouched: "You changed nothing in Vertical metrics: these are the values its method would give.", short: "with a new line height" },
+  { id: "edits", title: "Values changed by hand", help: "The edits of Names and style, Metrics, Tables and Check.", untouched: "", short: "with edits" },
+  { id: "names", title: "New names", help: "The names built with the rules of Names and style.", untouched: "You changed nothing in Names: these are the names its rules would give.", short: "with new names" },
+  { id: "line", title: "New line height", help: "The line height of the families, from Metrics.", untouched: "You changed nothing in Line height: these are the values its method would give.", short: "with a new line height" },
 ]
 
 /** A change that Undo takes back or Redo makes again, in words. */
@@ -139,7 +139,7 @@ export function PendingProvider(props: { folder: Folder; onChanged: () => void; 
         onClose={() => setAsked(null)}
         onMeasure={() => {
           setAsked(null)
-          // The page reads its fonts again: Vertical metrics measures them.
+          // The page reads its fonts again: Line height measures them.
           setVersion((v) => v + 1)
         }}
         onWrite={(...args) => {
@@ -265,11 +265,11 @@ function PendingWrite(props: {
               ? null
               : {
                   title: "Nothing to write",
-                  text: folder.fonts.length ? "No font has changes waiting. What you change in Fonts, Naming and Vertical metrics waits here until Write." : "The folder has no fonts.",
+                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Metrics, Tables and Check waits here until Write." : "The folder has no fonts.",
                 }
       }
       title={review && fonts.length ? `Write ${plural(fonts.length, "font")}` : "Write"}
-      description="The changes of all the tools, in one go: each font is saved once, and Undo takes the whole write back."
+      description="The changes of all the pages, in one go: each font is saved once, and Undo takes the whole write back."
       folder={folder.path}
       copiesName="edited"
       action="Write"
@@ -313,7 +313,7 @@ function PendingWrite(props: {
         {tried && problem && <Banner variant="critical">{problem}</Banner>}
         {collide.length > 0 && (
           <Banner variant={tried ? "critical" : "warning"}>
-            Some fonts would get the same names: change one of them in Naming, or leave the new names out.
+            Some fonts would get the same names: change one of them in Names, or leave the new names out.
             <ul className="mt-1.5 max-h-24 list-disc overflow-auto pl-4 text-xs">
               {collide.map((c) => (
                 <li key={c}>{c}</li>

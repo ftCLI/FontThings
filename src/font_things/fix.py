@@ -16,7 +16,7 @@ from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, all_operations
 
-from font_things import jobs
+from font_things import jobs, slope
 from font_things.saving import save_font
 
 Json = dict[str, Any]
@@ -26,7 +26,7 @@ Params = dict[str, dict[str, Any]]
 #: The name of each fix in the window, in the order of the list.
 TITLES = {
     "fix.fs-selection": "Style flags",
-    "fix.italic-angle": "Italic angle",
+    "fix.italic-angle": "Slope",
     "fix.weight-class": "Weight class of variable fonts",
     "fix.monospace": "Monospaced fonts",
     "fix.invalid-values": "Out-of-range values",
@@ -46,6 +46,10 @@ TITLES = {
 }
 
 
+#: The options whose name is not plain enough as a label.
+LABELS = {"min_slant": "Smallest slant of an italic", "mode": "Flags to turn on"}
+
+
 def title(op: Operation) -> str:
     """The name of a fix as the UI shows it ("Style flags")."""
     return TITLES.get(op.id, op.name.replace("-", " ").capitalize())
@@ -53,7 +57,7 @@ def title(op: Operation) -> str:
 
 def fix_operations() -> list[Operation]:
     """The fixes of the catalog, in the order of :data:`TITLES`, then the new ones by id."""
-    ops = all_operations("fix")
+    ops = [slope.operation() if op.id == slope.ID else op for op in all_operations("fix")]
     order = list(TITLES)
     return sorted(ops, key=lambda op: (order.index(op.id) if op.id in order else len(order), op.id))
 
@@ -116,6 +120,7 @@ def _param_json(param: Any) -> Json:
     return {
         "choice_labels": _choice_labels(param),
         "name": param.name,
+        "label": LABELS.get(param.name, ""),
         "type": param.type.__name__,
         "default": param.default,
         "choices": list(param.choices) if param.choices is not None else None,

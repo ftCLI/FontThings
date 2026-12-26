@@ -30,7 +30,7 @@ class Written:
 
 @dataclass(frozen=True)
 class Step:
-    #: What Undo and Redo say they take back: "Fix: Style flags on 3 fonts".
+    #: What Undo and Redo say they take back: "Check: Style flags on 3 fonts".
     title: str
     fonts: tuple[Written, ...]
     #: What the tool that wrote needs to be as it was before the write (Fonts: the edits that

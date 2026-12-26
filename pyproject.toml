@@ -12,6 +12,9 @@ requires-python = ">=3.12"
 dependencies = [
     "foundrytools-cli[specimen]>=3.10.0,<4",
     "pywebview>=6.2,<7",
+    # The glyph view: both come with foundrytools-cli[specimen] too.
+    "skia-pathops>=0.9",
+    "uharfbuzz>=0.50",
 ]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
