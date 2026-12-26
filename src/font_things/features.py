@@ -1,5 +1,6 @@
 """
-The Features tool: ``ftcli gsub copy-feature`` on the fonts of the folder.
+The Features tool: ``ftcli gsub copy-feature`` on the fonts of the folder, the names of the
+stylistic sets and of the character variants, and the features some languages are without.
 
 A copy gives the lookups of one or more substitution features a new tag, for the applications that
 don't support the original one: Word has no small caps of the font (``smcp``), but it applies its
@@ -8,7 +9,7 @@ draws a text with them.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any
@@ -16,11 +17,13 @@ from typing import Any
 import uharfbuzz as hb
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables import otTables
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 
 from font_things import jobs
 from font_things.glyphs import subtables
+from font_things.name_records import used_name_ids
 from font_things.saving import save_font
 
 Json = dict[str, Any]
@@ -29,6 +32,15 @@ Json = dict[str, Any]
 LINES = 6
 
 _SET = re.compile(r"ss(0[1-9]|1[0-9]|20)")
+_VARIANT = re.compile(r"cv(0[1-9]|[1-9][0-9])")
+_LAYOUT = ("GSUB", "GPOS")
+#: Turkish and the languages written as it is: a ligature of f and i would hide which i it is.
+_DOTLESS = {"TRK", "AZE", "CRT", "KAZ", "TAT", "GAG"}
+_LIGATURES = {"liga", "clig", "dlig", "hlig"}
+
+
+#: A font whose features were not read.
+EMPTY: Json = {"features": [], "taken": [], "languages": [], "error": ""}
 
 
 def is_set(tag: str) -> bool:
@@ -43,23 +55,77 @@ def _records(ttfont: TTFont, table: str) -> list[Any]:
     return list(feature_list.FeatureRecord) if feature_list else []
 
 
+def _name_id(params: Any) -> int:
+    """The ID of the name of a set or of a character variant; 0 without one."""
+    return getattr(params, "UINameID", 0) or getattr(params, "FeatUILabelNameID", 0) or 0
+
+
+def _missing(ttfont: TTFont) -> Iterator[tuple[str, Any, Any, dict[str, list[int]]]]:
+    """
+    The languages without some of the features their script has by default: the key of each
+    ("latn/ESP"), its table, and the features missing with their indices. An application takes the
+    features of the language of the text alone, not also those of the script. The features a
+    language is without on purpose are left out.
+    """
+    for table_tag in _LAYOUT:
+        records = _records(ttfont, table_tag)
+        scripts = ttfont[table_tag].table.ScriptList if records else None
+        for script in scripts.ScriptRecord if scripts else ():
+            default = script.Script.DefaultLangSys
+            for language in script.Script.LangSysRecord if default else ():
+                tag = str(language.LangSysTag).strip()
+                has = {records[i].FeatureTag for i in language.LangSys.FeatureIndex}
+                missing: dict[str, list[int]] = {}
+                for i in default.FeatureIndex:
+                    feature = str(records[i].FeatureTag)
+                    if feature in has or (tag in _DOTLESS and feature in _LIGATURES):
+                        continue
+                    missing.setdefault(feature, []).append(i)
+                if missing:
+                    yield f"{str(script.ScriptTag).strip()}/{tag}", table_tag, language, missing
+
+
+def _languages(ttfont: TTFont) -> list[Json]:
+    """
+    The languages without some features, with the codes of the script (``Latn``) and of the
+    language (``es``), for their names in words.
+    """
+    found: dict[str, set[str]] = {}
+    for key, _, _, missing in _missing(ttfont):
+        found.setdefault(key, set()).update(missing)
+    return [
+        {
+            "key": key,
+            "script": hb.ot_tag_to_script(key.split("/")[0].ljust(4)) or "",
+            "code": hb.ot_tag_to_language(key.split("/")[1].ljust(4)) or "",
+            "missing": sorted(tags),
+        }
+        for key, tags in sorted(found.items())
+    ]
+
+
 def read(ttfont: TTFont) -> Json:
     """
     The substitution features of a font by tag, each with the name the font gives it; ``taken``
-    are the stylistic sets of ``GPOS``, which are not free either.
+    are the stylistic sets of ``GPOS``, which are not free either; ``languages`` those without
+    some of the features.
     """
     try:
         found: dict[str, str] = {}
         for record in _records(ttfont, "GSUB"):
-            params = record.Feature.FeatureParams
-            name_id = getattr(params, "UINameID", 0) or getattr(params, "FeatUILabelNameID", 0)
+            name_id = _name_id(record.Feature.FeatureParams)
             name = ttfont["name"].getDebugName(name_id) if name_id else None
             found[record.FeatureTag] = found.get(record.FeatureTag) or name or ""
         taken = {r.FeatureTag for r in _records(ttfont, "GPOS") if is_set(r.FeatureTag)}
+        languages = _languages(ttfont)
     except Exception as e:  # noqa: BLE001 - a table that can't be read is said in the row
-        return {"features": [], "taken": [], "error": f"{type(e).__name__}: {e}"}
+        return _unread(e)
     features = [{"tag": tag, "name": name} for tag, name in sorted(found.items())]
-    return {"features": features, "taken": sorted(taken), "error": ""}
+    return {"features": features, "taken": sorted(taken), "languages": languages, "error": ""}
+
+
+def _unread(error: Exception) -> Json:
+    return {**EMPTY, "error": f"{type(error).__name__}: {error}"}
 
 
 def read_file(path: Path) -> Json:
@@ -67,11 +133,15 @@ def read_file(path: Path) -> Json:
         with TTFont(path, lazy=True) as ttfont:
             return read(ttfont)
     except Exception as e:  # noqa: BLE001 - as above
-        return {"features": [], "taken": [], "error": f"{type(e).__name__}: {e}"}
+        return _unread(e)
 
 
 #: What only a context changes, and its lookups don't tell in characters.
-_SAMPLES = {"frac": ("1/2", "3/4", "12/25"), "ordn": ("1a", "2o", "1st", "2nd", "3rd")}
+_SAMPLES = {
+    "frac": ("1/2", "3/4", "12/25"),
+    "ordn": ("1a", "2o", "1st", "2nd", "3rd"),
+    "kern": ("AV", "To", "Ty", "Va", "We", "LT"),
+}
 #: How many texts are tried for a preview: a font of ideographs has thousands.
 _TRIED = 3000
 #: The script and the language a text is shaped in, by their OpenType tags; none is the default.
@@ -119,8 +189,8 @@ def _rules(subtable: Any) -> Iterator[Any]:
 
 def _inputs(ttfont: TTFont, tag: str) -> list[list[str]]:
     """The glyphs the lookups of a feature take: one, or the several a ligature or a context."""
-    table = ttfont["GSUB"].table
-    if table.LookupList is None:
+    table = ttfont["GSUB"].table if "GSUB" in ttfont else None
+    if table is None or table.LookupList is None:
         return []
     lookups = table.LookupList.Lookup
     left = [
@@ -243,58 +313,224 @@ def preview(
     }
 
 
-def check_choice(old: list[str], new: str) -> tuple[list[str], str]:
-    """
-    The tags of a copy, as the font has them (four characters).
-
-    :raises ValueError: If no feature is chosen, or a tag can't be one.
-    """
-    if not old:
-        raise ValueError("Choose the features to copy.")
-    for tag in (*old, new):
-        if not re.fullmatch(r"[\x21-\x7e]{1,4} *", tag) or len(tag) > 4:
-            raise ValueError(f"'{tag}' can't be the tag of a feature: it has 1 to 4 characters.")
-    tags = [tag.ljust(4) for tag in old]
-    if new.ljust(4) in tags:
-        raise ValueError(f"{new} is one of the features to copy.")
-    return tags, new.ljust(4)
+def _tag(tag: str) -> str:
+    """A tag as the font has it (four characters)."""
+    if not re.fullmatch(r"[\x21-\x7e]{1,4} *", tag) or len(tag) > 4:
+        raise ValueError(f"'{tag}' can't be the tag of a feature: it has 1 to 4 characters.")
+    return tag.ljust(4)
 
 
-def _copy(font: Font, old: list[str], new: str, ui_name: str, remove_old: bool) -> list[str] | None:
-    """Copy the features in an open font: the ones copied, or None when there is nothing to do."""
-    if "GSUB" not in font.ttfont:
-        return None
-    tags = font.t_gsub.get_feature_tags()
-    present = [tag for tag in old if tag in tags]
-    if not present or new in tags:
-        return None
-    name_id = None
-    if ui_name and is_set(new):
-        try:
-            name_id = font.t_name.add_ui_name(ui_name)
-        except ValueError as e:
-            # foundrytools-cli 3.11.0 counts from the highest ID, also one over the limit.
-            raise ValueError(
-                "the name can't be added, as the font has names with IDs that are not valid: "
-                "delete them in Check › Problems"
-            ) from e
-    copied = font.t_gsub.merge_features(present, new, keep_old=not remove_old, ui_name_id=name_id)
-    return present if copied else None
-
-
-def copy_features(  # noqa: PLR0913 - the options of the command
-    path: Path,
-    old: list[str],
-    new: str,
-    ui_name: str,
-    remove_old: bool,
-    options: SaveOptions,
-    stamp: bool = False,
+def preview_language(
+    ttfont: TTFont, face: Any, codes: dict[str, list[int]], text: str, key: str
 ) -> Json:
     """
-    Copy the features ``old`` that a font has to the tag ``new`` and save it; a font without them,
-    or that already has the new one, stays as it is. ``before`` holds the bytes of the file
-    before (for Undo) when the font is saved over it.
+    Some lines of text in a language ("latn/ESP") as it is, and with the features of its script
+    it is without. With no ``text``, those that change, as in ``preview``.
+    """
+    font = hb.Font(face)
+    script, language = (tag.ljust(4) for tag in key.split("/"))
+    now, then = (script, language), (script, "dflt")
+    tags = sorted({tag for k, _, _, missing in _missing(ttfont) if k == key for tag in missing})
+
+    def placed(line: str, system: System) -> list[tuple[int, int, int]]:
+        buffer = _shape(font, line, tags, True, system)
+        found = zip(buffer.glyph_infos, buffer.glyph_positions, strict=True)
+        return [(info.codepoint, at.x_advance, at.x_offset) for info, at in found]
+
+    if text:
+        changed, lines = [], [text]
+    else:
+        tried = [
+            t for t in _texts(ttfont, codes, tags) if all(map(font.get_nominal_glyph, map(ord, t)))
+        ]
+        changed = [t for t in tried if placed(t, now) != placed(t, then)]
+        size, gap = (18, "") if all(len(t) == 1 for t in changed) else (6, " ")
+        lines = [gap.join(changed[i : i + size]) for i in range(0, len(changed), size)]
+    return {
+        "count": len(changed),
+        "lines": [
+            {
+                "language": "",
+                "before": _draw(font, line, tags, True, now),
+                "after": _draw(font, line, tags, True, then),
+            }
+            for line in lines[:LINES]
+        ],
+        "more": len(lines) > LINES,
+    }
+
+
+def check_copies(copies: list[Json]) -> list[Json]:
+    """
+    The copies to make, each with its tags as the font has them: ``old`` (some features), ``new``,
+    ``name`` (the one to show) and ``needs`` (the features a font must have for this copy).
+
+    :raises ValueError: If a feature is missing, a tag can't be one, or two copies have the same.
+    """
+    checked = [
+        {
+            "old": [_tag(tag) for tag in copy["old"]],
+            "new": _tag(copy["new"]),
+            "name": copy.get("name", "").strip(),
+            "needs": [_tag(tag) for tag in copy.get("needs", [])],
+        }
+        for copy in copies
+    ]
+    if not checked or not all(copy["old"] for copy in checked):
+        raise ValueError("Choose the features to copy.")
+    old = {tag for copy in checked for tag in copy["old"]}
+    new = [copy["new"] for copy in checked]
+    for tag in new:
+        if tag in old:
+            raise ValueError(f"{tag.strip()} is one of the features to copy.")
+        if new.count(tag) > 1:
+            raise ValueError(f"Two copies have the tag {tag.strip()}.")
+    return checked
+
+
+def _add_name(font: Font, name: str) -> int:
+    try:
+        return font.t_name.add_ui_name(name)
+    except ValueError as e:
+        # foundrytools-cli 3.11.0 counts from the highest ID, also one over the limit.
+        raise ValueError(
+            "the name can't be added, as the font has names with IDs that are not valid: "
+            "delete them in Check › Problems"
+        ) from e
+
+
+def _tidy(tags: list[str]) -> str:
+    return " and ".join(tag.strip() for tag in tags)
+
+
+def _copy(font: Font, copies: list[Json], remove_old: bool) -> list[str]:
+    """Copy the features in an open font: what was done, nothing when there is nothing to do."""
+    if "GSUB" not in font.ttfont:
+        return []
+    tags = font.t_gsub.get_feature_tags()
+    todo = []
+    for copy in copies:
+        present = [tag for tag in copy["old"] if tag in tags]
+        if present and copy["new"] not in tags and tags.issuperset(copy["needs"]):
+            todo.append((present, copy))
+    done = []
+    for i, (present, copy) in enumerate(todo):
+        # A feature goes with the last copy that takes it.
+        later = {tag for others, _ in todo[i + 1 :] for tag in others}
+        last = [tag for tag in present if tag not in later] if remove_old else []
+        name_id = _add_name(font, copy["name"]) if copy["name"] and is_set(copy["new"]) else None
+        # The lib removes all the features of a copy or none.
+        whole = last == present
+        font.t_gsub.merge_features(present, copy["new"], keep_old=not whole, ui_name_id=name_id)
+        if last and not whole:
+            _drop(font, last)
+        done.append(f"{_tidy(present)} copied to {copy['new'].strip()}")
+    return done
+
+
+def _drop(font: Font, tags: list[str]) -> None:
+    """Remove some features, and what refers to the others follows."""
+    table = font.t_gsub.table.table
+    records = table.FeatureList.FeatureRecord
+    index: dict[int, int] = {}
+    kept: list[Any] = []
+    for i, record in enumerate(records):
+        if record.FeatureTag not in tags:
+            index[i] = len(kept)
+            kept.append(record)
+    table.FeatureList.FeatureRecord = kept
+    for script in table.ScriptList.ScriptRecord:
+        systems = [language.LangSys for language in script.Script.LangSysRecord]
+        for system in (script.Script.DefaultLangSys, *systems):
+            if system is not None:
+                system.FeatureIndex = [index[i] for i in system.FeatureIndex if i in index]
+                system.ReqFeatureIndex = index.get(system.ReqFeatureIndex, 0xFFFF)
+    variations = getattr(table, "FeatureVariations", None)
+    for variation in variations.FeatureVariationRecord if variations else ():
+        substitution = variation.FeatureTableSubstitution
+        left = [r for r in substitution.SubstitutionRecord if r.FeatureIndex in index]
+        for record in left:
+            record.FeatureIndex = index[record.FeatureIndex]
+        substitution.SubstitutionRecord = left
+    font.t_gsub.mark_modified()
+
+
+def _set_params(tag: str, record: Any, name_id: int) -> None:
+    """Point a feature to its name; 0 is none."""
+    feature = record.Feature
+    if is_set(tag):
+        feature.FeatureParams = None
+        if name_id:
+            feature.FeatureParams = otTables.FeatureParamsStylisticSet()
+            feature.FeatureParams.Version = 0
+            feature.FeatureParams.UINameID = name_id
+        return
+    # A character variant can have more than its name: a tooltip, a sample, its characters.
+    params = feature.FeatureParams
+    if params is None and name_id:
+        params = feature.FeatureParams = otTables.FeatureParamsCharacterVariants()
+        params.Format = params.CharCount = params.NumNamedParameters = 0
+        params.FeatUITooltipTextNameID = params.SampleTextNameID = 0
+        params.FirstParamUILabelNameID = 0
+        params.Character = []
+    if params is not None:
+        params.FeatUILabelNameID = name_id
+
+
+def _rename(font: Font, names: dict[str, str]) -> list[str]:
+    """Name the sets and the variants an open font has; an empty name is removed."""
+    done = []
+    table = font.ttfont["name"]
+    for tag, name in names.items():
+        found = [
+            record
+            for layout in _LAYOUT
+            for record in _records(font.ttfont, layout)
+            if record.FeatureTag == tag
+        ]
+        if not found:
+            continue
+        ids = {_name_id(record.Feature.FeatureParams) for record in found}
+        if {table.getDebugName(i) or "" if i else "" for i in ids} == {name}:
+            continue
+        for record in found:
+            _set_params(tag, record, 0)
+        # The names no other feature or axis has: one is used again, the others go.
+        used = used_name_ids(font)
+        own = sorted(i for i in ids if i > 255 and i not in used)  # noqa: PLR2004
+        for name_id in own if not name else own[1:]:
+            table.removeNames(nameID=name_id)
+        if name:
+            if own:
+                # In the languages of the old name too: a translation of it would be wrong now.
+                table.removeNames(nameID=own[0])
+                font.t_name.set_name(own[0], name)
+            name_id = own[0] if own else _add_name(font, name)
+            for record in found:
+                _set_params(tag, record, name_id)
+        done.append(f"{tag} named {name}" if name else f"The name of {tag} removed")
+    return done
+
+
+def _add_languages(font: Font, keys: set[str]) -> list[str]:
+    """Give some languages the features of their script they are without."""
+    done: dict[str, set[str]] = {}
+    for key, _, language, missing in _missing(font.ttfont):
+        if key not in keys:
+            continue
+        system = language.LangSys
+        indices = {i for found in missing.values() for i in found}
+        system.FeatureIndex = sorted({*system.FeatureIndex, *indices})
+        done.setdefault(key, set()).update(missing)
+    return [f"{key}: {', '.join(t.strip() for t in sorted(tags))}" for key, tags in done.items()]
+
+
+def _change(
+    path: Path, change: Callable[[Font], list[str]], options: SaveOptions, stamp: bool
+) -> Json:
+    """
+    Change a font and save it; one where ``change`` did nothing stays as it is. ``before`` holds
+    the bytes of the file before (for Undo) when the font is saved over it.
     """
 
     def failed(text: str) -> Json:
@@ -306,8 +542,8 @@ def copy_features(  # noqa: PLR0913 - the options of the command
     except Exception as e:  # noqa: BLE001 - reported for the font
         return failed(f"The font can't be read: {e}")
     try:
-        copied = _copy(font, old, new, ui_name, remove_old)
-        if copied is None:
+        done = change(font)
+        if not done:
             return {"status": "unchanged", "messages": [], "out_file": ""}
         jobs.step("Saving…")
         out_file = save_font(font, options)
@@ -315,12 +551,41 @@ def copy_features(  # noqa: PLR0913 - the options of the command
         return failed(str(e))
     finally:
         font.close()
-    names = " and ".join(tag.strip() for tag in copied)
-    report: Json = {
-        "status": "saved",
-        "messages": [f"{names} copied to {new.strip()}"],
-        "out_file": str(out_file),
-    }
+    report: Json = {"status": "saved", "messages": done, "out_file": str(out_file)}
     if Path(out_file).resolve() == path.resolve():
         report["before"] = original
     return report
+
+
+def copy_features(
+    path: Path, copies: list[Json], remove_old: bool, options: SaveOptions, stamp: bool = False
+) -> Json:
+    """
+    Copy features to new tags (``check_copies``) and save the font; a copy whose features the
+    font doesn't have, or whose tag it has already, is left out.
+    """
+    return _change(path, lambda font: _copy(font, copies, remove_old), options, stamp)
+
+
+def name_features(
+    path: Path, names: dict[str, str], options: SaveOptions, stamp: bool = False
+) -> Json:
+    """Set the names of the stylistic sets and of the character variants a font has."""
+    return _change(path, lambda font: _rename(font, names), options, stamp)
+
+
+def check_names(names: dict[str, str]) -> dict[str, str]:
+    """:raises ValueError: If there is no name, or a feature can't have one."""
+    if not names:
+        raise ValueError("Type the names to change.")
+    for tag in names:
+        if not is_set(tag) and not _VARIANT.fullmatch(tag):
+            raise ValueError(f"{tag} can't have a name: only ss01-ss20 and cv01-cv99 can.")
+    return {tag: name.strip() for tag, name in sorted(names.items())}
+
+
+def add_to_languages(
+    path: Path, keys: list[str], options: SaveOptions, stamp: bool = False
+) -> Json:
+    """Give some languages ("latn/ESP") the features of their script they are without."""
+    return _change(path, lambda font: _add_languages(font, set(keys)), options, stamp)

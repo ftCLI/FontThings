@@ -1095,11 +1095,15 @@ class Api:
             f = self._glyph_font(font_id)
             return features.preview(f.font, f.hb_face, f.codes, text, tags)
 
+    def features_draw_language(self, font_id: int, text: str, key: str) -> Json:
+        """A text in a language as it is, and with the features of its script it is without."""
+        with self._glyph_lock:
+            f = self._glyph_font(font_id)
+            return features.preview_language(f.font, f.hb_face, f.codes, text, key)
+
     def features_apply(  # noqa: PLR0913 - the options of the command
         self,
-        old: list[str],
-        new: str,
-        ui_name: str,
+        copies: list[Json],
         remove_old: bool,
         font_ids: list[int],
         output_dir: str | None = None,
@@ -1107,10 +1111,71 @@ class Api:
         stamp: bool = False,
     ) -> Json:
         """
-        Copy features to a new tag in the fonts, in a thread, and save each font that changed:
+        Copy features to new tags in the fonts: each copy has the features (``old``), the tag
+        (``new``) and the name to show (``name``).
+        """
+        copies = features.check_copies(copies)
+        what = f"{len(copies)} copies"
+        if len(copies) == 1:
+            old = " and ".join(tag.strip() for tag in copies[0]["old"])
+            what = f"{old} to {copies[0]['new'].strip()}"
+        return self._features_run(
+            what,
+            lambda path, options: features.copy_features(path, copies, remove_old, options, stamp),
+            font_ids,
+            output_dir,
+            reorder_tables,
+        )
+
+    def features_rename(
+        self,
+        names: dict[str, str],
+        font_ids: list[int],
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """Set the names of the stylistic sets and of the character variants, by their tags."""
+        names = features.check_names(names)
+        return self._features_run(
+            f"name of {next(iter(names))}" if len(names) == 1 else f"{len(names)} names",
+            lambda path, options: features.name_features(path, names, options, stamp),
+            font_ids,
+            output_dir,
+            reorder_tables,
+        )
+
+    def features_languages(
+        self,
+        keys: list[str],
+        font_ids: list[int],
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """Give some languages ("latn/ESP") the features of their script they are without."""
+        if not keys:
+            raise ValueError("Choose the languages.")
+        return self._features_run(
+            f"{len(keys)} language{'s' if len(keys) > 1 else ''}",
+            lambda path, options: features.add_to_languages(path, keys, options, stamp),
+            font_ids,
+            output_dir,
+            reorder_tables,
+        )
+
+    def _features_run(
+        self,
+        what: str,
+        change: Callable[[Path, SaveOptions], Json],
+        font_ids: list[int],
+        output_dir: str | None,
+        reorder_tables: bool,
+    ) -> Json:
+        """
+        Run a command of the tool on the fonts, in a thread, and save each font that changed:
         over the original (one step of Undo), or in ``output_dir``.
         """
-        tags, tag = features.check_choice(old, new)
         with self._lock:
             ws = self._require()
             reason = self._writes_blocked()
@@ -1121,7 +1186,7 @@ class Api:
                     raise RuntimeError("Wait for the running check to finish.")
             fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
             folder = ws.folder
-            what = f"Features: {' and '.join(t.strip() for t in tags)} to {tag.strip()}"
+            what = f"Features: {what}"
 
             def work(item: tuple[int, FontFile]) -> Json:
                 font_id, entry = item
@@ -1129,10 +1194,7 @@ class Api:
                 if out is not None:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                report = features.copy_features(
-                    entry.path, tags, tag, ui_name.strip(), remove_old, options, stamp
-                )
-                result = {"id": font_id, "file": entry.file, **report}
+                result = {"id": font_id, "file": entry.file, **change(entry.path, options)}
                 with self._lock:
                     if self._workspace is ws:
                         self._log_fixed(result)
@@ -1209,7 +1271,7 @@ class Api:
                 if kept is None or kept[0] != stamp:
                     kept = (stamp, features.read_file(entry.path))
                     self._features_read[entry.path] = kept
-            fonts[str(i)] = kept[1] if kept else {"features": [], "taken": [], "error": ""}
+            fonts[str(i)] = kept[1] if kept else features.EMPTY
         return {
             "fonts": fonts,
             "job": job.progress() if job is not None else None,
@@ -3349,7 +3411,7 @@ class Api:
 
     def _check_info_idle(self) -> None:
         if self._features_writing():
-            raise RuntimeError("Wait for the features to be copied.")
+            raise RuntimeError("Wait for the features to be changed.")
         if self._info_job is not None and not self._info_job.finished:
             raise RuntimeError("Wait for the fonts to be written or recalculated.")
 

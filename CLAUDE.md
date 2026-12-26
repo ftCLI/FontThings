@@ -730,28 +730,34 @@ copies in memory.
 
 ## The Features tool
 
-`ftcli gsub copy-feature` on the open folder (`features.py`, the `features_*`
-methods of `api.py`): copies substitution features under another tag, for the
-apps that don't support the original one (Word has the stylistic sets, one at a
-time, but not the small caps of the font).
+Three pages (`tools/features`, `features.py`, the `features_*` methods of `api.py`), each a command
+with its table, panel, write dialog and step of Undo (`frame` of `FeaturesTool`): Copy, Set names,
+Languages. What is chosen in one stays while another is open.
 
-- The features of each font are read with the folder (`features.read`) and
-  listed in the table; a click on one chooses it. Once a feature is chosen the
-  column says what the copy does to each font, or why nothing (the font hasn't
-  it, or already has the new tag: a tag of the font is never written over).
-- The new tag starts as the first stylistic set free in **all** the fonts
-  selected, or shown (GSUB and GPOS), never one per font: a set must be the
-  same in every style of a family. With none free the page says so; the menu
-  says in how many fonts each set is taken.
-- The original features stay. Removing them is a box that shows a warning
-  Banner under it, and again in the write dialog.
-- The preview draws what the features change in the font clicked: the
-  characters, ligatures and contexts their lookups take, each shaped with
-  HarfBuzz and kept only if its glyphs change (`features.preview`), also in the
-  languages with forms of their own. A text typed takes their place. Not: the
-  same sample text for every feature, which most of them leave as it is.
-- A copy written over the fonts is one step of Undo and Redo (see Writes that
-  can be taken back).
+- The features of each font are read with the folder (`features.read`).
+- **Copy** (`ftcli gsub copy-feature`): substitution features under another tag, for the apps that
+  don't support the original one (Word has the stylistic sets, one at a time, but not the small caps
+  of the font). The panel lists the sets worth making (`RECIPES` of `CopyPage.tsx`), only those the
+  fonts have the features for, and "Other features" for any others; several are made at once.
+  A font gets a set only with all the features it `needs`, never half of one.
+  - `case` and `cpsp` never go with the small caps: they are for capitals. In Source Sans the lookups
+    of `case` come first, and give the figures the height of the capitals.
+  - The new tags start as the first stylistic sets free in **all** the fonts selected, or shown (GSUB
+    and GPOS), never one per font: a set must be the same in every style of a family. A tag of the
+    font is never written over.
+  - The original features stay. Removing them is a box that shows a warning Banner under it, and
+    again in the write dialog.
+- **Set names**: the names of the stylistic sets and of the character variants. A name goes to all the
+  fonts selected, or shown, that have the set; the write dialog warns when it takes the place of
+  different names. It keeps its name ID, unless another feature uses it.
+- **Languages**: those a font names (LangSys) without some features of their script (GSUB and GPOS), which
+  a text in that language loses. None is chosen by itself: some fonts do it on purpose. The
+  ligatures of Turkish and of the languages written like it are never missing (`_DOTLESS`).
+- The preview (`preview.tsx`) draws what the features change in the font clicked: the characters,
+  ligatures and contexts their lookups take, each shaped with HarfBuzz and kept only if its glyphs
+  change (`features.preview`), also in the languages with forms of their own; in Languages, what
+  changes in that language (`preview_language`). A text typed takes their place. Not: the same sample
+  text for every feature, which most of them leave as it is.
 
 ## Writes that can be taken back
 

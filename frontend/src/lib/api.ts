@@ -149,7 +149,11 @@ export type GlyphDrawings = { glyph: string; before: GlyphDrawing | null; after:
 /** Features: a substitution feature of a font. */
 export type FontFeature = { tag: string; /** The name the font gives it ("Alternate a"), or nothing. */ name: string }
 /** `taken`: the stylistic sets of GPOS, which are not free either. `error`: why the features can't be read. */
-export type FontFeatures = { features: FontFeature[]; taken: string[]; error: string }
+export type FontFeatures = { features: FontFeature[]; taken: string[]; languages: FeatureLanguage[]; error: string }
+/** A language without some of the features its script has by default: "latn/ESP", with the codes its names in words come from ("Latn", "es"). */
+export type FeatureLanguage = { key: string; script: string; code: string; missing: string[] }
+/** A copy of some features (`old`) under a new tag, with the name to show; only in the fonts with all those it `needs`. */
+export type FeatureCopy = { old: string[]; new: string; name: string; needs: string[] }
 export type FeaturesState = {
   /** By font id. */
   fonts: Record<string, FontFeatures>
@@ -576,8 +580,11 @@ export const api = {
   glyphsFilter: (fontId: number, kind: GlyphFilter) => call<number[]>("glyphs_filter", fontId, kind),
   featuresState: () => call<FeaturesState>("features_state"),
   featuresDraw: (fontId: number, text: string, tags: string[]) => call<FeaturesPreview>("features_draw", fontId, text, tags),
-  featuresApply: (old: string[], tag: string, uiName: string, removeOld: boolean, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
-    call<FeaturesState>("features_apply", old, tag, uiName, removeOld, fontIds, outputDir, reorderTables, stamp),
+  featuresDrawLanguage: (fontId: number, text: string, key: string) => call<FeaturesPreview>("features_draw_language", fontId, text, key),
+  featuresApply: (copies: FeatureCopy[], removeOld: boolean, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
+    call<FeaturesState>("features_apply", copies, removeOld, fontIds, outputDir, reorderTables, stamp),
+  featuresRename: (names: Record<string, string>, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<FeaturesState>("features_rename", names, fontIds, outputDir, reorderTables, stamp),
+  featuresLanguages: (keys: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<FeaturesState>("features_languages", keys, fontIds, outputDir, reorderTables, stamp),
   featuresUndo: () => call<FeaturesState>("features_undo"),
   featuresRedo: () => call<FeaturesState>("features_redo"),
   featuresPause: (paused: boolean) => call<FeaturesState>("features_pause", paused),
