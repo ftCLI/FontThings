@@ -120,3 +120,22 @@ def test_a_few_fonts_stay_open_and_a_changed_one_is_read_again(fonts_folder: Pat
     for stamp in range(3, 3 + fonts.KEPT):
         fonts.get(path, stamp)
     assert len(fonts._open) == fonts.KEPT and fonts.get(path, 1) is not first
+
+
+def test_a_font_shown_can_be_written_and_renamed(fonts_folder: Path) -> None:
+    """On Windows a file left open can't be renamed, nor one mapped in memory written over."""
+    api, ids = _api(fonts_folder)
+    for file in ("IBMPlexSans-Bold.ttf", "SourceSans3-Regular.otf"):
+        path, font_id = fonts_folder / file, ids[file]
+        api.glyphs_list(font_id)
+        api.glyphs_paths(font_id, [5], {})
+        api.glyphs_glyph(font_id, 5, {})
+        for kind in ("composites", "empty", "unreachable", "overlaps"):
+            api.glyphs_filter(font_id, kind)
+        maps = Path("/proc/self/maps")
+        if maps.exists():  # Linux lets both be done: look for the file itself.
+            opened = [p.resolve() for p in Path("/proc/self/fd").iterdir()]
+            assert path.resolve() not in opened
+            assert str(path.resolve()) not in maps.read_text()
+        path.write_bytes(path.read_bytes())
+        path.rename(path.with_name(f"New {file}"))

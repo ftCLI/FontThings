@@ -550,7 +550,9 @@ Fonts › Glyphs (`fonts/GlyphsPage.tsx`, `glyphs.py`, the `glyphs_*` methods of
 - Nothing of it is read when a folder is opened. Showing a font reads its list
   (names, codes, widths); the outlines are asked for what is in sight and a
   page around it (`glyphs_paths`, HarfBuzz), at the place of the axes; at most
-  `KEPT` stay in the page, and the last few fonts stay open in Python.
+  `KEPT` stay in the page, and the last few fonts stay open in Python, from
+  their bytes: a file kept open, or mapped by HarfBuzz (`from_file_path`),
+  can't be written over nor renamed on Windows.
 - The large glyph is read with fontTools as the file has it: points,
   components, anchors, hints. What reads the whole font (Composites, Empty,
   Unreachable, Overlaps) runs only when its filter is chosen.

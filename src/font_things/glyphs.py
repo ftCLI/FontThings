@@ -9,6 +9,7 @@ with fontTools: its points, its components and its hints as they are stored.
 import unicodedata
 from collections import OrderedDict
 from functools import cached_property
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -95,11 +96,16 @@ def _subtables(lookup: Any) -> list[Any]:
 
 
 class GlyphFont:
-    """A font open in the view: what was read stays until another few fonts are opened."""
+    """
+    A font open in the view: what was read stays until another few fonts are opened.
+
+    It is read in memory at once. A file left open, or mapped in memory by HarfBuzz, can't be
+    written over nor renamed on Windows while the view keeps the font.
+    """
 
     def __init__(self, path: Path) -> None:
-        self.path = path
-        self.font = TTFont(path, lazy=True)
+        self.data = path.read_bytes()
+        self.font = TTFont(BytesIO(self.data), lazy=True)
         self.order = self.font.getGlyphOrder()
         self.gid = {name: i for i, name in enumerate(self.order)}
         self.upm = self.font["head"].unitsPerEm
@@ -107,10 +113,8 @@ class GlyphFont:
     @cached_property
     def hb_face(self) -> Any:
         if not self.font.flavor:
-            return hb.Face(hb.Blob.from_file_path(str(self.path)))
-        from io import BytesIO
-
-        plain, out = TTFont(self.path), BytesIO()
+            return hb.Face(self.data)
+        plain, out = TTFont(BytesIO(self.data)), BytesIO()
         plain.flavor = None
         plain.save(out, reorderTables=False)
         return hb.Face(out.getvalue())
@@ -326,7 +330,7 @@ class GlyphFont:
 
     @cached_property
     def unreachable(self) -> list[str]:
-        font = Font(self.path)
+        font = Font(TTFont(BytesIO(self.data)))
         try:
             missing = font.find_unreachable_glyphs()
         finally:
