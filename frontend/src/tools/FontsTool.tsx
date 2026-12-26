@@ -66,125 +66,29 @@ import {
   type Folder,
   type FontFile,
   type InfoChange,
-  type InfoLastWrite,
   type InfoColumn,
   type InfoJob,
   type InfoOp,
   type InfoProblem,
   type InfoRow,
   type InfoState,
-  type InfoStep,
   type InfoValue,
   type NameRecord,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import { useFontView } from "@/components/font-view"
-import { UndoRedo } from "@/components/undo-redo"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
-import { WriteDialog } from "@/components/write-dialog"
+import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { BitsPanel, type BitsTopic } from "@/tools/info/BitsPanel"
 import { actionOf, OpDialog } from "@/tools/info/OpDialog"
+import { lower, MAIN_NAMES, NAME_LABEL, nameKey, plain, topicLabel, TOPICS, type Topic, VIEW_TOPICS } from "@/tools/info/topics"
 
 const TABS = ["OS/2", "hhea", "post", "head", "CFF"]
 const tabOf = (key: string) => (key.startsWith("os2.") || key.startsWith("fix.") ? "OS/2" : key.startsWith("cff.") ? "CFF" : key.split(".")[0])
 
-/** The topics of the fields: the same order in the "+" menu and in the panel. */
-type Field = {
-  key: string
-  label?: string
-  /** Seldom needed: behind "more values" in the panel, and hidden at first in the view of its topic. */
-  more?: boolean
-  /** A flag that is on in many fonts: on, it stays behind "more values". */
-  usual?: boolean
-}
-type Topic = { id: string; title: string; fields: Field[]; open?: boolean; bits?: BitsTopic }
-const TOPICS: Topic[] = [
-  {
-    id: "style",
-    title: "Style",
-    open: true,
-    bits: "style",
-    fields: [
-      // One menu for the style name and the Regular, Bold and Italic flags: one choice of four; one by one the flags are in Bits.
-      { key: "os2.ribbi", label: "RIBBI style" },
-      { key: "os2.weight", label: "Weight class" },
-      { key: "os2.width", label: "Width class" },
-      { key: "post.italic-angle" },
-      { key: "os2.oblique", more: true },
-      { key: "post.fixed-pitch", label: "Monospaced", more: true },
-      { key: "os2.wws", label: "WWS consistent", more: true, usual: true },
-      { key: "hhea.rise", label: "Caret slope rise", more: true },
-      { key: "hhea.run", label: "Caret slope run", more: true },
-      { key: "hhea.offset", label: "Caret offset", more: true },
-    ],
-  },
-  {
-    id: "metrics",
-    title: "Metrics",
-    fields: [
-      { key: "head.upm" },
-      { key: "os2.x-height" },
-      { key: "os2.cap-height" },
-      { key: "hhea.ascent", label: "Ascender (hhea)" },
-      { key: "hhea.descent", label: "Descender (hhea)" },
-      { key: "hhea.line-gap", label: "Line gap (hhea)" },
-      { key: "os2.typo-metrics", label: "Use typo metrics", more: true, usual: true },
-      { key: "os2.avg-width", label: "Average width", more: true },
-      { key: "post.underline-position", label: "Underline position", more: true },
-      { key: "post.underline-thickness", label: "Underline thickness", more: true },
-    ],
-  },
-  {
-    id: "license",
-    title: "Version and license",
-    bits: "embedding",
-    fields: [
-      { key: "head.revision", label: "Font revision" },
-      { key: "os2.vendor", label: "Vendor ID" },
-      { key: "os2.embedding", label: "Embedding" },
-      { key: "os2.no-subsetting", more: true },
-      { key: "os2.bitmap-only", label: "Bitmap embedding only", more: true },
-      { key: "head.created", more: true },
-      { key: "head.modified", more: true },
-    ],
-  },
-  {
-    id: "cff",
-    title: "CFF names",
-    fields: [
-      { key: "cff.font-name", label: "CFF PostScript name" },
-      { key: "cff.full-name", label: "CFF full name" },
-      { key: "cff.family-name", label: "CFF family name" },
-      { key: "cff.weight", label: "CFF weight" },
-      { key: "cff.version", label: "CFF version", more: true },
-      { key: "cff.notice", label: "CFF notice", more: true },
-      { key: "cff.copyright", label: "CFF copyright", more: true },
-      { key: "cff.unique-id", label: "CFF unique ID", more: true },
-    ],
-  },
-  {
-    id: "technical",
-    title: "Technical",
-    bits: "technical",
-    fields: [
-      { key: "os2.unicode-ranges", label: "Unicode ranges" },
-      { key: "os2.code-pages", label: "Code page ranges" },
-      { key: "os2.version", label: "OS/2 table version" },
-      { key: "post.format", label: "post table format" },
-      { key: "os2.max-context", more: true },
-      { key: "head.x-min", label: "Bounding box x min", more: true },
-      { key: "head.y-min", label: "Bounding box y min", more: true },
-      { key: "head.x-max", label: "Bounding box x max", more: true },
-      { key: "head.y-max", label: "Bounding box y max", more: true },
-      { key: "head.lowest-ppem", label: "Smallest readable size (ppem)", more: true },
-      { key: "head.direction", label: "Font direction hint", more: true },
-      { key: "hhea.angle", label: "Caret angle (from slope rise and run)", more: true },
-    ],
-  },
-]
 /** The words of the trade that a label can't avoid, said in a line under the value. */
 const ABOUT: Record<string, string> = {
   "os2.ribbi": "Which of the four fonts of a family this one is, for the Bold and Italic buttons of apps. It sets the style name (name ID 2) and the Regular, Bold and Italic flags (OS/2 and head) together. The full style, as Light Italic, goes in OT style name.",
@@ -197,13 +101,8 @@ const BITS: Record<BitsTopic, string> = {
   embedding: "The embedding permissions one by one, as the font stores them: the bits of fsType (OS/2)",
   technical: "The flags of the head table one by one, as the font stores them",
 }
-/** The name IDs shown first in Names; the others under "All names". */
-const MAIN_NAMES = [1, 16, 17, 4, 6]
 /** The names that the fonts of a family share: the only ones typed for several fonts at once. */
 const SHARED_NAMES = [1, 16]
-const NAME_LABEL: Record<number, string> = { 1: "Family name", 2: "Style name", 4: "Full name", 6: "PostScript name", 16: "OT family name", 17: "OT style name" }
-/** The main names as columns: their values are in the rows of the name table (`names`), and an edit is a set-name command. */
-const nameKey = (id: number) => `name.${id}`
 const nameIdOf = (key: string) => (key.startsWith("name.") ? Number(key.slice(5)) : null)
 /** The style of the four linked fonts of a family: the only values name ID 2 should have, so it is chosen, not typed. */
 const LINKED_STYLES = ["Regular", "Italic", "Bold", "Bold Italic"]
@@ -275,9 +174,6 @@ const hintOf = (key: string) =>
 const typedKind = (c: InfoColumn) => c.kind === "int" || c.kind === "float" || c.kind === "text" || c.kind === "string"
 /** With several fonts, only the family names are typed for all of them. */
 const sharedName = (key: string) => SHARED_NAMES.includes(nameIdOf(key) ?? -1)
-const NAMES_TOPIC: Topic = { id: "names", title: "Names", fields: MAIN_NAMES.map((id) => ({ key: nameKey(id), label: NAME_LABEL[id] })) }
-/** The topics of the views and of the "+" menu: the names first, as in the panel (which has its own Names section). */
-const VIEW_TOPICS = [NAMES_TOPIC, ...TOPICS]
 /** The views of the table: Base (the base columns and those added with "+"), then one per topic with its fields as columns. */
 const VIEWS = [{ id: "base", title: "Base" }, ...VIEW_TOPICS.map((t) => ({ id: t.id, title: t.title }))]
 
@@ -288,10 +184,6 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** The width of the panel: dragged at its left edge, remembered. */
 
-/** A title in the middle of a sentence: lower case, but for the names that keep their capital. */
-const lower = (title: string) => (/^(Unicode|PostScript|Macintosh|OS\/2|CFF|ID)\b/.test(title) ? title : title.charAt(0).toLowerCase() + title.slice(1))
-/** The title of a recalculation without the field (x-height, not x-height (sxHeight)). */
-const plain = (title: string) => title.replace(/ \([a-z]+[A-Z]\w*\)$/, "")
 const fieldOf = (title: string) => /\(([a-z]+[A-Z]\w*)\)$/.exec(title)?.[1]
 /** The fix of the style flags: run as a recalculation, but offered where a problem asks for it (and in Fix), not among the values to recalculate. */
 const STYLE_FLAGS = "fix.fs-selection"
@@ -299,7 +191,7 @@ const STYLE_FLAGS = "fix.fs-selection"
 const SLOPE = "post.recalc-slope"
 /** The recalculations of the values of a topic: the same in the menus, one submenu per topic, and in the section of the panel. */
 const recalcsOf = (data: Merged, topic: Topic) =>
-  data.recalcs.filter((r) => r.id !== STYLE_FLAGS && topic.fields.some((f) => data.columns.get(f.key)?.recalc === r.id))
+  data.recalcs.filter((r) => r.id !== STYLE_FLAGS && r.id !== SLOPE && topic.fields.some((f) => data.columns.get(f.key)?.recalc === r.id))
 const recalcLabel = (op: InfoOp) => `${plain(op.title)}${op.params.length > 0 ? "…" : ""}`
 /** A command in words, as the title of its dialog and in the message that says how it went. */
 function commandTitle(op: InfoOp, tab: string, recalc: boolean): string {
@@ -395,6 +287,7 @@ const baseText = (f: FontFile, id: keyof FontFile) => (id === "hinting" ? f.hint
  */
 export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () => void; onChanged: () => void; onShowLog: () => void }) {
   const { folder } = props
+  const pendingWork = usePending()
   const [data, setData] = useState<Merged | null>(null)
   const [names, setNames] = useState<InfoState | null>(null)
   // Shared with the other tools (FontViewProvider): the filter, the Format menu, the fonts selected and the one shown.
@@ -480,17 +373,14 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     setAxes(null)
   }
   const [job, setJob] = useState<InfoJob | null>(null)
-  const [writeOpen, setWriteOpen] = useState(false)
   const [report, setReport] = useState<ReportMessage | null>(null)
   const [reloadOpen, setReloadOpen] = useState(false)
   const [panelWidth, setPanelWidth] = usePanelWidth("fontthings.fonts.panel")
   // The table is scrolled sideways: the file column, which stays, gets a line on its right.
   const [scrolledX, setScrolledX] = useState(false)
 
-  // What Undo and Redo would do; how many fonts have edits; the list of the edits (Changes).
-  const [history, setHistory] = useState<{ undo: InfoStep | null; redo: InfoStep | null }>({ undo: null, redo: null })
+  // How many fonts have edits; the list of the edits (Changes).
   const [pending, setPending] = useState(0)
-  const [lastWrite, setLastWrite] = useState<InfoLastWrite | null>(null)
   // The list that takes the place of Details: the edits that wait, or the problems found.
   const [sideList, setSideList] = useState<"changes" | "problems" | null>(null)
   const changesOpen = sideList === "changes"
@@ -503,9 +393,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     const ids = (s: InfoState) => s.rows.filter((r) => r.modified).map((r) => r.id)
     setModified({ all: new Set(states.flatMap(ids)), names: new Set(nameState ? nameState.rows.filter((r) => r.changes).map((r) => r.id) : []) })
     setJob(states[0].job)
-    setHistory({ undo: states[0].undo, redo: states[0].redo })
     setPending(states[0].pending)
-    setLastWrite(states[0].last_write)
     // After the values, which the checks read: a failure here leaves the marks as they were.
     await api
       .infoProblems()
@@ -658,15 +546,6 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     return () => clearInterval(timer)
   }, [running, load]) // eslint-disable-line react-hooks/exhaustive-deps
   const fail = (e: unknown) => setReport({ text: message(e), error: true })
-  const write = (outputDir: string | null, save: { reorderTables: boolean; stamp: boolean }) => {
-    setWriteOpen(false)
-    setReport(null)
-    api
-      .infoWrite("OS/2", outputDir, save.reorderTables, save.stamp)
-      .then((s) => setJob(s.job))
-      .catch(fail)
-  }
-
   const selectedIds = [...selected]
   const targets = (id: number) => (selected.has(id) ? selectedIds : [id])
   /** After an edit that went well: what the bar still says is of a command before it, and its Undo would take back this edit. */
@@ -804,31 +683,17 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     if (op.params.length && !op.preset) return setDialog({ tab, op, ids })
     start(tab, op, ids, op.preset ?? {})
   }
-  /** Undo and Redo, for every kind of edit; the keys do the same (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z). */
-  const travel = (back: boolean) => {
-    const step = back ? history.undo : history.redo
-    if (running || !step) return
-    void (back ? api.infoUndo("OS/2") : api.infoRedo("OS/2"))
-      .then(done)
-      .then(() => {
-        // A write taken back or made again: the fonts changed, for the other tools too.
-        if (step.kind === "write") props.onChanged()
-      })
-      .catch(fail)
-  }
-  /** An edit that Undo takes back or Redo makes again, in words. */
-  const stepText = (s: InfoStep) => {
-    const n = plural(s.fonts, "font")
-    if (s.kind === "write") return s.title ?? ""
-    if (s.kind === "set") return `${labelOf(s.key ?? "")} of ${n}`
-    if (s.kind === "back") return `${labelOf(s.key ?? "")} taken back in ${n}`
-    if (s.kind === "recalc") return `Recalculate ${lower(plain(s.title ?? ""))} in ${n}`
-    if (s.kind === "drop") return `${changeTitle({ kind: s.change ?? "command", title: s.title ?? "", key: s.key }, labelOf)} taken back in ${n}`
-    return s.kind === "reset" ? `Edits taken back in ${n}` : `${s.title} in ${n}`
-  }
-  // The edits that wait, read again after each one while their list or the dialog of Write is open.
+  const { travel, version, refresh: readPending } = pendingWork
+  // Another page, a write or Undo changed what waits: read again; and tell the others what this one changed.
   useEffect(() => {
-    if (!changesOpen && !writeOpen) return
+    if (version) void load()
+  }, [version, load])
+  useEffect(() => {
+    if (data) readPending()
+  }, [data, readPending])
+  // The edits that wait, read again after each one while their list is open.
+  useEffect(() => {
+    if (!changesOpen) return
     let current = true
     api
       .infoChanges()
@@ -837,7 +702,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     return () => {
       current = false
     }
-  }, [changesOpen, writeOpen, data])
+  }, [changesOpen, data])
   /** Take back the edit of one value, where it has one of its own. */
   /** Show a font of a side list in the table, also when the filters hide it. */
   const showFont = (id: number) => {
@@ -959,7 +824,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     </HeaderCell>
   )
   const columnOf = (key: string) => data?.columns.get(key)
-  const labelOf = (key: string) => VIEW_TOPICS.flatMap((t) => t.fields).find((f) => f.key === key)?.label ?? columnOf(key)?.name ?? key
+  const labelOf = (key: string) => topicLabel(key) ?? columnOf(key)?.name ?? key
 
   const valueColumns = data ? ownValues(data) : []
   const changed = data ? [...data.rows.values()].filter((r) => r.after && valueColumns.some((c) => r.after![c.key] !== r.values[c.key])) : []
@@ -1195,7 +1060,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         </ToggleSwitch>
         <div className="flex-1" />
         {/* In a narrow window the two keep only their icon, so that the row fits. */}
-        <UndoRedo undo={history.undo && stepText(history.undo)} redo={history.redo && stepText(history.redo)} disabled={running} onTravel={travel} narrow="max-[1199px]:hidden" />
+        <PendingUndoRedo disabled={running} narrow="max-[1199px]:hidden" />
         <Button disabled={props.busy || running} onClick={() => (writable || pending ? setReloadOpen(true) : props.onReload())} title="Read the fonts of the folder again">
           <SyncIcon /> Reload
         </Button>
@@ -1549,15 +1414,15 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         )}
       </div>
 
-      <ReportBar report={report} onClose={() => setReport(null)} onUndo={history.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
+      <ReportBar report={report ?? pendingWork.report} onClose={() => (report ? setReport(null) : pendingWork.closeReport())} onUndo={pendingWork.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
           {fonts.length === folder.fonts.length ? plural(fonts.length, "font") : `${fonts.length} of ${plural(folder.fonts.length, "font")}`} ·{" "}
           {plural(new Set(fonts.map((f) => f.family)).size, "family", "families")}
         </span>
-        {job?.running ? (
+        {job?.running && job.kind !== "write" ? (
           <>
-            <span className="shrink-0">{job.kind === "write" ? "Writing" : "Recalculating"}…</span>
+            <span className="shrink-0">Recalculating…</span>
             <div className="h-1.5 max-w-80 flex-1 overflow-hidden rounded-full bg-muted">
               <div className="h-full bg-primary transition-[width]" style={{ width: `${(100 * job.done) / Math.max(1, job.total)}%` }} />
             </div>
@@ -1599,48 +1464,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             ) : (
               <span className="shrink-0 whitespace-nowrap text-muted-foreground">No changes</span>
             )}
-            <div className="flex-1" />
-            {lastWrite && !report && (
-              // How the last write went stays here when the bar over the footer is closed.
-              <button
-                className={cn("min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", lastWrite.failed ? "text-destructive" : "text-muted-foreground")}
-                title={`${lastWriteTitle(lastWrite)}\nSee the log`}
-                onClick={props.onShowLog}
-              >
-                {lastWriteText(lastWrite)}
-              </button>
-            )}
           </>
         )}
-        {/* Never disabled for having nothing to write, nor "Write 0 changed fonts…": its dialog says what is missing. */}
-        <Button variant="primary" disabled={running} onClick={() => setWriteOpen(true)}>
-          {writable ? `Write ${plural(writable, "changed font")}…` : "Write…"}
-        </Button>
+        <PendingFooter part="edits" without="edits" disabled={running} />
       </footer>
-
-      <WriteDialog
-        open={writeOpen}
-        onOpenChange={setWriteOpen}
-        missing={
-          writable
-            ? null
-            : {
-                title: "Nothing to write",
-                text: folder.fonts.length
-                  ? "No font has edits waiting. Change a value in the table or in the panel, or give a command to the selected fonts: the edits wait here until Write."
-                  : "The folder has no fonts.",
-              }
-        }
-        title={`Write ${plural(writable, "changed font")}`}
-        description="The edits are written with the operations of ftcli, in the same order for every font, and each font is saved once. The dialog closes at once: the progress is shown on the page, and the report in the log."
-        folder={folder.path}
-        copiesName="edited"
-        action="Write"
-        onWrite={write}
-        onError={(m) => setReport({ text: m, error: true })}
-      >
-        {data && <WriteReview fonts={folder.fonts.filter((f) => modified.all.has(f.id))} data={data} changes={changes} labelOf={labelOf} />}
-      </WriteDialog>
 
       <Dialog open={reloadOpen} onOpenChange={setReloadOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -2631,88 +2458,6 @@ function BeforeAfter(props: { column: InfoColumn; row: InfoRow }) {
   )
 }
 
-/** The last write in a few words, for the footer. */
-function lastWriteText(w: InfoLastWrite): string {
-  const parts = [`${w.saved} saved`, w.failed ? `${w.failed} failed` : "", w.cancelled ? "stopped" : ""].filter(Boolean)
-  const at = new Date(w.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-  // The time first: in a narrow window the end is cut.
-  return `Last write ${at}: ${parts.join(", ")}`
-}
-const lastWriteTitle = (w: InfoLastWrite) => `${w.saved} saved, ${w.unchanged} unchanged, ${w.failed} failed${w.cancelled ? ", stopped" : ""}${w.copies ? `\nCopies in ${w.copies}` : ""}`
-
-/**
- * What Write changes, font by font, in its dialog: the values before and after, and the commands
- * that wait. Only to read: an edit is taken back in Changes.
- */
-function WriteReview(props: { fonts: Folder["fonts"]; data: Merged; changes: InfoChange[] | null; labelOf: (k: string) => string }) {
-  const { data } = props
-  const fonts = [...props.fonts].sort((a, b) => a.file.localeCompare(b.file))
-  // A few fonts are shown open; more, closed with what changes in a line.
-  const [open, setOpen] = useState<Set<number>>(() => new Set(fonts.length <= 3 ? fonts.map((f) => f.id) : []))
-  const toggle = (id: number) =>
-    setOpen((s) => {
-      const n = new Set(s)
-      if (n.has(id)) n.delete(id)
-      else n.add(id)
-      return n
-    })
-  const valueColumns = ownValues(data)
-  const all = fonts.length > 0 && fonts.every((f) => open.has(f.id))
-  return (
-    <div className="grid gap-2 border-b pb-4">
-      <div className="flex items-center">
-        <h3 className="flex-1 text-xs font-semibold">What changes</h3>
-        {fonts.length > 1 && (
-          <button className="rounded-sm text-xs text-muted-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setOpen(new Set(all ? [] : fonts.map((f) => f.id)))}>
-            {all ? "Close all" : "Open all"}
-          </button>
-        )}
-      </div>
-      <div className="max-h-64 overflow-y-auto rounded-md border">
-        {fonts.map((f) => {
-          const row = data.rows.get(f.id)
-          const values = valueColumns.filter((c) => isChanged(row, c.key))
-          // A command that sets a name is said by the name it changes.
-          const commands = (props.changes ?? []).filter((c) => c.kind === "command" && c.fonts.includes(f.id) && !(c.keys?.length && c.keys.every((k) => values.some((col) => col.key === k))))
-          const isOpen = open.has(f.id)
-          return (
-            <div key={f.id} className="border-b last:border-b-0">
-              <button className="flex min-h-10 w-full items-center gap-1.5 px-2 py-1 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid" aria-expanded={isOpen} onClick={() => toggle(f.id)}>
-                {isOpen ? <ChevronDownIcon className="shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="shrink-0 text-muted-foreground" />}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{f.file}</span>
-                  {!isOpen && <span className="block truncate text-xs text-muted-foreground">{[...values.map((c) => props.labelOf(c.key)), ...commands.map((c) => c.title)].join(", ")}</span>}
-                </span>
-                <span className="shrink-0 text-xs text-muted-foreground">{plural(values.length + commands.length, "change")}</span>
-              </button>
-              {isOpen && (
-                <div className="pb-2">
-                  {row &&
-                    values.map((c) => (
-                      <div key={c.key} className="flex min-h-7 items-center gap-3 pr-3 pl-8">
-                        <span className="w-[42%] shrink-0 truncate text-muted-foreground" title={fieldPath(c)}>
-                          {props.labelOf(c.key)}
-                        </span>
-                        <BeforeAfter column={c} row={row} />
-                      </div>
-                    ))}
-                  {commands.map((c) => (
-                    <div key={c.id} className="flex min-h-7 items-center gap-3 pr-3 pl-8">
-                      <span className="w-[42%] shrink-0 truncate text-muted-foreground">Command</span>
-                      <span className="min-w-0 truncate font-semibold text-primary" title={c.title}>
-                        {c.title}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
 
 /** The button that takes an edit back. */
 function TakeBack(props: { title: string; disabled?: boolean; onClick: () => void }) {

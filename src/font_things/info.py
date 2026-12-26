@@ -1419,6 +1419,14 @@ def slope(path: Path, angle: float | None) -> float:
     return round(measured, 1) + 0.0
 
 
+def run_edits(font: Font, edits: FontEdits, messages: list[str]) -> bool:
+    """Run the operations of the edits on an open font; whether they change it."""
+    cff = _cff_names(font, edits)
+    for op_id, params in edits.calls():
+        messages.extend(_run(font, op_id, params))
+    return edits.rebuilds() or _modified(font, cff)
+
+
 def write_font(path: Path, edits: FontEdits, options: SaveOptions, stamp: bool = False) -> Json:
     """
     Run the operations of the edits on a font and save it once, if they changed it. An operation

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertIcon, CheckCircleIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Banner } from "@/components/ui/banner"
 import { FontCell, FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
@@ -10,10 +9,7 @@ import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { FontFilters, useFontView } from "@/components/font-view"
-import { UndoRedo } from "@/components/undo-redo"
-import type { SaveChoices } from "@/components/save-options"
-import { WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
-import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { ReportBar } from "@/components/report-bar"
 import {
   api,
   type FontFile,
@@ -21,11 +17,11 @@ import {
   type MetricsFamily,
   type MetricsFont,
   type MetricsGlyphs,
-  type MetricsReport,
   type MetricsSource,
   type MetricsState,
   type MetricsValues,
 } from "@/lib/api"
+import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -98,7 +94,7 @@ function Change(props: { now: { text: string; title?: string }; after: { text: s
 
 /** Vertical metrics: `ftcli fix vertical-metrics` on the families of the open folder, with what each font gets before it is written. */
 export function MetricsTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void }) {
-  const { folder, onChanged, onShowLog } = props
+  const { folder, onShowLog } = props
   const [state, setState] = useState<MetricsState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const view = useFontView()
@@ -109,8 +105,6 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
     localStorage.setItem("fontthings.metrics.panel-open", open ? "1" : "0")
   }
   const [sortBy, setSortBy] = useState<{ id: SortKey; desc: boolean }>({ id: "file", desc: false })
-  const [writeOpen, setWriteOpen] = useState(false)
-  const [report, setReport] = useState<ReportMessage | null>(null)
   const job = state?.job
   const running = Boolean(job?.running)
 
@@ -123,14 +117,15 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
     }
   }, [])
 
-  /** Undo and Redo of the last write over the fonts: the folder is read again. */
-  const travel = async (back: boolean) => {
-    setReport(null)
-    await call(back ? api.metricsUndo : api.metricsRedo)
-    onChanged()
-    // The fonts put back are measured again.
-    api.metricsMeasure().then(setState).catch((e) => setError(message(e)))
-  }
+  const waiting = usePending()
+  const { version, refresh: readPending } = waiting
+  // A write or Undo, here or in another page: the options and the fonts are read (and measured) again.
+  useEffect(() => {
+    if (version) void call(api.metricsMeasure)
+  }, [version, call])
+  useEffect(() => {
+    if (state) readPending()
+  }, [state, readPending])
 
   // Every font is measured when the tool opens, and the ones that change after (written by another tool, or reloaded).
   const fontsKey = folder.fonts.map((f) => `${f.file}:${f.version}:${f.glyphs}`).join("\n")
@@ -145,19 +140,14 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
       const s = await api.metricsState()
       setState(s)
       if (!s.job?.running) {
-        if (s.job?.kind === "write") {
-          onChanged()
-          if (s.report) setReport(outcome(s.report))
-          // The fonts written over are measured again.
-          api.metricsMeasure().then(setState).catch((e) => setError(message(e)))
-        } else if (!s.plan && !s.job?.cancelled) {
+        if (!s.plan && !s.job?.cancelled) {
           // Fonts changed while they were measured (an Undo): the ones left are measured now.
           api.metricsMeasure().then(setState).catch((e) => setError(message(e)))
         }
       }
     }, 250)
     return () => clearInterval(timer)
-  }, [running, onChanged])
+  }, [running])
 
   const plan = state?.plan ?? null
   const planOf = useCallback((id: number) => plan?.fonts[String(id)], [plan])
@@ -193,42 +183,20 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   const rows = useMemo(() => groups.flatMap((g) => g.fonts), [groups])
 
   const table = useFontTable({ all: folder.fonts, rows })
-  const { focused, selectedIds } = table
+  const { focused } = table
   const focusedPlan = focused ? planOf(focused.id) : undefined
   const focusedFamily = plan?.families.find((f) => planned(focusedPlan) && f.key === focusedPlan.family) ?? null
 
-  // Written: the selected fonts that change, or with none selected all those shown that change.
-  const chosen = (selectedIds.length ? selectedIds : rows.map((f) => f.id)).filter(changes)
+  const changing = rows.filter((f) => changes(f.id)).length
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the fonts…"}</div>
-  // Never "Write 0 fonts…".
-  const writeLabel = chosen.length ? `Write ${plural(chosen.length, "font")}` : "Write"
   const method = state.methods.find((m) => m.id === state.options.method)
-  const scope = selectedIds.length || rows.length
   /** Every font of the folder again: no filter, and not only the ones that change. */
   const showAll = () => {
     view.clearFilters()
     setOnlyChanging(false)
     localStorage.setItem("fontthings.metrics.only", "0")
   }
-  /** Why Write has nothing to do: its dialog says it. */
-  const missing = ((): Missing | null => {
-    if (!folder.fonts.length) return { title: "No fonts to write", text: "The folder has no fonts." }
-    if (!plan)
-      return {
-        title: "The fonts are not measured yet",
-        text: "The vertical metrics are worked out from the glyphs of every font of a family. Measure the fonts first.",
-        action: { label: "Measure the fonts", run: () => call(api.metricsMeasure) },
-      }
-    if (!selectedIds.length && !rows.length) return noFontShown(showAll)
-    if (!chosen.length)
-      return {
-        title: "Nothing to write",
-        text: `The ${plural(scope, "font")} ${selectedIds.length ? "selected" : "shown"} ${scope === 1 ? "has" : "have"} these vertical metrics already (${method?.title ?? "the method chosen"}).`,
-      }
-    return null
-  })()
-
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
@@ -256,7 +224,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
         </ToggleSwitch>
         <div className="flex-1" />
         {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
-        <UndoRedo undo={state.undo} redo={state.redo} disabled={running && job?.kind === "write"} onTravel={(back) => void travel(back)} narrow="max-[1439px]:hidden" />
+        <PendingUndoRedo narrow="max-[1439px]:hidden" />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Details" title="The values of the font shown, its family and the options (Enter)" onClick={() => showPanel(!panelOpen)}>
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Details</span>
         </Button>
@@ -283,8 +251,8 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           sort={sortBy}
           onSort={(id) => setSortBy((s) => nextSort(s, id as SortKey))}
           commands={
-            <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => setWriteOpen(true)}>
-              <UnfoldIcon /> {writeLabel}…
+            <Button variant="invisible" className="shrink-0" disabled={waiting.running} onClick={() => waiting.write("line", true)}>
+              <UnfoldIcon /> Write…
             </Button>
           }
           groups={plan ? groups.map((g) => familyGroup(g.family, g.fonts, g.fonts.filter((f) => changes(f.id)).length)) : undefined}
@@ -319,40 +287,17 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
       </div>
 
       <ReportBar
-        report={error ? { text: error, error: true } : report}
-        onClose={() => {
-          setError(null)
-          setReport(null)
-        }}
-        onUndo={state.undo ? () => void travel(true) : undefined}
+        report={error ? { text: error, error: true } : waiting.report}
+        onClose={() => (error ? setError(null) : waiting.closeReport())}
+        onUndo={waiting.undo ? () => waiting.travel(true) : undefined}
         onShowLog={onShowLog}
       />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        <span className="min-w-0 truncate text-muted-foreground">
-          {!plan
-            ? `${state.measured} of ${plural(folder.fonts.length, "font")} measured`
-            : `${plural(chosen.length, "font")} ${selectedIds.length ? "selected" : "shown"} ${chosen.length === 1 ? "changes" : "change"} · ${method?.title ?? ""}`}
+        <span className="shrink-0 text-muted-foreground">
+          {!plan ? `${state.measured} of ${plural(folder.fonts.length, "font")} measured` : `${changing} of ${plural(rows.length, "font")} shown ${changing === 1 ? "changes" : "change"} · ${method?.title ?? ""}`}
         </span>
-        <div className="flex-1" />
-        <Button variant="primary" disabled={running} onClick={() => setWriteOpen(true)}>
-          <UnfoldIcon /> {writeLabel}…
-        </Button>
+        <PendingFooter part="line" without="line" disabled={running} />
       </footer>
-
-      <MetricsWrite
-        open={writeOpen}
-        onOpenChange={setWriteOpen}
-        missing={missing}
-        folder={folder}
-        fontIds={chosen}
-        method={method?.title ?? ""}
-        onWrite={(outputDir, save) => {
-          setWriteOpen(false)
-          setReport(null)
-          call(() => api.metricsWrite(chosen, outputDir, save.reorderTables, save.stamp))
-        }}
-        onError={setError}
-      />
     </div>
   )
 }
@@ -595,60 +540,6 @@ function MetricsPanel(props: {
         </section>
       </div>
     </aside>
-  )
-}
-
-/** How a write went, for the message of 5 s (an error stays until closed). */
-function outcome(report: MetricsReport): { text: string; error: boolean; undo: boolean } {
-  const parts = [report.saved ? `${report.saved} of ${plural(report.total, "font")} changed` : "Nothing to change"]
-  if (report.cancelled) parts.push("stopped")
-  if (report.failed) parts.push(`${report.failed} failed`)
-  // Saved over the fonts, the write is one step of Undo: the message offers it.
-  return { text: parts.join(" · "), error: report.failed > 0, undo: report.saved > 0 && report.overwrite }
-}
-
-/** The dialog of Write, with a warning for the fonts that have edits waiting in Fonts. */
-function MetricsWrite(props: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  missing: Missing | null
-  folder: Folder
-  fontIds: number[]
-  method: string
-  onWrite: (outputDir: string | null, save: SaveChoices) => void
-  onError: (message: string) => void
-}) {
-  const [waiting, setWaiting] = useState<string[]>([])
-  const { open, folder, fontIds } = props
-  useEffect(() => {
-    if (!open) return
-    const files = new Set(fontIds.map((id) => folder.fonts.find((f) => f.id === id)?.file))
-    api
-      .infoWaiting()
-      .then((w) => setWaiting(w.filter((f) => files.has(f))))
-      .catch(() => setWaiting([]))
-  }, [open, folder, fontIds])
-  return (
-    <WriteDialog
-      open={open}
-      onOpenChange={props.onOpenChange}
-      missing={props.missing}
-      title={`Write the vertical metrics of ${plural(fontIds.length, "font")}`}
-      description={`${props.method}: the values of their families, and Use typo metrics on.`}
-      folder={folder.path}
-      copiesName="fixed"
-      action="Write"
-      notes={(copies) =>
-        waiting.length > 0 &&
-        !copies && (
-          <Banner variant="warning">
-            {waiting.length === 1 ? `${waiting[0]} has edits` : `${waiting.length} of these fonts have edits`} waiting in Fonts: its Write puts them on top of these values.
-          </Banner>
-        )
-      }
-      onWrite={props.onWrite}
-      onError={props.onError}
-    />
   )
 }
 

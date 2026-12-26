@@ -144,17 +144,25 @@ def test_the_line_of_a_menu_is_the_shared_one(path: Path) -> None:
     assert not found, "\n".join(found)
 
 
+#: The values Fonts shows, by topic.
+FIELDS = (TOOLS / "info" / "topics.ts").read_text(encoding="utf-8")
+
+
+def _topics() -> str:
+    return FIELDS[FIELDS.index("const TOPICS") : FIELDS.index("const MAIN_NAMES")]
+
+
 def test_every_recalculation_is_in_a_topic() -> None:
     """The Recalculate menus list the recalculations by topic: one of no topic would be nowhere."""
     code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
-    topics = code[code.index("const TOPICS") : code.index("const ABOUT")]
+    topics = _topics()
     shown = set(re.findall(r'key: "([^"]+)"', topics))
     columns = [c for groups in info.GROUPS.values() for g in groups for c in g.columns]
     for op_id in info.RECALCS:
         keys = {c.key for c in columns if c.recalc == op_id}
         # The style flags are one field, the RIBBI style.
         keys |= {info.RIBBI} if op_id == info.STYLE_FLAGS else set()
-        assert keys & shown, f"{op_id}: add its values to a topic of FontsTool.tsx"
+        assert keys & shown, f"{op_id}: add its values to a topic of info/topics.ts"
     assert f'STYLE_FLAGS = "{info.STYLE_FLAGS}"' in code
 
 
@@ -163,7 +171,7 @@ def test_fonts_has_no_value_in_two_columns() -> None:
     code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
     base = re.search(r"const BASE: .*?= \[\n(.*?)\n\]", code, re.S)
     columns = re.search(r"const BASE_COLUMNS = \[(.*?)\]", code)
-    topics = code[code.index("const TOPICS") : code.index("const ABOUT")]
+    topics = _topics()
     assert base and columns
     own = set(re.findall(r'id: "([^"]+)"', base[1]))
     fields = set(re.findall(r'key: "([^"]+)"', topics))
@@ -171,7 +179,7 @@ def test_fonts_has_no_value_in_two_columns() -> None:
     assert not own & {"weight", "width", "version"}
     assert set(re.findall(r'"([^"]+)"', columns[1])) <= own | fields
     # Two columns with one title would look like the same value twice (the names, and those of CFF).
-    names = code[code.index("const NAME_LABEL") : code.index("const nameKey")]
+    names = FIELDS[FIELDS.index("const NAME_LABEL") : FIELDS.index("const nameKey")]
     titles = [
         *re.findall(r'title: "([^"]+)"', base[1]),
         *re.findall(r'label: "([^"]+)"', topics),
@@ -196,8 +204,7 @@ def test_menus_follow_primer(path: Path) -> None:
 
 def test_the_ribbi_style_has_one_place():
     """The style name is part of the RIBBI style: the panel has no other choice of it."""
-    code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
-    main = re.search(r"const MAIN_NAMES = \[([\d, ]+)\]", code)
+    main = re.search(r"const MAIN_NAMES = \[([\d, ]+)\]", FIELDS)
     assert main and "2" not in main[1].split(", ")
-    topics = code[code.index("const TOPICS") : code.index("const ABOUT")]
+    topics = _topics()
     assert topics.count('"os2.ribbi"') == 1
