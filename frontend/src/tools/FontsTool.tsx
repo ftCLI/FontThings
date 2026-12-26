@@ -2,6 +2,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useId, use
 import {
   AlertIcon,
   CheckIcon,
+  ChecklistIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   KebabHorizontalIcon,
@@ -271,7 +272,7 @@ const firstLayout = (page: OpenPage, view: string): Layout => ({ order: [], hidd
 /** A value of a base column as the table shows it. */
 const baseText = (f: FontFile, id: keyof FontFile) => (id === "hinting" ? f.hinting || "none" : String(f[id]))
 
-type PageProps = { page: InfoPageId; folder: Folder; busy: boolean; onReload: () => void; onChanged: () => void; onShowLog: () => void; /** Go to the tool that changes a value. */ onGo: (place: Omit<Place, "title">) => void }
+type PageProps = { page: InfoPageId; folder: Folder; busy: boolean; onReload: () => void; onChanged: () => void; onShowLog: () => void; /** Go to the tool that changes a value. */ onGo: (place: Omit<Place, "title"> & { check?: boolean }) => void }
 
 /**
  * A page of the values of the fonts (OS/2, hhea, post, head, CFF, name), as GitHub Projects' table
@@ -1089,15 +1090,26 @@ function ValuesPage(props: PageProps) {
         <div className="flex-1" />
         {/* In a narrow window the two keep only their icon, so that the row fits. */}
         {page.mode !== "view" && <PendingUndoRedo disabled={running} narrow="max-[1199px]:hidden" />}
-        <Button disabled={props.busy || running} onClick={() => (writable || pending ? setReloadOpen(true) : props.onReload())} title="Read the fonts of the folder again">
-          <SyncIcon /> Reload
+        {page.mode === "fix" && (
+          <Button
+            disabled={running}
+            aria-label={folder.fonts.length ? `Check ${plural(folder.fonts.length, "font")}` : "Check the fonts"}
+            title="Problems compares the values only. Fixes also checks the glyphs: every fix runs on copies of the fonts in memory, and nothing is written"
+            onClick={() => props.onGo({ tool: "check", page: "fixes", check: true })}
+          >
+            <ChecklistIcon /> <span>Check<span className="max-[999px]:hidden"> {folder.fonts.length ? plural(folder.fonts.length, "font") : "the fonts"}</span></span>
+          </Button>
+        )}
+        <Button disabled={props.busy || running} onClick={() => (writable || pending ? setReloadOpen(true) : props.onReload())} aria-label="Reload" title="Read the fonts of the folder again">
+          <SyncIcon /> <span className={cn(page.mode === "fix" && "max-[1099px]:hidden")}>Reload</span>
         </Button>
         <Button
           variant={detailsShown ? "selected" : "default"}
           aria-pressed={detailsShown}
+          aria-label="Details"
           onClick={() => showDetails(!detailsShown)}
         >
-          <SidebarCollapseIcon className="-scale-x-100" /> Details
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className={cn(page.mode === "fix" && "max-[999px]:hidden")}>Details</span>
         </Button>
       </div>
 

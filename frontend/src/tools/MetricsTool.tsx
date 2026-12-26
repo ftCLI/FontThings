@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertIcon, CheckCircleIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, ScreenFullIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FontCell, FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
@@ -278,6 +279,8 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
             font={focused}
             plan={focusedPlan}
             family={focusedFamily}
+            fonts={rows.filter((f) => planned(planOf(f.id)))}
+            onFont={table.setFocusId}
             running={running}
             onOption={(name, value) => call(() => api.metricsSetOption(name, value))}
             onManual={(family, name, value) => call(() => api.metricsSetManual(family, name, value))}
@@ -371,6 +374,9 @@ function MetricsPanel(props: {
   font: FontFile | null
   plan: MetricsFont | undefined
   family: MetricsFamily | null
+  /** The fonts of the table that can be drawn, in its order: Previous and Next of the large preview. */
+  fonts: FontFile[]
+  onFont: (id: number) => void
   running: boolean
   onOption: (name: string, value: unknown) => void
   onManual: (family: string, name: string, value: number | null) => void
@@ -403,7 +409,7 @@ function MetricsPanel(props: {
             {!p && <p className="mt-2 text-muted-foreground">Not measured yet.</p>}
             {planned(p) && (
               <>
-                <MetricsPreview fontId={font.id} plan={p} />
+                <MetricsPreview font={font} plan={p} fonts={props.fonts} onFont={props.onFont} />
                 <p className="mt-2 flex items-center gap-1.5">
                   {p.status === "ok" ? (
                     <>
@@ -543,35 +549,143 @@ function MetricsPanel(props: {
   )
 }
 
-/**
- * The glyphs of the font clicked (H, d, g and those that gave the extremes of the family) with the
- * lines of its metrics, now or after: the typo ascender and descender, which make the line (with
- * the line gap), and the win values, beyond which Windows clips.
- */
-function MetricsPreview(props: { fontId: number; plan: Planned }) {
-  const { fontId, plan } = props
+type When = "now" | "after"
+
+/** The preview of the font clicked, now or after; a double click, or the button over it, shows it large. */
+function MetricsPreview(props: { font: FontFile; plan: Planned; fonts: FontFile[]; onFont: (id: number) => void }) {
+  const { font, plan } = props
   const [glyphs, setGlyphs] = useState<MetricsGlyphs | null>(null)
-  const [when, setWhen] = useState<"now" | "after">("after")
+  const [when, setWhen] = useState<When>("after")
+  // The preview enlarged, in a dialog in the middle of the window.
+  const [large, setLarge] = useState(false)
   const key = JSON.stringify(plan.metrics)
   useEffect(() => {
     let live = true
     api
-      .metricsGlyphs(fontId)
+      .metricsGlyphs(font.id)
       .then((g) => live && setGlyphs(g))
       .catch(() => live && setGlyphs(null))
     return () => {
       live = false
     }
-  }, [fontId, key])
-  if (!glyphs || !glyphs.glyphs.length) return null
+  }, [font.id, key])
+  const drawn = glyphs?.glyphs.length ? glyphs : null
+  if (!drawn && !large) return null
+  return (
+    <div className="mt-3">
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="flex-1 text-xs font-semibold text-muted-foreground">Preview</h3>
+        <Button variant="invisible" size="sm" className="shrink-0 px-1.5 text-muted-foreground" aria-label="Enlarge the preview" title="Enlarge the preview (or double click on it)" onClick={() => setLarge(true)}>
+          <ScreenFullIcon />
+        </Button>
+        <WhenSwitch when={when} onWhen={setWhen} />
+      </div>
+      {drawn && <MetricsDrawing glyphs={drawn} plan={plan} when={when} onEnlarge={() => setLarge(true)} />}
+      <MetricsDialog open={large} onOpenChange={setLarge} font={font} plan={plan} glyphs={drawn} when={when} onWhen={setWhen} fonts={props.fonts} onFont={props.onFont} />
+    </div>
+  )
+}
+
+function WhenSwitch(props: { when: When; onWhen: (when: When) => void }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label="Values shown">
+      {(["now", "after"] as const).map((w) => (
+        <button key={w} role="radio" aria-checked={props.when === w} data-on={props.when === w} onClick={() => props.onWhen(w)}>
+          <span>
+            <span data-text={w === "now" ? "Now" : "After"}>{w === "now" ? "Now" : "After"}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * The preview as large as the window lets it be. The arrows go to the font before and after, in the
+ * order of the table.
+ */
+function MetricsDialog(props: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  font: FontFile
+  plan: Planned
+  glyphs: MetricsGlyphs | null
+  when: When
+  onWhen: (when: When) => void
+  fonts: FontFile[]
+  onFont: (id: number) => void
+}) {
+  const { font, plan, glyphs, fonts } = props
+  const at = fonts.findIndex((f) => f.id === font.id)
+  const go = (by: number) => {
+    const next = at < 0 ? undefined : fonts[at + by]
+    if (next) props.onFont(next.id)
+  }
+  const { width, top, bottom } = glyphs ? frameOf(glyphs, plan) : { width: 3, top: 1, bottom: 0 }
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      {/* As wide as the drawing is at the height the window leaves it (7rem: its labels and the padding). */}
+      <DialogContent
+        className="sm:max-w-none"
+        style={{ width: `min(calc(100vw - 2rem), 72rem, max(32rem, calc((100dvh - 17rem) * ${width / (top - bottom)} + 7rem)))` }}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+          e.preventDefault()
+          go(e.key === "ArrowLeft" ? -1 : 1)
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{font.file}</DialogTitle>
+          <DialogDescription>
+            {plan.status === "ok" ? `Line height ${percent(plan.line_height)} of the em: already has these values` : `Line height ${percent(plan.line_height_before)} → ${percent(plan.line_height)} of the em`}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <div className="mb-3 flex items-center gap-4">
+            <p className="flex-1 text-xs text-muted-foreground">The shaded band is the line. Windows clips what is beyond the Win lines.</p>
+            <WhenSwitch when={props.when} onWhen={props.onWhen} />
+          </div>
+          {glyphs ? <MetricsDrawing glyphs={glyphs} plan={plan} when={props.when} large /> : <div className="grid h-40 place-items-center text-muted-foreground">No glyph to draw</div>}
+        </DialogBody>
+        <DialogFooter className="items-center">
+          <span className="flex-1 text-xs text-muted-foreground">
+            Font {at + 1} of {fonts.length} shown
+          </span>
+          <Button disabled={at <= 0} title="The font before (Left arrow)" onClick={() => go(-1)}>
+            <ChevronLeftIcon /> Previous
+          </Button>
+          <Button disabled={at < 0 || at >= fonts.length - 1} title="The font after (Right arrow)" onClick={() => go(1)}>
+            Next <ChevronRightIcon />
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** What the drawing takes, in font units: the glyphs side by side, and every line of now and of after. */
+function frameOf(glyphs: MetricsGlyphs, plan: Planned) {
+  const gap = glyphs.upm * 0.12
+  const all = [plan.current, plan.metrics]
+  return {
+    gap,
+    width: glyphs.glyphs.reduce((w, g) => w + g.advance, 0) + gap,
+    top: Math.max(...all.flatMap((m) => [m.typo_ascender + m.typo_line_gap, m.win_ascent, m.hhea_ascender])) + gap,
+    bottom: Math.min(...all.flatMap((m) => [m.typo_descender, -m.win_descent, m.hhea_descender])) - gap,
+  }
+}
+
+/**
+ * The glyphs of the font clicked (H, d, g and those that gave the extremes of the family) with the
+ * lines of its metrics, now or after: the typo ascender and descender, which make the line (with
+ * the line gap), and the win values, beyond which Windows clips.
+ */
+function MetricsDrawing(props: { glyphs: MetricsGlyphs; plan: Planned; when: When; large?: boolean; onEnlarge?: () => void }) {
+  const { glyphs, plan, when } = props
   const v = when === "now" ? plan.current : plan.metrics
   const { upm } = glyphs
-  const gap = upm * 0.12
-  const width = glyphs.glyphs.reduce((w, g) => w + g.advance, 0)
-  const all = [plan.current, plan.metrics]
-  const top = Math.max(...all.flatMap((m) => [m.typo_ascender + m.typo_line_gap, m.win_ascent, m.hhea_ascender])) + gap
-  const bottom = Math.min(...all.flatMap((m) => [m.typo_descender, -m.win_descent, m.hhea_descender])) - gap
-  const stroke = upm * 0.006
+  const { gap, width, top, bottom } = frameOf(glyphs, plan)
+  const stroke = upm * (props.large ? 0.003 : 0.006)
   const span = top - bottom
   // The line: typo ascender to descender, plus the gap (half above, half below, as browsers do).
   const lineTop = v.typo_ascender + v.typo_line_gap / 2
@@ -584,60 +698,47 @@ function MetricsPreview(props: { fontId: number; plan: Planned }) {
     { y: -v.win_descent, text: `Win ${-v.win_descent}`, className: "text-attention", dash: true },
   ]
   // The labels, as shares of the height, pushed apart where two lines are close (from the top).
+  const apart = props.large ? 0.05 : 0.11
   const at: number[] = []
   for (const l of lines) {
     const want = (top - l.y) / span
-    at.push(at.length ? Math.max(want, at[at.length - 1] + 0.11) : want)
+    at.push(at.length ? Math.max(want, at[at.length - 1] + apart) : want)
   }
   // And back from the bottom, so that the last ones stay in the box.
-  for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i], i === at.length - 1 ? 0.92 : at[i + 1] - 0.11)
+  for (let i = at.length - 1; i >= 0; i--) at[i] = Math.min(at[i], i === at.length - 1 ? 0.92 : at[i + 1] - apart)
   let x = gap / 2
   return (
-    <div className="mt-3">
-      <div className="mb-2 flex items-center gap-2">
-        <h3 className="flex-1 text-xs font-semibold text-muted-foreground">Preview</h3>
-        <div className="segmented" role="radiogroup" aria-label="Values shown">
-          {(["now", "after"] as const).map((w) => (
-            <button key={w} role="radio" aria-checked={when === w} data-on={when === w} onClick={() => setWhen(w)}>
-              <span>
-                <span data-text={w === "now" ? "Now" : "After"}>{w === "now" ? "Now" : "After"}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+    <div className={cn("flex rounded-md border bg-background", props.onEnlarge && "cursor-zoom-in")} title={props.onEnlarge && "Double click to enlarge"} onDoubleClick={props.onEnlarge}>
+      <div className="relative w-20 shrink-0 border-r" aria-hidden>
+        {lines.map((l, i) => (
+          <span key={l.text} className={cn("absolute right-2 -translate-y-1/2 font-mono text-xs whitespace-nowrap", l.className)} style={{ top: `${Math.max(at[i], 0.06) * 100}%` }}>
+            {l.text}
+          </span>
+        ))}
       </div>
-      <div className="flex rounded-md border bg-background">
-        <div className="relative w-20 shrink-0 border-r" aria-hidden>
-          {lines.map((l, i) => (
-            <span key={l.text} className={cn("absolute right-2 -translate-y-1/2 font-mono text-xs whitespace-nowrap", l.className)} style={{ top: `${Math.max(at[i], 0.06) * 100}%` }}>
-              {l.text}
-            </span>
-          ))}
-        </div>
-        <svg
-          className="min-w-0 flex-1"
-          viewBox={`0 ${-top} ${width + gap} ${span}`}
-          role="img"
-          aria-label={`The glyphs with the ${when === "now" ? "current" : "new"} vertical metrics`}
-        >
-          <title>{`Line height ${percent((v.typo_ascender - v.typo_descender + v.typo_line_gap) / upm)} of the em; the shaded band is the line`}</title>
-          <rect x={0} y={-lineTop} width={width + gap} height={lineTop - lineBottom} className="text-primary" fill="currentColor" fillOpacity={0.08} />
-          {lines.map((l) => (
-            <line key={l.text} className={l.className} x1={0} x2={width + gap} y1={-l.y} y2={-l.y} stroke="currentColor" strokeWidth={stroke} strokeDasharray={l.dash ? `${stroke * 4} ${stroke * 3}` : undefined} />
-          ))}
-          <g className="text-foreground">
-            {glyphs.glyphs.map((g) => {
-              const from = x
-              x += g.advance
-              return (
-                <path key={g.name} d={g.path} transform={`translate(${from} 0) scale(1 -1)`} fill="currentColor">
-                  <title>{g.name}</title>
-                </path>
-              )
-            })}
-          </g>
-        </svg>
-      </div>
+      <svg
+        className="min-w-0 flex-1"
+        viewBox={`0 ${-top} ${width} ${span}`}
+        role="img"
+        aria-label={`The glyphs with the ${when === "now" ? "current" : "new"} vertical metrics`}
+      >
+        <title>{`Line height ${percent((v.typo_ascender - v.typo_descender + v.typo_line_gap) / upm)} of the em; the shaded band is the line`}</title>
+        <rect x={0} y={-lineTop} width={width} height={lineTop - lineBottom} className="text-primary" fill="currentColor" fillOpacity={0.08} />
+        {lines.map((l) => (
+          <line key={l.text} className={l.className} x1={0} x2={width} y1={-l.y} y2={-l.y} stroke="currentColor" strokeWidth={stroke} strokeDasharray={l.dash ? `${stroke * 4} ${stroke * 3}` : undefined} />
+        ))}
+        <g className="text-foreground">
+          {glyphs.glyphs.map((g) => {
+            const from = x
+            x += g.advance
+            return (
+              <path key={g.name} d={g.path} transform={`translate(${from} 0) scale(1 -1)`} fill="currentColor">
+                <title>{g.name}</title>
+              </path>
+            )
+          })}
+        </g>
+      </svg>
     </div>
   )
 }

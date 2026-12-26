@@ -582,6 +582,9 @@ panel on the right, each checked on copies of the fonts in memory.
   the fonts left out stay "Not checked" (`unchecked` of the state), the
   results of the others stay while the options are the same. The button
   then checks only the fonts not checked.
+- "Check N fonts" is in the toolbar of Problems too, the page Check opens on:
+  it opens Fixes and starts the check there (`checkNow`), of the fonts not
+  checked yet. Problems itself compares the values without being asked.
 - The panel is an `OperationsPanel`: the fixes in one level (`GROUPS`),
   the needed ones first; a group where nothing is needed is closed. "Find
   a fix" filters them. A fix opened shows its options and what it does.
@@ -665,6 +668,14 @@ languages, Typst for the PDF), which FontThings depends on.
   the one of the last Export (`fontthings.specimen.folder:<path>`).
 - The scan of the folder skips the web fonts of a specimen in a
   subfolder (`<family>/fonts/` next to its `index.html`: `in_specimen`).
+
+## Drawings can be enlarged
+
+A drawing in a side panel (`GlyphsOf` of Outlines and Glyphs,
+`MetricsPreview` of Line height) shows itself large in a Dialog: a double
+click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
+and Next, and the Left and Right arrows, go through what the panel can
+show (the glyphs changed; the fonts of the table), and the panel follows.
 
 ## Outlines and Glyphs
 

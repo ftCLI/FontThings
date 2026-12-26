@@ -44,7 +44,16 @@ const shortTitle = (fix: Fix) => fix.title.replace(/ of unhinted fonts$/, "").re
  * one needs; the fixes, grouped, in the panel. The fixes chosen run on the fonts selected (or on
  * all those shown), where they are needed.
  */
-export function FixTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; /** The fix to show at first, asked by another tool. */ focus?: string }) {
+export function FixTool(props: {
+  folder: Folder
+  onChanged: () => void
+  onShowLog: () => void
+  /** The fix to show at first, asked by another tool. */
+  focus?: string
+  /** Check the fonts on opening (the button of Problems), but those already checked. */
+  checkNow?: boolean
+  onCheckStarted?: () => void
+}) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<FixState | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
@@ -77,11 +86,19 @@ export function FixTool(props: { folder: Folder; onChanged: () => void; onShowLo
     [showError],
   )
 
-  // Nothing is checked until asked: with many fonts a check takes a while.
+  // Nothing is checked until asked, here or in Problems: with many fonts a check takes a while.
+  const checkNow = useRef(props.checkNow)
+  const { onCheckStarted } = props
   useEffect(() => {
+    const asked = checkNow.current && folder.fonts.length > 0
+    checkNow.current = false
+    onCheckStarted?.()
     api
       .fixState()
-      .then(setState)
+      .then((s) => {
+        setState(s)
+        if (asked && !s.job?.running && (!s.results || s.stale || s.unchecked.length > 0)) void call(() => api.fixCheck())
+      })
       .catch(showError)
   }, [folder.path, showError])
 
