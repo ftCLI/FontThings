@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs), Check (Problems, Fixes) |
-| Edit | Names and style (Names, Info and license, All names, Rules), Metrics (Line height, Heights and widths), Outlines, Glyphs, Hinting (soon), Tables |
+| Edit | Names and style (Names, Info and license, All names, Rules), Metrics (Line height, Heights and widths), Outlines, Glyphs, Features, Hinting (soon), Tables |
 | Export | Converter, Instancer (soon), Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -355,7 +355,7 @@ hand. Each proposal lists the components it reuses.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
-  fonts (Fixes, Outlines, Glyphs and the shared Write): the
+  fonts (Fixes, Outlines, Glyphs, Features and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
   command on the right. A tool never builds a write dialog by hand, nor
@@ -676,7 +676,7 @@ languages, Typst for the PDF), which FontThings depends on.
 ## Drawings can be enlarged
 
 A drawing in a side panel (`GlyphsOf` of Outlines and Glyphs,
-`MetricsPreview` of Line height) shows itself large in a Dialog: a double
+`MetricsPreview` of Line height, `Preview` of Features) shows itself large in a Dialog: a double
 click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
 and Next, and the Left and Right arrows, go through what the panel can
 show (the glyphs changed; the fonts of the table), and the panel follows.
@@ -728,11 +728,42 @@ copies in memory.
   are no step. The dialog warns when Contours commands meet hinted fonts and when
   edits wait for Write.
 
+## The Features tool
+
+Three pages (`tools/features`, `features.py`, the `features_*` methods of `api.py`), each a command
+with its table, panel, write dialog and step of Undo (`frame` of `FeaturesTool`): Copy, Set names,
+Languages. What is chosen in one stays while another is open.
+
+- The features of each font are read with the folder (`features.read`).
+- **Copy** (`ftcli gsub copy-feature`): substitution features under another tag, for the apps that
+  don't support the original one (Word has the stylistic sets, one at a time, but not the small caps
+  of the font). The panel lists the sets worth making (`RECIPES` of `CopyPage.tsx`), only those the
+  fonts have the features for, and "Other features" for any others; several are made at once.
+  A font gets a set only with all the features it `needs`, never half of one.
+  - `case` and `cpsp` never go with the small caps: they are for capitals. In Source Sans the lookups
+    of `case` come first, and give the figures the height of the capitals.
+  - The new tags start as the first stylistic sets free in **all** the fonts selected, or shown (GSUB
+    and GPOS), never one per font: a set must be the same in every style of a family. A tag of the
+    font is never written over.
+  - The original features stay. Removing them is a box that shows a warning Banner under it, and
+    again in the write dialog.
+- **Set names**: the names of the stylistic sets and of the character variants. A name goes to all the
+  fonts selected, or shown, that have the set; the write dialog warns when it takes the place of
+  different names. It keeps its name ID, unless another feature uses it.
+- **Languages**: those a font names (LangSys) without some features of their script (GSUB and GPOS), which
+  a text in that language loses. None is chosen by itself: some fonts do it on purpose. The
+  ligatures of Turkish and of the languages written like it are never missing (`_DOTLESS`).
+- The preview (`preview.tsx`) draws what the features change in the font clicked: the characters,
+  ligatures and contexts their lookups take, each shaped with HarfBuzz and kept only if its glyphs
+  change (`features.preview`), also in the languages with forms of their own; in Languages, what
+  changes in that language (`preview_language`). A text typed takes their place. Not: the same sample
+  text for every feature, which most of them leave as it is.
+
 ## Writes that can be taken back
 
 A tool that writes over the fonts keeps their bytes, so that the write is
-one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check › Fixes, Outlines, Glyphs
-and the Converter.
+one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check › Fixes, Outlines, Glyphs,
+Features and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
   takes back the last write, whichever made it, and the tooltip names it
@@ -780,7 +811,7 @@ others, and each font is opened and saved once.
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
   its part here and never has a Write of its own. Check › Fixes,
-  Outlines and Glyphs run commands at once: their Apply is not a part.
+  Outlines, Glyphs and Features run commands at once: their Apply is not a part.
 
 ## Work that waits
 

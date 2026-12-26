@@ -1,7 +1,7 @@
 import type { Icon } from "@primer/octicons-react"
-import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, DatabaseIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
+import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, DatabaseIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, SparkleIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
-export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "hinting" | "tables" | "converter" | "instancer" | "specimen" | "files" | "recipes"
+export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "tables" | "converter" | "instancer" | "specimen" | "files" | "recipes"
 
 export type Tool = {
   id: ToolId
@@ -86,6 +86,19 @@ export const SECTIONS: Section[] = [
         summary: "Glyphs, their names, characters",
         icon: AppsIcon,
         commands: ["font remove-glyphs", "font sort-glyphs", "font set-production-names", "cmap"],
+        ready: true,
+      },
+      {
+        id: "features",
+        title: "Features",
+        summary: "Small caps and sets, for every app",
+        icon: SparkleIcon,
+        pages: [
+          { id: "copy", title: "Copy" },
+          { id: "names", title: "Set names" },
+          { id: "languages", title: "Languages" },
+        ],
+        commands: ["gsub copy-feature"],
         ready: true,
       },
       { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },

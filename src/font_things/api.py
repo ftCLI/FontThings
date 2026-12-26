@@ -27,6 +27,7 @@ from font_things import (
     __version__,
     cff_names,
     converter,
+    features,
     files,
     glyphs,
     history,
@@ -159,6 +160,11 @@ class Api:
         self._glyph_fonts = glyphs.GlyphFonts()
         self._glyph_lock = threading.Lock()
         self._outlines_drawn: dict[tuple[Any, ...], tuple[Any, Any]] = {}
+        # Features: what was read of each font, with the stamp of its file; the running copy and
+        # the report of the last one.
+        self._features_read: dict[Path, tuple[Stamp, Json]] = {}
+        self._features_job: Job | None = None
+        self._features_report: Json | None = None
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
         #: What Naming needs of the fonts, read with the folder.
@@ -236,6 +242,7 @@ class Api:
         scan = Scan(Path(folder).expanduser().resolve())
         read: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         names = FontReads(scan.folder, _stamp)
+        read_features: dict[Path, tuple[Stamp, Json]] = {}
 
         def values(font_id: int, path: Path, font: Font) -> None:
             # Fonts, the checks and Naming need them: the file is not opened again for each.
@@ -243,6 +250,7 @@ class Api:
             for tab in info.TABS:
                 read[font_id, tab] = (stamp, _info_values_of(font, tab))
             names.read(path, font)
+            read_features[path] = (stamp, features.read(font.ttfont))
 
         self._scan = scan
         try:
@@ -257,6 +265,7 @@ class Api:
             self._workspace = workspace
             self._info_now = read
             self._naming_reads = names
+            self._features_read = read_features
             where = " and subfolders" if recursive else ""
             self._add_log("info", f"Opened {workspace.folder}{where}: {_fonts(workspace)}")
             for error in workspace.errors:
@@ -338,6 +347,7 @@ class Api:
             or self._converting()
             or self._metrics_writing()
             or self._outlines_writing()
+            or self._features_writing()
         )
         waiting_fonts = {i for i, e in self._info_edits.items() if e}
         if self._metrics_undo and self._workspace is not None:
@@ -382,6 +392,7 @@ class Api:
                     self._convert_job,
                     self._metrics_job,
                     self._outlines_job,
+                    self._features_job,
                 )
                 if job is not None
             ]
@@ -661,6 +672,11 @@ class Api:
         self._outlines_report = None
         self._writes = history.WriteHistory()
         self._outlines_drawn = {}
+        if self._features_job is not None:
+            self._features_job.cancel()
+        self._features_job = None
+        self._features_report = None
+        self._features_read = {}
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
@@ -740,6 +756,7 @@ class Api:
         paths = {by_path[f.path]: f.path for f in step.fonts if f.path in by_path}
         self._add_log("info", f"{'Undone' if back else 'Redone'}: {step.title}")
         self._outlines_report = None
+        self._features_report = None
         self._metrics_report = None
         outlines_checked = self._outlines_checked(list(paths))
         changed = self._fonts_rewritten(ws, paths)
@@ -787,8 +804,9 @@ class Api:
         # The values Fonts read, even if the time and the size of the file look the same.
         for key in [k for k in self._info_now if k[0] in paths]:
             del self._info_now[key]
-        for font_id in paths:
+        for font_id, path in paths.items():
             self._info_changed(font_id)
+            self._features_read.pop(path, None)
         self._fix_fonts_changed(changed)
         if self._naming is not None:
             self._naming.fonts_changed()
@@ -1061,6 +1079,208 @@ class Api:
             "waiting": sum(1 for e in self._info_edits.values() if e),
         }
 
+    # Features --------------------------------------------------------------------------------
+
+    def features_state(self) -> Json:
+        """
+        The substitution features of each font (read again when its file changed), the running
+        copy, the report of the last one, Undo and Redo.
+        """
+        with self._lock:
+            return self._features_state()
+
+    def features_draw(self, font_id: int, text: str, tags: list[str]) -> Json:
+        """A text in a font without and with some features; no text is what they change there."""
+        with self._glyph_lock:
+            f = self._glyph_font(font_id)
+            return features.preview(f.font, f.hb_face, f.codes, text, tags)
+
+    def features_draw_language(self, font_id: int, text: str, key: str) -> Json:
+        """A text in a language as it is, and with the features of its script it is without."""
+        with self._glyph_lock:
+            f = self._glyph_font(font_id)
+            return features.preview_language(f.font, f.hb_face, f.codes, text, key)
+
+    def features_apply(  # noqa: PLR0913 - the options of the command
+        self,
+        copies: list[Json],
+        remove_old: bool,
+        font_ids: list[int],
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """
+        Copy features to new tags in the fonts: each copy has the features (``old``), the tag
+        (``new``) and the name to show (``name``).
+        """
+        copies = features.check_copies(copies)
+        what = f"{len(copies)} copies"
+        if len(copies) == 1:
+            old = " and ".join(tag.strip() for tag in copies[0]["old"])
+            what = f"{old} to {copies[0]['new'].strip()}"
+        return self._features_run(
+            what,
+            lambda path, options: features.copy_features(path, copies, remove_old, options, stamp),
+            font_ids,
+            output_dir,
+            reorder_tables,
+        )
+
+    def features_rename(
+        self,
+        names: dict[str, str],
+        font_ids: list[int],
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """Set the names of the stylistic sets and of the character variants, by their tags."""
+        names = features.check_names(names)
+        return self._features_run(
+            f"name of {next(iter(names))}" if len(names) == 1 else f"{len(names)} names",
+            lambda path, options: features.name_features(path, names, options, stamp),
+            font_ids,
+            output_dir,
+            reorder_tables,
+        )
+
+    def features_languages(
+        self,
+        keys: list[str],
+        font_ids: list[int],
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """Give some languages ("latn/ESP") the features of their script they are without."""
+        if not keys:
+            raise ValueError("Choose the languages.")
+        return self._features_run(
+            f"{len(keys)} language{'s' if len(keys) > 1 else ''}",
+            lambda path, options: features.add_to_languages(path, keys, options, stamp),
+            font_ids,
+            output_dir,
+            reorder_tables,
+        )
+
+    def _features_run(
+        self,
+        what: str,
+        change: Callable[[Path, SaveOptions], Json],
+        font_ids: list[int],
+        output_dir: str | None,
+        reorder_tables: bool,
+    ) -> Json:
+        """
+        Run a command of the tool on the fonts, in a thread, and save each font that changed:
+        over the original (one step of Undo), or in ``output_dir``.
+        """
+        with self._lock:
+            ws = self._require()
+            reason = self._writes_blocked()
+            if reason:
+                raise RuntimeError(reason)
+            for job in (self._fix_job, self._outlines_job, self._metrics_job):
+                if job is not None and not job.finished:
+                    raise RuntimeError("Wait for the running check to finish.")
+            fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
+            folder = ws.folder
+            what = f"Features: {what}"
+
+            def work(item: tuple[int, FontFile]) -> Json:
+                font_id, entry = item
+                out = Path(output_dir).expanduser() if output_dir else None
+                if out is not None:
+                    out = out / Path(entry.file).parent
+                options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                result = {"id": font_id, "file": entry.file, **change(entry.path, options)}
+                with self._lock:
+                    if self._workspace is ws:
+                        self._log_fixed(result)
+                return result
+
+            def done(job: Job) -> None:
+                self._features_applied(job, folder, what, overwrite=not output_dir)
+
+            self._features_report = None
+            self._add_log("info", f"{what} on {len(fonts)} font(s)")
+            self._features_job = Job("apply", fonts, work, done, name=_file_of).start()
+            return self._features_state()
+
+    def features_undo(self) -> Json:
+        """Put back the fonts of the last write over the originals, as they were before."""
+        with self._lock:
+            self._writes_travel(back=True, tool="features")
+            return self._features_state()
+
+    def features_redo(self) -> Json:
+        with self._lock:
+            self._writes_travel(back=False, tool="features")
+            return self._features_state()
+
+    def features_pause(self, paused: bool = True) -> Json:
+        with self._lock:
+            if self._features_job is not None:
+                self._features_job.pause(paused)
+            return self._features_state()
+
+    def features_cancel(self) -> Json:
+        with self._lock:
+            if self._features_job is not None:
+                self._features_job.cancel()
+            return self._features_state()
+
+    def _features_writing(self) -> bool:
+        return self._features_job is not None and not self._features_job.finished
+
+    def _features_applied(self, job: Job, folder: Path, what: str, overwrite: bool) -> None:
+        saved = [r for r in job.results if r["status"] == "saved"]
+        failed = [r for r in job.results if r["status"] == "failed"]
+        with self._lock:
+            if job is not self._features_job:
+                return
+            self._features_report = {
+                "saved": len(saved),
+                "unchanged": sum(r["status"] == "unchanged" for r in job.results),
+                "failed": len(failed),
+                "total": len(job.items),
+                "cancelled": job.cancelled,
+                "overwrite": overwrite,
+                "fonts": [{k: v for k, v in r.items() if k != "before"} for r in job.results],
+            }
+            self._add_log(
+                "error" if failed else "info",
+                f"{what} done: {len(saved)} saved, {len(failed)} failed",
+            )
+            ws = self._workspace
+            if not overwrite or not saved or ws is None or ws.folder != folder:
+                return
+            self._writes_record(ws, what, saved)
+            self._fonts_rewritten(ws, {r["id"]: ws.fonts[r["id"]].path for r in saved})
+
+    def _features_state(self) -> Json:
+        ws = self._require()
+        job = self._features_job
+        fonts: Json = {}
+        # Not while they are written: a file is read when it is whole.
+        for i, entry in enumerate(ws.fonts):
+            kept = self._features_read.get(entry.path)
+            if not self._features_writing():
+                stamp = _stamp(entry.path)
+                if kept is None or kept[0] != stamp:
+                    kept = (stamp, features.read_file(entry.path))
+                    self._features_read[entry.path] = kept
+            fonts[str(i)] = kept[1] if kept else features.EMPTY
+        return {
+            "fonts": fonts,
+            "job": job.progress() if job is not None else None,
+            "report": self._features_report,
+            "undo": self._writes.undo_title,
+            "redo": self._writes.redo_title,
+            "waiting": sum(1 for e in self._info_edits.values() if e),
+        }
+
     # Rename and organize ---------------------------------------------------------------------
 
     def files_state(self) -> Json:
@@ -1139,6 +1359,7 @@ class Api:
             self._convert_job,
             self._metrics_job,
             self._outlines_job,
+            self._features_job,
         )
         if unsaved["writing"] or any(j is not None and not j.finished for j in busy):
             return "Another tool is working on the fonts: wait for it to finish"
@@ -3189,6 +3410,8 @@ class Api:
         return self.info_state(tab)
 
     def _check_info_idle(self) -> None:
+        if self._features_writing():
+            raise RuntimeError("Wait for the features to be changed.")
         if self._info_job is not None and not self._info_job.finished:
             raise RuntimeError("Wait for the fonts to be written or recalculated.")
 

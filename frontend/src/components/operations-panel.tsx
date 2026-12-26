@@ -58,12 +58,16 @@ export function OperationsPanel<O extends PanelOperation>(props: {
   onParam: (op: string, name: string, value: unknown) => void
   /** The label of a scope of a command ("TrueType" → "TrueType only"). */
   scope?: (scope: string) => string
-  /** The command line that does the same. */
-  command: (op: O) => string
+  /** The command line that does the same, if there is one. */
+  command?: (op: O) => string
   /** Over the options of the command opened: what the check found (the glyphs it changes, drawn). */
   result?: (op: O) => React.ReactNode
   /** Under the options of the command opened: what the tool shows about it. */
   details?: (op: O) => React.ReactNode
+  /** Under the list: an option of all the commands. */
+  foot?: React.ReactNode
+  /** In the place of the list when there is no command. */
+  none?: string
   onClose: () => void
 }) {
   const { chosen } = props
@@ -178,7 +182,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
                           onCheckedChange={(v) => toggle([op.id], v === true)}
                         />
                         <div className="min-w-0 flex-1">
-                          <div className={cn("truncate", isFocus && "font-semibold")} title={props.command(op)}>
+                          <div className={cn("truncate", isFocus && "font-semibold")} title={props.command?.(op)}>
                             {op.title}
                           </div>
                           {isFocus && <div className="text-xs text-muted-foreground">{op.summary}</div>}
@@ -215,8 +219,12 @@ export function OperationsPanel<O extends PanelOperation>(props: {
                                   </p>
                                 ),
                               )}
-                              <p className="mt-1 font-semibold text-foreground">Same as</p>
-                              <code className="font-mono break-words">{props.command(op)}</code>
+                              {props.command && (
+                                <>
+                                  <p className="mt-1 font-semibold text-foreground">Same as</p>
+                                  <code className="font-mono break-words">{props.command(op)}</code>
+                                </>
+                              )}
                             </div>
                           </details>
                           {props.details?.(op)}
@@ -228,7 +236,8 @@ export function OperationsPanel<O extends PanelOperation>(props: {
             </section>
           )
         })}
-        {groups.every((g) => !g.operations.length) && <p className="px-4 py-3 text-muted-foreground">No {props.noun} has these words.</p>}
+        {groups.every((g) => !g.operations.length) && <p className="px-4 py-3 text-muted-foreground">{words.length || !props.none ? `No ${props.noun} has these words.` : props.none}</p>}
+        {props.foot && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4">{props.foot}</div>}
       </div>
     </aside>
   )
