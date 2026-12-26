@@ -125,9 +125,10 @@ export function LanguagesPage(props: FeaturesPageProps & { chosen: Set<string>; 
       icon: <PlusIcon />,
       missing,
       title: `Add the missing features to ${plural(chosen.length, "language")} in ${plural(changing.length, "font")}`,
+      fontIds: changing,
       copiesName: "features",
     },
-    onWrite: (outputDir, reorder, stamp) => api.featuresLanguages(chosen.map((l) => l.id), changing, outputDir, reorder, stamp),
+    onWrite: (outputDir, reorder, stamp, replace) => api.featuresLanguages(chosen.map((l) => l.id), changing, outputDir, reorder, stamp, replace),
     onDone: () => props.onChosen(new Set()),
   })
 }

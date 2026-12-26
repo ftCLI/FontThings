@@ -49,8 +49,8 @@ export type PageFrame = {
   panel: ReactNode
   footer: string
   /** The command of the page: its name and icon, and the dialog it opens. None: the page only shows. */
-  command?: { label: string; icon: ReactNode; missing: Missing | null; title: string; copiesName: string; note?: ReactNode }
-  onWrite?: (outputDir: string | null, reorderTables: boolean, stamp: boolean) => Promise<FeaturesState>
+  command?: { label: string; icon: ReactNode; missing: Missing | null; title: string; fontIds: number[]; copiesName: string; note?: ReactNode }
+  onWrite?: (outputDir: string | null, reorderTables: boolean, stamp: boolean, replace: boolean) => Promise<FeaturesState>
   /** The fonts were changed: what was chosen for them is done. */
   onDone?: () => void
 }
@@ -228,6 +228,7 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
           description="Undo puts the fonts written over back as they were."
           folder={folder.path}
           copiesName={page.command.copiesName}
+          fontIds={page.command.fontIds}
           action={page.command.label}
           notes={(toFolder) => (
             <>
@@ -239,7 +240,7 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
             setWriteOpen(false)
             setReport(null)
             applying.current = page.onDone ?? null
-            void call(() => page.onWrite!(outputDir, save.reorderTables, save.stamp)).then((s) => {
+            void call(() => page.onWrite!(outputDir, save.reorderTables, save.stamp, save.replace)).then((s) => {
               // Refused: no report comes.
               if (!s) applying.current = null
             })

@@ -167,6 +167,7 @@ export function NamesPage(props: FeaturesPageProps & { edits: Record<string, str
       icon: <PencilIcon />,
       missing,
       title: `Change ${plural(Object.keys(edited).length, "name")} in ${plural(changing.length, "font")}`,
+      fontIds: changing,
       copiesName: "features",
       note: merged.length > 0 && (
         <Banner variant="warning">
@@ -174,7 +175,7 @@ export function NamesPage(props: FeaturesPageProps & { edits: Record<string, str
         </Banner>
       ),
     },
-    onWrite: (outputDir, reorder, stamp) => api.featuresRename(edited, changing, outputDir, reorder, stamp),
+    onWrite: (outputDir, reorder, stamp, replace) => api.featuresRename(edited, changing, outputDir, reorder, stamp, replace),
     onDone: () => onEdits({}),
   })
 }

@@ -50,6 +50,9 @@ export type GlyphData = {
 /** The scan of a folder being opened: `total` is 0 while its files are being listed. */
 export type Opening = { name: string; done: number; total: number; current: string }
 export type CollectionFile = { id: number; file: string; format: "TTC" | "OTC"; family: string; styles: string[]; count: number; glyphs: number; upm: number }
+/** The files a folder has already with the names of the new ones, and those that are the fonts these come from. */
+export type FilesThere = { taken: string[]; originals: string[] }
+
 export type Folder = {
   path: string
   name: string
@@ -582,8 +585,10 @@ export const api = {
   fixSetParam: (fix: string, name: string, value: unknown) => call<FixState>("fix_set_param", fix, name, value),
   fixResetParams: () => call<FixState>("fix_reset_params"),
   fixCheck: (fontIds?: number[]) => call<FixState>("fix_check", ...(fontIds ? [fontIds] : [])),
-  fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
-    call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp),
+  /** The files that copies of these fonts would find in a folder already. */
+  copiesThere: (fontIds: number[], outputDir: string) => call<FilesThere>("copies_there", fontIds, outputDir),
+  fixApply: (fixes: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean, replace: boolean) =>
+    call<FixState>("fix_apply", fixes, fontIds, outputDir, reorderTables, stamp, replace),
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
   outlinesState: () => call<OutlinesState>("outlines_state"),
@@ -598,17 +603,17 @@ export const api = {
   featuresDraw: (fontId: number, text: string, tags: string[]) => call<FeaturesPreview>("features_draw", fontId, text, tags),
   featuresDrawLanguage: (fontId: number, text: string, key: string) => call<FeaturesPreview>("features_draw_language", fontId, text, key),
   featuresCompare: () => call<FeaturesComparison>("features_compare"),
-  featuresApply: (copies: FeatureCopy[], removeOld: boolean, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
-    call<FeaturesState>("features_apply", copies, removeOld, fontIds, outputDir, reorderTables, stamp),
-  featuresRename: (names: Record<string, string>, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<FeaturesState>("features_rename", names, fontIds, outputDir, reorderTables, stamp),
-  featuresLanguages: (keys: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<FeaturesState>("features_languages", keys, fontIds, outputDir, reorderTables, stamp),
+  featuresApply: (copies: FeatureCopy[], removeOld: boolean, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean, replace: boolean) =>
+    call<FeaturesState>("features_apply", copies, removeOld, fontIds, outputDir, reorderTables, stamp, replace),
+  featuresRename: (names: Record<string, string>, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean, replace: boolean) => call<FeaturesState>("features_rename", names, fontIds, outputDir, reorderTables, stamp, replace),
+  featuresLanguages: (keys: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean, replace: boolean) => call<FeaturesState>("features_languages", keys, fontIds, outputDir, reorderTables, stamp, replace),
   featuresUndo: () => call<FeaturesState>("features_undo"),
   featuresRedo: () => call<FeaturesState>("features_redo"),
   featuresPause: (paused: boolean) => call<FeaturesState>("features_pause", paused),
   featuresCancel: () => call<FeaturesState>("features_cancel"),
   outlinesGlyph: (fontId: number, op: string, glyph: string) => call<GlyphDrawings>("outlines_glyph", fontId, op, glyph),
-  outlinesApply: (ops: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
-    call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp),
+  outlinesApply: (ops: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean, replace: boolean) =>
+    call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp, replace),
   fixUndo: () => call<FixState>("fix_undo"),
   fixRedo: () => call<FixState>("fix_redo"),
   outlinesUndo: () => call<OutlinesState>("outlines_undo"),
@@ -660,8 +665,8 @@ export const api = {
   pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),
   pendingReview: () => call<PendingReview[]>("pending_review"),
   /** Write the parts chosen, in every font or only in some, each saved once. */
-  pendingWrite: (parts: PendingPart[], fontIds: number[] | null, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
-    call<Pending>("pending_write", parts, fontIds, outputDir, reorderTables, stamp),
+  pendingWrite: (parts: PendingPart[], fontIds: number[] | null, outputDir: string | null, reorderTables: boolean, stamp: boolean, replace: boolean) =>
+    call<Pending>("pending_write", parts, fontIds, outputDir, reorderTables, stamp, replace),
   infoChanges: () => call<InfoChange[]>("info_changes"),
   infoDropChange: (tab: string, change: string, fontIds: number[] | null = null) => call<InfoState>("info_drop_change", tab, change, fontIds),
   infoNameIds: (fontIds: number[]) => call<Record<string, string>>("info_name_ids", fontIds),

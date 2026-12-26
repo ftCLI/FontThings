@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react"
-import { OutputTarget, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { FilesThereFields, OutputTarget, REPLACE_KEY, SaveChoicesFields, useSaveChoices, type SaveChoices } from "@/components/save-options"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
+import { api, type FilesThere } from "@/lib/api"
 import { joinPath } from "@/lib/utils"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
@@ -76,6 +77,8 @@ export function MissingDialog(props: { missing: Missing | null; onClose: () => v
   )
 }
 
+const FREE: FilesThere = { taken: [], originals: [] }
+
 /**
  * The dialog of every write over the fonts (in FontThings: Fix, Outlines and glyphs, Vertical
  * metrics, Fonts, Naming; in Font Naming Assistant: Write): what is written, where (over the
@@ -94,6 +97,8 @@ export function WriteDialog(props: {
   /** The open folder, and the name of the folder inside it proposed for the copies ("fixed"). */
   folder: string
   copiesName: string
+  /** The fonts written: the dialog says which of their copies are in the folder already. */
+  fontIds: number[]
   /** What the copies keep, after "Save copies in a folder". */
   copiesNote?: string
   /** Over the choice of where to write: what changes, a choice of the tool. */
@@ -106,7 +111,7 @@ export function WriteDialog(props: {
   secondary?: ReactNode
   /** The write runs with the dialog open (it shows the report afterwards): nothing can be changed meanwhile. */
   busy?: boolean
-  onWrite: (outputDir: string | null, save: SaveChoices) => void
+  onWrite: (outputDir: string | null, save: SaveChoices & { replace: boolean }) => void
   onError: (message: string) => void
 }) {
   const [copies, setCopies] = useState(false)
@@ -121,6 +126,41 @@ export function WriteDialog(props: {
     setAsked(false)
   }, [open, folder, copiesName])
   const noFolder = copies && !outputDir.trim()
+  const [there, setThere] = useState<FilesThere>(FREE)
+  const [replace, setReplace] = useState(() => localStorage.getItem(REPLACE_KEY) !== "0")
+  const target = copies && !props.missing ? outputDir.trim() : ""
+  const fontsKey = props.fontIds.join(",")
+  const look = () => api.copiesThere(fontsKey ? fontsKey.split(",").map(Number) : [], target)
+  useEffect(() => {
+    if (!open || !target) return setThere(FREE)
+    let live = true
+    // Not at each letter of a folder being typed.
+    const timer = setTimeout(() => {
+      look().then((t) => live && setThere(t), () => live && setThere(FREE))
+    }, 150)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [open, target, fontsKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const looking = useRef(false)
+  const write = async () => {
+    if (noFolder) return setAsked(true)
+    if (!copies) return props.onWrite(null, { ...save, replace })
+    if (looking.current) return
+    looking.current = true
+    try {
+      // Looked at again: a file is never replaced before the dialog has said that it is there.
+      const now = await look()
+      setThere(now)
+      if (now.originals.length || now.taken.some((f) => !there.taken.includes(f))) return
+      props.onWrite(target, { ...save, replace })
+    } catch (e) {
+      props.onError(e instanceof Error ? e.message : String(e))
+    } finally {
+      looking.current = false
+    }
+  }
   return (
     <Dialog open={open} onOpenChange={props.onOpenChange}>
       <DialogContent className="sm:max-w-xl">
@@ -141,9 +181,26 @@ export function WriteDialog(props: {
                 onFolder={setOutputDir}
                 onError={props.onError}
                 copiesNote={props.copiesNote ?? "the subfolders are kept"}
-                problem={asked && noFolder ? "Type the folder of the copies, or choose to overwrite the fonts." : null}
+                problem={
+                  asked && noFolder
+                    ? "Type the folder of the copies, or choose to overwrite the fonts."
+                    : there.originals.length
+                      ? "This is the folder of the fonts: choose another one for the copies, or choose to overwrite the fonts."
+                      : null
+                }
                 disabled={props.busy}
               />
+              {there.taken.length > 0 && (
+                <FilesThereFields
+                  taken={there.taken}
+                  replace={replace}
+                  onReplace={(value) => {
+                    setReplace(value)
+                    localStorage.setItem(REPLACE_KEY, value ? "1" : "0")
+                  }}
+                  disabled={props.busy}
+                />
+              )}
               {props.notes?.(copies)}
               <SaveChoicesFields className="border-t pt-3" value={save} onChange={setSave} disabled={props.busy} />
             </DialogBody>
@@ -152,8 +209,8 @@ export function WriteDialog(props: {
                 <Button disabled={props.busy}>Cancel</Button>
               </DialogClose>
               {props.secondary}
-              <Button variant="primary" disabled={props.busy} onClick={() => (noFolder ? setAsked(true) : props.onWrite(copies ? outputDir.trim() : null, save))}>
-                {props.action}
+              <Button variant="primary" disabled={props.busy} onClick={() => void write()}>
+                {there.taken.length > 0 && replace ? `Replace and ${props.action[0].toLowerCase()}${props.action.slice(1)}` : props.action}
               </Button>
             </DialogFooter>
           </>

@@ -388,6 +388,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
         }
         folder={folder.path}
         copiesName="outlines"
+        fontIds={fontIds}
         action={uncheckedFonts.length ? "Apply anyway" : "Apply"}
         secondary={
           uncheckedFonts.length > 0 && (
@@ -416,7 +417,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
           setApplyOpen(false)
           setReport(null)
           applying.current = true
-          void call(() => api.outlinesApply(chosen, fontIds, outputDir, save.reorderTables, save.stamp)).then((s) => {
+          void call(() => api.outlinesApply(chosen, fontIds, outputDir, save.reorderTables, save.stamp, save.replace)).then((s) => {
             // Refused: no report comes.
             if (!s) applying.current = false
           })

@@ -209,7 +209,7 @@ function PendingWrite(props: {
   folder: Folder
   onClose: () => void
   onMeasure: () => void
-  onWrite: (parts: PendingPart[], fontIds: number[] | null, outputDir: string | null, reorderTables: boolean, stamp: boolean) => void
+  onWrite: (parts: PendingPart[], fontIds: number[] | null, outputDir: string | null, reorderTables: boolean, stamp: boolean, replace: boolean) => void
   onError: (text: string) => void
 }) {
   const { part, state, folder } = props
@@ -272,11 +272,12 @@ function PendingWrite(props: {
       description="The changes of all the pages, in one go: each font is saved once, and Undo takes the whole write back."
       folder={folder.path}
       copiesName="edited"
+      fontIds={fonts.map((f) => f.id)}
       action="Write"
       onWrite={(outputDir, save) => {
         setTried(true)
         if (problem || collide.length) return
-        props.onWrite([...chosen], onlySelected ? [...selected] : null, outputDir, save.reorderTables, save.stamp)
+        props.onWrite([...chosen], onlySelected ? [...selected] : null, outputDir, save.reorderTables, save.stamp, save.replace)
       }}
       onError={props.onError}
     >
