@@ -642,6 +642,12 @@ def output_folder(entry: FontFile | CollectionFile, output_dir: Path | None) -> 
     return output_dir / Path(entry.file).parent
 
 
+def copy_file(entry: FontFile, output_dir: Path) -> Path:
+    """The file of the copy of a font that a tool saves in ``output_dir``."""
+    extension = f".{entry.flavor}" if entry.flavor else _sfnt_extension(entry)
+    return _named_file(entry.path, output_folder(entry, output_dir), extension, "", True)
+
+
 def _named_file(file: Path, folder: Path, extension: str, suffix: str, overwrite: bool) -> Path:
     """
     The file :meth:`foundrytools_cli.lib.core.font.Font.get_file_path` gives, without reading the

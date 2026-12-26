@@ -422,13 +422,14 @@ export function FixTool(props: {
         }
         folder={folder.path}
         copiesName="fixed"
+        fontIds={target}
         action="Apply"
         onWrite={(outputDir, save) => {
           setApplyOpen(false)
           // Fixes in the order of the list.
           setReport(null)
           applying.current = true
-          void call(() => api.fixApply(fixes.filter((f) => chosen.has(f.id)).map((f) => f.id), target, outputDir, save.reorderTables, save.stamp)).then((s) => {
+          void call(() => api.fixApply(fixes.filter((f) => chosen.has(f.id)).map((f) => f.id), target, outputDir, save.reorderTables, save.stamp, save.replace)).then((s) => {
             // Refused: no report comes.
             if (!s) applying.current = false
           })

@@ -358,10 +358,11 @@ export function CopyPage(props: FeaturesPageProps & { choice: CopyChoice; onChoi
       icon: <CopyIcon />,
       missing,
       title: `${copies.length === 1 ? `Copy ${all.join(" and ")} to ${copies[0].tag}` : `Make ${plural(copies.length, "set")} (${copies.map((c) => c.tag).join(", ")})`} in ${plural(changing.length, "font")}`,
+      fontIds: changing,
       copiesName: "features",
       note: choice.removeOld && <Banner variant="warning">{lost(all)}</Banner>,
     },
-    onWrite: (outputDir, reorder, stamp) => api.featuresApply(copies.map((c) => ({ old: c.old, new: c.tag, name: c.name, needs: c.needs })), choice.removeOld, changing, outputDir, reorder, stamp),
+    onWrite: (outputDir, reorder, stamp, replace) => api.featuresApply(copies.map((c) => ({ old: c.old, new: c.tag, name: c.name, needs: c.needs })), choice.removeOld, changing, outputDir, reorder, stamp, replace),
     onDone: () => props.onChoice(noCopies),
   })
 }

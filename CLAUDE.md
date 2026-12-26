@@ -360,7 +360,9 @@ hand. Each proposal lists the components it reuses.
   fonts (Fixes, Outlines, Glyphs, Features and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
-  command on the right. A tool never builds a write dialog by hand, nor
+  command on the right. With copies in a folder it says which are there
+  already (`fontIds`, `copies_there`) and asks whether to replace them or
+  to add a number; in the folder of the fonts themselves it doesn't write. A tool never builds a write dialog by hand, nor
   uses OutputTarget itself. `Missing` (a title, a text, a button that
   gets there) is why a command can't run yet: WriteDialog shows it in
   the place of the choices (`missing`), `MissingDialog` alone for a

@@ -472,6 +472,17 @@ class Api:
                 self._start_check(sorted(self._fix_unchecked) if unchecked else None)
             return self._fix_state()
 
+    def copies_there(self, font_ids: list[int], output_dir: str) -> Json:
+        """
+        The names that copies of these fonts would find taken in ``output_dir`` (``taken``), and
+        the ``originals`` they would take the place of, when it is the folder of the fonts.
+        """
+        with self._lock:
+            ws = self._require()
+            entries = [ws.fonts[i] for i in font_ids if 0 <= i < len(ws.fonts)]
+        taken, originals = _copies_there(entries, output_dir)
+        return {"taken": taken, "originals": originals}
+
     def fix_apply(
         self,
         fixes: list[str],
@@ -479,6 +490,7 @@ class Api:
         output_dir: str | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
+        replace: bool = True,
     ) -> Json:
         """
         Run the fixes on the fonts, in a thread, and save each font that changed: over the
@@ -497,16 +509,14 @@ class Api:
             if unknown or not fixes:
                 raise ValueError(f"Unknown or no fixes: {', '.join(sorted(unknown))}")
             fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
+            _check_copies([entry for _, entry in fonts], output_dir)
             params = self._fix_params
             folder = ws.folder
 
             def work(item: tuple[int, FontFile]) -> Json:
                 font_id, entry = item
-                out = Path(output_dir).expanduser() if output_dir else None
-                if out is not None:
-                    out = out / Path(entry.file).parent
-                options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                original = None if out else _bytes_of(entry.path)
+                options = _save_options(entry, output_dir, reorder_tables, replace)
+                original = None if output_dir else _bytes_of(entry.path)
                 report = apply_fixes(entry.path, fixes, params, options, stamp)
                 result = {"id": font_id, "file": entry.file, **report}
                 if original is not None and report["status"] == "saved":
@@ -931,6 +941,7 @@ class Api:
         output_dir: str | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
+        replace: bool = True,
     ) -> Json:
         """
         Run the commands, in the order of the list, on the fonts, in a thread, and save each font
@@ -951,15 +962,13 @@ class Api:
                 raise ValueError(f"Unknown or no commands: {', '.join(sorted(unknown))}")
             chosen = [i for i in order if i in op_ids]
             fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
+            _check_copies([entry for _, entry in fonts], output_dir)
             params = self._outlines_params
             folder = ws.folder
 
             def work(item: tuple[int, FontFile]) -> Json:
                 font_id, entry = item
-                out = Path(output_dir).expanduser() if output_dir else None
-                if out is not None:
-                    out = out / Path(entry.file).parent
-                options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                options = _save_options(entry, output_dir, reorder_tables, replace)
                 report = outlines.apply_commands(entry.path, chosen, params, options, stamp)
                 result = {"id": font_id, "file": entry.file, **report}
                 with self._lock:
@@ -1152,6 +1161,7 @@ class Api:
         output_dir: str | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
+        replace: bool = True,
     ) -> Json:
         """
         Copy features to new tags in the fonts: each copy has the features (``old``), the tag
@@ -1168,6 +1178,7 @@ class Api:
             font_ids,
             output_dir,
             reorder_tables,
+            replace,
         )
 
     def features_rename(
@@ -1177,6 +1188,7 @@ class Api:
         output_dir: str | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
+        replace: bool = True,
     ) -> Json:
         """Set the names of the stylistic sets and of the character variants, by their tags."""
         names = features.check_names(names)
@@ -1186,6 +1198,7 @@ class Api:
             font_ids,
             output_dir,
             reorder_tables,
+            replace,
         )
 
     def features_languages(
@@ -1195,6 +1208,7 @@ class Api:
         output_dir: str | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
+        replace: bool = True,
     ) -> Json:
         """Give some languages ("latn/ESP") the features of their script they are without."""
         if not keys:
@@ -1205,6 +1219,7 @@ class Api:
             font_ids,
             output_dir,
             reorder_tables,
+            replace,
         )
 
     def _features_run(
@@ -1214,6 +1229,7 @@ class Api:
         font_ids: list[int],
         output_dir: str | None,
         reorder_tables: bool,
+        replace: bool,
     ) -> Json:
         """
         Run a command of the tool on the fonts, in a thread, and save each font that changed:
@@ -1228,15 +1244,13 @@ class Api:
                 if job is not None and not job.finished:
                     raise RuntimeError("Wait for the running check to finish.")
             fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
+            _check_copies([entry for _, entry in fonts], output_dir)
             folder = ws.folder
             what = f"Features: {what}"
 
             def work(item: tuple[int, FontFile]) -> Json:
                 font_id, entry = item
-                out = Path(output_dir).expanduser() if output_dir else None
-                if out is not None:
-                    out = out / Path(entry.file).parent
-                options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                options = _save_options(entry, output_dir, reorder_tables, replace)
                 result = {"id": font_id, "file": entry.file, **change(entry.path, options)}
                 with self._lock:
                     if self._workspace is ws:
@@ -3171,6 +3185,7 @@ class Api:
         output_dir: str | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
+        replace: bool = True,
     ) -> Json:
         """
         Write the parts chosen (:data:`waiting.PARTS`) into the fonts, all of them or only
@@ -3216,6 +3231,7 @@ class Api:
                     items.append((i, ws.fonts[i], work))
             if not items:
                 raise ValueError("Nothing to write: no font changes.")
+            _check_copies([entry for _, entry, _ in items], output_dir)
             folder = ws.folder
             before = _PendingWrite(
                 info=_InfoWrite(
@@ -3229,11 +3245,8 @@ class Api:
 
             def do(item: tuple[int, FontFile, waiting.FontWork]) -> Json:
                 font_id, entry, work = item
-                out = Path(output_dir).expanduser() if output_dir else None
-                if out is not None:
-                    out = out / Path(entry.file).parent
-                save = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                original = None if out else _bytes_of(entry.path)
+                save = _save_options(entry, output_dir, reorder_tables, replace)
+                original = None if output_dir else _bytes_of(entry.path)
                 result = {
                     "id": font_id,
                     "file": entry.file,
@@ -3909,6 +3922,40 @@ class _NamingWrite:
 def _step_json(step: tuple[Json, dict[int, FontEdits]]) -> Json:
     """What a step of the edits did, for the page (its number is only for the order of Undo)."""
     return {k: v for k, v in step[0].items() if k != "at"}
+
+
+def _save_options(
+    entry: FontFile, output_dir: str | None, reorder_tables: bool, replace: bool
+) -> SaveOptions:
+    """
+    How a command saves a font: over the original, or a copy in ``output_dir`` with its subfolder.
+    Without ``replace`` a copy gets a number when its name is taken there.
+    """
+    if not output_dir:
+        return SaveOptions(overwrite=True, reorder_tables=reorder_tables)
+    out = converter.output_folder(entry, Path(output_dir).expanduser())
+    return SaveOptions(output_dir=out, overwrite=replace, reorder_tables=reorder_tables)
+
+
+def _copies_there(entries: Iterable[FontFile], output_dir: str) -> tuple[list[str], list[str]]:
+    """The copies whose name is taken in ``output_dir``, and those that would be the originals."""
+    out = Path(output_dir).expanduser()
+    taken: list[str] = []
+    originals: list[str] = []
+    for entry in entries:
+        file = converter.copy_file(entry, out)
+        if file.exists():
+            # Not by the paths: a folder can be written in several ways.
+            (originals if file.samefile(entry.path) else taken).append(
+                file.relative_to(out).as_posix()
+            )
+    return taken, originals
+
+
+def _check_copies(entries: Iterable[FontFile], output_dir: str | None) -> None:
+    """Copies never take the place of the fonts they are of: that is a write over the fonts."""
+    if output_dir and _copies_there(entries, output_dir)[1]:
+        raise ValueError("This is the folder of the fonts: choose another one for the copies.")
 
 
 def _bytes_of(path: Path) -> bytes | None:

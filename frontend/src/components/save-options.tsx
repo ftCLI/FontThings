@@ -1,11 +1,15 @@
 import { useId, useState } from "react"
-import { ChoiceField } from "@/components/form-field"
+import { ChoiceField, FormField } from "@/components/form-field"
+import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { api, isBrowserMode } from "@/lib/api"
 import { cn } from "@/lib/utils"
+
+/** What a write does with a file that its folder has already: replace it, or give the new one a number. */
+export const REPLACE_KEY = "fontthings.replace-copies"
 
 /** How the write dialogs save the fonts; one choice for all the tools, remembered. */
 export interface SaveChoices {
@@ -60,6 +64,26 @@ export function SaveChoicesFields(props: { value: SaveChoices; onChange: (patch:
         disabled={props.disabled}
       />
     </div>
+  )
+}
+
+/** What to do with the files that are in the folder already; one choice for all the write dialogs, remembered. */
+export function FilesThereFields(props: { taken: string[]; replace: boolean; onReplace: (replace: boolean) => void; disabled?: boolean }) {
+  const name = useId()
+  const { taken } = props
+  return (
+    <>
+      <Banner variant="warning">
+        {taken.length === 1 ? "1 file is" : `${taken.length} files are`} in this folder already: {taken.slice(0, 3).join(", ")}
+        {taken.length > 3 ? "…" : "."}
+      </Banner>
+      <FormField as="div" label="When a file with the same name is there">
+        <div className="grid gap-2" role="radiogroup" aria-label="When a file with the same name is there">
+          <ChoiceField control={<Radio className="mt-0.5" name={name} checked={props.replace} disabled={props.disabled} onChange={() => props.onReplace(true)} />} label="Replace it" disabled={props.disabled} />
+          <ChoiceField control={<Radio className="mt-0.5" name={name} checked={!props.replace} disabled={props.disabled} onChange={() => props.onReplace(false)} />} label="Add a number to the name" disabled={props.disabled} />
+        </div>
+      </FormField>
+    </>
   )
 }
 
