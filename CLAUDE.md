@@ -666,6 +666,14 @@ languages, Typst for the PDF), which FontThings depends on.
 - The scan of the folder skips the web fonts of a specimen in a
   subfolder (`<family>/fonts/` next to its `index.html`: `in_specimen`).
 
+## Drawings can be enlarged
+
+A drawing in a side panel (`GlyphsOf` of Outlines and Glyphs,
+`MetricsPreview` of Line height) shows itself large in a Dialog: a double
+click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
+and Next, and the Left and Right arrows, go through what the panel can
+show (the glyphs changed; the fonts of the table), and the panel follows.
+
 ## Outlines and Glyphs
 
 The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
