@@ -89,6 +89,8 @@ export function FamilyNamesDialog(props: {
     else next.delete(key)
     setChosen(next)
   }
+  // The words that take the place of none: these can go in the mapping together.
+  const added = proposals.filter((p) => !p.replaces)
   const fonts = suggestions.filter((s) => chosen.has(s.key)).reduce((n, s) => n + s.rows.length, 0)
 
   return (
@@ -137,7 +139,17 @@ export function FamilyNamesDialog(props: {
           )}
           {proposals.length > 0 && (
             <section className="grid gap-1.5">
-              <h3 className="font-semibold">Words for the styles mapping</h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-semibold">Words for the styles mapping</h3>
+                {added.length > 1 && (
+                  <Button
+                    disabled={working}
+                    onClick={() => act(() => api.acceptFamilyProposals(added.map((p) => p.key)), `${added.length} words added to the styles mapping`, false)}
+                  >
+                    Add all {added.length}
+                  </Button>
+                )}
+              </div>
               <p className="text-xs text-muted-foreground">
                 These words are not in the styles mapping, but the fonts that have them differ from the rest of the family in one
                 class only, or in the optical size. Once the mapping has the word, the family can be cleaned. The mapping is the
@@ -158,7 +170,7 @@ export function FamilyNamesDialog(props: {
                     <Button
                      
                       disabled={working}
-                      onClick={() => act(() => api.acceptFamilyProposal(p.key), `“${p.word}” added to the styles mapping`, false)}
+                      onClick={() => act(() => api.acceptFamilyProposals([p.key]), `“${p.word}” added to the styles mapping`, false)}
                     >
                       {p.replaces ? `Use instead of ${p.replaces}` : "Add to the mapping"}
                     </Button>

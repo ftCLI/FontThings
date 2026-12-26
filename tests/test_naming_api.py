@@ -711,3 +711,31 @@ def test_super_family_says_how_many_fonts_it_changes(fonts_folder: Path) -> None
     api.set_checked([2], True)
     snap = api.set_options({**snap["options"], "exclude_name_ids": [3, 4, 6, 16, 17, 21, 22]})
     assert snap["super_family"] == {"fonts": 0, "possible": True}
+
+
+def test_proposed_words_are_added_together(tmp_path: Path) -> None:
+    folder = tmp_path / "fonts"
+    folder.mkdir()
+    for size in ("100", "150"):
+        font = TTFont(Path(__file__).parent / "fixtures" / "fonts" / "IBMPlexSans-Bold.ttf")
+        name = font["name"]
+        for name_id in (16, 17):
+            name.removeNames(nameID=name_id)
+        name.setName(f"Test Sans {size}", 1, 3, 1, 0x409)
+        name.setName(f"TestSans{size}-Bold", 6, 3, 1, 0x409)
+        font.save(folder / f"TestSans{size}-Bold.ttf")
+    api = Naming(folder)
+    snap = api.snapshot()
+    keys = [p["key"] for p in snap["family_names"]["proposals"]]
+    assert keys == ["optical:0:100", "optical:0:150"]
+    snap = api.accept_family_proposals(keys)
+    assert snap["undo"] == "Add 2 words to the styles mapping"
+    assert snap["family_names"]["proposals"] == []
+    snap = api.apply_family_names([s["key"] for s in snap["family_names"]["suggestions"]])
+    assert [(r["family"], r["optical"]) for r in snap["rows"]] == [
+        ("Test Sans", "100"),
+        ("Test Sans", "150"),
+    ]
+    assert snap["super_family"]["fonts"] == 2
+    with pytest.raises(ValueError):
+        api.accept_family_proposals(keys)

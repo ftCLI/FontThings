@@ -23,7 +23,9 @@ whole name:
 4. An optical size of the styles mapping is removed, and given to the row, when the fonts of the
    folder have at least two optical sizes after the same family ("Acme Caption" next to "Acme
    Display"). In such a family a word that is not in the styles mapping ("Acme Micro", "Acme
-   9pt") is proposed as an optical size, unless rule 3 finds its class.
+   9pt") is proposed as an optical size, unless rule 3 finds its class. Bare numbers ("Acme
+   100", "Acme 150") are optical sizes when two of them have a font of the same weight, width
+   and slope: in "Univers 45" and "Univers 55" the number is the weight.
 """
 
 import re
@@ -46,7 +48,9 @@ KIND_TITLES = {WEIGHT: "weight", WIDTH: "width", SLOPE: "slope", OPTICAL: "optic
 
 _SEPARATORS = re.compile(r"[\s\-_.]+")
 #: An optical size named by its points ("9pt"), known even if the styles mapping lacks it.
-_POINTS = re.compile(r"\d+pt")
+_POINTS = re.compile(r"\d+pt|opsz\d+")
+#: A number that may be an optical size ("150").
+_NUMBER = re.compile(r"\d+")
 
 
 def normalized(text: str) -> str:
@@ -112,8 +116,9 @@ def _vocabulary(mapping: StylesMapping) -> dict[str, tuple[str, int | str]]:
     words: dict[str, tuple[str, int | str]] = {}
 
     def add(word: str, kind: str, value: int | str) -> None:
+        # A class without words has its number as its word: only an optical size is a number.
         key = normalized(word)
-        if key and not key.isdigit():
+        if key and (kind == OPTICAL or not key.isdigit()):
             words.setdefault(key, (kind, value))
 
     for value, pair in mapping.weights.items():
@@ -143,7 +148,7 @@ def _own_words(row: FontRow) -> dict[str, str]:
     ):
         for word in pair:
             key = normalized(word)
-            if key and not key.isdigit():
+            if key and (kind == OPTICAL or not key.isdigit()):
                 own[key] = kind
     return own
 
@@ -176,6 +181,8 @@ def _optical_words(
 ) -> dict[str, set[str]]:
     """The optical sizes that follow each family (normalized) in the names or in the rows."""
     sizes: dict[str, set[str]] = defaultdict(set)
+    # The bare numbers after a family, by the classes and slope of their fonts.
+    numbers: dict[str, dict[tuple, set[str]]] = defaultdict(lambda: defaultdict(set))
     for row, change in zip(rows, changes, strict=True):
         if optical := row.optical or change.optical:
             sizes[normalized(change.family)].add(normalized(optical))
@@ -186,6 +193,12 @@ def _optical_words(
             if kind == OPTICAL or _POINTS.fullmatch(word):
                 size = normalized(str(value)) if kind == OPTICAL else word
                 sizes[normalized(" ".join(tokens[:-n]))].add(size)
+            elif _NUMBER.fullmatch(word):
+                style = (row.us_weight_class, row.us_width_class, row.is_italic, row.is_oblique)
+                numbers[normalized(" ".join(tokens[:-n]))][style].add(word)
+    for family, styles in numbers.items():
+        if any(len(words) > 1 for words in styles.values()):
+            sizes[family].update(*styles.values())
     return sizes
 
 
@@ -314,7 +327,8 @@ def analyze(
             values = {getattr(r, attribute) for r in same}
             if len(values) == 1 and all(getattr(rows[j], attribute) not in values for j in mates):
                 differs.append(class_kind)
-        if optical and (len(differs) != 1 or _POINTS.fullmatch(normalized(word))):
+        size = _POINTS.fullmatch(normalized(word)) or _NUMBER.fullmatch(normalized(word))
+        if optical and (len(differs) != 1 or size):
             differs = [OPTICAL]
         if len(differs) != 1:
             if normalized(word) in _style_part(postscript_names[i]):

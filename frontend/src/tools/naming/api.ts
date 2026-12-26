@@ -134,7 +134,7 @@ export const api = {
   setOptions: (options: Options) => naming<Snapshot>("set_options", options),
   resetOptions: () => naming<Snapshot>("reset_options"),
   applyFamilyNames: (keys: string[]) => naming<Snapshot>("apply_family_names", keys),
-  acceptFamilyProposal: (key: string) => naming<Snapshot>("accept_family_proposal", key),
+  acceptFamilyProposals: (keys: string[]) => naming<Snapshot>("accept_family_proposals", keys),
   dismissFamilyNames: (value: boolean) => naming<Snapshot>("dismiss_family_names", value),
   /** The folder dialog of the app, shared by the tools. */
   pickOutputFolder: () => call<string | null>("pick_output_folder"),
