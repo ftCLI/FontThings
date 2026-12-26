@@ -152,19 +152,25 @@ function Picker(props: {
 function Elidable({ snap, set }: Part) {
   const o = snap.options
   return (
-    <div className="grid max-w-xl grid-cols-[110px_auto_1fr] items-center gap-x-4 gap-y-3">
+    <div className="grid max-w-xl grid-cols-[auto_minmax(7rem,14rem)_1fr] items-center gap-x-4 gap-y-3">
       {ELIDABLE.map((e) => {
         const words = snap.mapping[e.kind as MappingKind].map((m) => String(m[2]))
         const value = o[e.key]
         const choices = (words.includes(value) || !value ? words : [value, ...words]).map((w) => [w, w] as [string, string])
+        // A font can be without an optical size, so there may be no word to leave out.
+        if (e.kind === "optical") choices.unshift(["", "None"])
         return (
           <div key={e.key} className="contents">
             <span className="text-muted-foreground">{e.title}</span>
-            <Picker value={value} label={value || "—"} choices={choices} onPick={(v) => set({ [e.key]: v })} />
-            <label className="flex items-center gap-2">
-              <Checkbox checked={o[e.keep]} onCheckedChange={(v) => set({ [e.keep]: v === true })} />
-              Keep it in the names
-            </label>
+            <Picker value={value} label={value || "None"} choices={choices} onPick={(v) => set({ [e.key]: v })} className="w-full" />
+            {value ? (
+              <label className="flex items-center gap-2 whitespace-nowrap">
+                <Checkbox checked={o[e.keep]} onCheckedChange={(v) => set({ [e.keep]: v === true })} />
+                Keep it in the names
+              </label>
+            ) : (
+              <span className="whitespace-nowrap text-muted-foreground">Every size is in the names</span>
+            )}
           </div>
         )
       })}

@@ -93,9 +93,9 @@ def _words_by_key(mapping: StylesMapping, kind: str) -> dict[int, StyleWords]:
 
 def follow_elidable(state: ProjectState, kind: str, before: dict[int, StyleWords]) -> None:
     """
-    The word left out of the names (Regular, Normal, Text) renamed in the mapping: the option
-    takes the new word, and the rows that have the old one in that class get the new words, so
-    that it is still left out of their names. The other words reach the rows on Recalculate.
+    The word left out of the names (Regular, Normal, an optical size) renamed in the mapping: the
+    option takes the new word, and the rows that have the old one in that class get the new words,
+    so that it is still left out of their names. The other words reach the rows on Recalculate.
     """
     if kind not in ELIDABLE:
         return
