@@ -10,6 +10,7 @@ import { api, isBrowserMode, ready, type Folder, type LogEntry, type Opening, ty
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { OpeningProgress, useOpening } from "@/components/progress"
+import { PendingProvider } from "@/components/pending"
 import { FontViewProvider } from "@/components/font-view"
 import { HelpMenu } from "@/components/help"
 import { layerOpen, nextRegion } from "@/lib/keys"
@@ -193,6 +194,7 @@ export default function App() {
             <div className="min-h-0 flex-1">
               {/* What the tools share about the fonts: the filters, the groups, the selection. */}
               <FontViewProvider key={folder.path} folder={folder}>
+                <PendingProvider folder={folder} onChanged={refresh} onShowLog={showLog}>
                 {current.id === "fonts" ? (
                   <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} onChanged={refresh} onShowLog={showLog} />
                 ) : current.id === "specimen" ? (
@@ -212,6 +214,7 @@ export default function App() {
                 ) : (
                   <ToolPage tool={current} folder={folder} />
                 )}
+                </PendingProvider>
               </FontViewProvider>
             </div>
             {logOpen && <LogPanel log={snap?.log ?? []} onClear={() => run(api.clearLog)} onClose={() => setLogOpen(false)} />}

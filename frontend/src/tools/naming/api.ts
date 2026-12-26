@@ -53,16 +53,6 @@ export type Options = {
   auto_shorten: boolean
   cff: boolean
 }
-/** How far a write is: fonts done, fonts to write, the font being written. */
-export type WriteProgress = { done: number; total: number; file: string }
-
-export type WriteReport = {
-  written: number
-  unchanged: number
-  failed: number
-  missing: string[]
-  fonts: { file: string; status: "saved" | "unchanged" | "failed"; out_file: string; warnings: string[]; error: string }[]
-}
 export type Preview = { lines: { label: string; old: string; new: string; changed: boolean; field?: string }[]; warnings: string[] }
 /** `field`: where the value is in the font (OS/2.usWeightClass), for the tooltip of a label in words. */
 export type DetailLine = { label: string; old: string; new: string; changed: boolean; other_platform: boolean; field: string }
@@ -139,8 +129,6 @@ export const api = {
   recalc: (ids: number[], source: number) => naming<Snapshot>("recalc", ids, source),
   rebuild: () => naming<Snapshot>("rebuild"),
   revert: () => naming<Snapshot>("revert"),
-  /** Undo (back) or Redo the last change to the rows, the styles mapping or the options. */
-  travel: (back: boolean) => naming<Snapshot>("travel", back),
   setMapping: (kind: MappingKind, entries: MappingEntry[]) => naming<Snapshot>("set_mapping", kind, entries),
   resetMapping: (kind: MappingKind) => naming<Snapshot>("reset_mapping", kind),
   setOptions: (options: Options) => naming<Snapshot>("set_options", options),
@@ -150,8 +138,4 @@ export const api = {
   dismissFamilyNames: (value: boolean) => naming<Snapshot>("dismiss_family_names", value),
   /** The folder dialog of the app, shared by the tools. */
   pickOutputFolder: () => call<string | null>("pick_output_folder"),
-  /** Without ids, every checked font that changes; with ids, only those among them. */
-  write: (outputDir: string | null, ids: number[] | null = null, reorderTables = true, stamp = false) =>
-    naming<{ report: WriteReport; snapshot: Snapshot }>("write", outputDir, ids, reorderTables, stamp),
-  progress: () => naming<{ progress: WriteProgress | null }>("progress"),
 }

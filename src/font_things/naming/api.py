@@ -186,6 +186,8 @@ class Step:
     rows: list[FontRow]
     mapping: StylesMapping
     options: NamingOptions
+    #: Its place among the changes of all the pages (0: not given yet).
+    at: int = 0
 
 
 class NamingApi:
@@ -698,7 +700,9 @@ class NamingApi:
             if not source:
                 raise ValueError(f"Nothing to {'undo' if back else 'redo'}.")
             step = source.pop()
-            target.append(self._copy(step.title))
+            other = self._copy(step.title)
+            other.at = step.at
+            target.append(other)
             self._put(step)
             self._changed()
             return self._snapshot()
@@ -789,6 +793,36 @@ class NamingApi:
             return self._snapshot()
 
     # Writing ---------------------------------------------------------------------------------
+
+    def changing(self) -> dict[Path, Json]:
+        """The rows a write would change (checked, with other names), by the file of their font."""
+        with self._lock:
+            state = self._require()
+            return {
+                state.project.font_file(row).resolve(): {
+                    "old": names.current,
+                    "new": names.new,
+                    "changes": names.changes,
+                }
+                for row in state.rows
+                if row.selected and (names := self._names.names(state, row)).changed
+            }
+
+    def collisions(self) -> list[str]:
+        with self._lock:
+            return find_collisions(self._require())
+
+    def rows_to_write(self) -> dict[Path, tuple[FontRow, NamingOptions]]:
+        """The rows :meth:`changing` finds, and the options, as they are now."""
+        changing = self.changing()
+        with self._lock:
+            state = self._require()
+            options = copy.deepcopy(state.options)
+            return {
+                file: (copy.deepcopy(row), options)
+                for row in state.rows
+                if (file := state.project.font_file(row).resolve()) in changing
+            }
 
     def progress(self) -> Json:
         """

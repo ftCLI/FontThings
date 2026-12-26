@@ -15,10 +15,9 @@ import {
   type SortingState,
 } from "@tanstack/react-table"
 import { AlertIcon, ArrowRightIcon, HistoryIcon, SidebarCollapseIcon, SyncIcon, TriangleDownIcon, UndoIcon, XIcon } from "@primer/octicons-react"
-import type { SaveChoices } from "@/components/save-options"
 import { FontFilters, useFontView } from "@/components/font-view"
-import { UndoRedo } from "@/components/undo-redo"
-import { api as appApi, type FontFile, type Folder } from "@/lib/api"
+import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
+import { type FontFile, type Folder } from "@/lib/api"
 import {
   api,
   type Choice,
@@ -28,12 +27,10 @@ import {
   type MappingKind,
   type Options,
   type Snapshot,
-  type WriteProgress,
 } from "@/tools/naming/api"
 import { OptionsPage } from "@/tools/naming/OptionsPage"
 import { StylesPage } from "@/tools/naming/StylesPage"
 import { ValueDialog, type OwnValue } from "@/tools/naming/ValueDialog"
-import { WriteDialog } from "@/tools/naming/WriteDialog"
 import { DetailsPanel } from "@/tools/naming/DetailsPanel"
 import { FamilyNamesBanner, FamilyNamesDialog } from "@/tools/naming/FamilyNamesDialog"
 import { cn } from "@/lib/utils"
@@ -123,16 +120,11 @@ type Page = "fonts" | "styles" | "options"
 /** "File name" → "file name" after "From", but "PostScript name" and "CFF FullName" stay as they are. */
 const fromLabel = (label: string) => (/^(CFF|PostScript)/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1))
 type Tri = boolean | "indeterminate"
-const tri = (rows: FontRow[]): Tri => {
-  const n = rows.filter((r) => r.checked).length
-  return n === 0 ? false : n === rows.length ? true : "indeterminate"
-}
 
 /**
  * Font Naming Assistant as a tool, on the open folder: the same pages (Fonts, Styles, Naming
  * options), the same project in ftCLI_files. Its pages are tabs in the header of the window.
  */
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 type Outcome = { text: string; undo: boolean }
 
@@ -170,13 +162,6 @@ export function NamingTool(props: {
   /** The value typed in the dialog of "Other…", and its fonts; null when it is closed. */
   const [other, setOther] = useState<{ ids: number[]; field: (typeof FIELDS)[number] } | null>(null)
   const [rebuildOpen, setRebuildOpen] = useState(false)
-  const [writeOpen, setWriteOpen] = useState(false)
-  // The fonts with edits waiting in Fonts: its Write would put them on top of what Naming writes.
-  const [inFonts, setInFonts] = useState<string[]>([])
-  useEffect(() => {
-    if (!writeOpen) return
-    appApi.infoWaiting().then(setInFonts, () => setInFonts([]))
-  }, [writeOpen])
   const [familyNamesOpen, setFamilyNamesOpen] = useState(false)
   const [page, setPage] = useState<Page>("fonts")
   const [grouped, setGrouped] = useState(() => localStorage.getItem("fontthings.naming.grouped") !== "0")
@@ -188,23 +173,8 @@ export function NamingTool(props: {
     localStorage.setItem("fontthings.naming.details", detailsOpen ? "1" : "0")
   }, [detailsOpen])
   const widths = useColumnWidths("fontthings.naming.widths", WIDTHS)
-  /** The write that runs, and how far it is; ``started`` once the first font is being written. */
-  const [writing, setWriting] = useState<(WriteProgress & { started: boolean }) | null>(null)
-  const isWriting = writing !== null
-  // While the fonts are written, ask how far the write is.
-  useEffect(() => {
-    if (!isWriting) return
-    const timer = setInterval(async () => {
-      const { progress } = await api.progress().catch(() => ({ progress: null }))
-      setWriting((w) => {
-        if (!w) return w
-        if (progress) return { ...progress, total: progress.total || w.total, started: true }
-        // Written: the other tools read the fonts again.
-        return w.started ? { ...w, done: w.total, file: "" } : w
-      })
-    }, 250)
-    return () => clearInterval(timer)
-  }, [isWriting])
+  const waiting = usePending()
+  const isWriting = waiting.running
 
   const snapRef = useRef<Snapshot | null>(null)
   snapRef.current = snap
@@ -230,6 +200,15 @@ export function NamingTool(props: {
   useEffect(() => {
     run(api.snapshot)
   }, [run, props.folder.path, props.folder.recursive])
+
+  const { version, refresh: readPending } = waiting
+  // A write or Undo, here or in another page: the project is read again.
+  useEffect(() => {
+    if (version) run(api.snapshot)
+  }, [version, run])
+  useEffect(() => {
+    if (snap) readPending()
+  }, [snap, readPending])
 
   // Naming numbers the rows of its project, the other tools the fonts of the folder: the file tells
   // which font a row is. A row whose file the folder doesn't list keeps a selection of its own.
@@ -307,12 +286,11 @@ export function NamingTool(props: {
   // The boxes and the count of the footer show it: nothing to say.
   const setChecked = (ids: number[], value: boolean) =>
     run(() => api.setChecked(ids, value))
-  /** Undo (back) or Redo, from the buttons, the keys or the message. */
+  /** Undo (back) or Redo, from the buttons, the keys or the message: the last change of any page. */
   const travel = (back: boolean) => {
-    if (busy || isWriting || !(back ? snap?.undo : snap?.redo)) return
+    if (busy || isWriting) return
     setMessage(null)
-    // With no change of Naming to take back, it is a write over the fonts: the folder changed.
-    void run(() => api.travel(back)).then(() => props.onChanged())
+    waiting.travel(back)
   }
   const triSel = (rows: FontRow[]): Tri => {
     const n = rows.filter((r) => selected.has(r.id)).length
@@ -329,32 +307,6 @@ export function NamingTool(props: {
   const [revertOpen, setRevertOpen] = useState(false)
   const showError = (e: unknown) => setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
 
-  const write = async (outputDir: string | null, ids: number[] | null, count: number, save: SaveChoices) => {
-    setMessage(null)
-    setWriting({ done: 0, total: count, file: "", started: false })
-    try {
-      const { report, snapshot } = await api.write(outputDir, ids, save.reorderTables, save.stamp)
-      setSnap(snapshot)
-      props.onChanged()
-      // The report of each font is in the log: here only how it went.
-      const parts = [
-        `${report.written} written`,
-        `${report.unchanged} unchanged`,
-        report.failed ? `${report.failed} failed` : "",
-        report.missing.length ? `${report.missing.length} not found` : "",
-      ].filter(Boolean)
-      const errors = report.failed > 0 || report.missing.length > 0
-      const warnings = report.fonts.some((f) => f.warnings.length > 0)
-      // Written over the fonts: Undo puts them back, and the names wait again.
-      setMessage({ text: `${errors ? "Written, with errors" : "Done"}: ${parts.join(" · ")}${errors || warnings ? " · see the log" : ""}`, error: errors, undo: !outputDir && report.written > 0 && !errors })
-      if (errors || warnings) props.onShowLog()
-    } catch (e) {
-      showError(e)
-      props.onChanged()
-    } finally {
-      setWriting(null)
-    }
-  }
   /** Page edits that can be refused: false after showing why, so that the page puts its value back. */
   const attempt = async (call: () => Promise<Snapshot>) => {
     try {
@@ -775,17 +727,6 @@ export function NamingTool(props: {
           props.nav,
         )}
 
-      {writing && (
-        <div className="flex h-9 shrink-0 items-center gap-3 border-b px-4" title={writing.file}>
-          <span className="shrink-0">{writing.started && !writing.file ? "Reading the fonts again…" : "Writing…"}</span>
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-primary transition-[width]" style={{ width: `${(100 * writing.done) / Math.max(1, writing.total)}%` }} />
-          </div>
-          <span className="shrink-0 text-muted-foreground tabular-nums">
-            {writing.done} of {writing.total} font{writing.total === 1 ? "" : "s"}
-          </span>
-        </div>
-      )}
       {snap.errors.length > 0 && (
         <details className="mx-4 mt-2 rounded-md border border-danger-border px-3 py-1.5 text-xs text-destructive">
           <summary>
@@ -829,7 +770,7 @@ export function NamingTool(props: {
               <DropdownMenuTrigger asChild>
                 {/* In a narrow window the button keeps only its icon, so that the row fits. */}
                 <Button disabled={!visible.length} aria-label="Recalculate from" title="Recalculate width, weight and slope from a name of the fonts">
-                  <SyncIcon /> <span className="max-[1439px]:hidden">Recalculate from</span> <TriangleDownIcon className="text-muted-foreground" />
+                  <SyncIcon /> <span className="max-[1535px]:hidden">Recalculate from</span> <TriangleDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -852,12 +793,12 @@ export function NamingTool(props: {
               </DropdownMenuContent>
             </DropdownMenu>
             {/* In a narrow window these keep only their icon, so that the row fits (Fonts does it under 1200 px: Naming has Recalculate from too). */}
-            <UndoRedo undo={snap.undo} redo={snap.redo} disabled={busy || isWriting} onTravel={travel} narrow="max-[1439px]:hidden" keys={false} />
+            <PendingUndoRedo disabled={busy} narrow="max-[1535px]:hidden" keys={false} />
             {/* Revert and Rebuild both start over: one menu. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button aria-label="Start over" disabled={isWriting} title="Go back to the project as it was when the folder was opened, or build the rows again from the fonts">
-                  <HistoryIcon /> <span className="max-[1439px]:hidden">Start over</span> <TriangleDownIcon className="text-muted-foreground" />
+                  <HistoryIcon /> <span className="max-[1535px]:hidden">Start over</span> <TriangleDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -870,11 +811,12 @@ export function NamingTool(props: {
               </DropdownMenuContent>
             </DropdownMenu>
             <Button
+              aria-label="Details"
               variant={detailsOpen ? "selected" : "default"}
               onClick={() => setDetailsOpen((v) => !v)}
               title={`Show or hide the details of the font clicked last (${keyText("Ctrl+I")})`}
             >
-              <SidebarCollapseIcon className="-scale-x-100" /> Details
+              <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Details</span>
             </Button>
           </div>
           <div className="flex min-h-0 flex-1">
@@ -997,7 +939,7 @@ export function NamingTool(props: {
         </>
       )}
 
-      <ReportBar report={message} onClose={() => setMessage(null)} onUndo={snap.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
+      <ReportBar report={message ?? waiting.report} onClose={() => (message ? setMessage(null) : waiting.closeReport())} onUndo={waiting.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
       <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", (page !== "fonts" || message) && "border-t")}>
         <span className="text-muted-foreground">
           {/* Not "changed": on opening nothing was changed yet, these are the fonts a write would change. */}
@@ -1014,6 +956,8 @@ export function NamingTool(props: {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="max-w-xl">
+              <DropdownMenuItem onSelect={showCollisions}>Show the fonts that collide</DropdownMenuItem>
+              <DropdownMenuSeparator />
               {snap.collisions.map((c) => (
                 <div key={c} className="px-4 py-1 text-xs select-text">
                   {c}
@@ -1027,15 +971,7 @@ export function NamingTool(props: {
         <span className={cn("min-w-0 truncate", snap.save_error ? "text-destructive" : "text-muted-foreground")}>
           {snap.save_error || (snap.revertable ? "Changes saved in ftCLI_files" : snap.source)}
         </span>
-        <div className="flex-1" />
-        {/* Collisions or nothing to write don't turn the button off: its dialog says what is missing. */}
-        <Button
-          variant="primary"
-          onClick={() => setWriteOpen(true)}
-          disabled={busy || isWriting}
-        >
-          {toWrite ? `Write ${toWrite} changed font${toWrite === 1 ? "" : "s"}…` : "Write…"}
-        </Button>
+        <PendingFooter part="names" without="names" disabled={busy} />
       </footer>
 
       <FamilyDialog
@@ -1059,43 +995,6 @@ export function NamingTool(props: {
           setSnap(s)
           setMessage({ text })
         }}
-        onError={showError}
-      />
-      <WriteDialog
-        open={writeOpen}
-        onOpenChange={setWriteOpen}
-        snap={snap}
-        count={toWrite}
-        missing={
-          snap.collisions.length
-            ? {
-                variant: "warning",
-                title: `${snap.collisions.length} name collision${snap.collisions.length === 1 ? "" : "s"}`,
-                text: (
-                  <>
-                    Nothing can be written while checked fonts would get the same names. Change the names of one of them, or uncheck it.
-                    <ul className="mt-1.5 max-h-32 list-disc overflow-auto pl-4 text-xs">
-                      {snap.collisions.map((c) => (
-                        <li key={c}>{c}</li>
-                      ))}
-                    </ul>
-                  </>
-                ),
-                action: { label: "Show the fonts that collide", run: showCollisions },
-              }
-            : !toWrite
-              ? {
-                  title: "Nothing to write",
-                  text: snap.rows.length ? "No checked font changes: the fonts have these names, style flags and classes already." : "The folder has no fonts.",
-                }
-              : null
-        }
-        selectedIds={selectedIds}
-        selectedCount={snap.rows.filter((r) => selectedIds.includes(r.id) && r.checked && r.changed).length}
-        waiting={snap.rows.filter((r) => r.checked && r.changed && inFonts.includes(r.file.replace(/\\/g, "/")))}
-        onWrite={(outputDir, ids, save) =>
-          write(outputDir, ids, ids ? snap.rows.filter((r) => ids.includes(r.id) && r.checked && r.changed).length : toWrite, save)
-        }
         onError={showError}
       />
       <Dialog open={revertOpen} onOpenChange={setRevertOpen}>

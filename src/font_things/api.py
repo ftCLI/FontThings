@@ -36,6 +36,7 @@ from font_things import (
     outlines,
     problems,
     specimen,
+    waiting,
 )
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
@@ -61,6 +62,17 @@ Stamp = tuple[int, int]
 #: Only Windows lets a file get its creation date.
 _WINDOWS = platform.system() == "Windows"
 
+#: The values of the line height, as the dialog of Write names them.
+LINE_LABELS = {
+    "typo_ascender": "Typo ascender",
+    "typo_descender": "Typo descender",
+    "typo_line_gap": "Typo line gap",
+    "hhea_ascender": "hhea ascender",
+    "hhea_descender": "hhea descender",
+    "hhea_line_gap": "hhea line gap",
+    "win_ascent": "Win ascent",
+    "win_descent": "Win descent",
+}
 #: The entries the log keeps; the oldest go first.
 LOG_LIMIT = 500
 #: How many steps Undo keeps.
@@ -179,6 +191,10 @@ class Api:
         # each font (by what it depends on), the running job and the report of the last write.
         self._metrics_options = metrics.DEFAULT_OPTIONS
         self._metrics_manual: dict[str, dict[str, int | None]] = {}
+        self._metrics_undo: list[_MetricsStep] = []
+        self._metrics_redo: list[_MetricsStep] = []
+        # The number of the last change, whatever page it was made in: the order of Undo.
+        self._steps = 0
         self._metrics_measured: dict[Path, tuple[Stamp, metrics.Measured]] = {}
         self._metrics_plans: dict[tuple[Any, ...], Json] = {}
         self._metrics_job: Job | None = None
@@ -320,7 +336,11 @@ class Api:
             or self._metrics_writing()
             or self._outlines_writing()
         )
-        return {"fonts": sum(1 for e in self._info_edits.values() if e), "writing": writing}
+        waiting_fonts = {i for i, e in self._info_edits.items() if e}
+        if self._metrics_undo and self._workspace is not None:
+            # A line height chosen and not written is lost too.
+            waiting_fonts |= set(self._pending_line(self._workspace))
+        return {"fonts": len(waiting_fonts), "writing": writing}
 
     # Window ----------------------------------------------------------------------------------
 
@@ -627,6 +647,7 @@ class Api:
         self._metrics_measured = {}
         self._metrics_plans = {}
         self._metrics_manual = {}
+        self._metrics_undo, self._metrics_redo = [], []
         self._files_undo, self._files_redo = [], []
         self._files_report = None
         if self._outlines_job is not None:
@@ -721,6 +742,13 @@ class Api:
         changed = self._fonts_rewritten(ws, paths)
         if isinstance(step.extra, _InfoWrite):
             self._info_write_travelled(ws, step.extra, back)
+        if isinstance(step.extra, _PendingWrite):
+            self._info_write_travelled(ws, step.extra.info, back)
+            if step.extra.line is not None:
+                self._metrics_undo = list(step.extra.line) if back else []
+                self._metrics_redo = []
+            if step.extra.names is not None and self._naming is not None:
+                self._naming.put_steps(step.extra.names if back else [])
         # The names wait again in Naming (its project keeps them), with the steps of the
         # changes made before the write; made again, the write ends them as it did.
         naming = self._naming if isinstance(step.extra, _NamingWrite) else None
@@ -1298,7 +1326,15 @@ class Api:
     def metrics_set_option(self, name: str, value: Any) -> Json:
         """Set an option (``method``, ``min_line_height``, ``single_family``)."""
         with self._lock:
+            before = self._metrics_now()
             self._metrics_options = metrics.bind_options(self._metrics_options, name, value)
+            self._metrics_step(
+                {
+                    "method": "Method of the line height",
+                    "min_line_height": "Minimum line height",
+                }.get(name, "One family for all the fonts"),
+                before,
+            )
             return self._metrics_state()
 
     def metrics_set_manual(self, family: str, name: str, value: Any) -> Json:
@@ -1308,6 +1344,7 @@ class Api:
         """
         with self._lock:
             checked = metrics.check_manual(name, value)
+            before = self._metrics_now()
             manual = dict(self._metrics_manual.get(family, {}))
             if checked is None:
                 manual.pop(name, None)
@@ -1317,13 +1354,17 @@ class Api:
                 self._metrics_manual[family] = manual
             else:
                 self._metrics_manual.pop(family, None)
+            words = name.replace("_", " ").capitalize()
+            self._metrics_step(f"{words} of {family or 'all the fonts'}", before)
             return self._metrics_state()
 
     def metrics_reset(self) -> Json:
         """The options of ftcli again, and no value chosen by hand."""
         with self._lock:
+            before = self._metrics_now()
             self._metrics_options = metrics.DEFAULT_OPTIONS
             self._metrics_manual = {}
+            self._metrics_step("Line height: the options of ftcli again", before)
             return self._metrics_state()
 
     def metrics_write(
@@ -1859,7 +1900,17 @@ class Api:
                         self._writes_travel(back, tool="naming")
             if write:
                 return self._naming_steps(naming.snapshot())
-        return self._naming_steps(getattr(naming, method)(*args))
+        if method == "progress":
+            # Asked while a write holds the lock of the project: it must not wait for it.
+            return naming.progress()
+        last = naming.steps()[0][-1:]
+        result = getattr(naming, method)(*args)
+        made = naming.steps()[0][-1:]
+        if made and made != last and method != "travel" and not made[0].at:
+            # A new change: it has its place in the order of Undo of all the pages.
+            with self._lock:
+                made[0].at = self._step_made("names")
+        return self._naming_steps(result)
 
     def _naming_steps(self, result: Any) -> Any:
         """
@@ -1988,8 +2039,12 @@ class Api:
             report = self._info_report
             last_write = self._info_last_write
             # With no edit to take back, Undo takes back the last write over the fonts.
-            undo = self._info_undo[-1][0] if self._info_undo else self._write_step(back=True)
-            redo = self._info_redo[-1][0] if self._info_redo else self._write_step(back=False)
+            undo = (
+                _step_json(self._info_undo[-1]) if self._info_undo else self._write_step(back=True)
+            )
+            redo = (
+                _step_json(self._info_redo[-1]) if self._info_redo else self._write_step(back=False)
+            )
         # Read outside the lock: the other tools are not kept waiting.
         rows: list[Json] = []
         read_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
@@ -2602,6 +2657,312 @@ class Api:
                 found.setdefault(name_id, text)
         return {str(k): v for k, v in sorted(found.items())}
 
+    # What waits for Write ----------------------------------------------------------------------
+
+    def _step_made(self, stack: str) -> int:
+        """
+        A change was made in ``stack`` (``info``, ``names``, ``line``; the lock is held): its
+        number, one more than the last. The changes that could be made again are dropped, also
+        those of the other pages: there is one order of Undo.
+        """
+        self._steps += 1
+        if stack != "info":
+            self._info_redo.clear()
+        if stack != "line":
+            self._metrics_redo.clear()
+        if stack != "names" and self._naming is not None:
+            self._naming.put_steps(self._naming.steps()[0])
+        return self._steps
+
+    def _last_step(self, back: bool) -> tuple[str, int, Json] | None:
+        """The change Undo takes back (or Redo makes again): the stack, its number, its words."""
+        found: list[tuple[str, int, Json]] = []
+        steps = self._info_undo if back else self._info_redo
+        if steps:
+            what = steps[-1][0]
+            column = info.COLUMNS.get(what.get("key") or "")
+            found.append(("info", what.get("at", 0), {**what, "name": column and column.name}))
+        if self._naming is not None and (names := self._naming.steps()[0 if back else 1]):
+            found.append(("names", names[-1].at, {"kind": "names", "title": names[-1].title}))
+        metrics_steps = self._metrics_undo if back else self._metrics_redo
+        if metrics_steps:
+            title, at, _, _ = metrics_steps[-1]
+            found.append(("line", at, {"kind": "line", "title": title}))
+        if not found:
+            return None
+        return (max if back else min)(found, key=lambda s: s[1])
+
+    def _metrics_step(self, title: str, before: tuple[metrics.Options, Any]) -> None:
+        if before == (self._metrics_options, self._metrics_manual):
+            return
+        self._metrics_undo.append((title, self._step_made("line"), *before))
+        self._metrics_redo.clear()
+        del self._metrics_undo[:-UNDO_LIMIT]
+
+    def _metrics_now(self) -> tuple[metrics.Options, dict[str, dict[str, int | None]]]:
+        return self._metrics_options, copy.deepcopy(self._metrics_manual)
+
+    def _pending_line(self, ws: Workspace) -> dict[int, Json]:
+        """The fonts whose line height a write would change, once they are all measured."""
+        measured = self._metrics_current(ws) if self._metrics_measured else None
+        if measured is None:
+            return {}
+        plan = self._metrics_plan(ws, measured)["fonts"]
+        return {int(i): p for i, p in plan.items() if p["status"] == "change"}
+
+    def pending(self) -> Json:
+        """
+        What a write would do, by part: ``edits`` (the values changed by hand), ``names`` (the
+        names built, once Names was opened) and ``line`` (the line height, once the families are
+        measured), each with its fonts and whether something was changed in it (``touched``); what
+        Undo and Redo do next, and how far the write that runs is.
+        """
+        naming = self._naming
+        rows = naming.changing() if naming is not None else {}
+        collisions = naming.collisions() if naming is not None else []
+        with self._lock:
+            ws = self._require()
+            by_path = {f.path.resolve(): i for i, f in enumerate(ws.fonts)}
+            names = sorted(by_path[p] for p in rows if p in by_path)
+            edits = [
+                i
+                for i, e in sorted(self._info_edits.items())
+                if e and i < len(ws.fonts) and not self._info_unchanged(i, ws.fonts[i].path)
+            ]
+            line = sorted(self._pending_line(ws))
+            undo, redo = self._last_step(True), self._last_step(False)
+            job = self._info_job
+            return {
+                "parts": {
+                    "edits": {"fonts": edits, "touched": bool(edits)},
+                    "names": {
+                        "fonts": names,
+                        "touched": bool(naming is not None and naming.steps()[0]),
+                    },
+                    "line": {"fonts": line, "touched": bool(self._metrics_undo)},
+                },
+                "collisions": collisions,
+                "measured": self._metrics_current(ws) is not None,
+                "undo": undo[2] if undo else self._write_step(back=True),
+                "redo": redo[2] if redo else self._write_step(back=False),
+                "job": job.progress() if job is not None else None,
+                "report": self._info_report,
+                "last_write": self._info_last_write,
+            }
+
+    def pending_travel(self, back: bool = True) -> Json:
+        """
+        Undo or Redo the last change, whatever page it was made in; with none left, the last
+        write over the fonts.
+        """
+        with self._lock:
+            self._require()
+            self._check_info_idle()
+            step = self._last_step(back)
+            naming = self._naming
+            if step is None:
+                self._writes_travel(back, tool="info")
+            elif step[0] == "line":
+                source, target = self._metrics_undo, self._metrics_redo
+                if not back:
+                    source, target = target, source
+                title, at, options, manual = source.pop()
+                target.append((title, at, *self._metrics_now()))
+                self._metrics_options, self._metrics_manual = options, manual
+        if step is not None and step[0] == "info":
+            source_info = (self._info_undo, self._info_redo)
+            self._info_travel("OS/2", *(source_info if back else source_info[::-1]), "Nothing.")
+        elif step is not None and step[0] == "names" and naming is not None:
+            naming.travel(back)
+        return self.pending()
+
+    def pending_review(self) -> list[Json]:
+        """What each font gets from a write: a line for each value, by part, now and after."""
+        for tab in info.TABS:
+            self.info_state(tab)
+        naming = self._naming
+        rows = naming.changing() if naming is not None else {}
+        commands = [c for c in self.info_changes() if c["kind"] == "command" and not c.get("keys")]
+        found: list[Json] = []
+        with self._lock:
+            ws = self._require()
+            line = self._pending_line(ws)
+            for i, entry in enumerate(ws.fonts):
+                lines: list[Json] = []
+
+                def add(part: str, label: str, old: Any, new: Any, lines: Any = lines) -> None:
+                    lines.append({"part": part, "label": label, "old": old, "new": new})
+
+                if i in line:
+                    now, after = line[i]["current"], line[i]["metrics"]
+                    for key, label in LINE_LABELS.items():
+                        if now[key] != after[key]:
+                            add("line", label, now[key], after[key])
+                    if not line[i]["use_typo_metrics"]:
+                        add("line", "Use typo metrics", False, True)
+                row = rows.get(entry.path.resolve())
+                if row is not None:
+                    if row["old"] != row["new"]:
+                        add("names", "Full name", row["old"], row["new"])
+                    for change in row["changes"]:
+                        add("names", change, None, None)
+                if self._info_edits.get(i):
+                    for tab, columns in info.TABS.items():
+                        kept, seen = self._info_now.get((i, tab)), self._info_after.get((i, tab))
+                        if kept is None or seen is None or not seen[1]["values"]:
+                            continue
+                        old, new = kept[1]["values"], seen[1]["values"]
+                        if tab in info.RECORD_TABS:
+                            for name_id, n in name_records.main_names(old, new).items():
+                                if n["string"] != n["after"]:
+                                    label = name_records.NAME_IDS.get(int(name_id), "Name")
+                                    add("edits", f"{label} (ID {name_id})", n["string"], n["after"])
+                            continue
+                        for column in columns:
+                            if old.get(column.key) != new.get(column.key):
+                                add("edits", column.name, old.get(column.key), new.get(column.key))
+                    for c in commands:
+                        if i in c["fonts"]:
+                            add("edits", c["title"], None, None)
+                if lines:
+                    found.append({"id": i, "file": entry.file, "lines": lines})
+        return found
+
+    def pending_write(
+        self,
+        parts: list[str],
+        font_ids: list[int] | None = None,
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """
+        Write the parts chosen (:data:`waiting.PARTS`) into the fonts, all of them or only
+        ``font_ids``, in a thread: each font is saved once, over the original or in
+        ``output_dir``, and the write is one step of Undo. A part that is left out keeps waiting.
+        """
+        if not parts or set(parts) - set(waiting.PARTS):
+            raise ValueError("Choose what to write.")
+        naming = self._naming
+        rows: dict[Path, tuple[Any, Any]] = {}
+        if "names" in parts and naming is not None:
+            if collisions := naming.collisions():
+                raise ValueError("Nothing was written: " + "; ".join(collisions))
+            naming.save()
+            rows = naming.rows_to_write()
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            if self._fix_job is not None and not self._fix_job.finished:
+                raise RuntimeError("Wait for the running check or fix to finish.")
+            self._check_convert_idle()
+            self._check_metrics_idle()
+            line = self._pending_line(ws) if "line" in parts else {}
+            options = self._metrics_options
+            groups = {}
+            if line:
+                measured = self._metrics_current(ws) or {}
+                groups = metrics.families(measured, options.single_family)
+            chosen = range(len(ws.fonts)) if font_ids is None else sorted(set(font_ids))
+            items: list[tuple[int, FontFile, waiting.FontWork]] = []
+            for i in chosen:
+                if not 0 <= i < len(ws.fonts):
+                    continue
+                work = waiting.FontWork()
+                if i in line:
+                    key = line[i]["family"]
+                    manual = dict(self._metrics_manual.get(key, {}))
+                    work.line = (groups[key], options, manual)
+                work.names = rows.get(ws.fonts[i].path.resolve())
+                if "edits" in parts and self._info_edits.get(i):
+                    work.edits = copy.deepcopy(self._info_edits[i])
+                if work != waiting.FontWork():
+                    items.append((i, ws.fonts[i], work))
+            if not items:
+                raise ValueError("Nothing to write: no font changes.")
+            folder = ws.folder
+            before = _PendingWrite(
+                info=_InfoWrite(
+                    before=self._info_by_path(ws),
+                    undo=copy.deepcopy(self._info_undo),
+                    last_write=self._info_last_write,
+                ),
+                names=naming.steps()[0] if naming is not None and "names" in parts else None,
+                line=list(self._metrics_undo) if "line" in parts else None,
+            )
+
+            def do(item: tuple[int, FontFile, waiting.FontWork]) -> Json:
+                font_id, entry, work = item
+                out = Path(output_dir).expanduser() if output_dir else None
+                if out is not None:
+                    out = out / Path(entry.file).parent
+                save = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                original = None if out else _bytes_of(entry.path)
+                result = {
+                    "id": font_id,
+                    "file": entry.file,
+                    "edits": work.edits is not None,
+                    **waiting.write_font(entry.path, work, save, stamp),
+                }
+                if original is not None and result["status"] == "saved":
+                    result["before"] = original
+                return result
+
+            def done(job: Job) -> None:
+                self._pending_written(job, folder, output_dir or None, before)
+
+            self._info_report = None
+            self._add_log("info", f"Writing {len(items)} font(s)")
+            self._info_job = Job("write", items, do, done, name=_file_of).start()
+        return self.pending()
+
+    def _pending_written(
+        self, job: Job, folder: Path, output_dir: str | None, before: "_PendingWrite"
+    ) -> None:
+        by_status = {
+            s: [r for r in job.results if r["status"] == s]
+            for s in ("saved", "unchanged", "failed")
+        }
+        saved, failed = by_status["saved"], by_status["failed"]
+        with self._lock:
+            if job is not self._info_job:
+                return
+            self._info_report = {
+                **{status: len(found) for status, found in by_status.items()},
+                "cancelled": job.cancelled,
+                "overwrite": output_dir is None,
+            }
+            last = {**self._info_report, "at": time.time(), "copies": output_dir}
+            self._info_last_write = last
+            for r in saved:
+                self._add_log("info", f"Saved {r['out_file']}")
+            for r in failed:
+                self._add_log("error", f"Not saved {r['file']}: {'; '.join(r['messages'][-1:])}")
+            self._add_log(
+                "error" if failed else "info",
+                f"Fonts written: {len(saved)} saved, {len(by_status['unchanged'])} unchanged, "
+                f"{len(failed)} failed" + (", stopped" if job.cancelled else ""),
+            )
+            ws = self._workspace
+            if output_dir is not None or ws is None or ws.folder != folder:
+                return
+            if not saved and not by_status["unchanged"]:
+                return
+            # Written: the changes are done, and Undo can't go back to them one by one.
+            for r in saved + by_status["unchanged"]:
+                if r["edits"]:
+                    self._info_edits.pop(r["id"], None)
+                    self._info_changed(r["id"])
+            self._info_undo, self._info_redo = [], []
+            if before.line is not None:
+                self._metrics_undo, self._metrics_redo = [], []
+            if before.names is not None and self._naming is not None:
+                self._naming.put_steps([])
+            before.info.after = self._info_by_path(ws)
+            before.info.written = last
+            self._writes_record(ws, "Write", saved, before)
+            self._fonts_rewritten(ws, {r["id"]: ws.fonts[r["id"]].path for r in saved})
+
     def info_undo(self, tab: str) -> Json:
         """
         Take back the last edit, whatever it was: a value, a recalculation, a command, Reset.
@@ -2665,7 +3026,7 @@ class Api:
         """
         if before == self._info_edits:
             return
-        self._info_undo.append((what, before))
+        self._info_undo.append(({**what, "at": self._step_made("info")}, before))
         del self._info_undo[:-UNDO_LIMIT]
         self._info_redo.clear()
 
@@ -2734,14 +3095,14 @@ class Api:
                 return result
 
             # What Undo of this write goes back to: the edits that wait, and their own steps.
-            waiting = _InfoWrite(
+            edits_before = _InfoWrite(
                 before=self._info_by_path(ws),
                 undo=copy.deepcopy(self._info_undo),
                 last_write=self._info_last_write,
             )
 
             def done(job: Job) -> None:
-                self._info_written(job, folder, output_dir or None, skipped, waiting)
+                self._info_written(job, folder, output_dir or None, skipped, edits_before)
 
             self._info_report = None
             self._add_log("info", f"Fonts: writing {len(fonts)} font(s)")
@@ -2862,7 +3223,7 @@ class Api:
         folder: Path,
         output_dir: str | None,
         skipped: list[int],
-        waiting: "_InfoWrite",
+        wait: "_InfoWrite",
     ) -> None:
         overwrite = output_dir is None
         saved = [r for r in job.results if r["status"] == "saved"]
@@ -2900,9 +3261,9 @@ class Api:
                 self._info_changed(font_id)
             self._info_undo, self._info_redo = [], []
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
-            waiting.after = self._info_by_path(ws)
-            waiting.written = self._info_last_write
-            self._writes_record(ws, "Fonts: edits", saved, waiting)
+            wait.after = self._info_by_path(ws)
+            wait.written = self._info_last_write
+            self._writes_record(ws, "Fonts: edits", saved, wait)
             # Read again even if the time and size of the file look the same (a write within the
             # tick of the file clock that keeps the size).
             for key in [k for k in self._info_now if k[0] in changed]:
@@ -3186,11 +3547,30 @@ class _InfoWrite:
     written: Json | None = None
 
 
+#: A change of the line height: what it did, its number, the options and the values by hand before.
+_MetricsStep = tuple[str, int, metrics.Options, dict[str, dict[str, int | None]]]
+
+
+@dataclass
+class _PendingWrite:
+    """What a write of the changes of all the pages keeps with its step of Undo."""
+
+    info: _InfoWrite
+    #: The steps of Names and of the line height before it; ``None`` when they were not written.
+    names: list[Any] | None
+    line: list[_MetricsStep] | None
+
+
 @dataclass
 class _NamingWrite:
     """What a write of Naming keeps with its step of Undo: the steps of the changes before it."""
 
     undo: list[Any]
+
+
+def _step_json(step: tuple[Json, dict[int, FontEdits]]) -> Json:
+    """What a step of the edits did, for the page (its number is only for the order of Undo)."""
+    return {k: v for k, v in step[0].items() if k != "at"}
 
 
 def _bytes_of(path: Path) -> bytes | None:
