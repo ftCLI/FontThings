@@ -582,6 +582,9 @@ panel on the right, each checked on copies of the fonts in memory.
   the fonts left out stay "Not checked" (`unchecked` of the state), the
   results of the others stay while the options are the same. The button
   then checks only the fonts not checked.
+- "Check N fonts" is in the toolbar of Problems too, the page Check opens on:
+  it opens Fixes and starts the check there (`checkNow`), of the fonts not
+  checked yet. Problems itself compares the values without being asked.
 - The panel is an `OperationsPanel`: the fixes in one level (`GROUPS`),
   the needed ones first; a group where nothing is needed is closed. "Find
   a fix" filters them. A fix opened shows its options and what it does.
