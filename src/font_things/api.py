@@ -27,6 +27,7 @@ from font_things import (
     __version__,
     cff_names,
     converter,
+    feature_compare,
     features,
     files,
     glyphs,
@@ -81,6 +82,9 @@ LOG_LIMIT = 500
 UNDO_LIMIT = 100
 #: How long, in seconds, closing the window waits for the font that is being written.
 QUIT_WAIT = 30.0
+
+#: How long, in seconds, a call of Features › Compare reads fonts before it says how far it is.
+COMPARE_SECONDS = 0.3
 
 #: What the page of the Naming tool can call on :class:`~font_things.naming.api.NamingApi`.
 NAMING_METHODS = frozenset(
@@ -163,6 +167,8 @@ class Api:
         # Features: what was read of each font, with the stamp of its file; the running copy and
         # the report of the last one.
         self._features_read: dict[Path, tuple[Stamp, Json]] = {}
+        #: What Features › Compare read of each font; None: it can't be read.
+        self._compare_read: dict[Path, tuple[Stamp, feature_compare.Read | None]] = {}
         self._features_job: Job | None = None
         self._features_report: Json | None = None
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
@@ -677,6 +683,7 @@ class Api:
         self._features_job = None
         self._features_report = None
         self._features_read = {}
+        self._compare_read = {}
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
@@ -807,6 +814,7 @@ class Api:
         for font_id, path in paths.items():
             self._info_changed(font_id)
             self._features_read.pop(path, None)
+            self._compare_read.pop(path, None)
         self._fix_fonts_changed(changed)
         if self._naming is not None:
             self._naming.fonts_changed()
@@ -1100,6 +1108,41 @@ class Api:
         with self._glyph_lock:
             f = self._glyph_font(font_id)
             return features.preview_language(f.font, f.hb_face, f.codes, text, key)
+
+    def features_compare(self) -> Json:
+        """
+        How the fonts of each family differ in their features (``families``: by name, those with
+        some difference). The fonts not read yet are read a few at a time: with some ``left`` of
+        the ``total`` the page asks again.
+        """
+        with self._lock:
+            ws = self._require()
+            kept = self._compare_read
+            entries = [(i, entry.path, entry.family) for i, entry in enumerate(ws.fonts)]
+            writing = self._features_writing()
+        # Without the lock: nothing else has to wait for these files.
+        todo = []
+        for _, path, _ in entries:
+            stamp = _stamp(path)
+            if path not in kept or kept[path][0] != stamp:
+                todo.append((path, stamp))
+        until = time.monotonic() + COMPARE_SECONDS
+        while todo and not writing and time.monotonic() < until:
+            path, stamp = todo.pop(0)
+            kept[path] = (stamp, feature_compare.read_file(path))
+        if todo:
+            return {"left": len(todo), "total": len(entries), "families": {}}
+        families: dict[str, dict[int, feature_compare.Read]] = {}
+        for i, path, family in entries:
+            _, read = kept.get(path, (None, None))
+            if read is not None:
+                families.setdefault(family, {})[i] = read
+        found = {name: feature_compare.compare(fonts) for name, fonts in families.items()}
+        return {
+            "left": 0,
+            "total": len(entries),
+            "families": {name: list_ for name, list_ in found.items() if list_},
+        }
 
     def features_apply(  # noqa: PLR0913 - the options of the command
         self,

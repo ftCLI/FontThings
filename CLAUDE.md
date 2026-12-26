@@ -343,6 +343,8 @@ hand. Each proposal lists the components it reuses.
   opened in the browser of the system (`open_link`, only the addresses
   of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
   shortcut is added there. A key is shown in a `Kbd`.
+- `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes and Problems of the
+  pages of the values, Compare of Features), with the fonts of each line.
 - `PendingProvider`, `PendingUndoRedo` and `PendingFooter` (`pending.tsx`):
   the shared Write and Undo (see One Write).
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
@@ -730,9 +732,9 @@ copies in memory.
 
 ## The Features tool
 
-Three pages (`tools/features`, `features.py`, the `features_*` methods of `api.py`), each a command
-with its table, panel, write dialog and step of Undo (`frame` of `FeaturesTool`): Copy, Set names,
-Languages. What is chosen in one stays while another is open.
+Four pages (`tools/features`, `features.py`, the `features_*` methods of `api.py`). Copy, Set names
+and Languages are each a command with its table, panel, write dialog and step of Undo (`frame` of
+`FeaturesTool`); Compare only shows (no `command`). What is chosen in one stays while another is open.
 
 - The features of each font are read with the folder (`features.read`).
 - **Copy** (`ftcli gsub copy-feature`): substitution features under another tag, for the apps that
@@ -742,6 +744,8 @@ Languages. What is chosen in one stays while another is open.
   A font gets a set only with all the features it `needs`, never half of one.
   - `case` and `cpsp` never go with the small caps: they are for capitals. In Source Sans the lookups
     of `case` come first, and give the figures the height of the capitals.
+  - A set has the name of its features in OpenType (Case-sensitive forms), as the name goes in the font. Not:
+    a name for the use ("Text in capitals" sounded like a set that makes the text capital).
   - The new tags start as the first stylistic sets free in **all** the fonts selected, or shown (GSUB
     and GPOS), never one per font: a set must be the same in every style of a family. A tag of the
     font is never written over.
@@ -753,6 +757,11 @@ Languages. What is chosen in one stays while another is open.
 - **Languages**: those a font names (LangSys) without some features of their script (GSUB and GPOS), which
   a text in that language loses. None is chosen by itself: some fonts do it on purpose. The
   ligatures of Turkish and of the languages written like it are never missing (`_DOTLESS`).
+- **Compare** (`feature_compare.py`): how the fonts of a family differ. A feature some styles are without, one
+  that leaves some characters as they are (only those the font has), a set with another name. What tells
+  the upright fonts from the italic ones is apart and grey (`slope`): often it is on purpose. A family is
+  always compared whole, whatever the filter shows. The fonts are read when the page is opened, some at each
+  call (`left`), never with the folder.
 - The preview (`preview.tsx`) draws what the features change in the font clicked: the characters,
   ligatures and contexts their lookups take, each shaped with HarfBuzz and kept only if its glyphs
   change (`features.preview`), also in the languages with forms of their own; in Languages, what

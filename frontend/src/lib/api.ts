@@ -164,6 +164,22 @@ export type FeaturesState = {
   /** Fonts with edits that wait for Write. */
   waiting: number
 }
+/**
+ * How the fonts of a family differ in a feature: those without it (or, `only`, the few with it), those where it leaves
+ * some `texts` as they are, those with another `name` than the `usual` one. `slope`: it tells the upright fonts from the
+ * italic ones.
+ */
+export type FeatureDifference = {
+  id: string
+  kind: "feature" | "characters" | "name"
+  tag: string
+  slope: boolean
+  only: boolean
+  usual: string
+  fonts: { id: number; texts: string[]; name: string }[]
+}
+/** `left`: the fonts still to read, of the `total`: ask again. `families`: those with some difference. */
+export type FeaturesComparison = { left: number; total: number; families: Record<string, FeatureDifference[]> }
 /** What some features change in a font (`count` characters or combinations), or a text typed, line by line; `language`: the one a line is in (ROM), when only it changes. */
 export type FeaturesPreview = { count: number; more: boolean; lines: { language: string; before: TextDrawing; after: TextDrawing }[] }
 export type TextDrawing = { glyphs: [d: string, x: number, y: number][]; ids: number[]; width: number; upm: number }
@@ -581,6 +597,7 @@ export const api = {
   featuresState: () => call<FeaturesState>("features_state"),
   featuresDraw: (fontId: number, text: string, tags: string[]) => call<FeaturesPreview>("features_draw", fontId, text, tags),
   featuresDrawLanguage: (fontId: number, text: string, key: string) => call<FeaturesPreview>("features_draw_language", fontId, text, key),
+  featuresCompare: () => call<FeaturesComparison>("features_compare"),
   featuresApply: (copies: FeatureCopy[], removeOld: boolean, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<FeaturesState>("features_apply", copies, removeOld, fontIds, outputDir, reorderTables, stamp),
   featuresRename: (names: Record<string, string>, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<FeaturesState>("features_rename", names, fontIds, outputDir, reorderTables, stamp),
