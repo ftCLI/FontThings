@@ -48,7 +48,7 @@ def is_set(tag: str) -> bool:
     return _SET.fullmatch(tag) is not None
 
 
-def _records(ttfont: TTFont, table: str) -> list[Any]:
+def records(ttfont: TTFont, table: str) -> list[Any]:
     if table not in ttfont:
         return []
     feature_list = ttfont[table].table.FeatureList
@@ -68,16 +68,16 @@ def _missing(ttfont: TTFont) -> Iterator[tuple[str, Any, Any, dict[str, list[int
     language is without on purpose are left out.
     """
     for table_tag in _LAYOUT:
-        records = _records(ttfont, table_tag)
-        scripts = ttfont[table_tag].table.ScriptList if records else None
+        layout_records = records(ttfont, table_tag)
+        scripts = ttfont[table_tag].table.ScriptList if layout_records else None
         for script in scripts.ScriptRecord if scripts else ():
             default = script.Script.DefaultLangSys
             for language in script.Script.LangSysRecord if default else ():
                 tag = str(language.LangSysTag).strip()
-                has = {records[i].FeatureTag for i in language.LangSys.FeatureIndex}
+                has = {layout_records[i].FeatureTag for i in language.LangSys.FeatureIndex}
                 missing: dict[str, list[int]] = {}
                 for i in default.FeatureIndex:
-                    feature = str(records[i].FeatureTag)
+                    feature = str(layout_records[i].FeatureTag)
                     if feature in has or (tag in _DOTLESS and feature in _LIGATURES):
                         continue
                     missing.setdefault(feature, []).append(i)
@@ -112,11 +112,11 @@ def read(ttfont: TTFont) -> Json:
     """
     try:
         found: dict[str, str] = {}
-        for record in _records(ttfont, "GSUB"):
+        for record in records(ttfont, "GSUB"):
             name_id = _name_id(record.Feature.FeatureParams)
             name = ttfont["name"].getDebugName(name_id) if name_id else None
             found[record.FeatureTag] = found.get(record.FeatureTag) or name or ""
-        taken = {r.FeatureTag for r in _records(ttfont, "GPOS") if is_set(r.FeatureTag)}
+        taken = {r.FeatureTag for r in records(ttfont, "GPOS") if is_set(r.FeatureTag)}
         languages = _languages(ttfont)
     except Exception as e:  # noqa: BLE001 - a table that can't be read is said in the row
         return _unread(e)
@@ -187,17 +187,17 @@ def _rules(subtable: Any) -> Iterator[Any]:
             yield from getattr(rules, name.removesuffix("Set"), None) or ()
 
 
-def _inputs(ttfont: TTFont, tag: str) -> list[list[str]]:
-    """The glyphs the lookups of a feature take: one, or the several a ligature or a context."""
+def inputs(ttfont: TTFont, tag: str, contexts: bool = True) -> list[list[str]]:
+    """
+    The glyphs the lookups of a feature take: one, or the several of a ligature or, with
+    ``contexts``, of a context (an example of it).
+    """
     table = ttfont["GSUB"].table if "GSUB" in ttfont else None
     if table is None or table.LookupList is None:
         return []
     lookups = table.LookupList.Lookup
     left = [
-        i
-        for r in _records(ttfont, "GSUB")
-        if r.FeatureTag == tag
-        for i in r.Feature.LookupListIndex
+        i for r in records(ttfont, "GSUB") if r.FeatureTag == tag for i in r.Feature.LookupListIndex
     ]
     found: list[list[str]] = []
     seen: set[int] = set()
@@ -223,7 +223,7 @@ def _inputs(ttfont: TTFont, tag: str) -> list[list[str]]:
                 inside = getattr(subtable, "InputCoverage", None) or []
                 after = getattr(subtable, "LookAheadCoverage", None) or []
                 covers = [*reversed(before), *inside, *after]
-                if inside and all(c.glyphs for c in covers):
+                if contexts and inside and all(c.glyphs for c in covers):
                     found += [[c.glyphs[0] for c in covers]]
     return found
 
@@ -231,8 +231,8 @@ def _inputs(ttfont: TTFont, tag: str) -> list[list[str]]:
 def _systems(ttfont: TTFont, tags: list[str]) -> list[System]:
     """The languages that have some features of their own (Romanian, Catalan), by their tags."""
     table = ttfont["GSUB"].table
-    records = _records(ttfont, "GSUB")
-    wanted = {i for i, record in enumerate(records) if record.FeatureTag in tags}
+    layout_records = records(ttfont, "GSUB")
+    wanted = {i for i, record in enumerate(layout_records) if record.FeatureTag in tags}
     return [
         (str(script.ScriptTag), str(language.LangSysTag))
         for script in (table.ScriptList.ScriptRecord if table.ScriptList else ())
@@ -252,7 +252,7 @@ def _texts(ttfont: TTFont, codes: dict[str, list[int]], tags: list[str]) -> list
     for tag in tags:
         texts = {
             "".join(chr(min(codes[glyph])) for glyph in glyphs)
-            for glyphs in _inputs(ttfont, tag)
+            for glyphs in inputs(ttfont, tag)
             if all(codes.get(glyph) for glyph in glyphs)
         }
         lists.append([*_SAMPLES.get(tag, ()), *sorted(texts, key=_plain_first)])
@@ -292,7 +292,7 @@ def preview(
     count = 0
     if text:
         lines = [(text, None)]
-    elif _records(ttfont, "GSUB"):
+    elif records(ttfont, "GSUB"):
         for (_, system), texts in _changed(ttfont, font, codes, tags).items():
             count += len(texts)
             single = all(len(t) == 1 for t in texts)
@@ -485,7 +485,7 @@ def _rename(font: Font, names: dict[str, str]) -> list[str]:
         found = [
             record
             for layout in _LAYOUT
-            for record in _records(font.ttfont, layout)
+            for record in records(font.ttfont, layout)
             if record.FeatureTag == tag
         ]
         if not found:

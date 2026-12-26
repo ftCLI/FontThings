@@ -5,15 +5,11 @@ import { noFontShown, type Missing } from "@/components/write-dialog"
 import { Badge } from "@/components/ui/badge"
 import { LabelGroup } from "@/components/ui/label-group"
 import { api } from "@/lib/api"
-import { languageName, nameOf, plural, scriptName } from "./common"
+import { inWords, languageName, plural, scriptName } from "./common"
 import type { FeaturesPageProps } from "./FeaturesTool"
 import { Preview } from "./preview"
 
 type Language = PanelOperation & { group: string; fonts: number[]; missing: Set<string> }
-
-/** The features of GPOS, which are not in the list of those to copy. */
-const POSITIONS: Record<string, string> = { cpsp: "Capital spacing", kern: "Kerning", mark: "Accents on letters", mkmk: "Accents on accents" }
-const inWords = (tag: string) => `${POSITIONS[tag] ?? nameOf(tag)} (${tag})`
 
 /** Languages: those without some of the features the rest of the font has. A text in that language loses them. */
 export function LanguagesPage(props: FeaturesPageProps & { chosen: Set<string>; onChosen: (chosen: Set<string>) => void }) {

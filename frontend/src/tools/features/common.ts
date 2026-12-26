@@ -41,6 +41,11 @@ export const nameOf = (tag: string) => NAMES[tag] ?? (isSet(tag) ? `Stylistic se
 /** A stylistic set or a character variant: the features with a name of their own. */
 export const canHaveName = (tag: string) => isSet(tag) || /^cv(0[1-9]|[1-9]\d)$/.test(tag)
 
+/** The features of GPOS, which are not in the list of those to copy. */
+const POSITIONS: Record<string, string> = { abvm: "Marks above", blwm: "Marks below", cpsp: "Capital spacing", curs: "Cursive positioning", kern: "Kerning", mark: "Accents on letters", mkmk: "Accents on accents" }
+/** "Small caps (smcp)" */
+export const inWords = (tag: string) => `${POSITIONS[tag] ?? nameOf(tag)} (${tag})`
+
 const LANGUAGES = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" })
 const SCRIPTS = new Intl.DisplayNames(["en"], { type: "script", fallback: "none" })
 /** Those the names of the browser leave out. */
@@ -57,7 +62,7 @@ const MORE_LANGUAGES: Record<string, string> = {
   SLA: "Slavey",
   SSM: "Southern Sami",
 }
-const inWords = (names: Intl.DisplayNames, code: string) => {
+const inEnglish = (names: Intl.DisplayNames, code: string) => {
   try {
     return code ? names.of(code) : undefined
   } catch {
@@ -67,9 +72,9 @@ const inWords = (names: Intl.DisplayNames, code: string) => {
 /** A language of a font in words ("Spanish"), or its tag when it has no name. The scripts of India have two tags, an old and a new one: the new one is said. */
 export const languageName = (l: { key: string; code: string }) => {
   const [script, tag] = l.key.split("/")
-  return `${MORE_LANGUAGES[tag] ?? inWords(LANGUAGES, l.code) ?? tag}${/\d$/.test(script) ? ` (${script})` : ""}`
+  return `${MORE_LANGUAGES[tag] ?? inEnglish(LANGUAGES, l.code) ?? tag}${/\d$/.test(script) ? ` (${script})` : ""}`
 }
-export const scriptName = (l: { key: string; script: string }) => inWords(SCRIPTS, l.script) ?? l.key.split("/")[0]
+export const scriptName = (l: { key: string; script: string }) => inEnglish(SCRIPTS, l.script) ?? l.key.split("/")[0]
 
 /** The stylistic sets first, then the character variants. */
 export const bySet = (a: string, b: string) => Number(a.startsWith("cv")) - Number(b.startsWith("cv")) || a.localeCompare(b)

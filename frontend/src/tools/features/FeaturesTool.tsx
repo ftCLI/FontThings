@@ -11,9 +11,12 @@ import { Button } from "@/components/ui/button"
 import { api, type FeaturesState, type FontFeatures, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { message, outcome, plural } from "./common"
+import { ComparePage, useComparison } from "./ComparePage"
 import { CopyPage, noCopies, type CopyChoice } from "./CopyPage"
 import { LanguagesPage } from "./LanguagesPage"
 import { NamesPage } from "./NamesPage"
+
+export type FeaturesPage = "copy" | "names" | "languages" | "compare"
 
 /** What the pages of Features share: the fonts and their features, the panel, how a command runs. */
 export type FeaturesPageProps = {
@@ -45,20 +48,20 @@ export type PageFrame = {
   onEscape: () => boolean
   panel: ReactNode
   footer: string
-  /** The command of the page: its name and icon, and the dialog it opens. */
-  command: { label: string; icon: ReactNode; missing: Missing | null; title: string; copiesName: string; note?: ReactNode }
-  onWrite: (outputDir: string | null, reorderTables: boolean, stamp: boolean) => Promise<FeaturesState>
+  /** The command of the page: its name and icon, and the dialog it opens. None: the page only shows. */
+  command?: { label: string; icon: ReactNode; missing: Missing | null; title: string; copiesName: string; note?: ReactNode }
+  onWrite?: (outputDir: string | null, reorderTables: boolean, stamp: boolean) => Promise<FeaturesState>
   /** The fonts were changed: what was chosen for them is done. */
-  onDone: () => void
+  onDone?: () => void
 }
 
 /**
  * Features, in three pages: copies of the substitution features under another tag, for the
  * applications that don't support the original one; the names of the stylistic sets; the features
- * some languages are without. The table shows what the command of the page does to each font
+ * some languages are without. A fourth one compares the fonts of a family and changes nothing. The table shows what the command of the page does to each font
  * before it runs; each one is a step of Undo.
  */
-export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; page: "copy" | "names" | "languages" }) {
+export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; page: FeaturesPage; onPage: (page: string) => void }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<FeaturesState | null>(null)
   // Kept here, and not in the pages, so that what is chosen in one stays while another is open.
@@ -117,7 +120,10 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
     if (await call(back ? api.featuresUndo : api.featuresRedo)) onChanged()
   }
 
-  const shown = useMemo(() => folder.fonts.filter(view.matches).sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true })), [folder.fonts, view.matches])
+  const comparison = useComparison(folder, props.page === "compare" && !running, (e) => setReport({ text: message(e), error: true, undo: false }))
+  const [differentOnly, setDifferentOnly] = useState(false)
+  const different = props.page === "compare" && differentOnly ? comparison.different : null
+  const shown = useMemo(() => folder.fonts.filter((f) => view.matches(f) && (!different || different.has(f.id))).sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true })), [folder.fonts, view.matches, different])
   const { groups, rows, fileOf } = useFontGroups(shown)
   const table = useFontTable({ all: folder.fonts, rows })
 
@@ -152,9 +158,11 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
           ]}
           widthsKey="fontthings.features.widths"
           commands={
-            <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => setWriteOpen(true)}>
-              {page.command.icon} {page.command.label}…
-            </Button>
+            page.command && (
+              <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => setWriteOpen(true)}>
+                {page.command.icon} {page.command.label}…
+              </Button>
+            )
           }
           onEscape={page.onEscape}
           onOpen={() => showPanel(true)}
@@ -184,7 +192,13 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
             <>
               {folder.fonts.length ? "No font shown." : "The folder has no fonts."}{" "}
               {folder.fonts.length > 0 && (
-                <button className="text-primary hover:underline" onClick={view.clearFilters}>
+                <button
+                  className="text-primary hover:underline"
+                  onClick={() => {
+                    view.clearFilters()
+                    setDifferentOnly(false)
+                  }}
+                >
                   Show every font
                 </button>
               )}
@@ -198,37 +212,41 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="truncate text-muted-foreground">{page.footer}</span>
         <div className="flex-1" />
-        <Button variant="primary" disabled={running} onClick={() => setWriteOpen(true)}>
-          {page.command.icon} {page.command.label}…
-        </Button>
+        {page.command && (
+          <Button variant="primary" disabled={running} onClick={() => setWriteOpen(true)}>
+            {page.command.icon} {page.command.label}…
+          </Button>
+        )}
       </footer>
 
-      <WriteDialog
-        open={writeOpen}
-        onOpenChange={setWriteOpen}
-        missing={page.command.missing}
-        title={page.command.title}
-        description="Undo puts the fonts written over back as they were."
-        folder={folder.path}
-        copiesName={page.command.copiesName}
-        action={page.command.label}
-        notes={(toFolder) => (
-          <>
-            {page.command.note}
-            {state.waiting > 0 && !toFolder && <Banner variant="warning">Edits wait for Write in {plural(state.waiting, "font")}: it puts them on top of these changes.</Banner>}
-          </>
-        )}
-        onWrite={(outputDir, save) => {
-          setWriteOpen(false)
-          setReport(null)
-          applying.current = page.onDone
-          void call(() => page.onWrite(outputDir, save.reorderTables, save.stamp)).then((s) => {
-            // Refused: no report comes.
-            if (!s) applying.current = null
-          })
-        }}
-        onError={(text) => setReport({ text, error: true, undo: false })}
-      />
+      {page.command && page.onWrite && (
+        <WriteDialog
+          open={writeOpen}
+          onOpenChange={setWriteOpen}
+          missing={page.command.missing}
+          title={page.command.title}
+          description="Undo puts the fonts written over back as they were."
+          folder={folder.path}
+          copiesName={page.command.copiesName}
+          action={page.command.label}
+          notes={(toFolder) => (
+            <>
+              {page.command?.note}
+              {state.waiting > 0 && !toFolder && <Banner variant="warning">Edits wait for Write in {plural(state.waiting, "font")}: it puts them on top of these changes.</Banner>}
+            </>
+          )}
+          onWrite={(outputDir, save) => {
+            setWriteOpen(false)
+            setReport(null)
+            applying.current = page.onDone ?? null
+            void call(() => page.onWrite!(outputDir, save.reorderTables, save.stamp)).then((s) => {
+              // Refused: no report comes.
+              if (!s) applying.current = null
+            })
+          }}
+          onError={(text) => setReport({ text, error: true, undo: false })}
+        />
+      )}
     </div>
   )
 
@@ -249,5 +267,6 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
   }
   if (props.page === "names") return <NamesPage {...shared} edits={names} onEdits={setNames} />
   if (props.page === "languages") return <LanguagesPage {...shared} chosen={languages} onChosen={setLanguages} />
+  if (props.page === "compare") return <ComparePage {...shared} fonts={folder.fonts} comparison={comparison} only={differentOnly} onOnly={setDifferentOnly} onNames={() => props.onPage("names")} />
   return <CopyPage {...shared} choice={copies} onChoice={setCopies} />
 }

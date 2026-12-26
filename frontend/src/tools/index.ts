@@ -97,6 +97,7 @@ export const SECTIONS: Section[] = [
           { id: "copy", title: "Copy" },
           { id: "names", title: "Set names" },
           { id: "languages", title: "Languages" },
+          { id: "compare", title: "Compare" },
         ],
         commands: ["gsub copy-feature"],
         ready: true,
