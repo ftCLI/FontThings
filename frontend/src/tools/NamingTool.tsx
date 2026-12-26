@@ -117,8 +117,6 @@ const folderIn = (file: string) => file.replace(/\\/g, "/").split("/").slice(0, 
 const WIDTHS: Record<string, number> = { file: 200, family: 180, width: 160, weight: 200, slope: 120, optical: 150 }
 
 type Page = "names" | "rules"
-/** "File name" → "file name" after "From", but "PostScript name" and "CFF FullName" stay as they are. */
-const fromLabel = (label: string) => (/^(CFF|PostScript)/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1))
 type Tri = boolean | "indeterminate"
 
 /**
@@ -281,7 +279,7 @@ export function NamingTool(props: {
     run(() => api.edit(ids, field, value), ids.length > 1 || field === "family" ? outcome(ids, field === "family" ? "Family" : FIELDS.find((f) => f.id === field)!.title) : undefined)
   const editWords = (ids: number[], field: (typeof FIELDS)[number], v: OwnValue) =>
     run(() => api.editWords(ids, field.id, v.value, v.short, v.long), ids.length > 1 ? outcome(ids, field.title) : undefined)
-  const recalc = (ids: number[], source: number) => run(() => api.recalc(ids, source), outcome(ids, "Recalculated"))
+  const recalc = (ids: number[], source: number) => run(() => api.recalc(ids, source), outcome(ids, "Style detected"))
   // The boxes and the count of the footer show it: nothing to say.
   const setChecked = (ids: number[], value: boolean) =>
     run(() => api.setChecked(ids, value))
@@ -649,7 +647,7 @@ export function NamingTool(props: {
     (() => {
       const items = snap.choices.recalc.map(([v, l]) => (
         <DropdownMenuItem key={v} onSelect={() => recalc(selectedIds, Number(v))}>
-          From {fromLabel(l)}
+          {l}
         </DropdownMenuItem>
       ))
       return {
@@ -658,7 +656,7 @@ export function NamingTool(props: {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="invisible" className="shrink-0">
-                Recalculate <TriangleDownIcon className="text-muted-foreground" />
+                Detect style from <TriangleDownIcon className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">{items}</DropdownMenuContent>
@@ -666,7 +664,7 @@ export function NamingTool(props: {
         ),
         more: (
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Recalculate</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>Detect style from</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
           </DropdownMenuSub>
         ),
@@ -743,8 +741,8 @@ export function NamingTool(props: {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 {/* In a narrow window the button keeps only its icon, so that the row fits. */}
-                <Button disabled={!visible.length} aria-label="Recalculate from" title="Recalculate width, weight and slope from a name of the fonts">
-                  <SyncIcon /> <span className="max-[1535px]:hidden">Recalculate from</span> <TriangleDownIcon className="text-muted-foreground" />
+                <Button disabled={!visible.length} aria-label="Detect style from" title="Read the width, weight, slope and optical size of the fonts in one of their names">
+                  <SyncIcon /> <span className="max-[1535px]:hidden">Detect style from</span> <TriangleDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -766,12 +764,12 @@ export function NamingTool(props: {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            {/* In a narrow window these keep only their icon, so that the row fits (Fonts does it under 1200 px: Naming has Recalculate from too). */}
+            {/* In a narrow window these keep only their icon, so that the row fits (Fonts does it under 1200 px: Naming has Detect style from too). */}
             <PendingUndoRedo disabled={busy} narrow="max-[1535px]:hidden" keys={false} />
-            {/* Revert and Rebuild both start over: one menu. */}
+            {/* Both start over: one menu. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button aria-label="Start over" disabled={isWriting} title="Go back to the project as it was when the folder was opened, or build the rows again from the fonts">
+                <Button aria-label="Start over" disabled={isWriting} title="Go back to the project as it was when the folder was opened, or read the fonts again">
                   <HistoryIcon /> <span className="max-[1535px]:hidden">Start over</span> <TriangleDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -780,7 +778,7 @@ export function NamingTool(props: {
                   <UndoIcon /> Revert to the project as opened…
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setRebuildOpen(true)}>
-                  <SyncIcon /> Rebuild from the fonts…
+                  <SyncIcon /> Read the fonts again…
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -884,11 +882,11 @@ export function NamingTool(props: {
                     </ContextMenuSub>
                   ))}
                   <ContextMenuSub>
-                    <ContextMenuSubTrigger>Recalculate</ContextMenuSubTrigger>
+                    <ContextMenuSubTrigger>Detect style from</ContextMenuSubTrigger>
                     <ContextMenuSubContent>
                       {snap.choices.recalc.map(([v, l]) => (
                         <ContextMenuItem key={v} onSelect={() => recalc(selectedIds, Number(v))}>
-                          From {fromLabel(l)}
+                          {l}
                         </ContextMenuItem>
                       ))}
                     </ContextMenuSubContent>
@@ -1017,7 +1015,7 @@ export function NamingTool(props: {
       <Dialog open={rebuildOpen} onOpenChange={setRebuildOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Rebuild from the fonts?</DialogTitle>
+            <DialogTitle>Read the fonts again?</DialogTitle>
           </DialogHeader>
           <DialogBody>
             <DialogMessage>
@@ -1033,10 +1031,10 @@ export function NamingTool(props: {
               onClick={() => {
                 setRebuildOpen(false)
                 setSelected(new Set())
-                run(api.rebuild, "Rows rebuilt from the fonts")
+                run(api.rebuild, "Fonts read again")
               }}
             >
-              Rebuild
+              Read again
             </Button>
           </DialogFooter>
         </DialogContent>

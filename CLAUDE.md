@@ -165,7 +165,7 @@ check goes in `tests/test_ui_rules.py`.
   says what they take back; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, not while
   typing in a field). A change that changes nothing is no step.
 - A write over the fonts is a step too: see Writes that can be taken back.
-- Going back to the start (Revert, Rebuild) is in a "Start over" menu,
+- Going back to the start (Revert, Read the fonts again) is in a "Start over" menu,
   each with a confirmation. Closing what keeps edits in memory asks
   first: see Work that waits.
 - Esc leaves a field as it was, closes a dialog or a menu, clears the
