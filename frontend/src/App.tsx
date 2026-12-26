@@ -6,9 +6,10 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHea
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { AppIcon } from "@/components/app-icon"
-import { api, isBrowserMode, ready, type Folder, type LogEntry, type Snapshot, type Unsaved } from "@/lib/api"
+import { api, isBrowserMode, ready, type Folder, type LogEntry, type Opening, type Snapshot, type Unsaved } from "@/lib/api"
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
+import { OpeningProgress, useOpening } from "@/components/progress"
 import { FontViewProvider } from "@/components/font-view"
 import { HelpMenu } from "@/components/help"
 import { layerOpen, nextRegion } from "@/lib/keys"
@@ -115,6 +116,7 @@ export default function App() {
   const showLog = useCallback(() => setLogOpen(true), [])
 
   const folder = snap?.folder ?? null
+  const opening = useOpening(busy)
   const current = toolById(tool) ?? TOOLS[0]
 
   return (
@@ -159,9 +161,10 @@ export default function App() {
         </DropdownMenu>
       </header>
 
+      {folder && opening && <OpeningProgress opening={opening} strip />}
       {!folder ? (
         <div className="min-h-0 flex-1 overflow-auto">
-          {!loading && <StartScreen busy={busy} error={error} onOpen={open} onOpenPath={openPath} />}
+          {(!loading || opening) && <StartScreen busy={busy} opening={opening} error={error} onOpen={open} onOpenPath={openPath} />}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
@@ -292,6 +295,7 @@ const countFonts = (n: number) => `${n} font${n === 1 ? "" : "s"}`
 
 function StartScreen(props: {
   busy: boolean
+  opening: Opening | null
   error: string | null
   onOpen: (recursive: boolean, then?: ToolId) => void
   onOpenPath: (path: string, recursive: boolean) => void
@@ -306,15 +310,19 @@ function StartScreen(props: {
         <br />
         Nothing is written to the fonts until you apply or write.
       </p>
-      <div className="mt-5 flex gap-2">
-        <Button variant="primary" size="lg" disabled={props.busy} onClick={() => props.onOpen(false)}>
-          Open folder…
-        </Button>
-        <Button size="lg" disabled={props.busy} onClick={() => props.onOpen(true)}>
-          Open folder and subfolders…
-        </Button>
-      </div>
-      {isBrowserMode() && (
+      {props.opening ? (
+        <OpeningProgress opening={props.opening} />
+      ) : (
+        <div className="mt-5 flex gap-2">
+          <Button variant="primary" size="lg" disabled={props.busy} onClick={() => props.onOpen(false)}>
+            Open folder…
+          </Button>
+          <Button size="lg" disabled={props.busy} onClick={() => props.onOpen(true)}>
+            Open folder and subfolders…
+          </Button>
+        </div>
+      )}
+      {isBrowserMode() && !props.opening && (
         // Browser mode has no folder dialog: the path is typed.
         <form
           className="mt-3 flex w-[28rem] gap-2"

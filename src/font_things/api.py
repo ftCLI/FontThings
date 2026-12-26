@@ -19,6 +19,7 @@ from typing import Any, Literal
 
 from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
+from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.files import folder_timestamps
 from foundrytools_cli.lib.utils.css_builder import WebFontEntry
 
@@ -41,9 +42,12 @@ from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_ca
 from font_things.info import FontEdits
 from font_things.jobs import Job
 from font_things.naming.api import NamingApi
+from font_things.naming.reads import FontReads
 from font_things.workspace import (
     CollectionFile,
     FontFile,
+    Scan,
+    ScanStoppedError,
     Workspace,
     open_workspace,
     read_font_file,
@@ -104,6 +108,8 @@ class Api:
         folder_dialog: Callable[[], str | None] | None = None,
     ) -> None:
         self._initial = folder
+        #: The folder being opened, while its fonts are read.
+        self._scan: Scan | None = None
         self._recursive = recursive
         self._folder_dialog = folder_dialog
         # The window: how to close it, set by the app. Closing waits for an answer when work
@@ -140,6 +146,8 @@ class Api:
         self._outlines_drawn: dict[tuple[Any, ...], tuple[Any, Any]] = {}
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
+        #: What Naming needs of the fonts, read with the folder.
+        self._naming_reads: FontReads | None = None
         # The values of the Fonts tool: the edits waiting to be written (by font id); the values
         # of each font now and after its edits, by font id and tab, with the stamp of the file
         # they were read from; the running job (recalculate or write) and the report of the last
@@ -193,7 +201,7 @@ class Api:
         """The folder given on the command line, if any, opened; else the start screen."""
         if self._initial:
             folder, self._initial = self._initial, None
-            return self.open(folder, self._recursive)
+            return self.open(folder, self._recursive) or self.snapshot()
         return self.snapshot()
 
     def pick_folder(self, recursive: bool = False) -> Json | None:
@@ -201,19 +209,63 @@ class Api:
         folder = self._folder_dialog() if self._folder_dialog is not None else None
         return self.open(folder, recursive) if folder else None
 
-    def open(self, folder: str, recursive: bool = False) -> Json:
-        """Open a fonts folder: every tool works on its fonts. Nothing is written."""
-        workspace = open_workspace(folder, recursive)
+    def open(self, folder: str, recursive: bool = False) -> Json | None:
+        """
+        Open a fonts folder: every tool works on its fonts. Nothing is written. ``None`` when it
+        was stopped (:meth:`stop_opening`): what was open stays open.
+        """
+        scan = Scan(Path(folder).expanduser().resolve())
+        read: dict[tuple[int, str], tuple[Stamp, Json]] = {}
+        names = FontReads(scan.folder, _stamp)
+
+        def values(font_id: int, path: Path, font: Font) -> None:
+            # Fonts, the checks and Naming need them: the file is not opened again for each.
+            stamp = _stamp(path)
+            for tab in info.TABS:
+                read[font_id, tab] = (stamp, _info_values_of(font, tab))
+            names.read(path, font)
+
+        self._scan = scan
+        try:
+            workspace = open_workspace(folder, recursive, scan, values)
+        except ScanStoppedError:
+            return None
+        finally:
+            if self._scan is scan:
+                self._scan = None
         with self._lock:
             self._reset_tools()
             self._workspace = workspace
+            self._info_now = read
+            self._naming_reads = names
             where = " and subfolders" if recursive else ""
             self._add_log("info", f"Opened {workspace.folder}{where}: {_fonts(workspace)}")
             for error in workspace.errors:
                 self._add_log("warning", f"Not read: {error}")
             return self._snapshot()
 
-    def reload(self) -> Json:
+    def opening(self) -> Json | None:
+        """
+        How far the folder being opened is, or ``None``: asked while :meth:`open` runs, so it
+        takes no lock.
+        """
+        scan = self._scan
+        if scan is None:
+            return None
+        return {
+            "name": scan.folder.name or str(scan.folder),
+            "done": scan.done,
+            "total": scan.total,
+            "current": scan.current,
+        }
+
+    def stop_opening(self) -> None:
+        """Stop opening a folder: what was open before stays open."""
+        scan = self._scan
+        if scan is not None:
+            scan.stopped = True
+
+    def reload(self) -> Json | None:
         """Read the open folder again: fonts changed, added or removed outside the app."""
         with self._lock:
             ws = self._require()
@@ -547,6 +599,7 @@ class Api:
 
     def _reset_tools(self) -> None:
         self._naming = None
+        self._naming_reads = None
         if self._info_job is not None:
             self._info_job.cancel()
         self._info_job = None
@@ -1822,11 +1875,11 @@ class Api:
     def _naming_project(self) -> NamingApi:
         with self._lock:
             ws = self._require()
-            key = (ws.folder, ws.recursive)
+            key, reads = (ws.folder, ws.recursive), self._naming_reads
             if self._naming is not None and self._naming.opened == key:
                 return self._naming
         # Opening reads every font: the other tools are not kept waiting meanwhile.
-        naming = NamingApi(*key)
+        naming = NamingApi(*key, reads)
         with self._lock:
             if self._workspace is not ws:
                 raise RuntimeError("The folder changed: try again.")
@@ -3165,6 +3218,14 @@ def _info_columns(tab: str) -> tuple[info.Column, ...]:
     if tab not in info.TABS:
         raise ValueError(f"Unknown tab: {tab}")
     return info.TABS[tab]
+
+
+def _info_values_of(font: Font, tab: str) -> Json:
+    """As :func:`_info_read`, of a font that is open."""
+    try:
+        return {"values": info.values_of(font, tab), "error": ""}
+    except Exception as e:  # noqa: BLE001 - shown on the row of the font
+        return {"values": {}, "error": f"The font can't be read: {e}"}
 
 
 def _info_read(path: Path, tab: str) -> Json:

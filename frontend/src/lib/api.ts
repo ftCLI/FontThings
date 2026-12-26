@@ -18,6 +18,8 @@ export type FontFile = {
   /** "ttfautohint", "TrueType", "PostScript", or "" when the font is not hinted. */
   hinting: string
 }
+/** The scan of a folder being opened: `total` is 0 while its files are being listed. */
+export type Opening = { name: string; done: number; total: number; current: string }
 export type CollectionFile = { id: number; file: string; format: "TTC" | "OTC"; family: string; styles: string[]; count: number; glyphs: number; upm: number }
 export type Folder = {
   path: string
@@ -475,9 +477,13 @@ export const api = {
   initial: () => call<Snapshot>("initial"),
   snapshot: () => call<Snapshot>("snapshot"),
   pickFolder: (recursive: boolean) => call<Snapshot | null>("pick_folder", recursive),
-  open: (folder: string, recursive: boolean) => call<Snapshot>("open", folder, recursive),
+  /** Null when it was stopped (as reload). */
+  open: (folder: string, recursive: boolean) => call<Snapshot | null>("open", folder, recursive),
+  /** How far the folder being opened is; null when none is. */
+  opening: () => call<Opening | null>("opening"),
+  stopOpening: () => call<void>("stop_opening"),
   close: () => call<Snapshot>("close"),
-  reload: () => call<Snapshot>("reload"),
+  reload: () => call<Snapshot | null>("reload"),
   unsaved: () => call<Unsaved>("unsaved"),
   /** The files of the fonts whose edits wait for Write in Fonts. */
   infoWaiting: () => call<string[]>("info_waiting"),

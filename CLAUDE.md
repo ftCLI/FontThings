@@ -109,7 +109,8 @@ check goes in `tests/test_ui_rules.py`.
   (`ReportBar`) that stays until it is closed or another command is run;
   when it changed something the bar offers Undo. What the page already
   shows gets no message (a value chosen in one cell, a box checked).
-- A long work shows its progress, with Pause and Stop (`JobBar`).
+- A long work shows its progress, with Pause and Stop (`JobBar`). Opening a
+  folder shows how many files were read, with Cancel (`OpeningProgress`).
 - The footer counts what the command of the tool would do ("8 fonts to
   change", "39 static fonts"); on opening nothing was changed yet.
 - A panel that shows a font shows the first of the list until one is
@@ -321,6 +322,7 @@ hand. Each proposal lists the components it reuses.
   and `onTravel`; `narrow` is the width under which only the icons stay.
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
+  `ProgressBar` (`progress.tsx`) = Primer's ProgressBar: the bar itself.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
@@ -693,6 +695,17 @@ The Naming tool and the shared components are also in
 ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
 `frontend/src/tools/naming` = its `pages`). A change to the tokens,
 `components/ui` or the Naming tool goes to both repos.
+
+## Opening a folder
+
+A font file is opened once, when its folder is opened (`open_workspace`):
+opening it costs, where an antivirus looks at it each time. What a tool needs
+of every font at once is read there too, while the file is open (the values
+of Fonts and of its checks, `naming/reads.py` for Naming), each with the
+stamp of its file: a file that changed since is read again.
+`test_opening_reads_each_file_once` keeps it so. The scan takes no lock
+(`Scan`): the page asks how far it is (`opening`) and can stop it
+(`stop_opening`), and then what was open stays open.
 
 ## Code
 

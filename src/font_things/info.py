@@ -1289,11 +1289,16 @@ def read_values(path: Path, tab: str) -> dict[str, Value]:
     """The values of a tab in a font, as it is now; ``None`` where the font has none."""
     font = _open(path)
     try:
-        if not _has(font, tab):
-            return dict.fromkeys((c.key for c in TABS[tab]), None)
-        return _read_tab(font, tab)
+        return values_of(font, tab)
     finally:
         font.close()
+
+
+def values_of(font: Font, tab: str) -> dict[str, Value]:
+    """The values of a tab in an open font (see :func:`read_values`)."""
+    if not _has(font, tab):
+        return dict.fromkeys((c.key for c in TABS[tab]), None)
+    return _read_tab(font, tab)
 
 
 def _run(font: Font, op_id: str, params: dict[str, Any]) -> list[str]:
