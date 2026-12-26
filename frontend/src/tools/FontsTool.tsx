@@ -78,8 +78,7 @@ import {
   type NameRecord,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
-import { useFontView } from "@/components/font-view"
+import { compareGroups, fileIn, FontFilters, groupKey, groupName, GroupTitle, useFontView, type GroupBy } from "@/components/font-view"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
@@ -300,16 +299,12 @@ function ValuesPage(props: PageProps) {
   const [data, setData] = useState<Merged | null>(null)
   const [names, setNames] = useState<InfoState | null>(null)
   // Shared with the other tools (FontViewProvider): the filter, the Format menu, the fonts selected and the one shown.
-  const { filter, setFilter, kinds, setKinds, axes, setAxes, selected: everySelected, setSelected, focusId, setFocusId } = useFontView()
+  const { filter, kinds, axes, matches, clearFilters: clearShared, groupBy, root, selected: everySelected, setSelected, focusId, setFocusId } = useFontView()
   // Only the fonts of the folder: the Converter also selects the collections, which have no values here.
   const selected = useMemo(() => {
     const known = new Set(folder.fonts.map((f) => f.id))
     return [...everySelected].every((id) => known.has(id)) ? everySelected : new Set([...everySelected].filter((id) => known.has(id)))
   }, [everySelected, folder.fonts])
-  const [grouped, setGrouped] = useState(() => page.stored("grouped") !== "0")
-  useEffect(() => {
-    page.store("grouped", grouped ? "1" : "0")
-  }, [page, grouped])
   const [panelOpen, setPanelOpen] = useState(() => page.stored("details") !== "0")
   useEffect(() => {
     page.store("details", panelOpen ? "1" : "0")
@@ -375,11 +370,9 @@ function ValuesPage(props: PageProps) {
   const [onlyProblems, setOnlyProblems] = useState(page.mode === "fix")
   // The quick filters of the Format menu: the kinds of file checked (none = all), and variable or static fonts only.
   const clearFilters = () => {
-    setFilter("")
+    clearShared()
     setOnlyChanged(false)
     setOnlyProblems(false)
-    setKinds(new Set())
-    setAxes(null)
   }
   const [job, setJob] = useState<InfoJob | null>(null)
   const [report, setReport] = useState<ReportMessage | null>(null)
@@ -437,17 +430,16 @@ function ValuesPage(props: PageProps) {
     [data],
   )
   const fonts = useMemo(() => {
-    const q = filter.trim().toLowerCase()
-    const list = folder.fonts.filter((x) => (!onlyChanged || modified.all.has(x.id)) && (!onlyProblems || problems.has(x.id)) && (!kinds.size || kinds.has(kindOf(x))) && (!axes || isVariable(x) === (axes === "variable")) && (!q || [x.file, x.family, x.style, x.format, x.hinting].some((v) => v.toLowerCase().includes(q))))
+    const list = folder.fonts.filter((x) => (!onlyChanged || modified.all.has(x.id)) && (!onlyProblems || problems.has(x.id)) && matches(x))
     const compare = (a: string | number, b: string | number) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true }))
     return [...list].sort(
       (a, b) =>
-        // Grouped, the family always sorts first so that its fonts stay under its header row.
-        (grouped && sortBy.id !== "family" ? a.family.localeCompare(b.family) : 0) ||
+        // The groups always come first, so that their fonts stay under their row; sorted by family, its groups follow that.
+        (groupBy === "family" && sortBy.id === "family" ? 0 : compareGroups(groupKey(a, groupBy), groupKey(b, groupBy))) ||
         (sortBy.desc ? -1 : 1) * compare(sortValue(a, sortBy.id), sortValue(b, sortBy.id)) ||
         a.file.localeCompare(b.file),
     )
-  }, [folder.fonts, filter, grouped, sortBy, sortValue, onlyChanged, modified, onlyProblems, problems, kinds, axes])
+  }, [folder.fonts, matches, groupBy, sortBy, sortValue, onlyChanged, modified, onlyProblems, problems])
   // The font of the panel: the one clicked; if the filter hides it, a selected one still shown, or else the first.
   const focused = fonts.find((f) => f.id === focusId) ?? fonts.find((f) => selected.has(f.id)) ?? fonts[0] ?? null
 
@@ -775,7 +767,7 @@ function ValuesPage(props: PageProps) {
   })
   // All the columns the view can show after File, as they come at first; then the ones not
   // hidden, in the order the user gave them.
-  const own: string[] = topicView ? [...page.lead, ...topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k))] : [...(grouped ? [] : ["family"]), ...baseColumns, ...added]
+  const own: string[] = topicView ? [...page.lead, ...topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k))] : [...(groupBy === "family" ? [] : ["family"]), ...baseColumns, ...added]
   const layout = layouts[view] ?? firstLayout(page, view)
   const place = (id: string) => {
     const at = layout.order.indexOf(id)
@@ -1075,14 +1067,7 @@ function ValuesPage(props: PageProps) {
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <div className="relative w-72 min-w-28 shrink">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by file, family, style or format" className="pl-8" />
-        </div>
-        <FormatMenu fonts={folder.fonts} kinds={kinds} onKinds={setKinds} axes={axes} onAxes={setAxes} />
-        <ToggleSwitch className="ml-2" checked={grouped} onCheckedChange={setGrouped}>
-          Group by family
-        </ToggleSwitch>
+        <FontFilters fonts={folder.fonts} group />
         {editable && (
           <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
             Only changed
@@ -1213,6 +1198,9 @@ function ValuesPage(props: PageProps) {
           )}
           {fonts.map((f, i) => {
             const row = data?.rows.get(f.id)
+            const key = groupKey(f, groupBy)
+            const startsGroup = groupBy !== "none" && (i === 0 || groupKey(fonts[i - 1], groupBy) !== key)
+            const inGroup = startsGroup ? fonts.filter((g) => groupKey(g, groupBy) === key) : []
             const isSel = selected.has(f.id)
             const m = menus(targets(f.id), "context")
             const rowChanges = valueColumns.filter((c) => isChanged(row, c.key))
@@ -1224,7 +1212,7 @@ function ValuesPage(props: PageProps) {
             ]
             return (
               <Fragment key={f.id}>
-                {grouped && (i === 0 || fonts[i - 1].family !== f.family) && <FamilyRow family={f.family} ids={fonts.filter((g) => g.family === f.family).map((g) => g.id)} selected={selected} onSelect={select} template={template} blanks={0} columns={cols.map((k) => (k === "family" || baseOf(k) ? undefined : columnOf(k)))} rows={data?.rows} problems={fonts.filter((g) => g.family === f.family && problems.has(g.id)).length} onEdit={edit} />}
+                {startsGroup && <GroupRow by={groupBy} name={groupName(key, groupBy, root)} ids={inGroup.map((g) => g.id)} selected={selected} onSelect={select} template={template} blanks={0} columns={cols.map((k) => (k === "family" || baseOf(k) ? undefined : columnOf(k)))} rows={data?.rows} problems={inGroup.filter((g) => problems.has(g.id)).length} onEdit={edit} />}
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
                     <div
@@ -1275,7 +1263,7 @@ function ValuesPage(props: PageProps) {
                         />
                       </div>
                       <span role="rowheader" className={cn(stickyCell(isSel), "left-10 flex min-w-0 items-center gap-2 pr-3", scrolledX && "border-r")} title={f.file}>
-                        <span className="truncate">{f.file}</span>
+                        <span className="truncate">{fileIn(f, groupBy)}</span>
                         {rowChanged && <span className="size-2 shrink-0 rounded-full bg-primary" title={["Changed, waits for Write:", ...changeList].join("\n")} />}
                         {problems.has(f.id) && (
                           // What looks wrong in the font: the panel says it in full, with the fixes.
@@ -1572,8 +1560,9 @@ const stickyCell = (selected: boolean) =>
   cn("sticky z-[1] h-full bg-background", selected ? "bg-[linear-gradient(var(--selection),var(--selection))]" : "group-hover:bg-[linear-gradient(var(--accent),var(--accent))]")
 
 /** The row of a family, over its fonts: its check box checks them all. */
-function FamilyRow(props: {
-  family: string
+function GroupRow(props: {
+  by: GroupBy
+  name: string
   ids: number[]
   selected: Set<number>
   onSelect: (ids: number[], on: boolean) => void
@@ -1590,13 +1579,13 @@ function FamilyRow(props: {
   return (
     <div role="row" className="grid h-9 items-center border-b bg-muted" style={props.template}>
       <div role="gridcell" className="sticky left-0 z-[1] grid h-full place-items-center bg-muted">
-        <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${props.family}`} />
+        <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${props.name}`} />
       </div>
       <div role="rowheader" className="sticky left-10 z-[1] flex h-full min-w-0 items-center gap-2 bg-muted pr-3">
-        <span className="truncate font-semibold">{props.family || "No family name"}</span>
+        <GroupTitle name={props.name} by={props.by} />
         <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{plural(props.ids.length, "font")}</span>
         {props.problems > 0 && (
-          <span className="flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-attention tabular-nums" title={`${plural(props.problems, "font")} of the family with problems`}>
+          <span className="flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-attention tabular-nums" title={`${plural(props.problems, "font")} of the ${props.by} with problems`}>
             <AlertIcon size={12} /> {props.problems}
           </span>
         )}
@@ -1616,11 +1605,12 @@ function FamilyRow(props: {
         if (!all.length) return <span key={c.key} role="gridcell" />
         const mixed = distinct.length > 1
         // Of the names, the fonts of a family share only the family names: the others are only summed up.
-        const editable = c.editable && !single(c.key)
+        // A folder can hold several families: its row only sums up.
+        const editable = c.editable && !single(c.key) && props.by === "family"
         const title = mixed ? distinct.map((v) => `${show(c, v)} (${all.filter((x) => x === v).length})`).join(", ") : editable ? "Click to set it in all the fonts of the family" : undefined
         const text = (
           // A style or a full name differs from font to font by its nature: no mark for that.
-          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (single(c.key) ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
+          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (single(c.key) || props.by === "folder" ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
             {mixed ? `${distinct.length} values` : show(c, distinct[0])}
           </span>
         )
@@ -1637,7 +1627,7 @@ function FamilyRow(props: {
                 checked={mixed ? "indeterminate" : !!distinct[0]}
                 disabled={c.set_only && !mixed && !!distinct[0]}
                 onCheckedChange={(v) => props.onEdit(ids, c.key, v === true)}
-                aria-label={`${c.name} of ${props.family}`}
+                aria-label={`${c.name} of ${props.name}`}
               />
             </div>
           )

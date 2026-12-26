@@ -43,7 +43,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
-    title: "Outlines and Glyphs",
+    title: "Outlines and Glyph set",
     keys: [["←, →", "In the large drawing: the previous or the next glyph"]],
   },
 ]

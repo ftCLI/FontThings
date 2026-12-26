@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs), Check (Problems, Fixes) |
-| Edit | Names and style (Names, Info and license, All names, Rules), Metrics (Line height, Heights and widths), Outlines, Glyphs, Features, Hinting (soon), Tables |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Features, Hinting (soon), Tables |
 | Export | Converter, Instancer (soon), Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -27,7 +27,8 @@ ftcli: what a user wants to change says where to go.
 - The slope is worked out in one place, Check › Fixes › Slope; its values by
   hand are in Tables, the flags in Names and style.
 - Not: a page named after a command or a table of the font when a topic
-  says it; the same value edited in two tools.
+  says it; the same value edited in two tools; two pages with one name
+  (Fonts › Glyphs shows them, Glyph set changes which there are).
 
 ## UI follows GitHub Primer
 
@@ -51,8 +52,7 @@ and copy its sizes, colors and states. Don't invent new styles.
     medium (32 px, 14 px text), `sm` = small (28 px, 12 px), `lg` = large.
   - `.segmented` in `index.css` = SegmentedControl.
   - ToggleSwitch = ToggleSwitch (small, label on the left): for an
-    option that is on or off and applies at once (Only changed, Group
-    by family). A Button `selected` stays for toggles that open a
+    option that is on or off and applies at once (Only changed). A Button `selected` stays for toggles that open a
     panel (Details).
   - Checkbox = Checkbox, Radio = Radio (never the system's radio),
     Input = TextInput, Select = Select (never a bare `<select>`).
@@ -137,7 +137,8 @@ check goes in `tests/test_ui_rules.py`.
 - A long work shows its progress, with Pause and Stop (`JobBar`). Opening a
   folder shows how many files were read, with Cancel (`OpeningProgress`).
 - The footer counts what the command of the tool would do ("8 fonts to
-  change", "39 static fonts"); on opening nothing was changed yet.
+  change", "39 static fonts"); on opening nothing was changed yet: what
+  Build names would write then is "The rules would change 8 fonts".
 - A panel that shows a font shows the first of the list until one is
   clicked: it never opens empty.
 - Not: a result that only the log tells; a count that says 0 on opening;
@@ -287,7 +288,7 @@ hand. Each proposal lists the components it reuses.
   `onEnter` runs the command and `onProblem` keeps it from running while
   the text typed is wrong.
 - `FontTable` and `useFontTable` (`font-table.tsx`): the table of the fonts
-  of a tool (Check › Fixes, Outlines, Glyphs, Line height, Converter,
+  of a tool (Check › Fixes, Outlines, Glyph set, Line height, Converter,
   Rename and organize): File and one or two columns of the tool (`columns`,
   `cells`), the rows by
   group when the tool groups them (`groups`: a family, a folder), the
@@ -295,7 +296,7 @@ hand. Each proposal lists the components it reuses.
   header (`commands`). A tool gives its columns and never builds the rows
   by hand; each cell it gives is a `FontCell` (`header` on the one with the
   file). The last column (`end`) takes the room the others leave.
-  The pages of the values (`FontsTool`) and Names keep a table of their own
+  The pages of the values (`FontsTool`) and Build names keep a table of their own
   for now.
 - A table of fonts is a grid for a screen reader (`role="grid"`, with
   `row`, `columnheader`, `rowheader` on the file and `gridcell`): the rows
@@ -318,11 +319,12 @@ hand. Each proposal lists the components it reuses.
   and acts on the others ("2 selected of 3") and leaves them all
   selected for the other tools. When the folder is read again the
   selection follows the files, not their numbers. Line height
-  always groups by family (its values are the family's); the pages of the values and
-  Names share the filter and the selection and keep their own "Group
-  by family".
+  always groups by family (its values are the family's). The pages of the
+  values and Build names have tables of their own but the same groups
+  (`groupKey`, `groupName`, `GroupTitle`); the row of a folder only sums
+  up its columns, as it can hold several families.
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
-  to its `FontTable` (Fixes, Outlines, Glyphs): groups of one level (closed
+  to its `FontTable` (Fixes, Outlines, Glyph set): groups of one level (closed
   when nothing is needed), "Find a ...", the box of each command, the
   box of a group and "Select all" (those found, with words typed) and what
   the check found (`badge`); a command opened shows what it changes
@@ -357,7 +359,7 @@ hand. Each proposal lists the components it reuses.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
-  fonts (Fixes, Outlines, Glyphs, Features and the shared Write): the
+  fonts (Fixes, Outlines, Glyph set, Features and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
   command on the right. A tool never builds a write dialog by hand, nor
@@ -677,13 +679,13 @@ languages, Typst for the PDF), which FontThings depends on.
 
 ## Drawings can be enlarged
 
-A drawing in a side panel (`GlyphsOf` of Outlines and Glyphs,
+A drawing in a side panel (`GlyphsOf` of Outlines and Glyph set,
 `MetricsPreview` of Line height, `Preview` of Features) shows itself large in a Dialog: a double
 click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
 and Next, and the Left and Right arrows, go through what the panel can
 show (the glyphs changed; the fonts of the table), and the panel follows.
 
-## Outlines and Glyphs
+## Outlines and Glyph set
 
 The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
 `font correct-contours`, `otf check-outlines`, `font simplify-contours`,
@@ -696,7 +698,7 @@ Glyphs, Units per em, in the order they are applied), each checked on
 copies in memory.
 
 - `OutlinesTool` draws both: Outlines has the commands on the contours and
-  the units per em, Glyphs those on which glyphs there are, their names and
+  the units per em, Glyph set those on which glyphs there are, their names and
   their characters (`part`). A check or an Apply goes for the commands shown.
 - The table has File and "Changes": a label per command that changes the
   font, of those checked on it (`attention` when the command is chosen,
@@ -771,7 +773,7 @@ and Languages are each a command with its table, panel, write dialog and step of
 ## Writes that can be taken back
 
 A tool that writes over the fonts keeps their bytes, so that the write is
-one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check › Fixes, Outlines, Glyphs,
+one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check › Fixes, Outlines, Glyph set,
 Features and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
@@ -820,7 +822,7 @@ others, and each font is opened and saved once.
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
   its part here and never has a Write of its own. Check › Fixes,
-  Outlines, Glyphs and Features run commands at once: their Apply is not a part.
+  Outlines, Glyph set and Features run commands at once: their Apply is not a part.
 
 ## Work that waits
 
@@ -833,11 +835,11 @@ asks). A new tool that keeps edits in memory adds them to `Api._unsaved`.
 
 ## Same UI as Font Naming Assistant
 
-Names and style (Names and Rules) and the shared components are also in
+Names and style (Build names and Rules) and the shared components are also in
 ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
 `frontend/src/tools/naming` = its `pages`; Rules is its Styles and Naming
 options in one page). A change to the tokens,
-`components/ui` or the Names page goes to both repos.
+`components/ui` or the page Build names goes to both repos.
 
 ## Opening a folder
 

@@ -20,6 +20,26 @@ const GROUP_KEY = "fontthings.group"
 export const folderOf = (f: FontFile) => (f.file.includes("/") ? f.file.slice(0, f.file.lastIndexOf("/")) : "")
 const nameOf = (f: FontFile) => f.file.slice(f.file.lastIndexOf("/") + 1)
 
+/** The group a font is in, and the file as its row shows it: the name alone under the row of its folder. */
+export const groupKey = (f: FontFile, by: GroupBy) => (by === "folder" ? folderOf(f) : by === "family" ? f.family : "")
+export const fileIn = (f: FontFile, by: GroupBy) => (by === "folder" ? nameOf(f) : f.file)
+/** The order of the groups in every table. */
+export const compareGroups = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
+/** The name of a group: the family, or the folder with its whole path. */
+export const groupName = (key: string, by: GroupBy, root: string) => (by === "folder" ? (key ? `${root}/${key}` : root) : key || "No family name")
+
+/** The name of a group in its row. */
+export function GroupTitle({ name, by }: { name: string; by: GroupBy }) {
+  return (
+    <>
+      {by === "folder" && <FileDirectoryIcon className="shrink-0 text-muted-foreground" />}
+      <span className="truncate font-semibold" title={name}>
+        {name}
+      </span>
+    </>
+  )
+}
+
 /**
  * What the tools share about the fonts of the open folder: the fonts shown (the filter field, the
  * Format menu), how they are grouped, the fonts selected and the one shown in the panel. A tool
@@ -83,7 +103,7 @@ export function FontViewProvider({ folder, children }: { folder: Folder; childre
   const finds = useCallback(
     (f: FontFile, more: string) => {
       const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
-      const text = `${f.file} ${f.format} ${f.family} ${f.style} ${more}`.toLowerCase()
+      const text = `${f.file} ${f.format} ${f.family} ${f.style} ${f.hinting} ${more}`.toLowerCase()
       return (!kinds.size || kinds.has(kindOf(f))) && (!axes || isVariable(f) === (axes === "variable")) && words.every((w) => text.includes(w))
     },
     [filter, kinds, axes],
@@ -181,30 +201,18 @@ export type FontsOfGroup<F> = { key: string; fonts: F[]; label: string; title: R
 export function useFontGroups<F extends FontFile>(fonts: F[]) {
   const { groupBy, root } = useFontView()
   return useMemo(() => {
-    const fileOf = (f: FontFile) => (groupBy === "folder" ? nameOf(f) : f.file)
+    const fileOf = (f: FontFile) => fileIn(f, groupBy)
     if (groupBy === "none") return { groups: undefined, rows: fonts, fileOf }
     const by = new Map<string, F[]>()
     for (const f of fonts) {
-      const key = groupBy === "folder" ? folderOf(f) : f.family
+      const key = groupKey(f, groupBy)
       by.set(key, [...(by.get(key) ?? []), f])
     }
     const groups = [...by]
-      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+      .sort(([a], [b]) => compareGroups(a, b))
       .map(([key, fonts]): FontsOfGroup<F> => {
-        const name = groupBy === "folder" ? (key ? `${root}/${key}` : root) : key || "No family name"
-        return {
-          key,
-          fonts,
-          label: `Select ${name}`,
-          title: (
-            <>
-              {groupBy === "folder" && <FileDirectoryIcon className="shrink-0 text-muted-foreground" />}
-              <span className="truncate font-semibold" title={name}>
-                {name}
-              </span>
-            </>
-          ),
-        }
+        const name = groupName(key, groupBy, root)
+        return { key, fonts, label: `Select ${name}`, title: <GroupTitle name={name} by={groupBy} /> }
       })
     return { groups, rows: groups.flatMap((g) => g.fonts), fileOf }
   }, [fonts, groupBy, root])

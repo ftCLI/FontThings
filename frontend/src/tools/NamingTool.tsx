@@ -14,7 +14,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table"
 import { AlertIcon, ArrowRightIcon, HistoryIcon, SidebarCollapseIcon, SyncIcon, TriangleDownIcon, UndoIcon, XIcon } from "@primer/octicons-react"
-import { FontFilters, useFontView } from "@/components/font-view"
+import { compareGroups, FontFilters, groupName, GroupTitle, useFontView } from "@/components/font-view"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { type FontFile, type Folder } from "@/lib/api"
 import {
@@ -111,6 +111,8 @@ const FIELDS: { id: Field; title: string; text: keyof FontRow }[] = [
 const OTHER = "\0other"
 const inMenu = (r: FontRow, field: Field) => (r.own.includes(field) ? OTHER : String(r[field]))
 const EMPTY: FontRow[] = []
+/** The folder of a row, as its file names it ("" for the open folder itself). */
+const folderIn = (file: string) => file.replace(/\\/g, "/").split("/").slice(0, -1).join("/")
 /** The widths the columns have at first. */
 const WIDTHS: Record<string, number> = { file: 200, family: 180, width: 160, weight: 200, slope: 120, optical: 150 }
 
@@ -152,7 +154,7 @@ export function NamingTool(props: {
   const [onlyChanged, setOnlyChanged] = useState(false)
   const anchor = useRef<number | null>(null)
   const [sortBy, setSortBy] = useState<{ id: string; desc: boolean }>(() => ({
-    id: localStorage.getItem("fontthings.naming.grouped") === "0" ? "family" : "file",
+    id: view.groupBy === "none" ? "family" : "file",
     desc: false,
   }))
   /** The rows of the Set family dialog; null when it is closed. */
@@ -162,10 +164,6 @@ export function NamingTool(props: {
   const [rebuildOpen, setRebuildOpen] = useState(false)
   const [familyNamesOpen, setFamilyNamesOpen] = useState(false)
   const { page, onPage: setPage } = props
-  const [grouped, setGrouped] = useState(() => localStorage.getItem("fontthings.naming.grouped") !== "0")
-  useEffect(() => {
-    localStorage.setItem("fontthings.naming.grouped", grouped ? "1" : "0")
-  }, [grouped])
   const [detailsOpen, setDetailsOpen] = useState(() => localStorage.getItem("fontthings.naming.details") !== "0")
   useEffect(() => {
     localStorage.setItem("fontthings.naming.details", detailsOpen ? "1" : "0")
@@ -246,7 +244,7 @@ export function NamingTool(props: {
   }
 
   // The rows shown: the filter field also finds a font by the names it has and will get.
-  const { filter, finds, kinds, axes } = view
+  const { filter, finds, kinds, axes, groupBy, root } = view
   const data = useMemo(() => {
     if (!snap) return EMPTY
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
@@ -258,11 +256,11 @@ export function NamingTool(props: {
       return font ? finds(font, text) : !kinds.size && !axes && words.every((w) => text.toLowerCase().includes(w))
     })
   }, [snap, onlyChanged, filter, finds, kinds, axes, fontOf])
-  // Grouped, the family always sorts first so that its fonts stay under its header row.
+  // By family, it always sorts first so that its fonts stay under its header row.
   const sorting = useMemo<SortingState>(() => {
     const rest = sortBy.id === "file" ? [sortBy] : [sortBy, { id: "file", desc: false }]
-    return grouped && sortBy.id !== "family" ? [{ id: "family", desc: false }, ...rest] : rest
-  }, [sortBy, grouped])
+    return groupBy === "family" && sortBy.id !== "family" ? [{ id: "family", desc: false }, ...rest] : rest
+  }, [sortBy, groupBy])
   const table = useTable({
     features,
     columns,
@@ -271,7 +269,10 @@ export function NamingTool(props: {
     state: { sorting },
     onSortingChange: () => {},
   })
-  const visible = table.getRowModel().rows.map((r) => r.original)
+  // By family, the one the project gives the font, which can be another than in its file; by folder, the folders come first.
+  const groupOf = (r: FontRow) => (groupBy === "family" ? r.family : groupBy === "folder" ? folderIn(r.file) : "")
+  const sorted = table.getRowModel().rows.map((r) => r.original)
+  const visible = groupBy === "folder" ? [...sorted].sort((a, b) => compareGroups(groupOf(a), groupOf(b))) : sorted
   const selectedIds = visible.filter((r) => selected.has(r.id)).map((r) => r.id)
   const selectedRows = snap ? snap.rows.filter((r) => selectedIds.includes(r.id)) : EMPTY
 
@@ -470,9 +471,9 @@ export function NamingTool(props: {
   const familyRows = familyIds ? snap.rows.filter((r) => familyIds.includes(r.id)) : EMPTY
   // The column of the optical size shows when a font has one; its command is always there, to give the first.
   const fields = FIELDS.filter((f) => f.id !== "optical" || snap.uses_optical)
-  // Grouped, the family is in the header rows; otherwise it is the first column. The full name
+  // By family, it is in the header rows; otherwise it is the first column. The full name
   // takes the rest of the width.
-  const columnIds = ["file", ...(grouped ? [] : ["family"]), ...fields.map((f) => f.id)]
+  const columnIds = ["file", ...(groupBy === "family" ? [] : ["family"]), ...fields.map((f) => f.id)]
   const template = { gridTemplateColumns: gridColumns([40, ...columnIds.map(widths.width), { width: 300, fill: true }]) }
   const grid = "grid items-center"
   const common = (field: Field) => {
@@ -483,14 +484,16 @@ export function NamingTool(props: {
   }
 
   const body: React.ReactNode[] = []
-  let family: string | null = null
+  let current: string | null = null
   for (const r of visible) {
-    if (grouped && r.family !== family) {
-      family = r.family
-      const group = visible.filter((x) => x.family === r.family)
+    if (groupBy !== "none" && groupOf(r) !== current) {
+      const key = groupOf(r)
+      current = key
+      const group = visible.filter((x) => groupOf(x) === key)
+      const name = groupName(key, groupBy, root)
       body.push(
         <div
-          key={`g-${family}`}
+          key={`g-${key}`}
           role="row"
           // As the row of a group in the other tables (GitHub Projects): grey, the name in semibold.
           className={cn(grid, "group/family h-9 border-b bg-muted")}
@@ -505,22 +508,22 @@ export function NamingTool(props: {
                   triSel(group) !== true,
                 )
               }
-              aria-label={`Write the fonts of ${family}`}
+              aria-label={`Select ${name}`}
             />
           </div>
           <div role="rowheader" aria-colspan={columnIds.length + 1} className="col-span-full col-start-2 flex min-w-0 items-center gap-2 pr-3">
-            <span className={cn("truncate font-semibold", !family && "font-normal text-muted-foreground italic")}>
-              {family || "No family"}
-            </span>
+            <GroupTitle name={name} by={groupBy} />
             <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {group.length} font{group.length === 1 ? "" : "s"}
             </span>
-            <button
-              className="shrink-0 text-xs text-accent-text opacity-0 outline-none group-hover/family:opacity-100 hover:underline focus-visible:underline focus-visible:opacity-100"
-              onClick={() => setFamilyIds(group.map((x) => x.id))}
-            >
-              Rename…
-            </button>
+            {groupBy === "family" && (
+              <button
+                className="shrink-0 text-xs text-accent-text opacity-0 outline-none group-hover/family:opacity-100 hover:underline focus-visible:underline focus-visible:opacity-100"
+                onClick={() => setFamilyIds(group.map((x) => x.id))}
+              >
+                Rename…
+              </button>
+            )}
           </div>
         </div>,
       )
@@ -573,9 +576,9 @@ export function NamingTool(props: {
           />
         </div>
         <div role="rowheader" className={cn("truncate pr-3", !r.checked && "text-muted-foreground")} title={r.path}>
-          {r.file}
+          {groupBy === "folder" ? r.file.slice(folderIn(r.file).length).replace(/^[\\/]/, "") : r.file}
         </div>
-        {!grouped && (
+        {groupBy !== "family" && (
           <div role="gridcell" className="pr-2">
             <button
               className="flex h-7 w-full items-center rounded-md border border-transparent px-2 text-left outline-none group-hover:border-input hover:border-input focus-visible:border-ring"
@@ -731,17 +734,7 @@ export function NamingTool(props: {
             onDismiss={() => run(() => api.dismissFamilyNames(true))}
           />
           <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 px-4">
-            <FontFilters fonts={props.folder.fonts} />
-            <ToggleSwitch
-              className="ml-2"
-              checked={grouped}
-              onCheckedChange={(on) => {
-                setSortBy({ id: on ? "file" : "family", desc: false })
-                setGrouped(on)
-              }}
-            >
-              Group by family
-            </ToggleSwitch>
+            <FontFilters fonts={props.folder.fonts} group />
             <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
               Only changed
             </ToggleSwitch>
@@ -923,8 +916,8 @@ export function NamingTool(props: {
       <ReportBar report={message ?? waiting.report} onClose={() => (message ? setMessage(null) : waiting.closeReport())} onUndo={waiting.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
       <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", (page !== "names" || message) && "border-t")}>
         <span className="text-muted-foreground">
-          {/* Not "changed": on opening nothing was changed yet, these are the fonts a write would change. */}
-          {toWrite ? `${toWrite} font${toWrite === 1 ? "" : "s"} to change` : "No fonts to change"}
+          {/* Until something is changed here these are no changes made, only what the rules would give. */}
+          {toWrite ? (waiting.state?.parts.names.touched ? `${toWrite} font${toWrite === 1 ? "" : "s"} to change` : `The rules would change ${toWrite} font${toWrite === 1 ? "" : "s"}`) : "No fonts to change"}
           {skipped ? ` · ${skipped} skipped` : ""}
           {page === "names" && visible.length !== snap.rows.length && ` · ${visible.length} shown`}
         </span>
