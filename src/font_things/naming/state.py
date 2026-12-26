@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
+from fontTools.ttLib import TTLibError
 from foundrytools_cli.lib.app import assistant_commit
 from foundrytools_cli.lib.assistant.fonts_data import FontRow, row_from_font
 from foundrytools_cli.lib.assistant.naming import FontInfo, NamingOptions, build_names
@@ -71,7 +72,8 @@ def _known_rows(
         if not known:
             try:
                 font = Font(path, lazy=True)
-            except Exception:  # noqa: BLE001, S112 - not a font
+            except (TTLibError, OSError, AssertionError, KeyError):
+                # Not a font: as in the scan of the folder.
                 continue
             with font:
                 try:
