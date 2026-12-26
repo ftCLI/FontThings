@@ -744,6 +744,8 @@ and Languages are each a command with its table, panel, write dialog and step of
   A font gets a set only with all the features it `needs`, never half of one.
   - `case` and `cpsp` never go with the small caps: they are for capitals. In Source Sans the lookups
     of `case` come first, and give the figures the height of the capitals.
+  - A set has the name of its features in OpenType (Case-sensitive forms), as the name goes in the font. Not:
+    a name for the use ("Text in capitals" sounded like a set that makes the text capital).
   - The new tags start as the first stylistic sets free in **all** the fonts selected, or shown (GSUB
     and GPOS), never one per font: a set must be the same in every style of a family. A tag of the
     font is never written over.
