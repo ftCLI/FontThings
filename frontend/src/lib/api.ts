@@ -146,6 +146,23 @@ export type OutlinesState = {
 }
 export type GlyphDrawing = { d: string; pts: [number, number, number][]; adv: number }
 export type GlyphDrawings = { glyph: string; before: GlyphDrawing | null; after: GlyphDrawing | null; upm: number }
+/** Features: a substitution feature of a font. */
+export type FontFeature = { tag: string; /** The name the font gives it ("Alternate a"), or nothing. */ name: string }
+/** `taken`: the stylistic sets of GPOS, which are not free either. `error`: why the features can't be read. */
+export type FontFeatures = { features: FontFeature[]; taken: string[]; error: string }
+export type FeaturesState = {
+  /** By font id. */
+  fonts: Record<string, FontFeatures>
+  job: Job | null
+  report: OutlinesReport | null
+  undo: string | null
+  redo: string | null
+  /** Fonts with edits that wait for Write. */
+  waiting: number
+}
+/** What some features change in a font (`count` characters or combinations), or a text typed, line by line; `language`: the one a line is in (ROM), when only it changes. */
+export type FeaturesPreview = { count: number; more: boolean; lines: { language: string; before: TextDrawing; after: TextDrawing }[] }
+export type TextDrawing = { glyphs: [d: string, x: number, y: number][]; ids: number[]; width: number; upm: number }
 /** Font info: a value of a table, shown in a column. */
 export type InfoColumn = {
   key: string
@@ -557,6 +574,14 @@ export const api = {
   glyphsPaths: (fontId: number, gids: number[], at: Record<string, number>) => call<Record<string, [d: string, width: number]>>("glyphs_paths", fontId, gids, at),
   glyphsGlyph: (fontId: number, gid: number, at: Record<string, number>) => call<GlyphData>("glyphs_glyph", fontId, gid, at),
   glyphsFilter: (fontId: number, kind: GlyphFilter) => call<number[]>("glyphs_filter", fontId, kind),
+  featuresState: () => call<FeaturesState>("features_state"),
+  featuresDraw: (fontId: number, text: string, tags: string[]) => call<FeaturesPreview>("features_draw", fontId, text, tags),
+  featuresApply: (old: string[], tag: string, uiName: string, removeOld: boolean, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
+    call<FeaturesState>("features_apply", old, tag, uiName, removeOld, fontIds, outputDir, reorderTables, stamp),
+  featuresUndo: () => call<FeaturesState>("features_undo"),
+  featuresRedo: () => call<FeaturesState>("features_redo"),
+  featuresPause: (paused: boolean) => call<FeaturesState>("features_pause", paused),
+  featuresCancel: () => call<FeaturesState>("features_cancel"),
   outlinesGlyph: (fontId: number, op: string, glyph: string) => call<GlyphDrawings>("outlines_glyph", fontId, op, glyph),
   outlinesApply: (ops: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<OutlinesState>("outlines_apply", ops, fontIds, outputDir, reorderTables, stamp),

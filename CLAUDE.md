@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs), Check (Problems, Fixes) |
-| Edit | Names and style (Names, Info and license, All names, Rules), Metrics (Line height, Heights and widths), Outlines, Glyphs, Hinting (soon), Tables |
+| Edit | Names and style (Names, Info and license, All names, Rules), Metrics (Line height, Heights and widths), Outlines, Glyphs, Features, Hinting (soon), Tables |
 | Export | Converter, Instancer (soon), Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -355,7 +355,7 @@ hand. Each proposal lists the components it reuses.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
-  fonts (Fixes, Outlines, Glyphs and the shared Write): the
+  fonts (Fixes, Outlines, Glyphs, Features and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
   command on the right. A tool never builds a write dialog by hand, nor
@@ -676,7 +676,7 @@ languages, Typst for the PDF), which FontThings depends on.
 ## Drawings can be enlarged
 
 A drawing in a side panel (`GlyphsOf` of Outlines and Glyphs,
-`MetricsPreview` of Line height) shows itself large in a Dialog: a double
+`MetricsPreview` of Line height, `Preview` of Features) shows itself large in a Dialog: a double
 click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
 and Next, and the Left and Right arrows, go through what the panel can
 show (the glyphs changed; the fonts of the table), and the panel follows.
@@ -728,11 +728,36 @@ copies in memory.
   are no step. The dialog warns when Contours commands meet hinted fonts and when
   edits wait for Write.
 
+## The Features tool
+
+`ftcli gsub copy-feature` on the open folder (`features.py`, the `features_*`
+methods of `api.py`): copies substitution features under another tag, for the
+apps that don't support the original one (Word has the stylistic sets, one at a
+time, but not the small caps of the font).
+
+- The features of each font are read with the folder (`features.read`) and
+  listed in the table; a click on one chooses it. Once a feature is chosen the
+  column says what the copy does to each font, or why nothing (the font hasn't
+  it, or already has the new tag: a tag of the font is never written over).
+- The new tag starts as the first stylistic set free in **all** the fonts
+  selected, or shown (GSUB and GPOS), never one per font: a set must be the
+  same in every style of a family. With none free the page says so; the menu
+  says in how many fonts each set is taken.
+- The original features stay. Removing them is a box that shows a warning
+  Banner under it, and again in the write dialog.
+- The preview draws what the features change in the font clicked: the
+  characters, ligatures and contexts their lookups take, each shaped with
+  HarfBuzz and kept only if its glyphs change (`features.preview`), also in the
+  languages with forms of their own. A text typed takes their place. Not: the
+  same sample text for every feature, which most of them leave as it is.
+- A copy written over the fonts is one step of Undo and Redo (see Writes that
+  can be taken back).
+
 ## Writes that can be taken back
 
 A tool that writes over the fonts keeps their bytes, so that the write is
-one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check › Fixes, Outlines, Glyphs
-and the Converter.
+one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check › Fixes, Outlines, Glyphs,
+Features and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
   takes back the last write, whichever made it, and the tooltip names it
@@ -780,7 +805,7 @@ others, and each font is opened and saved once.
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
   its part here and never has a Write of its own. Check › Fixes,
-  Outlines and Glyphs run commands at once: their Apply is not a part.
+  Outlines, Glyphs and Features run commands at once: their Apply is not a part.
 
 ## Work that waits
 

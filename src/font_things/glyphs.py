@@ -91,7 +91,7 @@ class _Points:
         self.components.append((name, [round(v, 4) for v in transformation]))
 
 
-def _subtables(lookup: Any) -> list[Any]:
+def subtables(lookup: Any) -> list[Any]:
     return [getattr(st, "ExtSubTable", st) for st in lookup.SubTable]
 
 
@@ -255,7 +255,7 @@ class GlyphFont:
                 found[name].append(at)
 
         for n, lookup in enumerate(table.LookupList.Lookup):
-            for st in _subtables(lookup):
+            for st in subtables(lookup):
                 kind = type(st).__name__
                 if kind not in ("MarkBasePos", "MarkMarkPos"):
                     continue
@@ -291,7 +291,7 @@ class GlyphFont:
                 if (tag, index) in seen:
                     continue
                 seen.add((tag, index))
-                for st in _subtables(lookups[index]):
+                for st in subtables(lookups[index]):
                     kind = type(st).__name__
                     if kind == "SingleSubst":
                         for a, b in st.mapping.items():

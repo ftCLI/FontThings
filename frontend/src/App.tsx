@@ -20,6 +20,7 @@ import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
 import { MetricsTool } from "@/tools/MetricsTool"
 import { FilesTool } from "@/tools/FilesTool"
+import { FeaturesTool } from "@/tools/FeaturesTool"
 import { OutlinesTool } from "@/tools/OutlinesTool"
 import { SpecimenTool } from "@/tools/SpecimenTool"
 import { PageTabs } from "@/components/page-tabs"
@@ -234,6 +235,8 @@ export default function App() {
                   <OutlinesTool key="outlines" part="outlines" {...shared!} />
                 ) : tool === "glyphs" ? (
                   <OutlinesTool key="glyphs" part="glyphs" {...shared!} />
+                ) : tool === "features" ? (
+                  <FeaturesTool {...shared!} />
                 ) : tool === "tables" ? (
                   values("tables")
                 ) : tool === "converter" ? (
