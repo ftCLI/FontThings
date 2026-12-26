@@ -44,14 +44,14 @@ const shortTitle = (fix: Fix) => fix.title.replace(/ of unhinted fonts$/, "").re
  * one needs; the fixes, grouped, in the panel. The fixes chosen run on the fonts selected (or on
  * all those shown), where they are needed.
  */
-export function FixTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void }) {
+export function FixTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; /** The fix to show at first, asked by another tool. */ focus?: string }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<FixState | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
-  const [focusFix, setFocusFix] = useState<string | null>(null)
+  const [focusFix, setFocusFix] = useState<string | null>(props.focus ?? null)
   const view = useFontView()
   const [onlyToFix, setOnlyToFix] = useState(() => localStorage.getItem("fontthings.fix.only") === "1")
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.fix.panel-open") !== "0")
+  const [panelOpen, setPanelOpen] = useState(() => Boolean(props.focus) || localStorage.getItem("fontthings.fix.panel-open") !== "0")
   const showPanel = (open: boolean) => {
     setPanelOpen(open)
     localStorage.setItem("fontthings.fix.panel-open", open ? "1" : "0")

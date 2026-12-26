@@ -77,7 +77,9 @@ export function Cell(props: {
   const hasTable = Object.entries(row.values).some(([k, v]) => v !== null && k.split(".")[0] === table)
   const editable = column.editable && (now !== null || ((column.kind === "string" || column.deletable) && hasTable)) && !props.disabled
   const title = !column.editable
-    ? column.recalc
+    ? column.note !== undefined
+      ? column.note
+      : column.recalc
       ? "Recalculated only: use Recalculate"
       : "Only shown: ftcli doesn't set it"
     : column.set_only && after

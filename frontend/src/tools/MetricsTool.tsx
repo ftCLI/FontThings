@@ -384,7 +384,7 @@ function MetricsPanel(props: {
   const command = (family && state.commands[family.key]) ?? state.commands["*"]
   const manualOf = (name: "ascender" | "descender" | "line_gap") => family?.manual[name] ?? null
   return (
-    <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Vertical metrics">
+    <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Line height">
       <PanelResizer width={width} onResize={setWidth} />
       <div className="h-full overflow-y-auto px-5 py-4">
         {font && (

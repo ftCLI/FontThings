@@ -258,10 +258,7 @@ def _name_spaces(values: Json) -> list[Problem]:
             found.setdefault(name_records.name_id_of(key), string)
     if not found:
         return []
-    labels = {
-        i: name_records.MAIN_NAMES.get(i) or name_records.NAME_IDS.get(i) or f"Name ID {i}"
-        for i in sorted(found)
-    }
+    labels = {i: name_records.NAME_IDS.get(i) or f"Name ID {i}" for i in sorted(found)}
     if len(found) == 1:
         ((name_id, string),) = found.items()
         short = f"{labels[name_id]} “{string}”"
@@ -269,7 +266,7 @@ def _name_spaces(values: Json) -> list[Problem]:
     else:
         short = ", ".join(labels.values())
         text = f"{len(found)} names start or end with a space: {short}."
-    keys = tuple(f"name.{i}" for i in labels if i in name_records.MAIN_NAMES)
+    keys = tuple(f"name.{i}" for i in labels if i in name_records.MAIN_IDS)
     return [Problem("name-spaces", text, keys, ("strip-names",), short)]
 
 

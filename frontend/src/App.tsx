@@ -9,8 +9,8 @@ import { AppIcon } from "@/components/app-icon"
 import { api, isBrowserMode, ready, type Folder, type LogEntry, type Opening, type Snapshot, type Unsaved } from "@/lib/api"
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
-import { OpeningProgress, useOpening } from "@/components/progress"
 import { PendingProvider } from "@/components/pending"
+import { OpeningProgress, useOpening } from "@/components/progress"
 import { FontViewProvider } from "@/components/font-view"
 import { HelpMenu } from "@/components/help"
 import { layerOpen, nextRegion } from "@/lib/keys"
@@ -22,7 +22,10 @@ import { MetricsTool } from "@/tools/MetricsTool"
 import { FilesTool } from "@/tools/FilesTool"
 import { OutlinesTool } from "@/tools/OutlinesTool"
 import { SpecimenTool } from "@/tools/SpecimenTool"
+import { PageTabs } from "@/components/page-tabs"
 import { FontsTool } from "@/tools/FontsTool"
+import { GlyphsPage } from "@/tools/fonts/GlyphsPage"
+import type { InfoPageId } from "@/tools/info/pages"
 import { NamingTool } from "@/tools/NamingTool"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
@@ -33,17 +36,26 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [tool, setTool] = useState<ToolId>(() => toolById(stored("tool") ?? "")?.id ?? "fonts")
-  useEffect(() => {
-    store("tool", tool)
-  }, [tool])
+  const [tool, setTool] = useState<ToolId>("fonts")
+  /** The page open in each tool with pages; without one, its first. */
+  const [pages, setPages] = useState<Partial<Record<ToolId, string>>>({})
+  /** The fix to show in Check, asked by another tool. */
+  const [focusFix, setFocusFix] = useState<string | undefined>()
+  const go = useCallback((to: { tool: ToolId; page?: string; focus?: string }) => {
+    setFocusFix(to.focus)
+    setTool(to.tool)
+    if (to.page) setPages((p) => ({ ...p, [to.tool]: to.page }))
+  }, [])
+  /** A folder just opened shows its fonts, whatever was open before, unless a tool was chosen for it. */
+  const opened = useCallback((then?: ToolId) => {
+    setPages({})
+    setTool(then ?? "fonts")
+  }, [])
   const [collapsed, setCollapsed] = useState(() => stored("sidebar") === "collapsed")
   useEffect(() => {
     store("sidebar", collapsed ? "collapsed" : "open")
   }, [collapsed])
   const [logOpen, setLogOpen] = useState(false)
-  /** A slot in the header, after the tool's name: a tool with pages puts its tabs there. */
-  const [toolNav, setToolNav] = useState<HTMLElement | null>(null)
 
   const run = useCallback(async (call: () => Promise<Snapshot | null>) => {
     setBusy(true)
@@ -87,13 +99,16 @@ export default function App() {
     return () => window.removeEventListener("fontthings:quit", ask)
   }, [])
 
-  /** Opens a folder; with a tool, that tool is shown once the folder is open. */
+  /** Opens a folder, on Fonts; with a tool, that tool is shown once the folder is open. */
   const open = (recursive: boolean, then?: ToolId) =>
     leave("open", async () => {
       const s = await run(() => api.pickFolder(recursive))
-      if (s?.folder && then) setTool(then)
+      if (s?.folder) opened(then)
     })
-  const openPath = (path: string, recursive: boolean) => run(() => api.open(path, recursive))
+  const openPath = async (path: string, recursive: boolean) => {
+    const s = await run(() => api.open(path, recursive))
+    if (s?.folder) opened()
+  }
   // The keys of the whole window: Ctrl+O opens a folder, F6 goes to the next part of the window.
   const openRef = useRef(open)
   openRef.current = open
@@ -119,12 +134,17 @@ export default function App() {
   const folder = snap?.folder ?? null
   const opening = useOpening(busy)
   const current = toolById(tool) ?? TOOLS[0]
+  const page = pages[tool] ?? current.pages?.[0].id
+  const setPage = useCallback((id: string) => setPages((p) => ({ ...p, [tool]: id })), [tool])
+  const shared = folder && { folder, onChanged: refresh, onShowLog: showLog }
+  /** A page of the values of the fonts: Fonts shows them all, the others change those of a topic. */
+  const values = (id: InfoPageId) => shared && <FontsTool key={id} page={id} {...shared} busy={busy} onReload={() => run(api.reload)} onGo={go} />
 
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
         <AppIcon className="size-7 shrink-0" />
-        <div className="flex min-w-0 items-center gap-2 text-base">
+        <div className="flex shrink-0 items-center gap-2 text-base whitespace-nowrap">
           <span className="font-semibold">FontThings</span>
           {folder && (
             <>
@@ -133,8 +153,7 @@ export default function App() {
             </>
           )}
         </div>
-        {folder && <div ref={setToolNav} className="flex min-w-0 self-stretch" />}
-        <div className="flex-1" />
+        {folder && current.pages ? <PageTabs key={tool} label={`${current.title} pages`} pages={current.pages} current={page!} onPick={setPage} /> : <div className="flex-1" />}
         <ThemeSwitch />
         <HelpMenu shortcuts={SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch((e) => setError(e instanceof Error ? e.message : String(e)))} />
         {folder && (
@@ -169,7 +188,7 @@ export default function App() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <Sidebar current={tool} badges={{ fix: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={setTool} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
+          <Sidebar current={tool} badges={{ check: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={(id) => go({ tool: id })} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
           <main className="flex min-w-0 flex-1 flex-col">
             {error && (
               <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
@@ -195,22 +214,30 @@ export default function App() {
               {/* What the tools share about the fonts: the filters, the groups, the selection. */}
               <FontViewProvider key={folder.path} folder={folder}>
                 <PendingProvider folder={folder} onChanged={refresh} onShowLog={showLog}>
-                {current.id === "fonts" ? (
-                  <FontsTool folder={folder} busy={busy} onReload={() => run(api.reload)} onChanged={refresh} onShowLog={showLog} />
-                ) : current.id === "specimen" ? (
+                {tool === "fonts" ? (
+                  page === "glyphs" ? <GlyphsPage folder={folder} /> : values("values")
+                ) : tool === "check" ? (
+                  page === "fixes" ? <FixTool {...shared!} focus={focusFix} /> : values("problems")
+                ) : tool === "names" ? (
+                  page === "info" || page === "all" ? (
+                    values(page)
+                  ) : (
+                    <NamingTool {...shared!} page={page as "names" | "rules"} onPage={setPage} />
+                  )
+                ) : tool === "metrics" ? (
+                  page === "heights" ? values("heights") : <MetricsTool {...shared!} />
+                ) : tool === "outlines" ? (
+                  <OutlinesTool key="outlines" part="outlines" {...shared!} />
+                ) : tool === "glyphs" ? (
+                  <OutlinesTool key="glyphs" part="glyphs" {...shared!} />
+                ) : tool === "tables" ? (
+                  values("tables")
+                ) : tool === "converter" ? (
+                  <ConverterTool {...shared!} />
+                ) : tool === "specimen" ? (
                   <SpecimenTool folder={folder} onShowLog={showLog} />
-                ) : current.id === "converter" ? (
-                  <ConverterTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-                ) : current.id === "fix" ? (
-                  <FixTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-                ) : current.id === "metrics" ? (
-                  <MetricsTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-                ) : current.id === "outlines" ? (
-                  <OutlinesTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-                ) : current.id === "files" ? (
-                  <FilesTool folder={folder} onChanged={refresh} onShowLog={showLog} />
-                ) : current.id === "naming" ? (
-                  <NamingTool folder={folder} nav={toolNav} onChanged={refresh} onShowLog={showLog} />
+                ) : tool === "files" ? (
+                  <FilesTool {...shared!} />
                 ) : (
                   <ToolPage tool={current} folder={folder} />
                 )}
@@ -257,7 +284,7 @@ function LeaveDialog(props: { leaving: (Unsaved & { how: Leave; go: () => void |
           <DialogMessage>
             {l.fonts > 0 && (
               <>
-                The changes of {countFonts(l.fonts)} wait for Write in Fonts: {l.how === "open" ? "opening another folder" : l.how === "quit" ? "quitting" : "closing the folder"} drops them. The fonts are not touched.
+                The changes of {countFonts(l.fonts)} wait for Write: {l.how === "open" ? "opening another folder" : l.how === "quit" ? "quitting" : "closing the folder"} drops them. The fonts are not touched.
               </>
             )}
             {l.fonts > 0 && l.writing && " "}

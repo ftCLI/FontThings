@@ -4,6 +4,31 @@ Desktop app (pywebview + React) with GUI tools for foundrytools-cli.
 Python in `src/font_things`, frontend in `frontend/src`.
 Run it in a browser with `uv run font-things FOLDER --browser`.
 
+## The menu
+
+The sidebar (`tools/index.ts`) goes by topic of the font, not by command of
+ftcli: what a user wants to change says where to go.
+
+| Section | Tools and their pages |
+| --- | --- |
+| Overview | Fonts (Values, Glyphs), Check (Problems, Fixes) |
+| Edit | Names and style (Names, Info and license, All names, Rules), Metrics (Line height, Heights and widths), Outlines, Glyphs, Hinting (soon), Tables |
+| Export | Converter, Instancer (soon), Specimen |
+| Files | Rename and organize, Recipes (soon) |
+
+- A value is changed in one tool only. Fonts shows them all and changes
+  none: each section has "Edit →" (`place` of its topic in
+  `info/pages.ts`), and so has the menu of a row ("Edit in").
+- The pages of a tool are tabs in the header (`PageTabs`, `pages` of the
+  tool); those that don't fit go in "More". `go` of `App.tsx` opens a tool,
+  a page of it and, in Check, a fix.
+- A folder just opened shows Fonts › Values, unless a tool was chosen for it
+  on the start screen.
+- The slope is worked out in one place, Check › Fixes › Slope; its values by
+  hand are in Tables, the flags in Names and style.
+- Not: a page named after a command or a table of the font when a topic
+  says it; the same value edited in two tools.
+
 ## UI follows GitHub Primer
 
 The UI copies GitHub's design system, Primer (primer.style).
@@ -56,8 +81,8 @@ and copy its sizes, colors and states. Don't invent new styles.
     A tool not built yet (`ready: false` in `tools/index.ts`) is grey
     with the Label "Soon"; on the start screen it comes last, in a
     dashed box that opens nothing.
-  - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the tool tabs
-    in the header: 32 px tabs, 14 px text, grey fill on hover.
+  - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the pages of a
+    tool in the header (`PageTabs`): 32 px tabs, 14 px text, grey fill on hover.
   - `data-table.tsx` = DataTable's header (grey, semibold, muted
     titles, sorted column in the default color, arrow on hover), with
     a line between the titles that drags the width, as in GitHub
@@ -66,7 +91,7 @@ and copy its sizes, colors and states. Don't invent new styles.
     A title can carry a menu (`menu`, `onContextMenu`).
   - Selected rows: their commands take the place of the column titles
     in the table header, as in GitHub's issue list. No floating bars.
-    In Fonts they take the row of the views instead: its cells are
+    In the pages of the values they take the row of the views instead: its cells are
     edited in place, so the column titles stay.
   - Kbd (`kbd.tsx`) = KeybindingHint: a shortcut in a box with a thin
     border, 12 px muted text, 20 px high.
@@ -91,7 +116,7 @@ and copy its sizes, colors and states. Don't invent new styles.
 How the tools behave, by the principles of Nielsen's 10 heuristics (N) and
 Shneiderman's 8 golden rules (S). Primer says how a screen looks; this
 section says how it behaves. What one tool does, the others do the same
-way, and a new tool follows all of it. Naming is also Font Naming
+way, and a new tool follows all of it. Names and style is also Font Naming
 Assistant, whose CLAUDE.md has the same principles.
 
 Before showing a new screen or a change of one (screenshots, a wheel, a
@@ -123,7 +148,7 @@ check goes in `tests/test_ui_rules.py`.
 
 - Name the values with words (Caret slope rise), never with the field
   alone, and keep the field (`hhea.caretSlopeRise`) in the tooltip: in
-  Fonts, in the Details of Naming (`LABELS` of `naming/details.py`, the
+  Fonts, in the Details of Names (`LABELS` of `naming/details.py`, the
   `field` of a line) and in the names of the fixes (`TITLES` of `fix.py`).
 - A label never counts zero ("Write…", not "Write 0 changed fonts…").
 - A word of the trade a label can't avoid is explained where it is shown,
@@ -228,8 +253,8 @@ check goes in `tests/test_ui_rules.py`.
   in the row. What ftcli refuses comes back to the field as the reason
   (`edit` with `typed`), not as a message far from it.
 - A message of an error offers "Show log" (`onShowLog`).
-- A problem that a click can fix has the button that fixes it (the
-  problems of Fonts, `Missing` with `action`).
+- A problem that a click can fix has the button that fixes it (those
+  of Check › Problems, `Missing` with `action`).
 - Not: an error only in the log; "Failed" with no reason.
 
 ### 10. Help is a click away (N10)
@@ -261,21 +286,22 @@ hand. Each proposal lists the components it reuses.
   `onEnter` runs the command and `onProblem` keeps it from running while
   the text typed is wrong.
 - `FontTable` and `useFontTable` (`font-table.tsx`): the table of the fonts
-  of a tool (Fix, Outlines and glyphs, Vertical metrics, Converter, Rename
-  and organize): File and one or two columns of the tool (`columns`,
+  of a tool (Check › Fixes, Outlines, Glyphs, Line height, Converter,
+  Rename and organize): File and one or two columns of the tool (`columns`,
   `cells`), the rows by
   group when the tool groups them (`groups`: a family, a folder), the
   check boxes, the keyboard and the commands of the selection in the
   header (`commands`). A tool gives its columns and never builds the rows
   by hand; each cell it gives is a `FontCell` (`header` on the one with the
   file). The last column (`end`) takes the room the others leave.
-  Fonts and Naming keep a table of their own for now.
+  The pages of the values (`FontsTool`) and Names keep a table of their own
+  for now.
 - A table of fonts is a grid for a screen reader (`role="grid"`, with
   `row`, `columnheader`, `rowheader` on the file and `gridcell`): the rows
   say if they are selected (`aria-selected`) and the table which one the
   keys are on (`aria-activedescendant`); every child of a row is a cell,
   one per column (`aria-colspan` where it takes several). FontTable does
-  it; Fonts and Naming do the same in their tables.
+  it; `FontsTool` and `NamingTool` do the same in their tables.
 - `FontViewProvider`, `useFontView`, `FontFilters` and `useFontGroups`
   (`font-view.tsx`): what the tools share about the fonts of the open
   folder, so that a tool opened after another shows the same fonts,
@@ -283,19 +309,19 @@ hand. Each proposal lists the components it reuses.
   (`FontFilters`, `matches`), "Group by" (Family, Folder, No groups:
   `useFontGroups`), the fonts selected and the one shown. A tool never
   keeps a filter or a selection of fonts of its own (Specimen still
-  does). Naming numbers the rows of its project, not the fonts: the file
+  does). Names numbers the rows of its project, not the fonts: the file
   tells which font a row is (`fontOf`, `rowOf`), and its filter field
   also finds a font by the names it has and will get (`finds`). A tool
   that can't
   select some fonts (the Converter: the ones it can't convert) counts
   and acts on the others ("2 selected of 3") and leaves them all
   selected for the other tools. When the folder is read again the
-  selection follows the files, not their numbers. Vertical metrics
-  always groups by family (its values are the family's); Fonts and
-  Naming share the filter and the selection and keep their own "Group
+  selection follows the files, not their numbers. Line height
+  always groups by family (its values are the family's); the pages of the values and
+  Names share the filter and the selection and keep their own "Group
   by family".
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
-  to its `FontTable` (Fix, Outlines and glyphs): groups of one level (closed
+  to its `FontTable` (Fixes, Outlines, Glyphs): groups of one level (closed
   when nothing is needed), "Find a ...", the box of each command, the
   box of a group and "Select all" (those found, with words typed) and what
   the check found (`badge`); a command opened shows what it changes
@@ -307,7 +333,7 @@ hand. Each proposal lists the components it reuses.
 - `ReportBar` (`report-bar.tsx`): how the last command went, in a bar
   just before the `<footer>` of every tool: Undo when it changed something
   (`onUndo`), "Show log" (`onShowLog`: with an error, or always), "Font by
-  font" (`details`: Fix). It never leaves by itself. A tool keeps the
+  font" (`details`: Fixes). It never leaves by itself. A tool keeps the
   message (`ReportMessage`), sets it to null when another command starts
   or an edit goes well (its Undo would take back that edit), and shows
   its own errors there too.
@@ -328,7 +354,7 @@ hand. Each proposal lists the components it reuses.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
-  fonts (Fix, Outlines and glyphs, Vertical metrics, Fonts, Naming): the
+  fonts (Fixes, Outlines, Glyphs and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
   command on the right. A tool never builds a write dialog by hand, nor
@@ -339,17 +365,29 @@ hand. Each proposal lists the components it reuses.
   the one of a filter that hides every font.
 - `components/ui`: the Primer twins listed above.
 
-## The Fonts tool
+## The pages of the values
 
-Fonts shows and edits the values of the font tables (OS/2, hhea, post,
-head, CFF, name), as GitHub Projects' table view: a few base columns,
-more fields added with "+" (by topic, the same topics as the panel), a
-side panel with every value of the font clicked or of the selected fonts
-(values that differ show their range), and the commands in the row's
+`FontsTool` draws every page that shows or edits the values of the font
+tables (OS/2, hhea, post, head, CFF, name), as GitHub Projects' table view:
+Fonts › Values, Check › Problems, Names and style › Info and license and All
+names, Metrics › Heights and widths, Tables. A page has the views of its
+topics, a side panel with their values for the font clicked or the selected
+fonts (values that differ show their range), and its commands in the row's
 context menu and in the row of the views when fonts are selected. Edits
 wait until Write; the backend is `info.py` and the `info_*` methods of
 `api.py`.
 
+- What a page shows and does is in `PAGES` (`info/pages.ts`): its topics, its
+  `mode` (`view`: only shown; `fix`: shown, with the problems and their
+  fixes; `edit`), its commands (`names`, `embedding`, `rebuild`), a line that
+  says what it is for (`about`) when it has one topic and so no views. The
+  parts of `FontsTool` read it with `usePage`. Each page remembers its own
+  views, columns and open sections (`stored`, `store`).
+- Fonts has no Write nor Undo; its footer counts the edits that wait. A value
+  there is grey and its tooltip says where it is changed (`note`).
+- In a page with fewer names than the font (Info and license) a name the font
+  doesn't have has an empty line, to type it. These names can be typed for
+  several fonts at once (`SHARED_NAMES`).
 - A column title has its menu, as in GitHub Projects (`ColumnMenu`, the
   `menu` of HeaderCell): sort up or down, move left or right, default
   width, hide. Its button shows with the pointer on the title, and a right
@@ -359,14 +397,14 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   stays first and can't be hidden.
 - A value never has two columns: a column of Base that is a field of a
   topic (Weight class, Width class, Font revision) is that field, with its
-  key, its label and its edits (`BASE_COLUMNS`), and `BASE` has only what
+  key and its label (`BASE` of `pages.ts`), and `BASE` of `FontsTool` has only what
   is no field (Style, Format, Glyphs, Hinting).
   Nor do two columns have one title: the names of CFF say it (CFF full
   name), next to those of the name table.
 - Views (the tabs over the table): Base, with the base columns and the
-  fields added with "+", then Names and one per topic with its fields as
-  columns. In a narrow window the row of the views scrolls.
-- A field seldom needed is `more` in `TOPICS`: in the panel it is behind
+  fields added with "+" (only in Fonts and in Problems), then one per topic
+  with its fields as columns. In a narrow window the row of the views scrolls.
+- A field seldom needed is `more` in its topic: in the panel it is behind
   "More values" of its section, and hidden at first in the view of its
   topic (`firstLayout`). It is in sight by itself when it is changed, has a
   problem, is on (unless `usual`: on in most fonts), is a column of Base or
@@ -384,7 +422,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   the name. The style name is chosen from its menu there too.
   In "Add a name" the ID is chosen from a menu (the standard names, those
   the fonts have, "Another ID" for any other).
-- The names have one label each, in Fonts and in Naming: "Family name" and
+- The names have one label each, in every page (`NAME_LABEL`): "Family name" and
   "Style name" are IDs 1 and 2, "OT family name" and "OT style name" are
   IDs 16 and 17, "WWS family name" and "WWS style name" are IDs 21 and 22. Family and Style alone are the full ones of the font
   (Light Italic: IDs 21/22, or 16/17, or 1/2), as in the columns of every
@@ -431,8 +469,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   A word of the trade a label can't avoid has an "i" that shows and hides
   its line (`ABOUT`). "Bits" opens only the fields of its section (`BITS`,
   `BitsPanel`), and its tooltip says which.
-- The panel opens with Names and Style; the others
-  are closed. The view of a topic brings its section to the top, and the
+- In Fonts the panel opens with Names and Style, the others closed; a page
+  that edits opens them all. The view of a topic brings its section to the top, and the
   button next to the search closes or opens them all.
 - Next to the filter field, the Format menu shows only the fonts of the
   kinds of file checked (TTF, OTF, WOFF2: the ones the folder has, each
@@ -455,37 +493,40 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   `info_problems`): an attention icon in its row and next to the values
   in the panel, where a box says what is wrong and fixes it with a click
   when the right value can be told (`info_fix`: edits that wait, one step
-  of Undo). The count in the footer opens Problems in the place of Details
-  (`ProblemsPanel`): each problem with its fonts, fixed in all or in one,
+  of Undo). Check › Problems lists them in the place of Details
+  (`ProblemsPanel`); the count in the footer of the other pages goes there: each problem with its fonts, fixed in all or in one,
   and the switch that shows only those fonts. Under a font there are only
   its values (`values` of the problem), the text is in the tooltip. Changes
   and Problems are a `SideList`. The checks
-  only compare values Fonts has read, as they are after the edits that
-  wait; what needs the glyphs stays in Fix. A new check is a function of
+  only compare the values read, as they are after the edits that
+  wait; what needs the glyphs stays in Fixes. A new check is a function of
   `problems.find` with its title in `TITLES`. The caret is checked by its
   slope against the declared angle (0.5°); its offset needs the glyphs.
 - Rebuild (`ftcli font rebuild`, `info.REBUILD`, `info_rebuild`) waits as
   the commands do, in the row menu and with the selection: every table is
-  compiled again when the font is written. It changes no value Fonts shows,
+  compiled again when the font is written. It changes no value shown,
   so the previews leave it out and the font counts as changed; a font
   already waiting for one doesn't get a second.
 - The fix of the style flags is `ftcli fix fs-selection` as a
   recalculation (`info.STYLE_FLAGS`), offered by the problems that need it
-  and in the Fix tool: it is not in the Recalculate menus.
-- Recalculate (row menu, selected fonts) has a submenu per topic of the
-  panel (Metrics, Technical; Slope alone is an item), and each of those
+  and in Check › Fixes: it is not in the Recalculate menus.
+- Recalculate (row menu, selected fonts) lists those of
+  the topics of the page, and each of those
   sections of the panel has a Recalculate button with its own (a menu only
   when they are several), for the font shown or the selected ones. Both come from `recalcsOf`: a new
   recalculation goes in the topic whose fields have it as their `recalc`.
-- Slope (`info.SLOPE`, `_info_slope`) puts right all that says how a font
-  leans, in one step of Undo: the angle measured on the glyphs (the one
+- Slope puts right all that says how a font
+  leans. It is a fix of Check (`slope.py`, in the place of
+  `ftcli fix italic-angle`) and, with the same rules, the fix of a problem of
+  the slope (`_info_slope`, one step of Undo): the angle measured on the glyphs (the one
   declared stays within 0.5°), the caret, Italic with the style name. It
   never turns Italic off; a font with no H stays as it is, and the bar says
-  so. The caret is never offered alone: from a wrong angle it is wrong too.
+  so. The caret is never offered alone: from a wrong angle it is wrong too. Its
+  offset is an option of the fix, off: many italics leave it 0 on purpose.
 - The commands of a row are in its right-click menu and behind the "⋯"
   at its end, which opens that same menu (`openRowMenu`): one menu, not
   two to keep alike. With fonts selected the row of the views has their
-  commands, the most used first (Names, Recalculate), in the order of the
+  commands of the page, in the order of the
   row menu; those seldom used, and what doesn't fit, go in "More". "View:"
   at its end changes the view and keeps the selection.
 - The table takes the keyboard (`onListKey`): arrows, Home and End move
@@ -497,14 +538,27 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   the column (`limits`), the rules of the names (`hintOf`); what ftcli
   refuses comes back with `edit(..., typed)`. A new typed value uses
   EditBox, not an input of its own.
-- The dialog of Write says what changes, font by font (WriteReview), and
-  the footer keeps how the last write went and when (`last_write` of
-  `info_state`), with the log a click away.
 
-## The Fix tool
+## The glyph view
 
-The `fix` commands of foundrytools-cli, from the operations catalog (the
-`fix_*` methods of `api.py`): the fonts in a `FontTable`, the fixes in the
+Fonts › Glyphs (`fonts/GlyphsPage.tsx`, `glyphs.py`, the `glyphs_*` methods of
+`api.py`): the glyphs of one font, to look at. Nothing is changed there.
+
+- The unit is the glyph (its index), not the character: those without a code
+  are there too.
+- Nothing of it is read when a folder is opened. Showing a font reads its list
+  (names, codes, widths); the outlines are asked for what is in sight and a
+  page around it (`glyphs_paths`, HarfBuzz), at the place of the axes; at most
+  `KEPT` stay in the page, and the last few fonts stay open in Python.
+- The large glyph is read with fontTools as the file has it: points,
+  components, anchors, hints. What reads the whole font (Composites, Empty,
+  Unreachable, Overlaps) runs only when its filter is chosen.
+- It shows the font files: edits that wait for Write are not in it.
+
+## Check › Fixes
+
+The `fix` commands of foundrytools-cli, from the operations catalog
+(`FixTool`, the `fix_*` methods of `api.py`): the fonts in a `FontTable`, the fixes in the
 panel on the right, each checked on copies of the fonts in memory.
 
 - The table has File and "Fixes needed": a label per fix the font needs
@@ -543,10 +597,10 @@ fonts).
   selectable.
 - Every step is one of Undo and Redo: the files go back where they were
   (the folders the move made are removed) or get their old dates.
-- Nothing moves while Fonts has edits waiting or another tool works on the
+- Nothing moves while edits wait for Write or another tool works on the
   fonts (`_files_blocked`): the bar says why. After a move the folder is
   read again (with its subfolders when fonts went into them) and the
-  project of Naming (`fonts_data.json`) follows the new paths.
+  names project (`fonts_data.json`) follows the new paths.
 
 ## The Converter tool
 
@@ -582,9 +636,9 @@ languages, Typst for the PDF), which FontThings depends on.
   (`PreviewServer`). The fonts, the sample text, the sections and the
   theme of the panel change it through its address (`?fonts=&sample=
   &sections=&theme=`), without building it again.
-- It shows the font files: edits waiting in Fonts are not in it.
+- It shows the font files: edits that wait for Write are not in it.
 - The panel of the options closes with its X and with Options in the
-  toolbar, as the panel of the commands of Fix (`panel-open`, remembered);
+  toolbar, as the panel of Check › Fixes (`panel-open`, remembered);
   under 1440 px the buttons of the toolbar keep only their icon.
 - Export is at the right of the footer, as the commands of the other
   tools. It saves the web page, the PDF or both in
@@ -603,18 +657,21 @@ languages, Typst for the PDF), which FontThings depends on.
 - The scan of the folder skips the web fonts of a specimen in a
   subfolder (`<family>/fonts/` next to its `index.html`: `in_specimen`).
 
-## The Outlines and glyphs tool
+## Outlines and Glyphs
 
 The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
 `font correct-contours`, `otf check-outlines`, `font simplify-contours`,
 `font add-extremes`, `otf round-coordinates`, `font remove-glyphs`,
 `cmap rebuild`, `cmap drop-mac`, `font set-production-names`,
 `font sort-glyphs`, `ttf scale-upm`) from the operations catalog
-(`outlines.py`, the `outlines_*` methods of `api.py`), as Fix: the fonts in
+(`outlines.py`, the `outlines_*` methods of `api.py`), as Fixes: the fonts in
 a `FontTable`, the commands in an `OperationsPanel` on the right (Contours,
 Glyphs, Units per em, in the order they are applied), each checked on
 copies in memory.
 
+- `OutlinesTool` draws both: Outlines has the commands on the contours and
+  the units per em, Glyphs those on which glyphs there are, their names and
+  their characters (`part`). A check or an Apply goes for the commands shown.
 - The table has File and "Changes": a label per command that changes the
   font, of those checked on it (`attention` when the command is chosen,
   grey when not). A click on a label, or on a command in the panel, turns
@@ -645,18 +702,17 @@ copies in memory.
   font once. Saved over the fonts, it is one step of Undo and Redo (see
   Writes that can be taken back). Copies (default `<folder>/outlines`)
   are no step. The dialog warns when Contours commands meet hinted fonts and when
-  Fonts has edits waiting.
+  edits wait for Write.
 
 ## Writes that can be taken back
 
 A tool that writes over the fonts keeps their bytes, so that the write is
-one step of Undo and Redo (`history.py`, `Api._writes`): Fix, Vertical
-metrics, Outlines and glyphs, Fonts, Naming and the Converter.
+one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check › Fixes, Outlines, Glyphs
+and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
   takes back the last write, whichever made it, and the tooltip names it
-  ("Fix: 3 fixes on 8 fonts", "Vertical metrics on 11 fonts", "Fonts:
-  edits on 2 fonts", "Naming: names on 4 fonts"). At most 10 steps and
+  ("Check: 3 fixes on 8 fonts", "Write on 11 fonts"). At most 10 steps and
   1 GB; closing the folder drops them.
 - A write records its step with `_writes_record` (the bytes before each
   font saved, read in the job: `before` of its result). Copies in a folder
@@ -681,7 +737,7 @@ metrics, Outlines and glyphs, Fonts, Naming and the Converter.
 
 ## One Write
 
-Fonts, Naming and Vertical metrics share one Write and one Undo
+Names and style, Metrics, Tables and Check › Problems share one Write and one Undo
 (`components/pending.tsx`, the `pending_*` methods of `api.py`,
 `waiting.py`): what is changed in one waits with what is changed in the
 others, and each font is opened and saved once.
@@ -690,22 +746,22 @@ others, and each font is opened and saved once.
   the names built, the edits by hand. So a value typed by hand wins over one
   that is built.
 - The dialog has a check box for each part that changes some fonts, with how
-  many. A part where nothing was changed (`touched`: the names Naming would
+  many. A part where nothing was changed (`touched`: the names the Rules would
   give, the line height its method would give) is listed unchecked, unless
   Write was clicked in its tool. "Only the N selected fonts" leaves the
   others waiting, and "What changes" lists it font by font.
-- Undo takes back the last change, whichever of the three tools made it: a
+- Undo takes back the last change, whichever page made it: a
   change has a number (`_step_made`), and a new one ends the Redo of all.
 - A page gives `PendingUndoRedo` in its toolbar and `PendingFooter` at the
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
-  its part here and never has a Write of its own. Fix and Outlines and
-  glyphs run commands at once: their Apply is not a part.
+  its part here and never has a Write of its own. Check › Fixes,
+  Outlines and Glyphs run commands at once: their Apply is not a part.
 
 ## Work that waits
 
 Edits that wait for Write live in memory (`Api._info_edits`, the line height
-of Vertical metrics): closing the
+of Metrics): closing the
 folder, opening another one or closing the window drops them. Each of the
 three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
 window, the closing event in `__main__.py` keeps it open and the page
@@ -713,17 +769,18 @@ asks). A new tool that keeps edits in memory adds them to `Api._unsaved`.
 
 ## Same UI as Font Naming Assistant
 
-The Naming tool and the shared components are also in
+Names and style (Names and Rules) and the shared components are also in
 ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
-`frontend/src/tools/naming` = its `pages`). A change to the tokens,
-`components/ui` or the Naming tool goes to both repos.
+`frontend/src/tools/naming` = its `pages`; Rules is its Styles and Naming
+options in one page). A change to the tokens,
+`components/ui` or the Names page goes to both repos.
 
 ## Opening a folder
 
 A font file is opened once, when its folder is opened (`open_workspace`):
 opening it costs, where an antivirus looks at it each time. What a tool needs
 of every font at once is read there too, while the file is open (the values
-of Fonts and of its checks, `naming/reads.py` for Naming), each with the
+of the tables and of their checks, `naming/reads.py` for Names), each with the
 stamp of its file: a file that changed since is read again.
 `test_opening_reads_each_file_once` keeps it so. The scan takes no lock
 (`Scan`): the page asks how far it is (`opening`) and can stop it

@@ -28,6 +28,7 @@ from font_things import (
     cff_names,
     converter,
     files,
+    glyphs,
     history,
     info,
     jobs,
@@ -155,6 +156,8 @@ class Api:
         self._outlines_changed: set[str] = set()
         self._outlines_job: Job | None = None
         self._outlines_report: Json | None = None
+        self._glyph_fonts = glyphs.GlyphFonts()
+        self._glyph_lock = threading.Lock()
         self._outlines_drawn: dict[tuple[Any, ...], tuple[Any, Any]] = {}
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
@@ -596,7 +599,7 @@ class Api:
             if not overwrite or not saved or ws is None or ws.folder != folder:
                 return
             what = titles[0] if len(titles) == 1 else f"{len(titles)} fixes"
-            self._writes_record(ws, f"Fix: {what}", saved)
+            self._writes_record(ws, f"Check: {what}", saved)
             changed = {r["id"]: ws.fonts[r["id"]].path for r in saved}
         # Only the saved fonts changed: read them again and check only them.
         entries: dict[int, FontFile] = {}
@@ -845,6 +848,36 @@ class Api:
             if todo:
                 self._outlines_start_check(todo)
             return self._outlines_state()
+
+    # The glyph view of Fonts --------------------------------------------------------------------
+
+    def _glyph_font(self, font_id: int) -> glyphs.GlyphFont:
+        with self._lock:
+            ws = self._require()
+            if not 0 <= font_id < len(ws.fonts):
+                raise ValueError(f"No font {font_id} in the folder.")
+            path = Path(ws.fonts[font_id].path)
+        return self._glyph_fonts.get(path, _stamp(path))
+
+    def glyphs_list(self, font_id: int) -> Json:
+        """The glyphs of a font, without their outlines, its lines and its axes."""
+        with self._glyph_lock:
+            return self._glyph_font(font_id).listing()
+
+    def glyphs_paths(self, font_id: int, gids: list[int], location: dict[str, float]) -> Json:
+        """The outlines of the glyphs in sight."""
+        with self._glyph_lock:
+            return self._glyph_font(font_id).paths(gids, location)
+
+    def glyphs_glyph(self, font_id: int, gid: int, location: dict[str, float]) -> Json:
+        """A glyph with its points, components, anchors and hints."""
+        with self._glyph_lock:
+            return self._glyph_font(font_id).glyph(gid, location)
+
+    def glyphs_filter(self, font_id: int, kind: str) -> list[int]:
+        """The glyphs of a filter that reads the whole font."""
+        with self._glyph_lock:
+            return self._glyph_font(font_id).filter(kind)
 
     def outlines_glyph(self, font_id: int, op_id: str, glyph: str) -> Json:
         """A glyph of a font before and after a command, drawn on a copy in memory."""
@@ -1265,9 +1298,9 @@ class Api:
         """After files moved: Naming's project follows them, and the folder is read again."""
         try:
             if files.follow_naming(ws.folder, moves):
-                self._add_log("info", "The project of Naming follows the new file names")
+                self._add_log("info", "The names project follows the new file names")
         except Exception as e:  # noqa: BLE001 - the project is Naming's: it can be rebuilt
-            self._add_log("warning", f"The project of Naming could not follow the files: {e}")
+            self._add_log("warning", f"The names project could not follow the files: {e}")
         # Fonts moved into subfolders stay in sight: the folder is read with its subfolders.
         recursive = ws.recursive or any(
             t.parent != ws.folder and t.is_relative_to(ws.folder) for _, t in moves
@@ -2212,13 +2245,14 @@ class Api:
             self._info_job = Job("recalc", fonts, work, done).start()
         return self.info_state(tab)
 
-    def _info_slope(self, tab: str, font_ids: list[int]) -> Json:
+    def _info_slope(self, tab: str, font_ids: list[int], offset: bool = True) -> Json:
         """
         Recalculate the whole slope of the fonts, in one step of Undo: the italic angle measured
         on the glyphs (kept when it is right), the caret from it, and Italic turned on, with the
         style name, in a slanted font that is neither Italic nor Oblique. Italic is never turned
         off: an italic can be upright. ``outcome`` says how many fonts change, how many have no H
-        to measure (``failed``) and how many are upright with Italic on (``upright``).
+        to measure (``failed``) and how many are upright with Italic on (``upright``). Without
+        ``offset`` the caret offset stays as it is.
         """
         for t in ("OS/2", "hhea", "post", "name"):
             self.info_state(t)
@@ -2231,6 +2265,7 @@ class Api:
                 i: {**(self._info_values(i, "post") or {}), **(self._info_values(i, "OS/2") or {})}
                 for i, _ in fonts
             }
+            carets = {i: (self._info_values(i, "hhea") or {}).get("hhea.offset") for i, _ in fonts}
         caret = [c for c in info.COLUMNS.values() if c.recalc == info.CARET and c.op]
         failed = upright = 0
         slanted: list[int] = []
@@ -2261,6 +2296,8 @@ class Api:
                     if not edits:
                         del self._info_edits[i]
                     self._info_changed(i)
+                if not offset and i in self._info_edits:
+                    self._info_set_value("hhea", [i], "hhea.offset", carets[i])
                 italic = now[i].get("os2.italic")
                 if angle and not (italic or now[i].get("os2.oblique")):
                     slanted.append(i)
@@ -2517,6 +2554,9 @@ class Api:
         if not ids:
             raise ValueError("No font with this problem.")
         if fix_id in problems.RECALC_FIXES:
+            if problems.RECALC_FIXES[fix_id] == info.SLOPE:
+                # As the fix of Check: the caret offset stays.
+                return self._info_slope(tab, ids, offset=False)
             return self.info_recalc(tab, ids, problems.RECALC_FIXES[fix_id])
         with self._info_one_step({"kind": "command", "title": problems.FIXES[fix_id]}):
             if fix_id == "strip-names":

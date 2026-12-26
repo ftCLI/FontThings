@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   AlertIcon,
   CheckIcon,
@@ -83,12 +83,15 @@ import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { BitsPanel, type BitsTopic } from "@/tools/info/BitsPanel"
+import { EVERY_TOPIC, type InfoPageId, lower, NAME_LABEL, nameIdOf, nameKey, openPage, type OpenPage, type Place, placeOf, plain, type Topic, topicLabel } from "@/tools/info/pages"
 import { actionOf, OpDialog } from "@/tools/info/OpDialog"
-import { lower, MAIN_NAMES, NAME_LABEL, nameKey, plain, topicLabel, TOPICS, type Topic, VIEW_TOPICS } from "@/tools/info/topics"
 
 const TABS = ["OS/2", "hhea", "post", "head", "CFF"]
 const tabOf = (key: string) => (key.startsWith("os2.") || key.startsWith("fix.") ? "OS/2" : key.startsWith("cff.") ? "CFF" : key.split(".")[0])
 
+/** The page shown: its topics, and what can be done there. */
+const PageContext = createContext<OpenPage>(openPage("values"))
+const usePage = () => useContext(PageContext)
 /** The words of the trade that a label can't avoid, said in a line under the value. */
 const ABOUT: Record<string, string> = {
   "os2.ribbi": "Which of the four fonts of a family this one is, for the Bold and Italic buttons of apps. It sets the style name (name ID 2) and the Regular, Bold and Italic flags (OS/2 and head) together. The full style, as Light Italic, goes in OT style name.",
@@ -102,12 +105,12 @@ const BITS: Record<BitsTopic, string> = {
   technical: "The flags of the head table one by one, as the font stores them",
 }
 /** The names that the fonts of a family share: the only ones typed for several fonts at once. */
-const SHARED_NAMES = [1, 16]
-const nameIdOf = (key: string) => (key.startsWith("name.") ? Number(key.slice(5)) : null)
+const CREDIT_NAMES = [0, 7, 8, 9, 10, 11, 12, 13, 14]
+const SHARED_NAMES = [1, 16, ...CREDIT_NAMES]
 /** The style of the four linked fonts of a family: the only values name ID 2 should have, so it is chosen, not typed. */
 const LINKED_STYLES = ["Regular", "Italic", "Bold", "Bold Italic"]
 // The style name has no line of its own: it is part of the RIBBI style, but its edits are said with it.
-const NAME_COLUMNS: InfoColumn[] = [...MAIN_NAMES, 2].map((id) => ({
+const NAME_COLUMNS: InfoColumn[] = [1, 16, 17, 4, 6, 2, ...CREDIT_NAMES].map((id) => ({
   key: nameKey(id),
   name: NAME_LABEL[id],
   field: `ID ${id}`,
@@ -174,15 +177,9 @@ const hintOf = (key: string) =>
 const typedKind = (c: InfoColumn) => c.kind === "int" || c.kind === "float" || c.kind === "text" || c.kind === "string"
 /** With several fonts, only the family names are typed for all of them. */
 const sharedName = (key: string) => SHARED_NAMES.includes(nameIdOf(key) ?? -1)
-/** The views of the table: Base (the base columns and those added with "+"), then one per topic with its fields as columns. */
-const VIEWS = [{ id: "base", title: "Base" }, ...VIEW_TOPICS.map((t) => ({ id: t.id, title: t.title }))]
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-const stored = (key: string) => localStorage.getItem(`fontthings.fonts.${key}`)
-const store = (key: string, value: string) => localStorage.setItem(`fontthings.fonts.${key}`, value)
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
-
-/** The width of the panel: dragged at its left edge, remembered. */
 
 const fieldOf = (title: string) => /\(([a-z]+[A-Z]\w*)\)$/.exec(title)?.[1]
 /** The fix of the style flags: run as a recalculation, but offered where a problem asks for it (and in Fix), not among the values to recalculate. */
@@ -264,28 +261,38 @@ const BASE: { id: keyof FontFile; title: string; width: number; numeric?: boolea
   { id: "glyphs", title: "Glyphs", width: 80, numeric: true },
   { id: "hinting", title: "Hinting", width: 104 },
 ]
-/**
- * The columns of Base as they come at first; the fields added with "+" come after them. Those with
- * the key of a field are that field, edited as in its topic: a value never has two columns.
- */
-const BASE_COLUMNS = ["style", "format", "os2.weight", "os2.width", "head.revision", "glyphs", "hinting"]
 /** The columns of before, by the field that has their value now: in what the user left. */
 const FORMER: Record<string, string> = { weight: "os2.weight", width: "os2.width", version: "head.revision", "os2.regular": "os2.ribbi", "os2.bold": "os2.ribbi", "os2.italic": "os2.ribbi", "name.2": "os2.ribbi" }
 /** The columns of a view as the user left them: the order of the ones moved, and the ones hidden. */
 type Layout = { order: string[]; hidden: string[] }
 const NO_LAYOUT: Layout = { order: [], hidden: [] }
 /** A view as it comes at first: the values seldom needed wait in the menu of the columns. */
-const firstLayout = (view: string): Layout => ({ order: [], hidden: VIEW_TOPICS.find((t) => t.id === view)?.fields.filter((f) => f.more).map((f) => f.key) ?? [] })
+const firstLayout = (page: OpenPage, view: string): Layout => ({ order: [], hidden: page.topics.find((t) => t.id === view)?.fields.filter((f) => f.more).map((f) => f.key) ?? [] })
 /** A value of a base column as the table shows it. */
 const baseText = (f: FontFile, id: keyof FontFile) => (id === "hinting" ? f.hinting || "none" : String(f[id]))
 
+type PageProps = { page: InfoPageId; folder: Folder; busy: boolean; onReload: () => void; onChanged: () => void; onShowLog: () => void; /** Go to the tool that changes a value. */ onGo: (place: Omit<Place, "title">) => void }
+
 /**
- * Fonts: every font of the folder, and every value of its tables (OS/2, hhea, post, head, CFF,
- * name), as GitHub Projects' table view. The table has a few columns, and more fields are added
- * with "+"; the panel shows the fonts clicked or selected, by topic, editable. An edit waits
- * until Write; the values show now and after writing, computed on a copy of the font.
+ * A page of the values of the fonts (OS/2, hhea, post, head, CFF, name), as GitHub Projects' table
+ * view: `Fonts › Values` shows them all, `Check › Problems` what contradicts itself, and the pages
+ * of Edit change those of their topic (`pages.ts`). The panel shows the fonts clicked or selected,
+ * by topic. An edit waits until Write; the values show now and after writing, computed on a copy
+ * of the font. Give it a `key` with the page: each starts with its own settings.
  */
-export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () => void; onChanged: () => void; onShowLog: () => void }) {
+export function FontsTool(props: PageProps) {
+  const page = useMemo(() => openPage(props.page), [props.page])
+  return (
+    <PageContext.Provider value={page}>
+      <ValuesPage {...props} />
+    </PageContext.Provider>
+  )
+}
+
+function ValuesPage(props: PageProps) {
+  const page = usePage()
+  const baseColumns = page.base ?? []
+  const editable = page.mode === "edit"
   const { folder } = props
   const pendingWork = usePending()
   const [data, setData] = useState<Merged | null>(null)
@@ -297,19 +304,19 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     const known = new Set(folder.fonts.map((f) => f.id))
     return [...everySelected].every((id) => known.has(id)) ? everySelected : new Set([...everySelected].filter((id) => known.has(id)))
   }, [everySelected, folder.fonts])
-  const [grouped, setGrouped] = useState(() => stored("grouped") !== "0")
+  const [grouped, setGrouped] = useState(() => page.stored("grouped") !== "0")
   useEffect(() => {
-    store("grouped", grouped ? "1" : "0")
-  }, [grouped])
-  const [panelOpen, setPanelOpen] = useState(() => stored("details") !== "0")
+    page.store("grouped", grouped ? "1" : "0")
+  }, [page, grouped])
+  const [panelOpen, setPanelOpen] = useState(() => page.stored("details") !== "0")
   useEffect(() => {
-    store("details", panelOpen ? "1" : "0")
-  }, [panelOpen])
-  const [added, setAdded] = useState<string[]>(() => [...new Set((stored("fields") ?? "").split(",").map((k) => FORMER[k] ?? k))].filter((k) => k && !BASE_COLUMNS.includes(k)))
+    page.store("details", panelOpen ? "1" : "0")
+  }, [page, panelOpen])
+  const [added, setAdded] = useState<string[]>(() => [...new Set((page.stored("fields") ?? "").split(",").map((k) => FORMER[k] ?? k))].filter((k) => k && !baseColumns.includes(k)))
   useEffect(() => {
-    store("fields", added.join(","))
-  }, [added])
-  const [view, setView] = useState(() => VIEWS.find((v) => v.id === stored("view"))?.id ?? "base")
+    page.store("fields", added.join(","))
+  }, [page, added])
+  const [view, setView] = useState(() => page.views.find((v) => v.id === page.stored("view"))?.id ?? page.views[0].id)
   // The column to bring in sight, once it is drawn (showAsColumn).
   const [reveal, setReveal] = useState<{ key: string } | null>(null)
   useEffect(() => {
@@ -323,16 +330,16 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     window.setTimeout(() => title?.classList.remove("bg-accent"), 1200)
   }, [reveal]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    store("view", view)
-  }, [view])
+    page.store("view", view)
+  }, [page, view])
   const [sortBy, setSortBy] = useState<{ id: string; desc: boolean }>({ id: "file", desc: false })
   // The columns of each view as the user left them: their order, and the ones hidden.
   const [layouts, setLayouts] = useState<Record<string, Layout>>(() => {
     try {
-      const saved = stored("columns-2")
+      const saved = page.stored("columns-2")
       if (saved) return JSON.parse(saved) as Record<string, Layout>
       // From when the topics were others: only Base is still the same.
-      const { base } = JSON.parse(stored("columns") ?? "{}") as Record<string, Layout | undefined>
+      const { base } = JSON.parse(page.stored("columns") ?? "{}") as Record<string, Layout | undefined>
       const current = (ids: string[]) => [...new Set(ids.map((id) => FORMER[id] ?? id))]
       return base ? { base: { order: current(base.order), hidden: current(base.hidden) } } : ({} as Record<string, Layout>)
     } catch {
@@ -340,8 +347,8 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     }
   })
   useEffect(() => {
-    store("columns-2", JSON.stringify(layouts))
-  }, [layouts])
+    page.store("columns-2", JSON.stringify(layouts))
+  }, [page, layouts])
   /** The column whose menu is open: its button and a right click on its title open the same one. */
   const [columnMenu, setColumnMenu] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -363,7 +370,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const [onlyChanged, setOnlyChanged] = useState(false)
   // What looks wrong in the fonts, by font, as they are after the edits that wait; the footer shows only those fonts.
   const [problems, setProblems] = useState<Map<number, InfoProblem[]>>(new Map())
-  const [onlyProblems, setOnlyProblems] = useState(false)
+  const [onlyProblems, setOnlyProblems] = useState(page.mode === "fix")
   // The quick filters of the Format menu: the kinds of file checked (none = all), and variable or static fonts only.
   const clearFilters = () => {
     setFilter("")
@@ -382,13 +389,20 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   // How many fonts have edits; the list of the edits (Changes).
   const [pending, setPending] = useState(0)
   // The list that takes the place of Details: the edits that wait, or the problems found.
-  const [sideList, setSideList] = useState<"changes" | "problems" | null>(null)
+  const [sideList, setSideList] = useState<"changes" | "problems" | null>(page.mode === "fix" ? "problems" : null)
   const changesOpen = sideList === "changes"
   const [changes, setChanges] = useState<InfoChange[] | null>(null)
   const load = useCallback(async () => {
     const states = await Promise.all([...TABS, "name"].map((t) => api.infoState(t)))
     const nameState = states.find((s) => s.tab === "name")
-    setData(merge(Object.fromEntries(states.filter((s) => s.tab !== "name").map((s) => [s.tab, s])), nameState))
+    const all = merge(Object.fromEntries(states.filter((s) => s.tab !== "name").map((s) => [s.tab, s])), nameState)
+    // Only shown: the tooltip of a value says where it is changed.
+    if (!editable)
+      for (const [key, c] of all.columns) {
+        const place = placeOf(key)
+        all.columns.set(key, { ...c, editable: false, note: place ? `Change it in ${place.title}` : undefined })
+      }
+    setData(all)
     // The fonts that writing changes, whatever table their edits are in (names included).
     const ids = (s: InfoState) => s.rows.filter((r) => r.modified).map((r) => r.id)
     setModified({ all: new Set(states.flatMap(ids)), names: new Set(nameState ? nameState.rows.filter((r) => r.changes).map((r) => r.id) : []) })
@@ -744,25 +758,25 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   }
 
   // The columns of the view: Base has its own and the added ones, a topic its fields.
-  const topicView = VIEW_TOPICS.find((t) => t.id === view)
+  const topicView = page.topics.find((t) => t.id === view)
   const widths = useColumnWidths("fontthings.fonts.widths", {
     family: 180,
     file: 240,
     ...Object.fromEntries(BASE.map((b) => [b.id, b.width])),
-    ...Object.fromEntries([...added, ...TOPICS.flatMap((t) => t.fields.map((f) => f.key))].map((k) => [k, 124])),
+    ...Object.fromEntries([...added, ...EVERY_TOPIC.flatMap((t) => t.fields.map((f) => f.key))].map((k) => [k, 124])),
     ...Object.fromEntries(NAME_COLUMNS.map((c) => [c.key, 200])),
   })
   // All the columns the view can show after File, as they come at first; then the ones not
   // hidden, in the order the user gave them.
-  const own: string[] = topicView ? topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k)) : [...(grouped ? [] : ["family"]), ...BASE_COLUMNS, ...added]
-  const layout = layouts[view] ?? firstLayout(view)
+  const own: string[] = topicView ? [...page.lead, ...topicView.fields.map((f) => f.key).filter((k) => data?.columns.has(k))] : [...(grouped ? [] : ["family"]), ...baseColumns, ...added]
+  const layout = layouts[view] ?? firstLayout(page, view)
   const place = (id: string) => {
     const at = layout.order.indexOf(id)
     return at < 0 ? layout.order.length + own.indexOf(id) : at
   }
   const cols = own.filter((id) => !layout.hidden.includes(id)).sort((a, b) => place(a) - place(b))
   const hiddenCols = own.filter((id) => layout.hidden.includes(id))
-  const setLayout = (change: (l: Layout) => Layout) => setLayouts((all) => ({ ...all, [view]: change(all[view] ?? firstLayout(view)) }))
+  const setLayout = (change: (l: Layout) => Layout) => setLayouts((all) => ({ ...all, [view]: change(all[view] ?? firstLayout(page, view)) }))
   /** Hide a column: a field added with "+" leaves the view as from "+"; the others wait in the menu of the columns. */
   const hideColumn = (id: string) => (!topicView && added.includes(id) ? setAdded((a) => a.filter((x) => x !== id)) : setLayout((l) => ({ ...l, hidden: [...l.hidden.filter((x) => x !== id), id] })))
   const showColumn = (id: string) => setLayout((l) => ({ ...l, hidden: l.hidden.filter((x) => x !== id) }))
@@ -772,9 +786,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
    */
   const showAsColumn = (key: string) => {
     if (own.includes(key)) showColumn(key)
+    else if (!page.base) setView(page.topics.find((t) => t.fields.some((f) => f.key === key))?.id ?? view)
     else {
       setView("base")
-      if (!BASE_COLUMNS.includes(key)) setAdded((a) => (a.includes(key) ? a : [...a, key]))
+      if (!baseColumns.includes(key)) setAdded((a) => (a.includes(key) ? a : [...a, key]))
       setLayouts((all) => ({ ...all, base: { ...(all.base ?? NO_LAYOUT), hidden: (all.base ?? NO_LAYOUT).hidden.filter((x) => x !== key) } }))
     }
     setReveal({ key })
@@ -831,7 +846,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
   const changedValues = changed.reduce((n, r) => n + valueColumns.filter((c) => r.after![c.key] !== r.values[c.key]).length, 0)
 
   /** How many values of a view the edits change: the count next to its name. */
-  const changedIn = (id: string) => VIEW_TOPICS.find((t) => t.id === id)?.fields.filter((f) => changed.some((r) => isChanged(r, f.key))).length ?? 0
+  const changedIn = (id: string) => page.topics.find((t) => t.id === id)?.fields.filter((f) => changed.some((r) => isChanged(r, f.key))).length ?? 0
 
   const allIds = fonts.map((f) => f.id)
   const allChecked = allIds.length > 0 && allIds.every((id) => selected.has(id))
@@ -847,6 +862,12 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     // The CFF commands only where the fonts have CFF names (static .otf).
     const cffMenus = ids.some((id) => afterOf(data?.rows.get(id), "cff.font-name") != null) ? data?.states.CFF?.menus : null
     return {
+      /** The tools that change what this page only shows, on the same fonts: those selected stay selected. */
+      editIn: PLACES.map((p) => (
+        <M.Item key={p.title} onSelect={() => props.onGo(p)}>
+          {p.title}
+        </M.Item>
+      )),
       // The four RIBBI styles, as in the Style name menu of the panel: the flags follow. The checked one is
       // that of all the fonts, name and flags: where the two differ none is.
       style: LINKED_STYLES.map((v) => {
@@ -864,7 +885,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       // A submenu per topic, as the sections of the panel; a topic with one recalculation is that item, after them.
       recalc:
         data &&
-        TOPICS.map((topic) => ({ topic, ops: recalcsOf(data, topic) }))
+        page.sections.map((topic) => ({ topic, ops: recalcsOf(data, topic) }))
           .filter((x) => x.ops.length > 0)
           .sort((a, b) => Number(a.ops.length === 1) - Number(b.ops.length === 1))
           .map(({ topic, ops }) => {
@@ -974,9 +995,12 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
     )
     // The most used first; the ones that don't fit in the row go in "More", with those seldom used.
     const groups: [string, React.ReactNode][] = [
-      ["Names", m.names],
-      ["Recalculate", m.recalc],
+      ...(page.names ? [["Names", m.names] as [string, React.ReactNode]] : []),
+      ...(editable && m.recalc && m.recalc.length > 0 ? [["Recalculate", m.recalc] as [string, React.ReactNode]] : []),
+      ...(page.embedding ? [["Embedding", m.embedding] as [string, React.ReactNode]] : []),
+      ...(editable ? [] : [["Edit in", m.editIn] as [string, React.ReactNode]]),
     ]
+    const takeBackAll = editable && selectedIds.some((id) => modified.all.has(id))
     const room = barWidth - (hidden > 0 ? 90 : 0)
     const fit = !barWidth || room >= 650 ? 2 : 1
     return (
@@ -996,7 +1020,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
           </button>
         )}
         {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
-        <DropdownMenu>
+        {(groups.length > fit || page.rebuild || takeBackAll) && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
               More <TriangleDownIcon className="text-muted-foreground" />
@@ -1009,27 +1033,24 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                 <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
               </DropdownMenuSub>
             ))}
-            {fit < groups.length && <DropdownMenuSeparator />}
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>Embedding</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>{m.embedding}</DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuItem title={rebuildHint} onSelect={() => void rebuild(selectedIds)}>
-              Rebuild
-            </DropdownMenuItem>
-            {selectedIds.some((id) => modified.all.has(id)) && <DropdownMenuItem onSelect={() => reset(selectedIds)}>Take back the edits</DropdownMenuItem>}
+            {page.rebuild && (
+              <DropdownMenuItem title={rebuildHint} onSelect={() => void rebuild(selectedIds)}>
+                Rebuild
+              </DropdownMenuItem>
+            )}
+            {takeBackAll && <DropdownMenuItem onSelect={() => reset(selectedIds)}>Take back the edits</DropdownMenuItem>}
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
         <div className="flex-1" />
         {/* The commands take the place of the tabs: the views stay a click away. */}
-        <DropdownMenu>
+        {page.views.length > 1 && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="invisible" className="shrink-0" title="Change the view: the fonts stay selected">
-              <span className="text-muted-foreground">View:</span> {VIEWS.find((v) => v.id === view)?.title} <TriangleDownIcon className="text-muted-foreground" />
+              <span className="text-muted-foreground">View:</span> {page.views.find((v) => v.id === view)?.title} <TriangleDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            {VIEWS.map((v) => {
+            {page.views.map((v) => {
               const n = changedIn(v.id)
               return (
                 <DropdownMenuChoice key={v.id} checked={view === v.id} onSelect={() => setView(v.id)}>
@@ -1039,7 +1060,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
               )
             })}
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
       </div>
     )
   }
@@ -1055,12 +1076,14 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
         <ToggleSwitch className="ml-2" checked={grouped} onCheckedChange={setGrouped}>
           Group by family
         </ToggleSwitch>
-        <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
-          Only changed
-        </ToggleSwitch>
+        {editable && (
+          <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
+            Only changed
+          </ToggleSwitch>
+        )}
         <div className="flex-1" />
         {/* In a narrow window the two keep only their icon, so that the row fits. */}
-        <PendingUndoRedo disabled={running} narrow="max-[1199px]:hidden" />
+        {page.mode !== "view" && <PendingUndoRedo disabled={running} narrow="max-[1199px]:hidden" />}
         <Button disabled={props.busy || running} onClick={() => (writable || pending ? setReloadOpen(true) : props.onReload())} title="Read the fonts of the folder again">
           <SyncIcon /> Reload
         </Button>
@@ -1081,10 +1104,14 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
       <div ref={bar} className="flex h-10 shrink-0 items-center border-b px-4">
         {selected.size > 0 ? (
           selectionCommands()
+        ) : page.views.length === 1 ? (
+          <p className="truncate text-muted-foreground" title={page.about}>
+            {page.about}
+          </p>
         ) : (
           // In a narrow window the views don't fit: their row scrolls (the line of the current one stays inside it).
           <UnderlineNav className="-mb-px min-w-0 shrink items-stretch self-stretch overflow-x-auto pb-px [scrollbar-width:none]">
-            {VIEWS.map((v) => {
+            {page.views.map((v) => {
               const n = changedIn(v.id)
               return (
                 <UnderlineNavItem
@@ -1269,8 +1296,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                         if (!c || !row) return <span key={k} role="gridcell" />
                         // A name is typed for one font; for the selected fonts together, only the family names.
                         const nameId = nameIdOf(k)
-                        const locked =
-                          isSel && selected.size > 1 && single(k)
+                        const locked = !editable
+                          ? undefined
+                          : isSel && selected.size > 1 && single(k)
                             ? k === RIBBI
                               ? "The RIBBI style is of one font: select only this one to change it"
                               : `With ${selected.size} fonts selected, only the family names are typed for all of them: this one differs from font to font. Use the Names menu (Find and replace, Build)`
@@ -1312,33 +1340,34 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                   </ContextMenuTrigger>
                   <ContextMenuContent className="w-64">
                     <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">{isSel && selected.size > 1 ? `${selected.size} selected fonts` : f.file}</div>
-                    <ContextMenuSub>
-                      <ContextMenuSubTrigger>Names</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>{m.names}</ContextMenuSubContent>
-                    </ContextMenuSub>
-                    <ContextMenuSub>
-                      <ContextMenuSubTrigger>Recalculate</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>{m.recalc}</ContextMenuSubContent>
-                    </ContextMenuSub>
-                    {/* The style is of a font, not of a selection. */}
-                    {targets(f.id).length === 1 && (
-                      <ContextMenuSub>
-                        <ContextMenuSubTrigger>RIBBI style</ContextMenuSubTrigger>
-                        <ContextMenuSubContent>{m.style}</ContextMenuSubContent>
-                      </ContextMenuSub>
+                    {(
+                      [
+                        ["Names", page.names && m.names],
+                        ["Recalculate", editable && m.recalc && m.recalc.length > 0 && m.recalc],
+                        ["Embedding", page.embedding && m.embedding],
+                        ["Edit in", !editable && m.editIn],
+                      ] as [string, React.ReactNode][]
+                    ).map(
+                      ([title, items]) =>
+                        items && (
+                          <ContextMenuSub key={title}>
+                            <ContextMenuSubTrigger>{title}</ContextMenuSubTrigger>
+                            <ContextMenuSubContent>{items}</ContextMenuSubContent>
+                          </ContextMenuSub>
+                        ),
                     )}
-                    <ContextMenuSub>
-                      <ContextMenuSubTrigger>Embedding</ContextMenuSubTrigger>
-                      <ContextMenuSubContent>{m.embedding}</ContextMenuSubContent>
-                    </ContextMenuSub>
-                    <ContextMenuItem title={rebuildHint} onSelect={() => void rebuild(targets(f.id))}>
-                      Rebuild
-                    </ContextMenuItem>
+                    {page.rebuild && (
+                      <ContextMenuItem title={rebuildHint} onSelect={() => void rebuild(targets(f.id))}>
+                        Rebuild
+                      </ContextMenuItem>
+                    )}
                     <ContextMenuSeparator />
                     <ContextMenuItem onSelect={() => setPanelOpen(true)}>Show details</ContextMenuItem>
-                    <ContextMenuItem disabled={!targets(f.id).some((id) => modified.all.has(id))} onSelect={() => reset(targets(f.id))}>
-                      Take back the edits
-                    </ContextMenuItem>
+                    {editable && (
+                      <ContextMenuItem disabled={!targets(f.id).some((id) => modified.all.has(id))} onSelect={() => reset(targets(f.id))}>
+                        Take back the edits
+                      </ContextMenuItem>
+                    )}
                   </ContextMenuContent>
                 </ContextMenu>
               </Fragment>
@@ -1378,10 +1407,9 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             busy={running}
             onFix={fix}
             onShow={showFont}
-            onDetails={(id) => {
-              showFont(id)
-              setSideList(null)
-              setPanelOpen(true)
+            onEdit={(id, place) => {
+              setFocusId(id)
+              props.onGo(place)
             }}
             onClose={() => setSideList(null)}
           />
@@ -1410,6 +1438,7 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
             onDeleteName={(rec) => api.infoCommand("name", targets(focused.id), "name.del-names", rec.remove ?? {}).then(done).catch(fail)}
             onClose={() => setPanelOpen(false)}
             onOnlyThis={() => setSelected(new Set())}
+            onGo={props.onGo}
           />
         )}
       </div>
@@ -1440,10 +1469,10 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
               // The problems, one by one: their list takes the place of Details.
               <Button
                 variant={sideList === "problems" ? "selected" : "invisible"}
-                aria-pressed={sideList === "problems"}
+                aria-pressed={page.mode !== "fix" ? undefined : sideList === "problems"}
                 className="-mx-2 shrink-0"
-                title="Values that contradict each other, or that a font can't have: see which, and fix them"
-                onClick={() => setSideList(sideList === "problems" ? null : "problems")}
+                title={`Values that contradict each other, or that a font can't have: see which, and fix them${page.mode !== "fix" ? " in Check" : ""}`}
+                onClick={() => page.mode !== "fix" ? props.onGo({ tool: "check", page: "problems" }) : setSideList(sideList === "problems" ? null : "problems")}
               >
                 {problems.size ? (
                   <>
@@ -1462,11 +1491,11 @@ export function FontsTool(props: { folder: Folder; busy: boolean; onReload: () =
                 <ListUnorderedIcon /> {changesText(changedValues, changed.length, writable)}
               </Button>
             ) : (
-              <span className="shrink-0 whitespace-nowrap text-muted-foreground">No changes</span>
+              page.mode !== "view" && <span className="shrink-0 whitespace-nowrap text-muted-foreground">No changes</span>
             )}
           </>
         )}
-        <PendingFooter part="edits" without="edits" disabled={running} />
+        {page.mode === "view" ? <div className="flex-1" /> : <PendingFooter part="edits" without="edits" disabled={running} />}
       </footer>
 
       <Dialog open={reloadOpen} onOpenChange={setReloadOpen}>
@@ -1638,6 +1667,15 @@ function FamilyRow(props: {
   )
 }
 
+/** The tools of Edit, for the menus of a page that only shows the values. */
+const PLACES: Place[] = [
+  { tool: "names", page: "names", title: "Names and style" },
+  { tool: "metrics", page: "line", title: "Metrics" },
+  { tool: "outlines", title: "Outlines" },
+  { tool: "glyphs", title: "Glyphs" },
+  { tool: "tables", title: "Tables" },
+]
+
 const isChanged = (row: InfoRow | undefined, key: string) => !!row?.after && row.after[key] !== row.values[key]
 const afterOf = (row: InfoRow | undefined, key: string) => (row ? (row.after ? row.after[key] : row.values[key]) : null)
 const fieldPath = (c: InfoColumn | undefined) =>
@@ -1659,6 +1697,7 @@ function FieldsMenu(props: {
   /** How many of them are hidden: said on the button. */
   hidden: number
 }) {
+  const page = usePage()
   const ownItems = props.own.map((c) => (
     <DropdownMenuChoice key={c.id} multiple checked={c.on} onSelect={() => props.onOwn(c.id)}>
       <span className="truncate">{c.label}</span>
@@ -1692,7 +1731,7 @@ function FieldsMenu(props: {
             </DropdownMenuSub>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Fields shown as columns</DropdownMenuLabel>
-            {VIEW_TOPICS.map((t) => (
+            {page.topics.map((t) => (
               <DropdownMenuSub key={t.id}>
                 <DropdownMenuSubTrigger>
                   {t.title}
@@ -1826,8 +1865,11 @@ function FontPanel(props: {
   onDeleteName: (record: NameRecord) => void
   onClose: () => void
   onOnlyThis: () => void
+  onGo: (place: Omit<Place, "title">) => void
 }) {
+  const page = usePage()
   const { font, data, targets, fileOf } = props
+  const canEdit = page.mode === "edit"
   const row = data.rows.get(font.id)
   // What the edits of the font say when ftcli tries them: an error, or a command that finds nothing to do.
   const nameRow = props.names?.rows.find((r) => r.id === font.id)
@@ -1835,17 +1877,17 @@ function FontPanel(props: {
   const frame = { className: "relative flex max-w-[50%] shrink-0 flex-col border-l", style: { width: props.width } }
   const notes = [...new Set([row?.error, ...(row?.messages ?? []), nameRow?.error, ...(nameRow?.messages ?? [])].filter((n): n is string => !!n))]
   // The sections open, remembered: the panel stays as it is from a font to the next.
-  const [open, setOpen] = useState<Set<string>>(() => new Set(stored("panel-open")?.split(",") ?? ["names", ...TOPICS.filter((t) => t.open).map((t) => t.id)]))
+  const [open, setOpen] = useState<Set<string>>(() => new Set(page.stored("panel-open")?.split(",") ?? ["names", ...page.sections.filter((t) => t.open || canEdit).map((t) => t.id)]))
   useEffect(() => {
-    store("panel-open", [...open].join(","))
-  }, [open])
+    page.store("panel-open", [...open].join(","))
+  }, [page, open])
   // The view of a topic opens its section here, at the top; the panel stays as it was when it opens.
   const sections = useRef<HTMLDivElement>(null)
   const shownView = useRef(props.view)
   useEffect(() => {
     if (shownView.current === props.view) return
     shownView.current = props.view
-    if (!VIEW_TOPICS.some((t) => t.id === props.view)) return
+    if (!page.topics.some((t) => t.id === props.view)) return
     setOpen((o) => new Set(o).add(props.view))
     requestAnimationFrame(() => {
       const list = sections.current
@@ -1857,7 +1899,7 @@ function FontPanel(props: {
   const [about, setAbout] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<string | null>(null)
   const [bits, setBits] = useState<BitsTopic | null>(null)
-  const [allNames, setAllNames] = useState(false)
+  const [allNames, setAllNames] = useState(!!page.names)
   // The sections that show the values seldom needed too.
   const [moreOf, setMoreOf] = useState<Set<string>>(new Set())
   // The words typed in the field of the panel: only the values whose name or field has them all are shown.
@@ -1929,6 +1971,12 @@ function FontPanel(props: {
       </div>
     )
 
+  /** In a page that only shows the values: the button of a section that goes where they are changed. */
+  const editIn = (place: Place) => (
+    <Button size="sm" variant="invisible" title={`Change these values in ${place.title}`} onClick={() => props.onGo(place)}>
+      Edit <ArrowRightIcon />
+    </Button>
+  )
   const section = (id: string, title: string, count: number | null, body: React.ReactNode, action?: React.ReactNode) => (
     <section className="border-b" data-section={id}>
       <div className="flex h-10 items-center gap-1 pr-2 pl-2">
@@ -1986,13 +2034,15 @@ function FontPanel(props: {
   const records = namesState?.records ?? []
   // The record a name is read from, as in the table: the Windows English one, else a Windows one, else the first.
   const recordOf = (id: number) => records.find((r) => r.key === `3/1/1033/${id}`) ?? records.find((r) => r.name_id === id && r.platform.startsWith("Windows")) ?? records.find((r) => r.name_id === id)
-  const main = MAIN_NAMES.map(recordOf).filter((r): r is NameRecord => !!r)
+  // A name the page is about that the font doesn't have can be typed too: its line is empty.
+  const missing = (id: number): NameRecord | undefined => (canEdit && !page.names && namesState ? { key: `missing/${id}`, name_id: id, name: NAME_LABEL[id], platform: "", language: "", string: null, after: null, status: "", set: { name_id: id }, remove: null } : undefined)
+  const main = page.mainNames.map((id) => recordOf(id) ?? missing(id)).filter((r): r is NameRecord => !!r)
   // The record of the style name: in All names too it is chosen from the menu.
   const style = recordOf(2)
   // What the search finds: the main names, the records of All names, the values of each topic, the lines read from the file.
   const mainFound = main.filter((r) => hit(NAME_LABEL[r.name_id], `name ID ${r.name_id}`, `nameID ${r.name_id}`, "Names"))
-  const recordsFound = words.length ? records.filter((r) => hit(r.name, `name ID ${r.name_id}`, `nameID ${r.name_id}`)) : records
-  const topics = TOPICS.map((t) => ({
+  const recordsFound = !page.mainNames.length || (canEdit && !page.names) ? [] : words.length ? records.filter((r) => hit(r.name, `name ID ${r.name_id}`, `nameID ${r.name_id}`)) : records
+  const topics = page.sections.map((t) => ({
     topic: t,
     fields:
       t.id === "cff" && t.fields.every((f) => row.values[f.key] === null)
@@ -2001,8 +2051,8 @@ function FontPanel(props: {
   })).filter((x) => x.fields.length > 0)
   const fileLines = details?.file === font.file ? (details.sections?.find((x) => x.title === "File")?.lines ?? []).filter(([label]) => hit(label, "File")) : []
   const fileExtra = { tables: !!details?.tables && hit("Tables", "File"), features: !!details?.features && hit("Features", "File") }
-  const fileShown = details?.file === font.file && (!words.length || fileLines.length > 0 || fileExtra.tables || fileExtra.features)
-  const otherSections = details?.file === font.file ? (details.sections ?? []).filter((x) => x.title.startsWith("Axes") || x.title === "Named instances").map((x) => ({ title: x.title, lines: x.lines.filter(([label]) => hit(label, x.title)) })).filter((x) => x.lines.length > 0) : []
+  const fileShown = page.file && details?.file === font.file && (!words.length || fileLines.length > 0 || fileExtra.tables || fileExtra.features)
+  const otherSections = page.file && details?.file === font.file ? (details.sections ?? []).filter((x) => x.title.startsWith("Axes") || x.title === "Named instances").map((x) => ({ title: x.title, lines: x.lines.filter(([label]) => hit(label, x.title)) })).filter((x) => x.lines.length > 0) : []
   const nothing = words.length > 0 && !mainFound.length && !recordsFound.length && !topics.length && !fileShown && !otherSections.length
   /**
    * The button that shows a value as a column of the table, and hides it again: at the end of the
@@ -2065,7 +2115,7 @@ function FontPanel(props: {
   const flag = (c: InfoColumn) => (
     <label
       className={cn("flex h-8 min-w-0 items-center gap-2 px-2", c.editable ? "cursor-pointer" : "cursor-default")}
-      title={changesTitle(c.key) || (c.set_only && afterOf(row, c.key) ? "Set Italic or Bold to clear it" : !c.editable ? "Only shown: ftcli doesn't set it" : undefined)}
+      title={changesTitle(c.key) || (c.set_only && afterOf(row, c.key) ? "Set Italic or Bold to clear it" : !c.editable ? (c.note ?? "Only shown: ftcli doesn't set it") : undefined)}
     >
       <Checkbox
         checked={mixed(c.key) ? "indeterminate" : !!afterOf(row, c.key)}
@@ -2086,7 +2136,7 @@ function FontPanel(props: {
             <>
               <h2 className="truncate font-semibold">{targets.length} selected fonts</h2>
               <p className="text-xs text-muted-foreground">
-                Values that differ show their range; an edit goes to all {targets.length}.{" "}
+                Values that differ show their range{canEdit && `; an edit goes to all ${targets.length}`}.{" "}
                 <button className="text-accent-text hover:underline" onClick={props.onOnlyThis}>
                   Show only {font.file}
                 </button>
@@ -2158,7 +2208,11 @@ function FontPanel(props: {
                 <p className="break-words select-text" title={targets.length > 1 ? ids.map((id) => fileOf(id)).join("\n") : undefined}>
                   {targets.length > 1 ? `${ids.length} of ${targets.length} fonts: ${problem.title}` : problem.text}
                 </p>
-                {problem.fixes.length > 0 && (
+                {page.mode === "view" ? (
+                  <button className="rounded-sm text-accent-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => props.onGo({ tool: "check", page: "problems" })}>
+                    See it in Check
+                  </button>
+                ) : problem.fixes.length > 0 && (
                   <div className="mt-1.5 mb-1 flex flex-wrap gap-2">
                     {problem.fixes.map((f) => (
                       <Button key={f.id} size="sm" onClick={() => props.onFix(ids, f)}>
@@ -2183,12 +2237,16 @@ function FontPanel(props: {
         )}
         {(mainFound.length > 0 || recordsFound.length > 0) && section(
           "names",
-          "Names",
-          records.filter((r) => r.status && r.name_id !== 2).length, // the style name counts in Style
+          page.topics.find((t) => t.id === "names")!.title,
+          records.filter((r) => r.status && r.name_id !== 2 && (!canEdit || page.names || page.mainNames.includes(r.name_id))).length, // the style name counts in Style
           <div className={cn(!props.names && "pointer-events-none opacity-50")}>
             {others > 0 && (
               <p className="px-4 pb-1 text-xs text-muted-foreground">
-                The names of {font.file}. A family name typed here goes to all {targets.length} fonts; the other names differ from font to font: change them with the Names menu.
+                {!canEdit
+                  ? `The names of ${font.file}.`
+                  : page.names
+                    ? `The names of ${font.file}. A family name typed here goes to all ${targets.length} fonts; the other names differ from font to font: change them with the Names menu.`
+                    : `The names of ${font.file}. A name typed here goes to all ${targets.length} fonts.`}
               </p>
             )}
             {mainFound.map((r) => (
@@ -2197,7 +2255,7 @@ function FontPanel(props: {
                 label={NAME_LABEL[r.name_id]}
                 record={r}
                 // One string for all the fonts is right for the family names only.
-                locked={others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
+                locked={!canEdit ? `Change it in ${placeOf(nameKey(r.name_id))?.title}` : others > 0 && !SHARED_NAMES.includes(r.name_id) ? `With ${targets.length} fonts selected, only the family names are typed here: this one differs from font to font. Use the Names menu (Find and replace, Build)` : undefined}
                 mark={
                   <>
                     {problemMark(nameKey(r.name_id))}
@@ -2209,14 +2267,14 @@ function FontPanel(props: {
                 onSet={(v, typed) => props.onName(r, v, typed)}
               />
             ))}
-            <button className="mx-4 mt-1 flex items-center gap-1 text-accent-text hover:underline" onClick={() => setAllNames(!allNames)}>
+            {recordsFound.length > 0 && <button className="mx-4 mt-1 flex items-center gap-1 text-accent-text hover:underline" onClick={() => setAllNames(!allNames)}>
               {allNames ? <ChevronDownIcon /> : <ChevronRightIcon />} All names <Counter>{recordsFound.length}</Counter>
-            </button>
+            </button>}
             {allNames && recordsFound.length > 0 && (
               <div className="mx-4 mt-2 overflow-hidden rounded-md border">
                 {recordsFound.map((r) => {
                   // One font, a record ftcli can set, not one that the edits delete: a click on the text changes it.
-                  const can = others === 0 && r.set !== null && r.status !== "deleted"
+                  const can = canEdit && others === 0 && r.set !== null && r.status !== "deleted"
                   const text = r.after ?? r.string ?? ""
                   const look = cn("break-words", r.status === "deleted" && "text-muted-foreground line-through", (r.status === "changed" || r.status === "added") && "font-semibold text-accent-text")
                   const press = "-mx-1 flex w-[calc(100%+0.5rem)] items-start gap-2 rounded-sm px-1 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring"
@@ -2271,7 +2329,7 @@ function FontPanel(props: {
                           </div>
                         )}
                       </div>
-                      {others === 0 && r.remove && r.status !== "deleted" && (
+                      {canEdit && others === 0 && r.remove && r.status !== "deleted" && (
                         <button className="rounded-sm p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground" onClick={() => props.onDeleteName(r)} title="Delete this name">
                           <TrashIcon size={14} />
                         </button>
@@ -2282,6 +2340,7 @@ function FontPanel(props: {
               </div>
             )}
           </div>,
+          !canEdit && editIn(page.topics[0].place),
         )}
         {topics.map(({ topic: t, fields: all }) => {
           // Behind "more values": the seldom needed ones that say nothing now. One that is on, changed or has a problem is in sight.
@@ -2379,7 +2438,7 @@ function FontPanel(props: {
                   </button>
                 )}
                 </>,
-                <>
+                !canEdit ? editIn(t.place) : <>
                   {/* One recalculation is the button itself; a menu only to choose among several. */}
                   {recalcsOf(data, t).length === 1 &&
                     recalcsOf(data, t).map((r) => (
@@ -2536,7 +2595,7 @@ function ProblemsPanel(props: {
   busy: boolean
   onFix: (ids: number[], fix: InfoProblem["fixes"][number]) => void
   onShow: (id: number) => void
-  onDetails: (id: number) => void
+  onEdit: (id: number, place: Place) => void
   onClose: () => void
 }) {
   const groups = byProblem(props.problems)
@@ -2564,7 +2623,7 @@ function ProblemsPanel(props: {
         )
       }
     >
-      {groups.length === 0 && <p className="px-4 py-6 text-muted-foreground">No problems in the values of the fonts. The Fix tool checks the glyphs too.</p>}
+      {groups.length === 0 && <p className="px-4 py-6 text-muted-foreground">No problems in the values of the fonts. The page Fixes checks the glyphs too.</p>}
       {groups.map(({ problem, fonts }) => (
         <div key={problem.id} className="border-b py-2">
           <div className="px-2">
@@ -2601,10 +2660,12 @@ function ProblemsPanel(props: {
                   )}
                 </div>
                 {problem.fixes.length === 0 ? (
-                  // The right value can't be told: it is typed in Details.
-                  <Button size="sm" title={`Open the details of ${fileOf(id)}, where the value can be changed`} onClick={() => props.onDetails(id)}>
-                    Details
-                  </Button>
+                  // The right value can't be told: it is typed in its tool.
+                  placeOf(problem.keys[0]) && (
+                    <Button size="sm" title={`Change the value of ${fileOf(id)} in ${placeOf(problem.keys[0])!.title}`} onClick={() => props.onEdit(id, placeOf(problem.keys[0])!)}>
+                      Edit
+                    </Button>
+                  )
                 ) : fonts.length === 1 ? null : problem.fixes.length === 1 ? (
                   <Button size="sm" disabled={props.busy} title={`${problem.fixes[0].label} in ${fileOf(id)} only`} onClick={() => props.onFix([id], problem.fixes[0])}>
                     Fix
@@ -2651,11 +2712,12 @@ function ChangesPanel(props: {
   onShow: (id: number) => void
   onClose: () => void
 }) {
+  const page = usePage()
   const { data, changes } = props
-  const [by, setBy] = useState<"change" | "font">(() => (stored("changes") === "font" ? "font" : "change"))
+  const [by, setBy] = useState<"change" | "font">(() => (page.stored("changes") === "font" ? "font" : "change"))
   useEffect(() => {
-    store("changes", by)
-  }, [by])
+    page.store("changes", by)
+  }, [page, by])
   const [open, setOpen] = useState<Set<string>>(new Set())
   const toggle = (id: string) =>
     setOpen((s) => {

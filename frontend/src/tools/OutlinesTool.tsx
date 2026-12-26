@@ -30,7 +30,7 @@ const shortTitle = (c: OutlinesCommand) => c.title.replace(/^Remove glyphs$/, "R
  * on copies of the selected fonts (or of all those shown; only what was not checked yet) and
  * applied in the order of the list; each Apply is one step of Undo.
  */
-export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void }) {
+export function OutlinesTool(props: { /** The commands on the contours and the units per em, or those on which glyphs there are. */ part: "outlines" | "glyphs"; folder: Folder; onChanged: () => void; onShowLog: () => void }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<OutlinesState | null>(null)
   // The commands whose box is checked: the ones Check and Apply run.
@@ -96,7 +96,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
     [call, onChanged],
   )
 
-  const commands = useMemo(() => state?.catalog ?? [], [state])
+  const commands = useMemo(() => (state?.catalog ?? []).filter((c) => (c.group === "Glyphs") === (props.part === "glyphs")), [state, props.part])
   const resultOf = useCallback((fontId: number, id: string): OutlinesResult | undefined => state?.results[String(fontId)]?.[id], [state])
   /** The commands that change a font, of those checked on it. */
   const changing = useCallback((fontId: number) => commands.filter((c) => resultOf(fontId, c.id)?.status === "needed"), [commands, resultOf])
@@ -409,7 +409,7 @@ export function OutlinesTool(props: { folder: Folder; onChanged: () => void; onS
                 afterwards.
               </Banner>
             )}
-            {state.waiting > 0 && !copies && <Banner variant="warning">Fonts has edits waiting for {plural(state.waiting, "font")}: its Write puts them on top of these changes.</Banner>}
+            {state.waiting > 0 && !copies && <Banner variant="warning">Edits wait for Write in {plural(state.waiting, "font")}: it puts them on top of these changes.</Banner>}
           </>
         )}
         onWrite={(outputDir, save) => {
