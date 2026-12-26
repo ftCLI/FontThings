@@ -71,7 +71,7 @@ function superFamilyEffect({ super_family: { fonts, possible } }: Snapshot) {
   if (fonts) return `Changes the names of ${fonts} font${fonts === 1 ? "" : "s"}.`
   return possible
     ? "No effect now: the names it changes are not written (see Name IDs)."
-    : "No effect now: no font has a width or an optical size in its names. Set them in Names."
+    : "No effect now: no font has a width or an optical size in its names. Set them in Build names."
 }
 
 /** Whether some option of a section is not the default one. */

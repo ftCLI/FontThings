@@ -18,7 +18,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 /** The parts of a write, in the order of its dialog. */
 const PARTS: { id: PendingPart; title: string; help: string; untouched: string; short: string }[] = [
   { id: "edits", title: "Values changed by hand", help: "The edits of Names and style, Metrics, Tables and Check.", untouched: "", short: "with edits" },
-  { id: "names", title: "New names", help: "The names built with the rules of Names and style.", untouched: "You changed nothing in Names: these are the names its rules would give.", short: "with new names" },
+  { id: "names", title: "New names", help: "The names built with the rules of Names and style.", untouched: "You changed nothing in Build names: these are the names its rules would give.", short: "with new names" },
   { id: "line", title: "New line height", help: "The line height of the families, from Metrics.", untouched: "You changed nothing in Line height: these are the values its method would give.", short: "with a new line height" },
 ]
 
@@ -313,7 +313,7 @@ function PendingWrite(props: {
         {tried && problem && <Banner variant="critical">{problem}</Banner>}
         {collide.length > 0 && (
           <Banner variant={tried ? "critical" : "warning"}>
-            Some fonts would get the same names: change one of them in Names, or leave the new names out.
+            Some fonts would get the same names: change one of them in Build names, or leave the new names out.
             <ul className="mt-1.5 max-h-24 list-disc overflow-auto pl-4 text-xs">
               {collide.map((c) => (
                 <li key={c}>{c}</li>

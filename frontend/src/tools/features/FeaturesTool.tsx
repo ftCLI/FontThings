@@ -129,14 +129,16 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the features…</div>
 
+  const panelLabel = props.page === "compare" ? "Details" : "Options"
   const frame = (page: PageFrame) => (
     <div className="relative flex h-full min-h-0 flex-col">
       <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
         <FontFilters fonts={folder.fonts} group />
         <div className="flex-1" />
-        <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} narrow="max-[1439px]:hidden" />
-        <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options of the command (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
+        {/* Compare only shows: nothing there to take back, and no options. */}
+        {props.page !== "compare" && <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} narrow="max-[1439px]:hidden" />}
+        <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label={panelLabel} title={props.page === "compare" ? "How the font differs from its family (Enter)" : "The options of the command (Enter)"} onClick={() => showPanel(!panelOpen)}>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">{panelLabel}</span>
         </Button>
       </div>
       {state.job?.running && (
