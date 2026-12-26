@@ -85,6 +85,25 @@ def test_edits_are_saved_at_once_and_change_the_names(fonts_folder: Path) -> Non
         api.edit([2], "colour", "red")
 
 
+def test_fonts_that_word_shows_alike_are_marked(fonts_folder: Path) -> None:
+    api = Naming(fonts_folder)
+    # 31 characters are the same: "Acme Grotesque Display Condensed" is one longer.
+    api.edit([0, 1], "family", "Acme Grotesque Display Condensed")
+    api.edit([0, 1], "slope", "upright")
+    api.edit([0], "weight", 300)
+    snap = api.edit([1], "weight", 500)
+    assert snap["collisions"] == []
+    assert len(snap["similar"]) == 1
+    assert snap["similar"][0].startswith(
+        "Same first 31 characters 'Acme Grotesque Display Condense' for: "
+    )
+    assert [r["similar"] for r in snap["rows"]] == [i in (0, 1) for i in range(len(snap["rows"]))]
+    # The write dialog of all the tools says it too.
+    assert api.app.pending()["similar"] == snap["similar"]
+    snap = api.set_checked([0], False)
+    assert snap["similar"] == [] and not any(r["similar"] for r in snap["rows"])
+
+
 def test_collisions_are_marked(fonts_folder: Path) -> None:
     api = Naming(fonts_folder)
     api.edit([0, 1, 2], "family", "Same")

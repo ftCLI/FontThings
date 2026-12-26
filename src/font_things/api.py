@@ -2720,6 +2720,7 @@ class Api:
         naming = self._naming
         rows = naming.changing() if naming is not None else {}
         collisions = naming.collisions() if naming is not None else []
+        similar = naming.similar() if naming is not None else []
         with self._lock:
             ws = self._require()
             by_path = {f.path.resolve(): i for i, f in enumerate(ws.fonts)}
@@ -2742,6 +2743,7 @@ class Api:
                     "line": {"fonts": line, "touched": bool(self._metrics_undo)},
                 },
                 "collisions": collisions,
+                "similar": similar,
                 "measured": self._metrics_current(ws) is not None,
                 "undo": undo[2] if undo else self._write_step(back=True),
                 "redo": redo[2] if redo else self._write_step(back=False),

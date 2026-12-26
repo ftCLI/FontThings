@@ -337,6 +337,9 @@ hand. Each proposal lists the components it reuses.
   the place of the choices (`missing`), `MissingDialog` alone for a
   command without a dialog (Convert, Rename, Export); `noFontShown` is
   the one of a filter that hides every font.
+- `SimilarNames` (`similar-names.tsx`): the names that Word on Windows shows
+  for several fonts (`snap.similar`), in the menu of the footer and in a
+  Banner of the write dialog. Only a warning: it never keeps from writing.
 - `components/ui`: the Primer twins listed above.
 
 ## The Fonts tool
