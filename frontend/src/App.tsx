@@ -42,12 +42,8 @@ export default function App() {
   const [pages, setPages] = useState<Partial<Record<ToolId, string>>>({})
   /** The fix to show in Check, asked by another tool. */
   const [focusFix, setFocusFix] = useState<string | undefined>()
-  /** Asked by Problems: Fixes checks the fonts as soon as it opens, once. */
-  const [checkNow, setCheckNow] = useState(false)
-  const checkStarted = useCallback(() => setCheckNow(false), [])
-  const go = useCallback((to: { tool: ToolId; page?: string; focus?: string; check?: boolean }) => {
+  const go = useCallback((to: { tool: ToolId; page?: string; focus?: string }) => {
     setFocusFix(to.focus)
-    setCheckNow(Boolean(to.check))
     setTool(to.tool)
     if (to.page) setPages((p) => ({ ...p, [to.tool]: to.page }))
   }, [])
@@ -222,7 +218,7 @@ export default function App() {
                 {tool === "fonts" ? (
                   page === "glyphs" ? <GlyphsPage folder={folder} /> : values("values")
                 ) : tool === "check" ? (
-                  <FixTool {...shared!} focus={focusFix} checkNow={checkNow} onCheckStarted={checkStarted} onGo={go} />
+                  <FixTool {...shared!} focus={focusFix} onGo={go} />
                 ) : tool === "names" ? (
                   page === "info" || page === "all" ? (
                     values(page)

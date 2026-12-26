@@ -39,6 +39,7 @@ from font_things import (
     outlines,
     problems,
     specimen,
+    value_fixes,
     waiting,
 )
 from font_things.details import font_details
@@ -441,8 +442,22 @@ class Api:
             params = {k: dict(v) for k, v in self._fix_params.items()}
             params.setdefault(op_id, {})[name] = value
             self._fix_params = bind_params(params)
-            self._fix_stale = self._fix_results is not None
+            # An option of the fixes of the values doesn't change which fonts need them.
+            if not op_id.startswith(f"{value_fixes.GROUP}."):
+                self._fix_stale = self._fix_results is not None
             return self._fix_state()
+
+    def fix_problems(self) -> Json:
+        """
+        What the values of the font files say is wrong, by font id and by the fix that puts it
+        right (:func:`value_fixes.by_fix`): known without a check. The edits that wait are not in
+        it: a fix changes the files, at once.
+        """
+        return {
+            str(font_id): value_fixes.by_fix(found)
+            for font_id, (_, found) in self._info_problems(edits=False).items()
+            if found
+        }
 
     def fix_reset_params(self) -> Json:
         with self._lock:
@@ -483,7 +498,8 @@ class Api:
         """
         Run the fixes on the fonts, in a thread, and save each font that changed: over the
         original, or in ``output_dir`` (keeping the subfolders). The fonts that were overwritten
-        are read and checked again; the results of the other fonts are kept. With ``stamp``, the
+        are read again, and checked again if there was a check; the results of the other fonts are
+        kept. With ``stamp``, the
         saved fonts get the current time as ``head.modified``.
         """
         with self._lock:
@@ -635,7 +651,9 @@ class Api:
                 ws.fonts[font_id] = entry
             if self._naming is not None:
                 self._naming.fonts_changed()
-            self._start_check(sorted(changed))
+            # The problems of the values are fixed without a check: it doesn't start by itself.
+            if self._fix_results is not None:
+                self._start_check(sorted(changed))
 
     def _reset_tools(self) -> None:
         self._naming = None
@@ -707,6 +725,7 @@ class Api:
             "unchecked": sorted(self._fix_unchecked),
             "job": job.progress() if job is not None else None,
             "report": self._fix_report,
+            "waiting": sum(1 for e in self._info_edits.values() if e),
             "undo": self._writes.undo_title,
             "redo": self._writes.redo_title,
         }
@@ -2766,25 +2785,19 @@ class Api:
         self._info_set_style_names(styles)
         return len(styles)
 
-    def _info_problems(self) -> dict[int, tuple[Json, list[problems.Problem]]]:
-        """The values the checks read, and what they find, for each font that could be read."""
+    def _info_problems(self, edits: bool = True) -> dict[int, tuple[Json, list[problems.Problem]]]:
+        """
+        The values the checks read, and what they find, for each font that could be read: after
+        the edits that wait, or without ``edits`` as the files have them.
+        """
         for tab in problems.TABS:
             self.info_state(tab)
         found: dict[int, tuple[Json, list[problems.Problem]]] = {}
         with self._lock:
             ws = self._require()
             for font_id in range(len(ws.fonts)):
-                values: Json = {}
-                for tab in problems.TABS:
-                    read = self._info_values(font_id, tab)
-                    if read is None:
-                        continue
-                    if tab == "name":
-                        names = name_records.main_names(read, None)
-                        values.update({f"name.{i}": n["string"] for i, n in names.items()})
-                        values[problems.RECORDS] = read
-                    else:
-                        values.update(read)
+                read = {t: self._info_values(font_id, t, edits) for t in problems.TABS}
+                values = problems.merge({t: v for t, v in read.items() if v is not None})
                 found[font_id] = (values, problems.find(values))
         return found
 
@@ -2957,13 +2970,14 @@ class Api:
             self._info_step(what, before)
         return self.info_state(tab)
 
-    def _info_values(self, font_id: int, tab: str) -> Json | None:
+    def _info_values(self, font_id: int, tab: str, edits: bool = True) -> Json | None:
         """
-        The values of a table of a font with its edits, if they were read already (``None`` if
-        not, or if the file changed since). Called with the lock held.
+        The values of a table of a font with its edits (without, when ``edits`` is off), if they
+        were read already (``None`` if not, or if the file changed since). Called with the lock
+        held.
         """
         ws = self._require()
-        cache = self._info_after if self._info_edits.get(font_id) else self._info_now
+        cache = self._info_after if edits and self._info_edits.get(font_id) else self._info_now
         cached = cache.get((font_id, tab))
         if cached is None or cached[0] != _stamp(ws.fonts[font_id].path):
             return None
@@ -3842,14 +3856,14 @@ class Api:
         }
 
     def _fixes_needed(self) -> int | None:
-        """How many fixes the last check found needed for at least one font."""
+        """How many problems the last check found in at least one font."""
         if self._fix_results is None:
             return None
         needed = {
             op_id
             for report in self._fix_results.values()
             for op_id, r in report.items()
-            if r["status"] == "needed"
+            if r["status"] in ("needed", "hand")
         }
         return len(needed)
 

@@ -11,7 +11,7 @@ ftcli: what a user wants to change says where to go.
 
 | Section | Tools and their pages |
 | --- | --- |
-| Overview | Fonts (Values, Glyphs), Check (Problems, Fixes) |
+| Overview | Fonts (Values, Glyphs), Check |
 | Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Features, Hinting (soon), Tables |
 | Export | Converter, Instancer (soon), Specimen |
 | Files | Rename and organize, Recipes (soon) |
@@ -24,7 +24,10 @@ ftcli: what a user wants to change says where to go.
   a page of it and, in Check, a fix.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
-- The slope is worked out in one place, Check › Fixes › Slope; its values by
+- Where values are typed they wait for Write; where commands are run they
+  apply at once, with Undo. A page does one of the two, never both: Check
+  fixes the files at once, the pages of the values never do.
+- The slope is worked out in one place, Check › Slope; its values by
   hand are in Tables, the flags in Names and style.
 - Not: a page named after a command or a table of the font when a topic
   says it; the same value edited in two tools; two pages with one name
@@ -256,7 +259,7 @@ check goes in `tests/test_ui_rules.py`.
   (`edit` with `typed`), not as a message far from it.
 - A message of an error offers "Show log" (`onShowLog`).
 - A problem that a click can fix has the button that fixes it (those
-  of Check › Problems, `Missing` with `action`).
+  of the panel of the values, `Missing` with `action`).
 - Not: an error only in the log; "Failed" with no reason.
 
 ### 10. Help is a click away (N10)
@@ -288,7 +291,7 @@ hand. Each proposal lists the components it reuses.
   `onEnter` runs the command and `onProblem` keeps it from running while
   the text typed is wrong.
 - `FontTable` and `useFontTable` (`font-table.tsx`): the table of the fonts
-  of a tool (Check › Fixes, Outlines, Glyph set, Line height, Converter,
+  of a tool (Check, Outlines, Glyph set, Line height, Converter,
   Rename and organize): File and one or two columns of the tool (`columns`,
   `cells`), the rows by
   group when the tool groups them (`groups`: a family, a folder), the
@@ -324,7 +327,7 @@ hand. Each proposal lists the components it reuses.
   (`groupKey`, `groupName`, `GroupTitle`); the row of a folder only sums
   up its columns, as it can hold several families.
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
-  to its `FontTable` (Fixes, Outlines, Glyph set): groups of one level (closed
+  to its `FontTable` (Check, Outlines, Glyph set): groups of one level (closed
   when nothing is needed), "Find a ...", the box of each command, the
   box of a group and "Select all" (those found, with words typed) and what
   the check found (`badge`); a command opened shows what it changes
@@ -336,7 +339,7 @@ hand. Each proposal lists the components it reuses.
 - `ReportBar` (`report-bar.tsx`): how the last command went, in a bar
   just before the `<footer>` of every tool: Undo when it changed something
   (`onUndo`), "Show log" (`onShowLog`: with an error, or always), "Font by
-  font" (`details`: Fixes). It never leaves by itself. A tool keeps the
+  font" (`details`: Check). It never leaves by itself. A tool keeps the
   message (`ReportMessage`), sets it to null when another command starts
   or an edit goes well (its Undo would take back that edit), and shows
   its own errors there too.
@@ -345,7 +348,7 @@ hand. Each proposal lists the components it reuses.
   opened in the browser of the system (`open_link`, only the addresses
   of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
   shortcut is added there. A key is shown in a `Kbd`.
-- `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes and Problems of the
+- `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes of the
   pages of the values, Compare of Features), with the fonts of each line.
 - `PendingProvider`, `PendingUndoRedo` and `PendingFooter` (`pending.tsx`):
   the shared Write and Undo (see One Write).
@@ -359,7 +362,7 @@ hand. Each proposal lists the components it reuses.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
-  fonts (Fixes, Outlines, Glyph set, Features and the shared Write): the
+  fonts (Check, Outlines, Glyph set, Features and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
   command on the right. A tool never builds a write dialog by hand, nor
@@ -377,7 +380,7 @@ hand. Each proposal lists the components it reuses.
 
 `FontsTool` draws every page that shows or edits the values of the font
 tables (OS/2, hhea, post, head, CFF, name), as GitHub Projects' table view:
-Fonts › Values, Check › Problems, Names and style › Info and license and All
+Fonts › Values, Names and style › Info and license and All
 names, Metrics › Heights and widths, Tables. A page has the views of its
 topics, a side panel with their values for the font clicked or the selected
 fonts (values that differ show their range), and its commands in the row's
@@ -386,8 +389,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 `api.py`.
 
 - What a page shows and does is in `PAGES` (`info/pages.ts`): its topics, its
-  `mode` (`view`: only shown; `fix`: shown, with the problems and their
-  fixes; `edit`), its commands (`names`, `embedding`, `rebuild`), a line that
+  `mode` (`view`: only shown; `edit`), its commands (`names`, `embedding`, `rebuild`), a line that
   says what it is for (`about`) when it has one topic and so no views. The
   parts of `FontsTool` read it with `usePage`. Each page remembers its own
   views, columns and open sections (`stored`, `store`).
@@ -410,7 +412,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   Nor do two columns have one title: the names of CFF say it (CFF full
   name), next to those of the name table.
 - Views (the tabs over the table): Base, with the base columns and the
-  fields added with "+" (only in Fonts and in Problems), then one per topic
+  fields added with "+" (only in Fonts), then one per topic
   with its fields as columns. In a narrow window the row of the views scrolls.
 - A field seldom needed is `more` in its topic: in the panel it is behind
   "More values" of its section, and hidden at first in the view of its
@@ -501,14 +503,12 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   `info_problems`): an attention icon in its row and next to the values
   in the panel, where a box says what is wrong and fixes it with a click
   when the right value can be told (`info_fix`: edits that wait, one step
-  of Undo). Check › Problems lists them in the place of Details
-  (`ProblemsPanel`); the count in the footer of the other pages goes there: each problem with its fonts, fixed in all or in one,
-  and the switch that shows only those fonts. Under a font there are only
-  its values (`values` of the problem), the text is in the tooltip. Changes
-  and Problems are a `SideList`. The checks
-  only compare the values read, as they are after the edits that
-  wait; what needs the glyphs stays in Fixes. A new check is a function of
-  `problems.find` with its title in `TITLES`. The caret is checked by its
+  of Undo; in Fonts a link to Check, or to the page of the value when the
+  font has edits that wait). The count in the footer shows only those fonts.
+  The checks only compare the values read, as they are after the edits that
+  wait; Check lists the ones of the files, next to what needs the glyphs.
+  A new check is a function of
+  `problems.find` with its title in `TITLES` and its fix in `PROBLEMS` of `value_fixes.py`. The caret is checked by its
   slope against the declared angle (0.5°); its offset needs the glyphs.
 - A name with an ID that the format doesn't allow (26 to 255, or over 32767:
   Font Squirrel adds 200-203 and 55555) is a problem (`name-ids`): its fix
@@ -521,7 +521,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   already waiting for one doesn't get a second.
 - The fix of the style flags is `ftcli fix fs-selection` as a
   recalculation (`info.STYLE_FLAGS`), offered by the problems that need it
-  and in Check › Fixes: it is not in the Recalculate menus.
+  and in Check: it is not in the Recalculate menus.
 - Recalculate (row menu, selected fonts) lists those of
   the topics of the page, and each of those
   sections of the panel has a Recalculate button with its own (a menu only
@@ -572,17 +572,31 @@ Fonts › Glyphs (`fonts/GlyphsPage.tsx`, `glyphs.py`, the `glyphs_*` methods of
   large glyph when that takes their place, also with the panel closed.
 - It shows the font files: edits that wait for Write are not in it.
 
-## Check › Fixes
+## Check
 
-The `fix` commands of foundrytools-cli, from the operations catalog
-(`FixTool`, the `fix_*` methods of `api.py`): the fonts in a `FontTable`, the fixes in the
-panel on the right, each checked on copies of the fonts in memory.
+What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
+`api.py`): the fonts in a `FontTable`, the problems in the panel on the right.
 
-- The table has File and "Fixes needed": a label per fix the font needs
-  (`attention` when the fix is chosen, grey when not). A click on a label,
-  or on a fix in the panel, turns the column into what that fix does to
-  each font (`focusFix`); the fonts it leaves alone are grey. The ✕ of the
-  title, or Esc, shows every fix again.
+- The list has two sources, never said as two: what the values tell
+  (`problems.py`), there as soon as the page opens (`fix_problems`), and what
+  the `fix` commands of foundrytools-cli find on copies of the fonts in memory
+  after "Check N fonts" (`check_font`). A problem that both find is one line,
+  its fix (`PROBLEMS` of `value_fixes.py`: Style flags, Slope).
+- Fix runs the fixes of the problems chosen on the files, at once: one step of
+  Undo and Redo (see Writes that can be taken back). Those of the values are
+  operations made here (`value_fixes.py`). The `ReportBar` offers Undo and opens
+  what was done font by font.
+- A problem that no fix puts right in a font is still listed, never chosen nor
+  counted by Fix (`hand`): a value to type (`BY_HAND`: no check box, a button
+  that opens its page), or one the fix leaves as it is (a name ID in use).
+- The problems are those of the files. Edits that wait for Write are not in
+  them: a bar says so, and the dialog that they go on top of the fixes.
+- Fixing the problems of the values needs no check and starts none; after a
+  check the fonts fixed are checked again.
+- The table has File and "Problems": a label per problem (`attention` when
+  chosen, grey when not). A click on a label, or on a problem in the panel, turns
+  the column into what is wrong in each font (`focusFix`); the others are
+  grey. The ✕ of the title, or Esc, shows every problem again.
 - "Group by" (of `FontFilters`, shared with the other tools): Family,
   Folder (one level, with the path of the folder; the default when the
   fonts are in subfolders) or no groups.
@@ -590,16 +604,11 @@ panel on the right, each checked on copies of the fonts in memory.
   the fonts left out stay "Not checked" (`unchecked` of the state), the
   results of the others stay while the options are the same. The button
   then checks only the fonts not checked.
-- "Check N fonts" is in the toolbar of Problems too, the page Check opens on:
-  it opens Fixes and starts the check there (`checkNow`), of the fonts not
-  checked yet. Problems itself compares the values without being asked.
-- The panel is an `OperationsPanel`: the fixes in one level (`GROUPS`),
-  the needed ones first; a group where nothing is needed is closed. "Find
-  a fix" filters them. A fix opened shows its options and what it does.
-- Apply goes to the selected fonts, or to those shown, where a chosen fix
-  is needed. Saved over the fonts, it is one step of Undo and Redo (see
-  Writes that can be taken back); the `ReportBar` offers Undo, and
-  opens what was done font by font.
+- The panel is an `OperationsPanel`: the problems in one level (`GROUPS`), the
+  ones found first; a group with none is closed. "Find a problem" filters them.
+  One opened shows the options of its fix and what it does. Those found are
+  chosen; the choice stays until others are found.
+- Fix goes to the selected fonts, or to those shown, that have a problem chosen.
 
 ## The Rename and organize tool
 
@@ -658,7 +667,7 @@ languages, Typst for the PDF), which FontThings depends on.
   &sections=&theme=`), without building it again.
 - It shows the font files: edits that wait for Write are not in it.
 - The panel of the options closes with its X and with Options in the
-  toolbar, as the panel of Check › Fixes (`panel-open`, remembered);
+  toolbar, as the panel of Check (`panel-open`, remembered);
   under 1440 px the buttons of the toolbar keep only their icon.
 - Export is at the right of the footer, as the commands of the other
   tools. It saves the web page, the PDF or both in
@@ -692,7 +701,7 @@ The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
 `font add-extremes`, `otf round-coordinates`, `font remove-glyphs`,
 `cmap rebuild`, `cmap drop-mac`, `font set-production-names`,
 `font sort-glyphs`, `ttf scale-upm`) from the operations catalog
-(`outlines.py`, the `outlines_*` methods of `api.py`), as Fixes: the fonts in
+(`outlines.py`, the `outlines_*` methods of `api.py`), as Check: the fonts in
 a `FontTable`, the commands in an `OperationsPanel` on the right (Contours,
 Glyphs, Units per em, in the order they are applied), each checked on
 copies in memory.
@@ -773,7 +782,7 @@ and Languages are each a command with its table, panel, write dialog and step of
 ## Writes that can be taken back
 
 A tool that writes over the fonts keeps their bytes, so that the write is
-one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check › Fixes, Outlines, Glyph set,
+one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check, Outlines, Glyph set,
 Features and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
@@ -803,7 +812,7 @@ Features and the Converter.
 
 ## One Write
 
-Names and style, Metrics, Tables and Check › Problems share one Write and one Undo
+Names and style, Metrics and Tables share one Write and one Undo
 (`components/pending.tsx`, the `pending_*` methods of `api.py`,
 `waiting.py`): what is changed in one waits with what is changed in the
 others, and each font is opened and saved once.
@@ -821,7 +830,7 @@ others, and each font is opened and saved once.
 - A page gives `PendingUndoRedo` in its toolbar and `PendingFooter` at the
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
-  its part here and never has a Write of its own. Check › Fixes,
+  its part here and never has a Write of its own. Check,
   Outlines, Glyph set and Features run commands at once: their Apply is not a part.
 
 ## Work that waits

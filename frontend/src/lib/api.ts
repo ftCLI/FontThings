@@ -84,8 +84,11 @@ export type FixParam = {
   label?: string
 }
 /** `description`: paragraphs; the items of a list start with "• ". */
-export type Fix = { id: string; name: string; title: string; summary: string; description: string[]; scope: string[]; params: FixParam[] }
-export type FixStatus = "needed" | "ok" | "n/a" | "error"
+export type Fix = { id: string; name: string; title: string; summary: string; description: string[]; scope: string[]; params: FixParam[]; /** The values alone tell it, before the check. */ values: boolean; /** Nothing to run: the right value is typed in its page. */ by_hand: boolean }
+/** What the values of the files say is wrong, by font id and by the fix that puts it right. */
+export type FixProblems = Record<string, Record<string, { messages: string[]; keys: string[] }>>
+/** `hand`: a problem that no fix puts right in this font: a value to type, or one the fix leaves as it is. */
+export type FixStatus = "needed" | "ok" | "n/a" | "error" | "hand"
 export type FixResult = { status: FixStatus; reason?: string; messages: string[] }
 export type Job = { kind: "check" | "apply"; done: number; total: number; running: boolean; cancelled: boolean; paused: boolean; current: string; step: string }
 export type FixReport = {
@@ -108,6 +111,8 @@ export type FixState = {
   unchecked: number[]
   job: Job | null
   report: FixReport | null
+  /** The fonts with edits that wait for Write. */
+  waiting: number
   /** The last write over the fonts that Undo takes back, whichever tool made it, and the one Redo makes again. */
   undo: string | null
   redo: string | null
@@ -579,6 +584,7 @@ export const api = {
   details: (id: number) => call<Details>("details", id),
   pickOutputFolder: () => call<string | null>("pick_output_folder"),
   fixState: () => call<FixState>("fix_state"),
+  fixProblems: () => call<FixProblems>("fix_problems"),
   fixSetParam: (fix: string, name: string, value: unknown) => call<FixState>("fix_set_param", fix, name, value),
   fixResetParams: () => call<FixState>("fix_reset_params"),
   fixCheck: (fontIds?: number[]) => call<FixState>("fix_check", ...(fontIds ? [fontIds] : [])),

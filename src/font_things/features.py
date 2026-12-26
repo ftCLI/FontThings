@@ -395,7 +395,7 @@ def _add_name(font: Font, name: str) -> int:
         # foundrytools-cli 3.11.0 counts from the highest ID, also one over the limit.
         raise ValueError(
             "the name can't be added, as the font has names with IDs that are not valid: "
-            "delete them in Check › Problems"
+            "delete them in Check"
         ) from e
 
 

@@ -4,15 +4,17 @@ contradict each other, the style name or the italic angle that say another thing
 leans another way than the angle, a PostScript name a font can't have,
 names with spaces at their ends, or with an ID that the format doesn't allow.
 
-The checks only compare values, so they cost nothing and follow the edits that wait. The Fix
-tool stays the full check: it runs every fix on the font.
+The checks only compare values, so they cost nothing and follow the edits that wait. Check shows
+them at once, before its fixes are run on copies of the fonts, which look at the glyphs too.
 """
 
 import math
 from dataclasses import dataclass
 from typing import Any
 
-from font_things import cff_names, name_records
+from foundrytools_cli.lib.core.font import Font
+
+from font_things import cff_names, info, name_records
 from font_things.info import ANGLE_TOLERANCE, ITALIC_ANGLE, LINKED_STYLES, SLOPE, STYLE_FLAGS
 
 Json = dict[str, Any]
@@ -290,6 +292,24 @@ def _name_ids(values: Json) -> list[Problem]:
     )
     short = ", ".join(str(i) for i in found)
     return [Problem("name-ids", text, (), ("delete-names",), short)]
+
+
+def merge(tabs: dict[str, Json]) -> Json:
+    """The values :func:`find` reads, by key, from those of each tab of :data:`TABS`."""
+    values: Json = {}
+    for tab, read in tabs.items():
+        if tab == "name":
+            names = name_records.main_names(read, None)
+            values.update({f"name.{i}": n["string"] for i, n in names.items()})
+            values[RECORDS] = read
+        else:
+            values.update(read)
+    return values
+
+
+def values_of(font: Font) -> Json:
+    """The values :func:`find` reads, of a font that is open."""
+    return merge({tab: info.values_of(font, tab) for tab in TABS})
 
 
 def find(values: Json) -> list[Problem]:

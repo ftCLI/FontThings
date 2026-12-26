@@ -48,7 +48,9 @@ def test_bind_params() -> None:
 def test_check_font(variable_folder: Path) -> None:
     params = bind_params({})
     report = check_font(variable_folder / "TestVF.ttf", params)
-    assert set(report) == set(params)
+    # A problem of the values that nothing puts right is there too, with no parameters.
+    assert set(report) - set(params) == {"value.postscript-name"}
+    assert report["value.postscript-name"]["status"] == "hand"
     assert report["fix.fs-selection"]["status"] == "needed"
     assert report["fix.fs-selection"]["messages"]
     assert report["fix.transformed-components"] == {
@@ -152,4 +154,5 @@ def test_the_slope_fix_never_turns_italic_off(fonts_folder: Path) -> None:
     font = TTFont(path)
     font["OS/2"].fsSelection, font["head"].macStyle = 0x01, 2
     font.save(path)
-    assert check_font(path, bind_params({}))["fix.italic-angle"]["status"] == "ok"
+    # The fix leaves it as it is, and the check still says it.
+    assert check_font(path, bind_params({}))["fix.italic-angle"]["status"] == "hand"
