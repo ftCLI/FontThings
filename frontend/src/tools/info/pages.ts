@@ -75,7 +75,7 @@ const SLOPE: Topic = {
     { key: "hhea.offset", label: "Caret offset" },
     { key: "hhea.angle", label: "Caret angle (from slope rise and run)", more: true },
   ],
-  place: { tool: "check", page: "fixes", title: "Check › Fixes › Slope", focus: "fix.italic-angle" },
+  place: { tool: "check", title: "Check › Slope", focus: "fix.italic-angle" },
 }
 const LINE: Topic = {
   id: "line",

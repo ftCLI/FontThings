@@ -1473,7 +1473,7 @@ function ValuesPage(props: PageProps) {
                 aria-pressed={page.mode !== "fix" ? undefined : sideList === "problems"}
                 className="-mx-2 shrink-0"
                 title={`Values that contradict each other, or that a font can't have: see which, and fix them${page.mode !== "fix" ? " in Check" : ""}`}
-                onClick={() => page.mode !== "fix" ? props.onGo({ tool: "check", page: "problems" }) : setSideList(sideList === "problems" ? null : "problems")}
+                onClick={() => page.mode !== "fix" ? props.onGo({ tool: "check" }) : setSideList(sideList === "problems" ? null : "problems")}
               >
                 {problems.size ? (
                   <>
@@ -2212,7 +2212,7 @@ function FontPanel(props: {
                   {targets.length > 1 ? `${ids.length} of ${targets.length} fonts: ${problem.title}` : problem.text}
                 </p>
                 {page.mode === "view" ? (
-                  <button className="rounded-sm text-accent-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => props.onGo({ tool: "check", page: "problems" })}>
+                  <button className="rounded-sm text-accent-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => props.onGo({ tool: "check" })}>
                     See it in Check
                   </button>
                 ) : problem.fixes.length > 0 && (

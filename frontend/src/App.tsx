@@ -222,7 +222,7 @@ export default function App() {
                 {tool === "fonts" ? (
                   page === "glyphs" ? <GlyphsPage folder={folder} /> : values("values")
                 ) : tool === "check" ? (
-                  page === "fixes" ? <FixTool {...shared!} focus={focusFix} checkNow={checkNow} onCheckStarted={checkStarted} /> : values("problems")
+                  <FixTool {...shared!} focus={focusFix} checkNow={checkNow} onCheckStarted={checkStarted} onGo={go} />
                 ) : tool === "names" ? (
                   page === "info" || page === "all" ? (
                     values(page)
