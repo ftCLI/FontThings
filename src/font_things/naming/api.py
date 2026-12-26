@@ -34,7 +34,7 @@ from foundrytools_cli.lib.batch import FontStatus, SaveOptions
 from foundrytools_cli.lib.core.font import Font
 
 from font_things.naming import edits, family_names
-from font_things.naming.apply import CollisionError, apply_rows, find_collisions
+from font_things.naming.apply import CollisionError, apply_rows, find_collisions, find_similar_names
 from font_things.naming.details import font_details
 from font_things.naming.reads import FontReads
 from font_things.naming.state import (
@@ -46,6 +46,7 @@ from font_things.naming.state import (
     default_options,
     open_project,
     preview_lines,
+    similar_rows,
 )
 from font_things.workspace import FONT_SUFFIXES
 
@@ -328,6 +329,7 @@ class NamingApi:
         state = self._require()
         names = [self._names.names(state, row) for row in state.rows]
         collisions = colliding_rows(state.rows, names)
+        similar = similar_rows(state.rows, names)
         mapping = state.mapping
         super_family, super_family_possible = self._names.super_family_effect(state)
         return {
@@ -338,10 +340,11 @@ class NamingApi:
             "redo": self._redo[-1].title if self._redo else None,
             "save_error": self._save_error,
             "rows": [
-                self._row(i, row, row_names, i in collisions, mapping)
+                self._row(i, row, row_names, i in collisions, i in similar, mapping)
                 for i, (row, row_names) in enumerate(zip(state.rows, names, strict=True))
             ],
             "collisions": find_collisions(state),
+            "similar": find_similar_names(state),
             "errors": list(state.errors),
             "family_names": self._family_names(state, names),
             "uses_optical": any(row.optical or row.opt for row in state.rows),
@@ -368,7 +371,12 @@ class NamingApi:
 
     @staticmethod
     def _row(
-        index: int, row: FontRow, names: RowNames, collision: bool, mapping: StylesMapping
+        index: int,
+        row: FontRow,
+        names: RowNames,
+        collision: bool,
+        similar: bool,
+        mapping: StylesMapping,
     ) -> Json:
         return {
             "id": index,
@@ -398,6 +406,7 @@ class NamingApi:
             "changes": names.changes,
             "warnings": names.warnings,
             "collision": collision,
+            "similar": similar,
         }
 
     # Style words in the family names (experimental) ------------------------------------------
@@ -812,6 +821,10 @@ class NamingApi:
     def collisions(self) -> list[str]:
         with self._lock:
             return find_collisions(self._require())
+
+    def similar(self) -> list[str]:
+        with self._lock:
+            return find_similar_names(self._require())
 
     def rows_to_write(self) -> dict[Path, tuple[FontRow, NamingOptions]]:
         """The rows :meth:`changing` finds, and the options, as they are now."""

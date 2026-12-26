@@ -72,6 +72,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
+import { SimilarNames } from "@/components/similar-names"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { keyText } from "@/lib/keys"
 
@@ -451,8 +452,10 @@ export function NamingTool(props: {
 
   const toWrite = snap.rows.filter((r) => r.checked && r.changed).length
   /** The fonts whose names collide: on the page of the fonts, with no filter, selected and the first one in sight. */
-  const showCollisions = () => {
-    const ids = snap.rows.filter((r) => r.collision).map((r) => r.id)
+  const showCollisions = () => showFonts(snap.rows.filter((r) => r.collision).map((r) => r.id))
+  /** The fonts that Word on Windows shows with the same name: shown the same way. */
+  const similarIds = snap.rows.filter((r) => r.similar).map((r) => r.id)
+  const showFonts = (ids: number[]) => {
     if (!ids.length) return
     setPage("names")
     view.clearFilters()
@@ -943,6 +946,20 @@ export function NamingTool(props: {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+        ) : snap.similar.length ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-1.5 text-attention outline-none hover:underline">
+                <AlertIcon className="size-4" />
+                Same name in Word for {similarIds.length} fonts
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-w-xl">
+              <DropdownMenuItem onSelect={() => showFonts(similarIds)}>Show these fonts</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <SimilarNames names={snap.similar} className="px-4 py-1 text-xs select-text" />
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : (
           <span className="text-muted-foreground">No name collisions</span>
         )}
@@ -1094,6 +1111,7 @@ function ChoiceItems(props: {
 function NameCell({ row: r }: { row: FontRow }) {
   const tip = [
     r.collision ? "Collides with another checked font." : "",
+    r.similar ? "⚠ Word on Windows shows another checked font with the same name." : "",
     ...(r.changes.length ? r.changes : ["Writing changes nothing."]),
     ...r.warnings.map((w) => `⚠ ${w}`),
     r.ps && `PostScript name: ${r.ps}`,
@@ -1117,7 +1135,7 @@ function NameCell({ row: r }: { row: FontRow }) {
       )}
       {r.collision && <Badge variant="danger">collision</Badge>}
       {!r.checked && <Badge variant="secondary">skipped</Badge>}
-      {r.warnings.length > 0 && <AlertIcon className="size-3.5 shrink-0 text-attention" />}
+      {(r.similar || r.warnings.length > 0) && <AlertIcon className="size-3.5 shrink-0 text-attention" />}
     </div>
   )
 }

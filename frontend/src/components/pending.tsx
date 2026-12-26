@@ -3,6 +3,7 @@ import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, SquareCircleIcon } f
 import { useFontView } from "@/components/font-view"
 import { ChoiceField } from "@/components/form-field"
 import type { ReportMessage } from "@/components/report-bar"
+import { SimilarNames } from "@/components/similar-names"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -244,6 +245,8 @@ function PendingWrite(props: {
     .filter((f) => f.lines.length)
     .sort((a, b) => a.file.localeCompare(b.file))
   const collide = chosen.has("names") && state ? state.collisions : []
+  /** Names that Word on Windows shows alike: only a warning, and not over the one of the collisions. */
+  const similar = chosen.has("names") && state && !collide.length ? state.similar : []
   const problem = !chosen.size ? "Choose what to write." : review && !fonts.length ? "None of the selected fonts changes." : null
   return (
     <WriteDialog
@@ -316,6 +319,11 @@ function PendingWrite(props: {
                 <li key={c}>{c}</li>
               ))}
             </ul>
+          </Banner>
+        )}
+        {similar.length > 0 && (
+          <Banner variant="warning">
+            <SimilarNames names={similar} />
           </Banner>
         )}
       </div>

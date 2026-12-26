@@ -305,6 +305,8 @@ export type Pending = {
   /** The fonts a write changes, and whether something was changed there. */
   parts: Record<PendingPart, { fonts: number[]; touched: boolean }>
   collisions: string[]
+  /** The names Word on Windows shows for several fonts, with their files: they can be written. */
+  similar: string[]
   /** Every font is measured: `line` is known. */
   measured: boolean
   undo: PendingStep | null
