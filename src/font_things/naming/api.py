@@ -36,6 +36,7 @@ from foundrytools_cli.lib.core.font import Font
 from font_things.naming import edits, family_names
 from font_things.naming.apply import CollisionError, apply_rows, find_collisions
 from font_things.naming.details import font_details
+from font_things.naming.reads import FontReads
 from font_things.naming.state import (
     NamesCache,
     ProjectState,
@@ -190,9 +191,12 @@ class Step:
 class NamingApi:
     """The project of a fonts folder, and the actions on it."""
 
-    def __init__(self, folder: Path, recursive: bool = False) -> None:
+    def __init__(
+        self, folder: Path, recursive: bool = False, reads: FontReads | None = None
+    ) -> None:
         self._state: ProjectState | None = None
-        self._names = NamesCache()
+        self._reads = reads
+        self._names = NamesCache(reads)
         #: Whether the project was saved since it was opened (Revert restores the files).
         self._saved_since_open = False
         #: Why the last automatic save failed, if it did.
@@ -216,7 +220,7 @@ class NamingApi:
         return self._opened
 
     def _open(self, folder: Path, recursive: bool) -> None:
-        self._state = open_project(folder, recursive=recursive)
+        self._state = open_project(folder, recursive=recursive, reads=self._reads)
         self._names.clear()
         self._saved_since_open = False
         self._save_error = ""
@@ -245,6 +249,12 @@ class NamingApi:
         for path in sorted(paths):
             if path.resolve() in listed:
                 continue
+            if self._reads is not None:
+                known, row = self._reads.row(path, state.mapping)
+                if known:
+                    if row is not None:
+                        added.append(row)
+                    continue
             try:
                 with Font(path) as font:
                     if font.is_variable:
