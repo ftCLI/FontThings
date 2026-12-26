@@ -2,7 +2,7 @@
 What looks wrong in a font, told from the values Fonts already shows: flags of the style that
 contradict each other, the style name or the italic angle that say another thing, a caret that
 leans another way than the angle, a PostScript name a font can't have,
-names with spaces at their ends.
+names with spaces at their ends, or with an ID that the format doesn't allow.
 
 The checks only compare values, so they cost nothing and follow the edits that wait. The Fix
 tool stays the full check: it runs every fix on the font.
@@ -28,6 +28,7 @@ FIXES = {
     "style-from-flags": "Set the style name as the flags",
     "cff-name": "Set the CFF name as the PostScript name",
     "strip-names": "Strip the spaces",
+    "delete-names": "Delete these names",
 }
 #: A few words for each problem, by id: what a list of fonts with the same problem says.
 TITLES = {
@@ -43,6 +44,7 @@ TITLES = {
     "postscript-name": "PostScript name not valid",
     "cff-name": "PostScript and CFF names differ",
     "name-spaces": "Names with spaces at the ends",
+    "name-ids": "Name IDs not valid",
 }
 #: The key of the values that holds every record of the name table: its string by record key.
 RECORDS = "name.records"
@@ -270,6 +272,26 @@ def _name_spaces(values: Json) -> list[Problem]:
     return [Problem("name-spaces", text, keys, ("strip-names",), short)]
 
 
+def invalid_name_ids(values: Json) -> dict[int, str]:
+    """The names whose ID a font can't use, by ID, each with a string to tell it by."""
+    names = name_records.font_name_ids(values.get(RECORDS) or {}, 0)
+    return {i: text for i, text in names.items() if not name_records.valid_name_id(i)}
+
+
+def _name_ids(values: Json) -> list[Problem]:
+    found = invalid_name_ids(values)
+    if not found:
+        return []
+    names = ", ".join(f"{i} “{text}”" for i, text in found.items())
+    text = (
+        f"{'A name has an ID' if len(found) == 1 else f'{len(found)} names have an ID'} "
+        f"that a font can't use: {names}. The IDs from 26 to 255 are reserved, and the last "
+        "one there can be is 32767."
+    )
+    short = ", ".join(str(i) for i in found)
+    return [Problem("name-ids", text, (), ("delete-names",), short)]
+
+
 def find(values: Json) -> list[Problem]:
     """
     The problems of a font, from its values by key as they are after the edits that wait: the
@@ -284,4 +306,5 @@ def find(values: Json) -> list[Problem]:
         *_caret(values),
         *_postscript_name(values),
         *_name_spaces(values),
+        *_name_ids(values),
     ]

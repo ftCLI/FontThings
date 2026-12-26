@@ -506,6 +506,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   wait; what needs the glyphs stays in Fixes. A new check is a function of
   `problems.find` with its title in `TITLES`. The caret is checked by its
   slope against the declared angle (0.5°); its offset needs the glyphs.
+- A name with an ID that the format doesn't allow (26 to 255, or over 32767:
+  Font Squirrel adds 200-203 and 55555) is a problem (`name-ids`): its fix
+  deletes the names, but those that a feature, an axis or a palette points to
+  (`used_name_ids`, read from the font only when the fix is asked).
 - Rebuild (`ftcli font rebuild`, `info.REBUILD`, `info_rebuild`) waits as
   the commands do, in the row menu and with the selection: every table is
   compiled again when the font is written. It changes no value shown,

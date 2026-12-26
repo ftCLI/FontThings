@@ -2293,7 +2293,7 @@ function FontPanel(props: {
                   const title = r.status === "changed" ? `${r.string} → ${r.after}` : undefined
                   return (
                     <div key={r.key} className="group flex items-start gap-2 border-b px-2 py-1.5 last:border-b-0">
-                      <span className="w-7 shrink-0 text-right font-mono text-xs leading-5 text-muted-foreground">{r.name_id}</span>
+                      <span className="w-9 shrink-0 text-right font-mono text-xs leading-5 text-muted-foreground">{r.name_id}</span>
                       <div className="min-w-0 flex-1">
                         <div className="text-xs text-muted-foreground">
                           {r.name} · {r.platform} · {r.language}

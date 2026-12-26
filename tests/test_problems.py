@@ -104,6 +104,9 @@ def test_a_font_where_the_values_agree_has_no_problems() -> None:
         ({"cff.font-name": None}, []),
         ({"name.records": {"3/1/1033/1": "Family ", "1/0/0/1": "Family"}}, ["name-spaces"]),
         ({"name.records": {"3/1/1033/1": "Family", "3/1/1033/5": None}}, []),
+        ({"name.records": {"3/1/1033/25": "A", "3/1/1033/256": "B", "3/1/1033/32767": "C"}}, []),
+        ({"name.records": {"3/1/1033/26": "Reserved"}}, ["name-ids"]),
+        ({"name.records": {"1/0/0/32768": "Too high"}}, ["name-ids"]),
     ],
 )
 def test_what_is_found(values: dict[str, Any], found: list[str]) -> None:
@@ -338,6 +341,42 @@ def test_spaces_at_the_ends_of_a_name_are_found_and_stripped(fonts_folder: Path)
     assert state["undo"]["title"] == "Strip the spaces"
     app.info_undo("name")
     assert _found(app, SOURCE_IT) == ["name-spaces"]
+
+
+def _add_names(path: Path, names: dict[int, str], used: int | None = None) -> None:
+    """Names with these IDs in the font; ``used``: the one that a stylistic set points to."""
+    font = TTFont(path)
+    for name_id, text in names.items():
+        font["name"].setName(text, name_id, 3, 1, 0x409)
+    if used is not None:
+        records = font["GSUB"].table.FeatureList.FeatureRecord
+        next(r for r in records if r.FeatureTag == "ss01").Feature.FeatureParams.UINameID = used
+    font.save(path)
+
+
+def test_names_with_ids_not_valid_are_found_and_deleted(fonts_folder: Path) -> None:
+    files = sorted(fonts_folder.iterdir())
+    names = {200: "Webfont 1.0", 55555: "Font Squirrel"}
+    _add_names(files[SOURCE_IT], names)
+    _add_names(files[SOURCE_REGULAR], names, used=200)
+    app = _open(fonts_folder)
+    assert _found(app, SOURCE_IT) == _found(app, SOURCE_REGULAR) == ["name-ids"]
+    (problem,) = app.info_problems()[str(SOURCE_IT)]
+    assert problem["values"] == "200, 55555"
+    assert problem["text"].startswith(
+        "2 names have an ID that a font can't use: 200 “Webfont 1.0”, 55555 “Font Squirrel”."
+    )
+    state = app.info_fix("name", [], "delete-names")
+    assert state["undo"]["title"] == "Delete these names"
+    assert _found(app, SOURCE_IT) == []
+    # The name of a stylistic set stays: it is still said, and there is nothing left to delete.
+    (problem,) = app.info_problems()[str(SOURCE_REGULAR)]
+    assert problem["values"] == "200"
+    with pytest.raises(ValueError, match="they stay"):
+        app.info_fix("name", [SOURCE_REGULAR], "delete-names")
+    # Both fonts in one step.
+    app.info_undo("name")
+    assert _found(app, SOURCE_IT) == _found(app, SOURCE_REGULAR) == ["name-ids"]
 
 
 def test_the_values_alone_say_what_differs() -> None:
