@@ -116,7 +116,7 @@ def test_undo_takes_back_the_last_command_from_all_its_fonts(fonts_folder: Path)
 
     state = app.info_undo("name")
     assert state["undo"] == {"kind": "command", "title": "Replace “Sans” with “Sauce”", "fonts": 3}
-    assert state["redo"] == {"kind": "command", "title": "Name ID 19: “Two”", "fonts": 2}
+    assert state["redo"] == {"kind": "command", "title": "Sample text: “Two”", "fonts": 2}
     assert _records(app.info_state("name", SOURCE_IT))[(19, "Windows")]["after"] == "One"
     assert (19, "Windows") not in _records(app.info_state("name", SOURCE_REGULAR))
     app.info_undo("name")
@@ -251,7 +251,9 @@ def test_the_name_ids_of_the_fonts_from_256_on_include_those_the_edits_add(
 def test_the_main_names_of_every_font_are_in_the_rows(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
     names = {r["id"]: r["names"] for r in app.info_state("name")["rows"]}
-    assert set(names[SOURCE_IT]) == {"1", "2", "4", "6", "16", "17"}
+    # Those of the font, then the ones of Info and license.
+    credits = {"0", "7", "8", "9", "10", "11", "12", "13", "14"}
+    assert set(names[SOURCE_IT]) == {"1", "2", "4", "6", "16", "17"} | credits
     family = names[SOURCE_IT]["1"]
     assert family == {"string": "Source Sans 3", "after": "Source Sans 3", "set": {"name_id": 1}}
     assert names[SOURCE_IT]["2"]["string"] == "Italic"

@@ -38,7 +38,7 @@ def test_paragraphs() -> None:
 def test_bind_params() -> None:
     params = bind_params({"fix.overlaps-bit": {"mode": "set"}})
     assert params["fix.overlaps-bit"] == {"mode": "set"}
-    assert params["fix.italic-angle"] == {"min_slant": 2.0, "mode": 1}
+    assert params["fix.italic-angle"] == {"min_slant": 2.0, "mode": 1, "caret_offset": False}
     with pytest.raises(OperationError):
         bind_params({"fix.nothing": {}})
     with pytest.raises(OperationError):
@@ -111,3 +111,45 @@ def test_apply_failures(variable_folder: Path) -> None:
     assert any("no glyph for 'H'" in m for m in skipped["messages"])
     missing = apply_fixes(variable_folder / "nope.ttf", ["fix.fs-selection"], params, SaveOptions())
     assert missing["status"] == "failed"
+
+
+def test_the_slope_fix(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-It.otf"
+    fix = "fix.italic-angle"
+    # The angle declared (-11) is right within half a degree of the one measured: it stays.
+    assert check_font(path, bind_params({}))[fix]["status"] == "ok"
+    # A slanted font that says it is upright and Regular.
+    font = TTFont(path)
+    font["post"].italicAngle = 0
+    font["hhea"].caretSlopeRise, font["hhea"].caretSlopeRun, font["hhea"].caretOffset = 1, 0, 0
+    font["OS/2"].fsSelection, font["head"].macStyle = 0x40, 0
+    for record in font["name"].names:
+        if record.nameID == 2:
+            record.string = "Regular"
+    font.save(path)
+    before = path.read_bytes()
+
+    report = check_font(path, bind_params({}))[fix]
+    assert report["status"] == "needed"
+    # The caret offset is an option, off.
+    said = " ".join(report["messages"])
+    assert "italic_angle" in said and "caret_offset" not in said
+    for offset in (False, True):
+        path.write_bytes(before)
+        params = bind_params({fix: {"caret_offset": offset}})
+        apply_fixes(path, [fix], params, SaveOptions(overwrite=True))
+        font = TTFont(path)
+        assert font["post"].italicAngle == pytest.approx(-11.3, abs=0.01)
+        assert font["hhea"].caretSlopeRun > 0
+        assert (font["hhea"].caretOffset < 0) is offset
+        assert font["OS/2"].fsSelection & 0x41 == 1 and font["head"].macStyle & 2
+        assert font["name"].getDebugName(2) == "Italic"
+        assert check_font(path, params)[fix]["status"] == "ok"
+
+
+def test_the_slope_fix_never_turns_italic_off(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    font = TTFont(path)
+    font["OS/2"].fsSelection, font["head"].macStyle = 0x01, 2
+    font.save(path)
+    assert check_font(path, bind_params({}))["fix.italic-angle"]["status"] == "ok"

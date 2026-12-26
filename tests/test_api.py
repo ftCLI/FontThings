@@ -138,7 +138,7 @@ def test_fix_apply_undo_redo(variable_folder: Path, tmp_path: Path) -> None:
     api.fix_apply(["fix.fs-selection"], [vf])
     state = _wait(api)
     assert state["report"]["overwrite"] is True and "before" not in state["report"]["fonts"][0]
-    assert state["undo"] == "Fix: Style flags on 1 font" and state["redo"] is None
+    assert state["undo"] == "Check: Style flags on 1 font" and state["redo"] is None
     fixed = path.read_bytes()
     assert fixed != original
     assert state["results"][str(vf)]["fix.fs-selection"]["status"] == "ok"
@@ -146,12 +146,12 @@ def test_fix_apply_undo_redo(variable_folder: Path, tmp_path: Path) -> None:
     # Undo puts the file back, and the font is checked again: it needs the fix again.
     state = api.fix_undo()
     assert path.read_bytes() == original
-    assert state["undo"] is None and state["redo"] == "Fix: Style flags on 1 font"
+    assert state["undo"] is None and state["redo"] == "Check: Style flags on 1 font"
     state = _wait(api)
     assert state["results"][str(vf)]["fix.fs-selection"]["status"] == "needed"
     # The other tools take back the same step: the steps are the folder's.
-    assert api.outlines_state()["redo"] == "Fix: Style flags on 1 font"
-    assert api.metrics_redo()["undo"] == "Fix: Style flags on 1 font"
+    assert api.outlines_state()["redo"] == "Check: Style flags on 1 font"
+    assert api.metrics_redo()["undo"] == "Check: Style flags on 1 font"
     assert path.read_bytes() == fixed
     _wait(api)
 
@@ -178,7 +178,7 @@ def test_undo_while_the_fonts_are_checked(variable_folder: Path) -> None:
     api.fix_check()
     api.outlines_check(["font.sort-glyphs"], list(ids.values()))
     state = api.metrics_undo()
-    assert path.read_bytes() == original and state["redo"] == "Fix: Style flags on 1 font"
+    assert path.read_bytes() == original and state["redo"] == "Check: Style flags on 1 font"
     state = _wait(api)
     assert state["unchecked"] == []
     assert state["results"][str(vf)]["fix.fs-selection"]["status"] == "needed"

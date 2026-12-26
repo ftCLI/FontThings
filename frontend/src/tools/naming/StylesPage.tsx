@@ -1,22 +1,16 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { AlertIcon, PlusIcon, TrashIcon } from "@primer/octicons-react"
 import type { FontRow, MappingEntry, MappingKind, Snapshot } from "@/tools/naming/api"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 
 type Kind = { kind: MappingKind; title: string; description: string; first: string }
-const KINDS: Kind[] = [
+export const WORD_KINDS: Kind[] = [
   { kind: "weights", title: "Weights", description: "The words of each usWeightClass (1–1000).", first: "Class" },
   { kind: "widths", title: "Widths", description: "The words of each usWidthClass (1–9).", first: "Class" },
   { kind: "slopes", title: "Slopes", description: "The words of italic and oblique fonts.", first: "" },
   { kind: "optical", title: "Optical sizes", description: "From the smallest to the largest.", first: "" },
 ]
-
-type Props = {
-  snap: Snapshot
-  onSet: (kind: MappingKind, entries: MappingEntry[]) => Promise<boolean>
-  onReset: (kind: MappingKind) => void
-}
 
 /** The fonts that use an entry of a mapping. */
 function usersOf(kind: MappingKind, entry: MappingEntry, rows: FontRow[]): FontRow[] {
@@ -44,52 +38,25 @@ function missingOf(kind: MappingKind, entries: MappingEntry[], rows: FontRow[]):
   return [...counts].sort((a, b) => a[0] - b[0])
 }
 
-export function StylesPage(props: Props) {
-  const missing = useMemo(
-    () => Object.fromEntries(KINDS.map((k) => [k.kind, missingOf(k.kind, props.snap.mapping[k.kind], props.snap.rows)])),
-    [props.snap],
-  ) as Record<MappingKind, [number, number][]>
-  return <ListLayout {...props} missing={missing} />
-}
+export const missingWords = (kind: MappingKind, snap: Snapshot) => missingOf(kind, snap.mapping[kind], snap.rows)
 
-const INTRO =
-  "Changing the words does not change the rows: use Recalculate on the Fonts page, or edit the rows, to apply them. Only the word left out of the names (Regular, Normal) follows at once, in the rows and in Naming options."
+export const WORDS_INTRO =
+  "Changing the words does not change the rows: use Recalculate on the Names page, or edit the rows, to apply them. Only the word left out of the names (Regular, Normal) follows at once."
 
-function ListLayout(props: Props & { missing: Record<MappingKind, [number, number][]> }) {
-  const [current, setCurrent] = useState<MappingKind>("weights")
-  const k = KINDS.find((x) => x.kind === current)!
+/** The words of one kind of style: a table to edit, with an example. */
+export function StylesSection(props: Kind & { snap: Snapshot; onSet: (kind: MappingKind, entries: MappingEntry[]) => Promise<boolean>; onReset: (kind: MappingKind) => void }) {
+  const { onReset, ...kind } = props
   return (
-    <div className="flex min-h-0 flex-1">
-      <nav className="flex w-52 shrink-0 flex-col gap-0.5 border-r p-3">
-        {KINDS.map((x) => (
-          <button
-            key={x.kind}
-            onClick={() => setCurrent(x.kind)}
-            className={cn(
-              "flex items-center gap-2 rounded-sm px-2.5 py-1.5 text-left outline-none hover:bg-muted",
-              current === x.kind && "bg-accent font-medium text-accent-text hover:bg-accent",
-            )}
-          >
-            <span className="flex-1">{x.title}</span>
-            {props.missing[x.kind].length > 0 && <AlertIcon className="size-3.5 text-attention" />}
-            <span className="text-xs text-muted-foreground tabular-nums">{props.snap.mapping[x.kind].length}</span>
-          </button>
-        ))}
-        <p className="mt-auto px-2.5 text-xs text-muted-foreground">{INTRO}</p>
-      </nav>
-      <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
-        <div className="mb-3 flex items-start gap-3">
-          <div className="flex-1">
-            <h2 className="text-base font-semibold">{k.title}</h2>
-            <p className="text-xs text-muted-foreground">{k.description}</p>
-          </div>
-          <Button onClick={() => props.onReset(k.kind)}>
-            Reset defaults
-          </Button>
+    <>
+      <div className="mb-3 flex items-start gap-3">
+        <div className="flex-1">
+          <h2 className="text-base font-semibold">{props.title}</h2>
+          <p className="text-xs text-muted-foreground">{props.description}</p>
         </div>
-        <MappingTable key={k.kind} {...k} snap={props.snap} missing={props.missing[k.kind]} onSet={props.onSet} />
+        <Button onClick={() => onReset(props.kind)}>Reset defaults</Button>
       </div>
-    </div>
+      <MappingTable {...kind} missing={missingWords(props.kind, props.snap)} />
+    </>
   )
 }
 
@@ -158,9 +125,9 @@ function MappingTable(
         <thead className="text-left text-xs text-muted-foreground">
           <tr className="border-b">
             <th className="w-20 py-1.5 pl-2 font-medium">{props.first}</th>
-            <th className="w-36 py-1.5 pl-2 font-medium">Short word</th>
-            <th className="w-48 py-1.5 pl-2 font-medium">Long word</th>
-            <th className="w-20 py-1.5 pl-2 text-right font-medium">Fonts</th>
+            <th className="w-28 py-1.5 pl-2 font-medium">Short word</th>
+            <th className="w-36 py-1.5 pl-2 font-medium">Long word</th>
+            <th className="w-14 py-1.5 pl-2 text-right font-medium">Fonts</th>
             <th className="py-1.5 pl-6 font-medium">Example</th>
             {!fixed && <th className="w-9" />}
           </tr>

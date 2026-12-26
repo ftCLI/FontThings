@@ -625,7 +625,7 @@ def test_undo_covers_the_mapping_and_the_options(fonts_folder: Path) -> None:
     options, weights = snap["options"], snap["mapping"]["weights"]
     api.set_mapping("weights", [w if w[0] != 700 else [700, "Hv", "Heavy"] for w in weights])
     snap = api.set_options({**options, "alt_uid": True})
-    assert snap["undo"] == "Naming options"
+    assert snap["undo"] == "Rules"
     snap = api.travel(True)
     assert snap["options"] == options and snap["undo"] == "Styles mapping: weights"
     snap = api.travel(True)

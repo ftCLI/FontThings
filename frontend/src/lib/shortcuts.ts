@@ -22,7 +22,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
-    title: "Naming",
+    title: "Names and style",
     keys: [
       ["Ctrl+F", "Go to the filter"],
       ["Ctrl+I", "Show or hide Details"],
@@ -43,7 +43,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
-    title: "Outlines and glyphs",
+    title: "Outlines and Glyphs",
     keys: [["←, →", "In the large drawing: the previous or the next glyph"]],
   },
 ]

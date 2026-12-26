@@ -118,17 +118,9 @@ def font_name_ids(records: dict[str, Any], first: int = 256) -> dict[int, str]:
     return dict(sorted(found.items()))
 
 
-#: The names a font is told by: shown for every font, the others only font by font. Their
-#: titles are the ones of the table of Fonts.
-MAIN_NAMES = {
-    1: "Family name",
-    2: "Style name",
-    4: "Full name",
-    6: "PostScript name",
-    16: "OT family name",
-    17: "OT style name",
-}
-MAIN_IDS = tuple(MAIN_NAMES)
+#: The names shown for every font, the others only font by font: those a font is told by, then
+#: the ones of the page Info and license.
+MAIN_IDS = (1, 2, 4, 6, 16, 17, 0, 7, 8, 9, 10, 11, 12, 13, 14)
 _WINDOWS_ENGLISH = (3, 1, 0x409)
 
 

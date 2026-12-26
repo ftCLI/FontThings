@@ -1,5 +1,4 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import {
   columnFilteringFeature,
   createColumnHelper,
@@ -28,15 +27,13 @@ import {
   type Options,
   type Snapshot,
 } from "@/tools/naming/api"
-import { OptionsPage } from "@/tools/naming/OptionsPage"
-import { StylesPage } from "@/tools/naming/StylesPage"
+import { RulesPage } from "@/tools/naming/RulesPage"
 import { ValueDialog, type OwnValue } from "@/tools/naming/ValueDialog"
 import { DetailsPanel } from "@/tools/naming/DetailsPanel"
 import { FamilyNamesBanner, FamilyNamesDialog } from "@/tools/naming/FamilyNamesDialog"
 import { cn } from "@/lib/utils"
-import { Badge, Counter } from "@/components/ui/badge"
+import { Badge } from "@/components/ui/badge"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
-import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -116,7 +113,7 @@ const EMPTY: FontRow[] = []
 /** The widths the columns have at first. */
 const WIDTHS: Record<string, number> = { file: 200, family: 180, width: 160, weight: 200, slope: 120, optical: 150 }
 
-type Page = "fonts" | "styles" | "options"
+type Page = "names" | "rules"
 /** "File name" → "file name" after "From", but "PostScript name" and "CFF FullName" stay as they are. */
 const fromLabel = (label: string) => (/^(CFF|PostScript)/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1))
 type Tri = boolean | "indeterminate"
@@ -139,8 +136,8 @@ const outcome = (ids: number[], what: string) => (before: Snapshot | null, after
 
 export function NamingTool(props: {
   folder: Folder
-  /** Where the tabs of the pages go: the header of the window. */
-  nav: HTMLElement | null
+  page: Page
+  onPage: (page: Page) => void
   /** Fonts were written: the folder and the log changed. */
   onChanged: () => void
   /** A write had errors or warnings: the log, which has them, is opened. */
@@ -163,7 +160,7 @@ export function NamingTool(props: {
   const [other, setOther] = useState<{ ids: number[]; field: (typeof FIELDS)[number] } | null>(null)
   const [rebuildOpen, setRebuildOpen] = useState(false)
   const [familyNamesOpen, setFamilyNamesOpen] = useState(false)
-  const [page, setPage] = useState<Page>("fonts")
+  const { page, onPage: setPage } = props
   const [grouped, setGrouped] = useState(() => localStorage.getItem("fontthings.naming.grouped") !== "0")
   useEffect(() => {
     localStorage.setItem("fontthings.naming.grouped", grouped ? "1" : "0")
@@ -419,13 +416,13 @@ export function NamingTool(props: {
       const typing = (e.target as HTMLElement).closest("input,textarea")
       // Escape closes an open menu or dialog first; the next one clears the selection.
       const layer = document.querySelector("[role=menu],[role=dialog]")
-      if (e.key === "Escape" && !typing && !layer && page === "fonts") setSelected(new Set())
+      if (e.key === "Escape" && !typing && !layer && page === "names") setSelected(new Set())
       const mod = e.ctrlKey || e.metaKey
-      if (mod && e.key.toLowerCase() === "i" && page === "fonts") {
+      if (mod && e.key.toLowerCase() === "i" && page === "names") {
         e.preventDefault()
         setDetailsOpen((v) => !v)
       }
-      if (mod && e.key.toLowerCase() === "f" && page === "fonts") {
+      if (mod && e.key.toLowerCase() === "f" && page === "names") {
         e.preventDefault()
         document.querySelector<HTMLInputElement>('input[aria-label="Filter fonts"]')?.focus()
       }
@@ -435,7 +432,7 @@ export function NamingTool(props: {
         e.preventDefault()
         travel(key === "z" && !e.shiftKey)
       }
-      if (mod && e.key.toLowerCase() === "a" && !typing && page === "fonts") {
+      if (mod && e.key.toLowerCase() === "a" && !typing && page === "names") {
         e.preventDefault()
         setSelected(new Set(visible.map((r) => r.id)))
       }
@@ -457,7 +454,7 @@ export function NamingTool(props: {
   const showCollisions = () => {
     const ids = snap.rows.filter((r) => r.collision).map((r) => r.id)
     if (!ids.length) return
-    setPage("fonts")
+    setPage("names")
     view.clearFilters()
     setOnlyChanged(false)
     setSelected(new Set(ids))
@@ -709,24 +706,6 @@ export function NamingTool(props: {
   )
   return (
     <div className="relative flex h-full flex-col">
-      {props.nav &&
-        createPortal(
-        <UnderlineNav className="ml-1" aria-label="Naming pages">
-          {(
-            [
-              ["fonts", "Fonts", snap.rows.length],
-              ["styles", "Styles", null],
-              ["options", "Naming options", null],
-            ] as const
-          ).map(([id, title, count]) => (
-            <UnderlineNavItem key={id} current={page === id} onClick={() => setPage(id)} counter={count !== null && <Counter>{count}</Counter>}>
-              {title}
-            </UnderlineNavItem>
-          ))}
-        </UnderlineNav>,
-          props.nav,
-        )}
-
       {snap.errors.length > 0 && (
         <details className="mx-4 mt-2 rounded-md border border-danger-border px-3 py-1.5 text-xs text-destructive">
           <summary>
@@ -740,9 +719,8 @@ export function NamingTool(props: {
         </details>
       )}
 
-      {page === "styles" && <StylesPage snap={snap} onSet={setMapping} onReset={(kind) => run(() => api.resetMapping(kind))} />}
-      {page === "options" && <OptionsPage snap={snap} onSet={setOptions} />}
-      {page === "fonts" && (
+      {page === "rules" && <RulesPage snap={snap} onMapping={setMapping} onResetMapping={(kind) => run(() => api.resetMapping(kind))} onOptions={setOptions} />}
+      {page === "names" && (
         <>
           <FamilyNamesBanner
             hints={snap.family_names}
@@ -940,12 +918,12 @@ export function NamingTool(props: {
       )}
 
       <ReportBar report={message ?? waiting.report} onClose={() => (message ? setMessage(null) : waiting.closeReport())} onUndo={waiting.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
-      <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", (page !== "fonts" || message) && "border-t")}>
+      <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", (page !== "names" || message) && "border-t")}>
         <span className="text-muted-foreground">
           {/* Not "changed": on opening nothing was changed yet, these are the fonts a write would change. */}
           {toWrite ? `${toWrite} font${toWrite === 1 ? "" : "s"} to change` : "No fonts to change"}
           {skipped ? ` · ${skipped} skipped` : ""}
-          {page === "fonts" && visible.length !== snap.rows.length && ` · ${visible.length} shown`}
+          {page === "names" && visible.length !== snap.rows.length && ` · ${visible.length} shown`}
         </span>
         {snap.collisions.length ? (
           <DropdownMenu>

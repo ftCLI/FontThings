@@ -235,7 +235,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
               <p className="text-muted-foreground">
-                It changes here as you choose. It shows the font files: edits waiting in Fonts are not in it until they are written.
+                It changes here as you choose. It shows the font files: edits waiting for Write are not in it until they are written.
               </p>
 
               <section className="mt-4 border-t pt-4">

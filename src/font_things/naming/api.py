@@ -783,7 +783,7 @@ class NamingApi:
         with self._lock:
             before = self._copy()
             self._require().options = options
-            self._changed(before, "Naming options")
+            self._changed(before, "Rules")
             return self._snapshot()
 
     def reset_options(self) -> Json:

@@ -1,7 +1,7 @@
 import type { Icon } from "@primer/octicons-react"
-import { ArrowSwitchIcon, BrowserIcon, ChecklistIcon, FileMovedIcon, HashIcon, PencilIcon, TableIcon, ToolsIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
+import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, DatabaseIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
-export type ToolId = "fonts" | "specimen" | "converter" | "fix" | "metrics" | "naming" | "outlines" | "hinting" | "files" | "recipes"
+export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "hinting" | "tables" | "converter" | "instancer" | "specimen" | "files" | "recipes"
 
 export type Tool = {
   id: ToolId
@@ -9,6 +9,8 @@ export type Tool = {
   /** One line, on the start screen. */
   summary: string
   icon: Icon
+  /** Its pages, as tabs in the header; the first one opens at first. */
+  pages?: { id: string; title: string }[]
   /** The ftcli commands the tool does, as the command line names them. */
   commands: string[]
   /** False until the tool is built: the page says so. */
@@ -17,7 +19,7 @@ export type Tool = {
 
 export type Section = { title: string; tools: Tool[] }
 
-/** The sidebar: six sections, eleven tools. The order is the one of the start screen. */
+/** The sidebar, by topic of the font: look at it, change it, export it, and its files. The order is the one of the start screen. */
 export const SECTIONS: Section[] = [
   {
     title: "Overview",
@@ -25,49 +27,85 @@ export const SECTIONS: Section[] = [
       {
         id: "fonts",
         title: "Fonts",
-        summary: "All fonts and their values",
+        summary: "Every font, its values and glyphs",
         icon: TableIcon,
-        commands: ["print font-info", "print font-names", "print instances", "name", "os2", "hhea", "post", "cff"],
+        pages: [
+          { id: "values", title: "Values" },
+          { id: "glyphs", title: "Glyphs" },
+        ],
+        commands: ["print font-info", "print font-names", "print instances"],
         ready: true,
       },
-      { id: "specimen", title: "Specimen", summary: "A web page and a PDF of the family", icon: BrowserIcon, commands: ["utils build-specimen"], ready: true },
-    ],
-  },
-  {
-    title: "Convert",
-    tools: [
       {
-        id: "converter",
-        title: "Converter",
-        summary: "TTF and OTF",
-        icon: ArrowSwitchIcon,
-        commands: ["converter ttf2otf", "converter otf2ttf"],
+        id: "check",
+        title: "Check",
+        summary: "What is wrong, and its fix",
+        icon: CheckCircleIcon,
+        pages: [
+          { id: "problems", title: "Problems" },
+          { id: "fixes", title: "Fixes" },
+        ],
+        commands: ["fix (18 commands)"],
         ready: true,
       },
-    ],
-  },
-  {
-    title: "Check and fix",
-    tools: [
-      { id: "fix", title: "Fix", summary: "Fontspector-style fixes", icon: ToolsIcon, commands: ["fix (18 commands)"], ready: true },
-      { id: "metrics", title: "Vertical metrics", summary: "Family vertical metrics", icon: UnfoldIcon, commands: ["fix vertical-metrics"], ready: true },
     ],
   },
   {
     title: "Edit",
     tools: [
-      { id: "naming", title: "Naming", summary: "Font Naming Assistant", icon: TypographyIcon, commands: ["assistant init", "assistant ui", "assistant commit"], ready: true },
-      { id: "outlines", title: "Outlines and glyphs", summary: "Contours, glyphs, cmap", icon: PencilIcon, commands: ["font", "cmap", "otf check-outlines", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: true },
+      {
+        id: "names",
+        title: "Names and style",
+        summary: "Names, weight, italic, license",
+        icon: TypographyIcon,
+        pages: [
+          { id: "names", title: "Names" },
+          { id: "info", title: "Info and license" },
+          { id: "all", title: "All names" },
+          { id: "rules", title: "Rules" },
+        ],
+        commands: ["assistant", "name", "cff"],
+        ready: true,
+      },
+      {
+        id: "metrics",
+        title: "Metrics",
+        summary: "Line height, heights and widths",
+        icon: UnfoldIcon,
+        pages: [
+          { id: "line", title: "Line height" },
+          { id: "heights", title: "Heights and widths" },
+        ],
+        commands: ["fix vertical-metrics", "os2", "post"],
+        ready: true,
+      },
+      { id: "outlines", title: "Outlines", summary: "Contours and units per em", icon: PencilIcon, commands: ["font", "otf check-outlines", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: true },
+      {
+        id: "glyphs",
+        title: "Glyphs",
+        summary: "Glyphs, their names, characters",
+        icon: AppsIcon,
+        commands: ["font remove-glyphs", "font sort-glyphs", "font set-production-names", "cmap"],
+        ready: true,
+      },
       { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },
+      { id: "tables", title: "Tables", summary: "Technical values, ranges", icon: DatabaseIcon, commands: ["os2", "head", "post", "font rebuild"], ready: true },
+    ],
+  },
+  {
+    title: "Export",
+    tools: [
+      { id: "converter", title: "Converter", summary: "OTF, TTF, web and desktop", icon: ArrowSwitchIcon, commands: ["converter ttf2otf", "converter otf2ttf"], ready: true },
+      { id: "instancer", title: "Instancer", summary: "Static fonts from variable ones", icon: SlidersIcon, commands: ["converter vf2i"], ready: false },
+      { id: "specimen", title: "Specimen", summary: "A web page and a PDF of the family", icon: BrowserIcon, commands: ["utils build-specimen"], ready: true },
     ],
   },
   {
     title: "Files",
-    tools: [{ id: "files", title: "Rename and organize", summary: "Rename, organize, timestamps", icon: FileMovedIcon, commands: ["utils font-renamer", "utils font-organizer", "utils sync-timestamps"], ready: true }],
-  },
-  {
-    title: "Automate",
-    tools: [{ id: "recipes", title: "Recipes", summary: "Save steps, run again", icon: ChecklistIcon, commands: ["run"], ready: false }],
+    tools: [
+      { id: "files", title: "Rename and organize", summary: "Rename, organize, timestamps", icon: FileMovedIcon, commands: ["utils font-renamer", "utils font-organizer", "utils sync-timestamps"], ready: true },
+      { id: "recipes", title: "Recipes", summary: "Save steps, run again", icon: ChecklistIcon, commands: ["run"], ready: false },
+    ],
   },
 ]
 

@@ -144,12 +144,23 @@ def test_the_line_of_a_menu_is_the_shared_one(path: Path) -> None:
     assert not found, "\n".join(found)
 
 
-#: The values Fonts shows, by topic.
-FIELDS = (TOOLS / "info" / "topics.ts").read_text(encoding="utf-8")
+#: The pages of the values of the fonts, and their topics.
+PAGES = (TOOLS / "info" / "pages.ts").read_text(encoding="utf-8")
 
 
 def _topics() -> str:
-    return FIELDS[FIELDS.index("const TOPICS") : FIELDS.index("const MAIN_NAMES")]
+    return PAGES[PAGES.index("const NAMES: Topic") : PAGES.index("export const EVERY_TOPIC")]
+
+
+def test_every_value_says_where_it_is_changed() -> None:
+    """The tool and the page of each topic are in the menu, and are a page that changes it."""
+    menu = (TOOLS / "index.ts").read_text(encoding="utf-8")
+    places = re.findall(r'place: \{ tool: "(\w+)"(?:, page: "(\w+)")?', _topics())
+    assert len(places) == _topics().count(": Topic = {")
+    for tool, page in places:
+        entry = re.search(rf'id: "{tool}",\s+title(.*?)ready:', menu, re.S)
+        assert entry, tool
+        assert not page or f'id: "{page}"' in entry[1], f"{tool}: no page {page}"
 
 
 def test_every_recalculation_is_in_a_topic() -> None:
@@ -162,7 +173,7 @@ def test_every_recalculation_is_in_a_topic() -> None:
         keys = {c.key for c in columns if c.recalc == op_id}
         # The style flags are one field, the RIBBI style.
         keys |= {info.RIBBI} if op_id == info.STYLE_FLAGS else set()
-        assert keys & shown, f"{op_id}: add its values to a topic of info/topics.ts"
+        assert keys & shown, f"{op_id}: add its values to a topic of info/pages.ts"
     assert f'STYLE_FLAGS = "{info.STYLE_FLAGS}"' in code
 
 
@@ -170,7 +181,7 @@ def test_fonts_has_no_value_in_two_columns() -> None:
     """A column of Base that is a value of the panel is that field, not a copy of it."""
     code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
     base = re.search(r"const BASE: .*?= \[\n(.*?)\n\]", code, re.S)
-    columns = re.search(r"const BASE_COLUMNS = \[(.*?)\]", code)
+    columns = re.search(r"const BASE = \[(.*?)\]", PAGES)
     topics = _topics()
     assert base and columns
     own = set(re.findall(r'id: "([^"]+)"', base[1]))
@@ -179,7 +190,7 @@ def test_fonts_has_no_value_in_two_columns() -> None:
     assert not own & {"weight", "width", "version"}
     assert set(re.findall(r'"([^"]+)"', columns[1])) <= own | fields
     # Two columns with one title would look like the same value twice (the names, and those of CFF).
-    names = FIELDS[FIELDS.index("const NAME_LABEL") : FIELDS.index("const nameKey")]
+    names = PAGES[PAGES.index("const NAME_LABEL") : PAGES.index("const nameKey")]
     titles = [
         *re.findall(r'title: "([^"]+)"', base[1]),
         *re.findall(r'label: "([^"]+)"', topics),
@@ -204,7 +215,7 @@ def test_menus_follow_primer(path: Path) -> None:
 
 def test_the_ribbi_style_has_one_place():
     """The style name is part of the RIBBI style: the panel has no other choice of it."""
-    main = re.search(r"const MAIN_NAMES = \[([\d, ]+)\]", FIELDS)
-    assert main and "2" not in main[1].split(", ")
+    names = re.search(r"const NAMES: Topic = \{.*?fields: \[([\d, ]+)\]", PAGES, re.S)
+    assert names and "2" not in names[1].split(", ")
     topics = _topics()
     assert topics.count('"os2.ribbi"') == 1

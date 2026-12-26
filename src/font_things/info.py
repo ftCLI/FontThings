@@ -1157,9 +1157,9 @@ def command_title(op_id: str, options: dict[str, Any]) -> str:
     if op_id == "name.find-replace":
         return f"Replace “{options.get('old_string')}” with “{options.get('new_string')}”"
     if op_id == "name.set-name":
-        # A main name by its title (Family), the others by their number.
+        # A name by its title (Family name), one that has none by its number.
         name_id = options.get("name_id")
-        name = name_records.MAIN_NAMES.get(name_id) if isinstance(name_id, int) else None
+        name = name_records.NAME_IDS.get(name_id) if isinstance(name_id, int) else None
         return f"{name or f'Name ID {name_id}'}: “{options.get('name_string')}”"
     title = name_records.TITLES.get(op_id, op_id)
     if op_id == "name.del-names":
@@ -1233,7 +1233,7 @@ def changes(all_edits: dict[int, FontEdits]) -> list[Json]:
                 if op_id == "name.del-names"
                 else []
             )
-            keys = [f"name.{i}" for i in name_ids if i in name_records.MAIN_NAMES]
+            keys = [f"name.{i}" for i in name_ids if i in name_records.MAIN_IDS]
             if keys:
                 line["keys"] = keys
     lines.update({f"command:{action}": line for action, line in sorted(commands.items())})

@@ -243,7 +243,7 @@ def font_details(state: ProjectState, row: FontRow) -> FontDetails:
                 )
             )
         if not state.options.cff:
-            cff.note = "Not written: “Write CFF names” is off in Naming options."
+            cff.note = "Not written: “Write CFF names” is off in Rules."
         sections.append(cff)
     for table, values in old_flags.items():
         section = DetailSection(table)

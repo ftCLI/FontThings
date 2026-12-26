@@ -575,7 +575,7 @@ def test_undo_and_redo_go_through_every_kind_of_edit(fonts_folder: Path) -> None
     state = app.info_undo("OS/2")
     assert _rows(state)[SOURCE_IT]["after"]["os2.vendor"] == "TEST"
     assert app.info_state("name")["rows"][SOURCE_IT]["changes"] == 1
-    assert state["undo"] == {"kind": "command", "title": "Name ID 19: “A”", "fonts": 1}
+    assert state["undo"] == {"kind": "command", "title": "Sample text: “A”", "fonts": 1}
     state = app.info_undo("OS/2")
     assert app.info_state("name")["rows"][SOURCE_IT]["changes"] == 0
     assert state["undo"] == {"kind": "set", "key": "os2.vendor", "fonts": 1}
@@ -627,7 +627,7 @@ def test_the_edits_that_wait_are_listed_and_taken_back_one_by_one(fonts_folder: 
     # The fonts don't get the same weight; the angle is one value.
     assert (lines[0]["title"], lines[0]["value"]) == (info.COLUMNS["os2.weight"].name, None)
     assert lines[1]["value"] == -20.0
-    assert [c["title"] for c in lines[2:]] == ["Replace “Sans” with “S”", "Name ID 19: “A”"]
+    assert [c["title"] for c in lines[2:]] == ["Replace “Sans” with “S”", "Sample text: “A”"]
 
     # One command goes, from one font: the one after it stays.
     state = app.info_drop_change("name", lines[2]["id"], [SOURCE_IT])
