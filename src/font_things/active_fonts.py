@@ -401,7 +401,8 @@ class ActiveFonts:
         return failed
 
     def _give_batch(self, batch: list[_Read]) -> bool:
-        assert self.system is not None
+        if self.system is None:
+            return False
         if self._folder is None:
             self._copies.mkdir(parents=True, exist_ok=True)
             self._folder = Path(tempfile.mkdtemp(dir=self._copies))
