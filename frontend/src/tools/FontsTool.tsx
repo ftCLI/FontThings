@@ -2319,7 +2319,7 @@ function FontPanel(props: {
                         )}
                       </div>
                       {canEdit && others === 0 && r.remove && r.status !== "deleted" && (
-                        <button className="rounded-sm p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground" onClick={() => props.onDeleteName(r)} title="Delete this name">
+                        <button className="rounded-sm p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100" onClick={() => props.onDeleteName(r)} aria-label="Delete this name" title="Delete this name">
                           <TrashIcon size={14} />
                         </button>
                       )}
@@ -2350,7 +2350,7 @@ function FontPanel(props: {
                   const locked = built || (others > 0 && single(f.key))
                   return (
                     <Fragment key={`${font.id}:${f.key}`}>
-                    <div className="group/value flex min-h-8 items-center gap-3 px-4">
+                    <div data-tip-scope className="group/value flex min-h-8 items-center gap-3 px-4">
                       <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[data-pinned]]:pr-7">
                         <span className="truncate" title={fieldPath(c)}>
                           {props.labelOf(f.key)}
@@ -2668,7 +2668,7 @@ function ChangesPanel(props: {
                       const from = source(c.key)
                       return (
                         // A name is long: its title goes over it, and the two strings have the whole line.
-                        <div key={c.key} className="flex min-h-8 flex-wrap items-center gap-x-3 pr-2 pl-4">
+                        <div key={c.key} data-tip-scope className="flex min-h-8 flex-wrap items-center gap-x-3 pr-2 pl-4">
                           <span className={cn("truncate text-muted-foreground", c.kind === "string" ? "w-full pt-1 text-xs" : "w-[42%] shrink-0")} title={fieldPath(c)}>
                             {props.labelOf(c.key)}
                           </span>
@@ -2749,7 +2749,7 @@ function NameLine(props: {
   if (props.choices && can)
     return (
       <>
-        <div className="group/value flex min-h-8 items-center gap-3 px-4">
+        <div data-tip-scope className="group/value flex min-h-8 items-center gap-3 px-4">
           <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[data-pinned]]:pr-7">
             <span className="truncate" title={`name ID ${r.name_id}`}>
               {props.label}
@@ -2781,7 +2781,7 @@ function NameLine(props: {
       </>
     )
   return (
-    <div className="group/value flex min-h-8 items-center gap-3 px-4">
+    <div data-tip-scope className="group/value flex min-h-8 items-center gap-3 px-4">
       <span className="relative flex w-[46%] shrink-0 items-center gap-1.5 text-muted-foreground has-[[data-pinned]]:pr-7">
         <span className="truncate" title={`name ID ${r.name_id}`}>
           {props.label}

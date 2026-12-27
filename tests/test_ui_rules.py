@@ -280,3 +280,29 @@ def test_the_header_of_a_panel_is_the_shared_one() -> None:
         if re.search(r'aria-label="Close( the panel)?"', path.read_text(encoding="utf-8"))
     ]
     assert not found, f"use PanelHeader: {found}"
+
+
+def test_the_tooltips_are_the_shared_ones() -> None:
+    """``Tooltips`` (``tooltips.tsx``) shows every ``title``, to the keyboard too: no other tooltip."""
+    assert "<Tooltips />" in (SOURCES / "main.tsx").read_text(encoding="utf-8")
+    found = [
+        path.relative_to(SOURCES).as_posix()
+        for path in sorted(SOURCES.rglob("*.tsx"))
+        if path.name != "tooltips.tsx"
+        and re.search(r'role="tooltip"|\bTooltip\b', path.read_text(encoding="utf-8"))
+    ]
+    assert not found, f"give a title: {found}"
+
+
+def test_a_button_with_only_an_icon_has_a_name() -> None:
+    """Its title is no name: it is taken away while the pointer is on it."""
+    found = []
+    for path in sorted(SOURCES.rglob("*.tsx")):
+        text = path.read_text(encoding="utf-8")
+        for name in ("button", "Button"):
+            for line, tag in _opening_tags(text, name):
+                start = text.index(tag) + len(tag)
+                only_icon = re.match(rf"\s*>?\s*<\w*Icon\b[^>]*/>\s*</{name}>", text[start:])
+                if only_icon and "aria-label" not in tag:
+                    found.append(f"{path.relative_to(SOURCES).as_posix()} line {line}")
+    assert not found, f"add an aria-label: {found}"
