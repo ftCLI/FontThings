@@ -10,7 +10,9 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "foundrytools-cli[specimen]>=3.12.0,<4",
+    "foundrytools-cli[specimen]>=3.13.0,<4",
+    # Hinting: the pixels of a text.
+    "freetype-py>=2.5",
     "pywebview>=6.2,<7",
     # The glyph view: both come with foundrytools-cli[specimen] too.
     "skia-pathops>=0.9",

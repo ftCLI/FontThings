@@ -9,7 +9,7 @@ draws a text with them.
 """
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any
@@ -21,10 +21,9 @@ from fontTools.ttLib.tables import otTables
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 
-from font_things import jobs
 from font_things.glyphs import subtables
 from font_things.name_records import used_name_ids
-from font_things.saving import save_font
+from font_things.saving import change_font
 
 Json = dict[str, Any]
 
@@ -516,38 +515,6 @@ def _add_languages(font: Font, keys: set[str]) -> list[str]:
     return [f"{key}: {', '.join(t.strip() for t in sorted(tags))}" for key, tags in done.items()]
 
 
-def _change(
-    path: Path, change: Callable[[Font], list[str]], options: SaveOptions, stamp: bool
-) -> Json:
-    """
-    Change a font and save it; one where ``change`` did nothing stays as it is. ``before`` holds
-    the bytes of the file before (for Undo) when the font is saved over it.
-    """
-
-    def failed(text: str) -> Json:
-        return {"status": "failed", "messages": [text], "out_file": ""}
-
-    try:
-        original = path.read_bytes()
-        font = Font(path, recalc_timestamp=stamp)
-    except Exception as e:  # noqa: BLE001 - reported for the font
-        return failed(f"The font can't be read: {e}")
-    try:
-        done = change(font)
-        if not done:
-            return {"status": "unchanged", "messages": [], "out_file": ""}
-        jobs.step("Saving…")
-        out_file = save_font(font, options)
-    except Exception as e:  # noqa: BLE001 - as above
-        return failed(str(e))
-    finally:
-        font.close()
-    report: Json = {"status": "saved", "messages": done, "out_file": str(out_file)}
-    if Path(out_file).resolve() == path.resolve():
-        report["before"] = original
-    return report
-
-
 def copy_features(
     path: Path, copies: list[Json], remove_old: bool, options: SaveOptions, stamp: bool = False
 ) -> Json:
@@ -555,14 +522,14 @@ def copy_features(
     Copy features to new tags (``check_copies``) and save the font; a copy whose features the
     font doesn't have, or whose tag it has already, is left out.
     """
-    return _change(path, lambda font: _copy(font, copies, remove_old), options, stamp)
+    return change_font(path, lambda font: _copy(font, copies, remove_old), options, stamp)
 
 
 def name_features(
     path: Path, names: dict[str, str], options: SaveOptions, stamp: bool = False
 ) -> Json:
     """Set the names of the stylistic sets and of the character variants a font has."""
-    return _change(path, lambda font: _rename(font, names), options, stamp)
+    return change_font(path, lambda font: _rename(font, names), options, stamp)
 
 
 def check_names(names: dict[str, str]) -> dict[str, str]:
@@ -579,4 +546,4 @@ def add_to_languages(
     path: Path, keys: list[str], options: SaveOptions, stamp: bool = False
 ) -> Json:
     """Give some languages ("latn/ESP") the features of their script they are without."""
-    return _change(path, lambda font: _add_languages(font, set(keys)), options, stamp)
+    return change_font(path, lambda font: _add_languages(font, set(keys)), options, stamp)

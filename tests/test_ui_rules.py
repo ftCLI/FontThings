@@ -38,6 +38,10 @@ HAND_MADE = {
     r"border-b border-danger-border bg-danger-muted": (
         "how a command went: use ReportBar (components/report-bar.tsx)"
     ),
+    r"Next <ChevronRightIcon\b": (
+        "Previous and Next of a large drawing: use StepsDialog (components/steps-dialog.tsx)"
+    ),
+    r'<img\b[^>]*alt=""': "a drawing with no words for a screen reader: say what it is in alt",
     r"\b[Tt]oast\b": "a message that leaves by itself: use ReportBar (components/report-bar.tsx)",
 }
 #: The table's cells type their values in EditBox (Cell.tsx), the other way of typing a number.
@@ -47,6 +51,8 @@ ALLOWED = {
     ("FontsTool.tsx", r"\bdata-font="),
     ("NamingTool.tsx", r"\bdata-font="),
     ("FontsTool.tsx", r"Filter by file"),
+    # The large glyph there is a page, not a dialog.
+    ("fonts/GlyphsPage.tsx", r"Next <ChevronRightIcon\b"),
 }
 
 

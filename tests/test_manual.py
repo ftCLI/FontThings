@@ -37,7 +37,7 @@ def test_every_tool_and_page_is_in_the_manual() -> None:
 def test_every_key_of_help_is_in_the_manual() -> None:
     keys = re.findall(r'^\s*(?:keys: \[)?\["([^"]+)", "', SHORTCUTS, re.M)
     assert len(keys) > 15
-    text = MANUAL[MANUAL.index("\n## 18.") :]
+    text = MANUAL[MANUAL.index("\n## 19.") :]
     parts = {k for key in keys for k in key.split(", ")}
     assert [k for k in sorted(parts) if k not in text] == []
 

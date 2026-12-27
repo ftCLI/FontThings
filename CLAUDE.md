@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting (soon) |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
 | Export | Converter, Instancer (soon), Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -363,8 +363,8 @@ hand. Each proposal lists the components it reuses.
   Redo, "Group by:"), `fit-2:hidden` on the text of the other buttons, `fit-3` for the filter field; at `fit-4`
   a toolbar takes two lines. No `max-[N px]` in the tools.
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
-  to its `FontTable` (Check, Outlines, Glyph set): groups of one level (closed
-  when nothing is needed), "Find a ...", the box of each command, the
+  to its `FontTable` (Check, Outlines, Glyph set, Hinting): groups of one level (closed
+  when nothing is needed), "Find a ..." (with more than five commands), the box of each command, the
   box of a group and "Select all" (those found, with words typed) and what
   the check found (`badge`); a command opened (a click on its
   row, or its arrow) shows what it changes (`result`), its options and what it does; closed and
@@ -407,7 +407,7 @@ hand. Each proposal lists the components it reuses.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
-  fonts (Check, Outlines, Glyph set, Feature tags and the shared Write): the
+  fonts (Check, Outlines, Glyph set, Feature tags, Hinting and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
   command on the right. A tool never builds a write dialog by hand, nor
@@ -791,10 +791,13 @@ languages, Typst for the PDF), which FontThings depends on.
 ## Drawings can be enlarged
 
 A drawing in a side panel (`GlyphsOf` of Outlines and Glyph set,
-`MetricsPreview` of Line height, `Preview` of Feature tags) shows itself large in a Dialog: a double
+`MetricsPreview` of Line height, `Preview` of Feature tags and of Hinting) shows itself large in a Dialog: a double
 click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
 and Next, and the Left and Right arrows, go through what the panel can
 show (the glyphs changed; the fonts of the table), and the panel follows.
+It is a `StepsDialog` (`steps-dialog.tsx`): a tool gives the drawing and its steps, never the buttons. The keyboard starts on
+Next, not in a text field (there the arrows move the cursor). Not: a button that has the keyboard and gets `disabled` at the last step (nothing
+has the keyboard then): there it is `aria-disabled`.
 
 ## Outlines and Glyph set
 
@@ -856,6 +859,30 @@ copies in memory.
   becomes a simple one. Not: rounding the implied points at half units, which would change nearly
   half the glyphs of a font to no use.
 
+## The Hinting tool
+
+`hinting.py`, `pixels.py`, the `hinting_*` methods of `api.py`, `tools/hinting`: `ttf autohint`, `otf autohint`,
+`ttf dehint`, `otf dehint`, `otf recalc-zones`, `otf recalc-stems` and `otf fix-hintmasks` in four commands, one at a
+time as in Outlines (the one opened in the `OperationsPanel`; its name is on the button).
+
+- **Never a variable font**, in any command: ttfautohint hints the default style alone and makes no `cvar`, and
+  a CFF2 font hinted by otfautohint breaks when it is subroutinized. Their rows are grey and say so; ftcli refuses them too.
+- There is no Check button: what a command does to a font is told from what was read with the folder (`hinting.read`,
+  `hinting` of the row, `effectOf` of the page).
+- The hints of ttfautohint are recognized by how their `fpgm` starts (`TTFAUTOHINT_FPGM` of `workspace.py`), as ftcli
+  leaves no name in the font. Any other TrueType hints may be handmade: the row and the dialog warn. A font with only the `prep` that turns
+  the smoothing on (`SMOOTH_PREP`) is not hinted.
+- The preview draws a text with FreeType (`freetype-py`), now and after the command run on a copy in memory. Of a
+  PostScript font only the glyphs of the text are hinted: a whole font takes seconds. It is asked 250 ms after the keys stop, and only the
+  last one asked for is made (`_hinting_try`: null for the others). Not: a drawing of the browser, which leaves the hints out on macOS.
+- otfautohint keeps the font in its classes and starts other processes: here it runs one font at a time (`_AUTOHINT`)
+  and in this process (`process_count=1`), or the app would open itself again for each on Windows and macOS.
+- Zones and stems are measured by Hint automatically when a PostScript font has none (one converted from TrueType):
+  otfautohint refuses it without. Not here: zones typed by hand, `FamilyBlues`, the other options of the two programs.
+- ttfautohint asks for a permission for a font with a Restricted license: a box in the dialog
+  (`ignore_restrictions`); without it the font is left as it is, and the bar says how many.
+- The programs `ttfautohint` and `tx` (of cffsubr) must be in the bundle: `packaging/smoke.py` hints a font of each kind.
+
 ## The Feature tags tool
 
 Three pages (`tools/features`, `features.py`, the `features_*` methods of `api.py`). Copy, Set names
@@ -894,7 +921,7 @@ and Languages are each a command with its table, panel, write dialog and step of
 
 A tool that writes over the fonts keeps their bytes, so that the write is
 one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check, Outlines, Glyph set,
-Feature tags and the Converter.
+Feature tags, Hinting and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
   takes back the last write, whichever made it, and the tooltip names it
@@ -942,7 +969,7 @@ others, and each font is opened and saved once.
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
   its part here and never has a Write of its own. Check,
-  Outlines, Glyph set and Feature tags run commands at once: their Apply is not a part.
+  Outlines, Glyph set, Feature tags and Hinting run commands at once: their Apply is not a part.
 
 ## Work that waits
 
@@ -982,7 +1009,8 @@ stamp of its file: a file that changed since is read again.
 
 ## Code
 
-- A tool saves its fonts with `save_font` of `saving.py`, never with the one of
+- A tool that runs commands on the fonts changes and saves each with `change_font` of `saving.py`, in the job of
+  `Api._change_fonts` (one step of Undo), and saves with `save_font` there, never with the one of
   the lib: over itself a font keeps its file, also a CFF font named `.ttf`.
 - Never return a value from a `useEffect` arrow: some calls return a
   Promise in WebView2, and React then calls it as a cleanup.

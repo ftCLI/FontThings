@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, ScreenFullIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ScreenFullIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon } from "@primer/octicons-react"
 import { PanelHeader } from "@/components/panel-header"
+import { StepsDialog } from "@/components/steps-dialog"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FontCell, FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
@@ -618,50 +618,27 @@ function MetricsDialog(props: {
   onFont: (id: number) => void
 }) {
   const { font, plan, glyphs, fonts } = props
-  const at = fonts.findIndex((f) => f.id === font.id)
-  const go = (by: number) => {
-    const next = at < 0 ? undefined : fonts[at + by]
-    if (next) props.onFont(next.id)
-  }
   const { width, top, bottom } = glyphs ? frameOf(glyphs, plan) : { width: 3, top: 1, bottom: 0 }
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      {/* As wide as the drawing is at the height the window leaves it (7rem: its labels and the padding). */}
-      <DialogContent
-        className="sm:max-w-none"
-        style={{ width: `min(calc(100vw - 2rem), 72rem, max(32rem, calc((100dvh - 17rem) * ${width / (top - bottom)} + 7rem)))` }}
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
-          e.preventDefault()
-          go(e.key === "ArrowLeft" ? -1 : 1)
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{font.file}</DialogTitle>
-          <DialogDescription>
-            {plan.status === "ok" ? `Line height ${percent(plan.line_height)} of the em: already has these values` : `Line height ${percent(plan.line_height_before)} → ${percent(plan.line_height)} of the em`}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <div className="mb-3 flex items-center gap-4">
-            <p className="flex-1 text-xs text-muted-foreground">The shaded band is the line. Windows clips what is beyond the Win lines.</p>
-            <WhenSwitch when={props.when} onWhen={props.onWhen} />
-          </div>
-          {glyphs ? <MetricsDrawing glyphs={glyphs} plan={plan} when={props.when} large /> : <div className="grid h-40 place-items-center text-muted-foreground">No glyph to draw</div>}
-        </DialogBody>
-        <DialogFooter className="items-center">
-          <span className="flex-1 text-xs text-muted-foreground">
-            Font {at + 1} of {fonts.length} shown
-          </span>
-          <Button disabled={at <= 0} title="The font before (Left arrow)" onClick={() => go(-1)}>
-            <ChevronLeftIcon /> Previous
-          </Button>
-          <Button disabled={at < 0 || at >= fonts.length - 1} title="The font after (Right arrow)" onClick={() => go(1)}>
-            Next <ChevronRightIcon />
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <StepsDialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title={font.file}
+      description={plan.status === "ok" ? `Line height ${percent(plan.line_height)} of the em: already has these values` : `Line height ${percent(plan.line_height_before)} → ${percent(plan.line_height)} of the em`}
+      // As wide as the drawing is at the height the window leaves it (7rem: its labels and the padding).
+      width={`72rem, max(32rem, calc((100dvh - 17rem) * ${width / (top - bottom)} + 7rem))`}
+      noun="font"
+      of="shown"
+      steps={fonts.map((f) => f.id)}
+      current={font.id}
+      onStep={props.onFont}
+    >
+      <div className="flex items-center gap-4">
+        <p className="flex-1 text-xs text-muted-foreground">The shaded band is the line. Windows clips what is beyond the Win lines.</p>
+        <WhenSwitch when={props.when} onWhen={props.onWhen} />
+      </div>
+      {glyphs ? <MetricsDrawing glyphs={glyphs} plan={plan} when={props.when} large /> : <div className="grid h-40 place-items-center text-muted-foreground">No glyph to draw</div>}
+    </StepsDialog>
   )
 }
 
