@@ -220,3 +220,22 @@ def test_the_ribbi_style_has_one_place():
     assert names and "2" not in names[1].split(", ")
     topics = _topics()
     assert topics.count('"os2.ribbi"') == 1
+
+
+@pytest.mark.parametrize("path", _files(), ids=lambda p: str(p.relative_to(TOOLS)))
+def test_a_toolbar_fits_by_the_width_measured(path: Path) -> None:
+    """Every toolbar is a Toolbar: with breakpoints of the window its buttons went out of it."""
+    code = path.read_text(encoding="utf-8")
+    assert 'data-region="toolbar"' not in code, "use Toolbar (components/toolbar.tsx)"
+    assert not re.search(r"max-\[\d+px\]:hidden", code), "use fit-1:hidden to fit-3:hidden"
+
+
+def test_the_style_of_a_static_font_is_chosen_in_one_page() -> None:
+    """Weight, width and slope: Build names chooses them, All names only shows them."""
+    chosen = re.search(r"const CHOSEN_IN_BUILD = \[(.*?)\]", PAGES)
+    assert chosen
+    keys = set(re.findall(r'"([^"]+)"', chosen[1]))
+    assert keys == {"os2.weight", "os2.width", "os2.italic", "os2.oblique"}
+    code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
+    # A cell, the row of a family and the panel: the three places where a value is typed.
+    assert code.count("chosenInBuild(") >= 3

@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuLabe
 import { Input } from "@/components/ui/input"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Select } from "@/components/ui/select"
+import { Toolbar } from "@/components/toolbar"
 import { api, type FontFile, type Folder, type GlyphData, type GlyphEntry, type GlyphFilter, type GlyphList } from "@/lib/api"
 import { layerOpen, typing } from "@/lib/keys"
 import { cn } from "@/lib/utils"
@@ -224,7 +225,7 @@ export function GlyphsPage({ folder, focus }: { folder: Folder; /** The glyph to
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <Toolbar>
         <FontPicker fonts={fonts} font={font} onPick={(id) => fontView.setFocusId(id)} />
         <div className="-ml-1 flex">
           <Button variant="invisible" className="px-2" disabled={at === 0} aria-label="Previous font" title="Previous font" onClick={() => goFont(-1)}>
@@ -241,7 +242,7 @@ export function GlyphsPage({ folder, focus }: { folder: Folder; /** The glyph to
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button aria-label={`Show: ${current.title}`} title="Show only some glyphs">
-              <FilterIcon /> <span className={cn("max-[1199px]:hidden", show !== "all" && "font-semibold")}>{current.title}</span> <TriangleDownIcon />
+              <FilterIcon /> <span className={cn("fit-2:hidden", show !== "all" && "font-semibold")}>{current.title}</span> <TriangleDownIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-64">
@@ -260,7 +261,7 @@ export function GlyphsPage({ folder, focus }: { folder: Folder; /** The glyph to
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button aria-label={`Group by: ${GROUP_BY.find((g) => g.id === groupBy)!.title}`} title="Group the glyphs by Unicode block, by category, or leave them in the order of the font">
-              <RowsIcon /> <span className="max-[1439px]:hidden">Group by:</span> <span className="font-semibold max-[1199px]:hidden">{GROUP_BY.find((g) => g.id === groupBy)!.title}</span> <TriangleDownIcon />
+              <RowsIcon /> <span className="fit-2:hidden">Group by:</span> <span className="font-semibold fit-2:hidden">{GROUP_BY.find((g) => g.id === groupBy)!.title}</span> <TriangleDownIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
@@ -298,9 +299,9 @@ export function GlyphsPage({ folder, focus }: { folder: Folder; /** The glyph to
             store("panel", panelOpen ? "closed" : "open")
           }}
         >
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Details</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Details</span>
         </Button>
-      </div>
+      </Toolbar>
 
       {list && list.axes.length > 0 && <Axes list={list} location={location} onLocation={setLocation} />}
 

@@ -1329,18 +1329,27 @@ class Api:
 
     def features_rename(
         self,
-        names: dict[str, str],
-        font_ids: list[int],
+        families: list[Json],
         output_dir: str | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
     ) -> Json:
-        """Set the names of the stylistic sets and of the character variants, by their tags."""
-        names = features.check_names(names)
+        """
+        Set the names of the stylistic sets and of the character variants, family by family: ss01
+        of one is not ss01 of another. Each has its ``names``, by tag, and its ``fonts``.
+        """
+        if not families:
+            raise ValueError("Type the names to change.")
+        ws = self._require()
+        checked = [(features.check_names(f["names"]), f["fonts"]) for f in families]
+        by_path = {
+            ws.fonts[i].path: names for names, ids in checked for i in ids if 0 <= i < len(ws.fonts)
+        }
+        count = sum(len(names) for names, _ in checked)
         return self._features_run(
-            f"name of {next(iter(names))}" if len(names) == 1 else f"{len(names)} names",
-            lambda path, options: features.name_features(path, names, options, stamp),
-            font_ids,
+            f"name of {next(iter(checked[0][0]))}" if count == 1 else f"{count} names",
+            lambda path, options: features.name_features(path, by_path[path], options, stamp),
+            [i for _, ids in checked for i in ids],
             output_dir,
             reorder_tables,
         )

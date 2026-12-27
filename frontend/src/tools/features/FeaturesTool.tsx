@@ -8,13 +8,14 @@ import { UndoRedo } from "@/components/undo-redo"
 import { WriteDialog, type Missing } from "@/components/write-dialog"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
+import { Toolbar } from "@/components/toolbar"
 import { api, type FeaturesState, type FontFeatures, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { message, outcome, plural } from "./common"
 import { ComparePage, useComparison } from "./ComparePage"
 import { CopyPage, noCopies, type CopyChoice } from "./CopyPage"
 import { LanguagesPage } from "./LanguagesPage"
-import { NamesPage } from "./NamesPage"
+import { NamesPage, type FamilyNames } from "./NamesPage"
 
 export type FeaturesPage = "copy" | "names" | "languages" | "compare"
 
@@ -66,7 +67,7 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
   const [state, setState] = useState<FeaturesState | null>(null)
   // Kept here, and not in the pages, so that what is chosen in one stays while another is open.
   const [copies, setCopies] = useState<CopyChoice>(noCopies)
-  const [names, setNames] = useState<Record<string, string>>({})
+  const [names, setNames] = useState<FamilyNames>({})
   const [languages, setLanguages] = useState<Set<string>>(new Set())
   const [sample, setSample] = useState("")
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.features.panel-open") !== "0")
@@ -132,16 +133,16 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
   const panelLabel = props.page === "compare" ? "Details" : "Options"
   const frame = (page: PageFrame) => (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <Toolbar>
         {props.mode}
         <FontFilters fonts={folder.fonts} group />
         <div className="flex-1" />
         {/* Compare only shows: nothing there to take back, and no options. */}
-        {props.page !== "compare" && <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} narrow="max-[1439px]:hidden" />}
+        {props.page !== "compare" && <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} />}
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label={panelLabel} title={props.page === "compare" ? "How the font differs from its family (Enter)" : "The options of the command (Enter)"} onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">{panelLabel}</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">{panelLabel}</span>
         </Button>
-      </div>
+      </Toolbar>
       {state.job?.running && (
         <JobBar
           doing="Changing"
@@ -268,7 +269,7 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
     onSample: setSample,
     frame,
   }
-  if (props.page === "names") return <NamesPage {...shared} edits={names} onEdits={setNames} />
+  if (props.page === "names") return <NamesPage {...shared} fonts={folder.fonts} edits={names} onEdits={setNames} />
   if (props.page === "languages") return <LanguagesPage {...shared} chosen={languages} onChosen={setLanguages} />
   if (props.page === "compare") return <ComparePage {...shared} fonts={folder.fonts} comparison={comparison} only={differentOnly} onOnly={setDifferentOnly} onNames={() => props.onPage("names")} />
   return <CopyPage {...shared} choice={copies} onChoice={setCopies} />

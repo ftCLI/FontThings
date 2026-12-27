@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* The levels of a bar that gets tight (components/toolbar.tsx): `fit-2:hidden` from the second on. */
+@custom-variant fit-1 (&:is([data-fit~="1"], [data-fit~="1"] *));
+@custom-variant fit-2 (&:is([data-fit~="2"], [data-fit~="2"] *));
+@custom-variant fit-3 (&:is([data-fit~="3"], [data-fit~="3"] *));
+@custom-variant fit-4 (&:is([data-fit~="4"], [data-fit~="4"] *));
 
 /* Mona Sans 2.027 from github/mona-sans (double-storey a by default, unlike the
    2.000 build on Google Fonts and Fontsource), cut to

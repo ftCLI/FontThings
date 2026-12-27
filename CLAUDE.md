@@ -27,12 +27,18 @@ ftcli: what a user wants to change says where to go.
 - Where values are typed they wait for Write; where commands are run they
   apply at once, with Undo. A page does one of the two, never both: Check
   fixes the files at once, the pages of the values never do.
+- The weight, the width and the slope of a static font (`chosenInBuild` of `info/pages.ts`) are chosen
+  in Build names, which makes the names from them: All names shows them in grey, with a button that goes
+  there. Of a variable font, which Build names doesn't have, they are typed in All names (`placeFor`), and
+  the footer of Build names says how many there are. What the rules give (the names, the RIBBI style) can
+  be typed over in All names.
 - The slope is worked out in one place, Check › Slope; the italic angle
   and the caret offset by hand are in All names, with the flags of the style.
 - The technical values (dates, bounding box, version of the tables, max
   context) are never typed: they are only shown, in Fonts.
 - Not: a page named after a command or a table of the font when a topic
-  says it (a tool Tables, of all that had no place); the same value edited in two tools; two pages with one name
+  says it (a tool Tables, of all that had no place); the same value edited in two tools
+  or pages (a weight typed in All names that Build names didn't know); fonts a page leaves out without a word; two pages with one name
   (Fonts › Glyphs shows them, Glyph set changes which there are; Fonts ›
   Features shows them, Feature tags changes them).
 
@@ -253,7 +259,8 @@ check goes in `tests/test_ui_rules.py`.
   is in the panel.
 - The commands of the selection that don't fit go in "More", by the width
   measured (not by fixed breakpoints). Buttons of a toolbar that would not
-  fit keep only their icon, with an `aria-label` and the tooltip.
+  fit keep only their icon, with an `aria-label` and the tooltip (`Toolbar`). A page is tried at 900 px
+  too, the narrowest the window gets: nothing may leave it.
 - Not: the same information in the table and in the panel; a menu with one
   item; a view of one topic that shows the fields of another.
 
@@ -331,6 +338,10 @@ hand. Each proposal lists the components it reuses.
   values and Build names have tables of their own but the same groups
   (`groupKey`, `groupName`, `GroupTitle`); the row of a folder only sums
   up its columns, as it can hold several families.
+- `Toolbar` and `useFit` (`toolbar.tsx`): the toolbar of every page, the header, the footer of Build names. What
+  doesn't fit gets smaller a level at a time, by the width measured: `fit-1:hidden` on what goes first (Undo,
+  Redo, "Group by:"), `fit-2:hidden` on the text of the other buttons, `fit-3` for the filter field; at `fit-4`
+  a toolbar takes two lines. No `max-[N px]` in the tools.
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
   to its `FontTable` (Check, Outlines, Glyph set): groups of one level (closed
   when nothing is needed), "Find a ...", the box of each command, the
@@ -338,7 +349,7 @@ hand. Each proposal lists the components it reuses.
   the check found (`badge`); a command opened (a click on its
   row, or its arrow) shows what it changes (`result`), its options and what it does; closed and
   chosen, its row says the values it runs with ("Units per em: 1000", `paramsText`), and the table shows what it
-  does to each font. A tool gives its groups and never builds the list by
+  does to each font. Without `chosen` it has no boxes (Outlines). A tool gives its groups and never builds the list by
   hand.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog, from its json (`_param_json`): `OperationsPanel` draws them.
@@ -781,7 +792,7 @@ copies in memory.
   the fonts no command changes.
 - Check and Apply go to the selected fonts, or with none selected to those
   shown (the filter field, the Format menu, "Group by" of `FontFilters`).
-- Check runs only the commands checked, and only where they were not
+- Check runs only the commands chosen (Outlines: the one opened, or all with none opened), and only where they were not
   checked yet (`outlines_check(op_ids, font_ids)`; "Check again" runs them
   all again): the checks made before stay, by font and command. The panel
   says, per command, in how many of those fonts it changes something. A
@@ -799,8 +810,7 @@ copies in memory.
   button over them, shows both large in a Dialog (`GlyphDialog`), where
   Previous and Next (the Left and Right arrows) go through the glyphs.
 - Outlines applies **one command at a time** (`single`, `ALONE` of `outlines.py`): the one opened, which the
-  table shows, or the only one with its box checked; its name is on the button. The boxes there are for Check
-  alone, which tries several on the fonts as they are. After an Apply what was checked on those
+  table shows; its name is on the button. It has no boxes: with them, two were checked and Apply ran neither. After an Apply what was checked on those
   fonts is checked again, on the new outlines. Not: several in one go. Each was checked by itself, so
   after another one it does something else: in IBM Plex Sans 462 of the 725 glyphs changed by all of
   them were as no preview showed, and Simplify and Add extremes in the other order give other outlines.
@@ -836,9 +846,10 @@ and Languages are each a command with its table, panel, write dialog and step of
     font is never written over.
   - The original features stay. Removing them is a box that shows a warning Banner under it, and
     again in the write dialog.
-- **Set names**: the names of the stylistic sets and of the character variants. A name goes to all the
-  fonts selected, or shown, that have the set; the write dialog warns when it takes the place of
-  different names. It keeps its name ID, unless another feature uses it.
+- **Set names**: the names of the stylistic sets and of the character variants, family by family: ss01 of
+  a family is not ss01 of another. The panel has those of the family of the font shown; a name goes to its
+  fonts selected, or shown, that have the set, and one write takes the names typed in every family. The
+  dialog warns when a name takes the place of different ones. Not: one name for every family in sight. It keeps its name ID, unless another feature uses it.
 - **Languages**: those a font names (LangSys) without some features of their script (GSUB and GPOS), which
   a text in that language loses. None is chosen by itself: some fonts do it on purpose. The
   ligatures of Turkish and of the languages written like it are never missing (`_DOTLESS`).

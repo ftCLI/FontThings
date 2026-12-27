@@ -169,8 +169,19 @@ const TABLES: Topic = {
 /** Every topic, in the order of the menu: what Fonts shows, and where each value is changed. */
 export const EVERY_TOPIC = [NAMES, STYLE, SLOPE, LINE, HEIGHTS, VERSION, CFF, COVERAGE, TABLES]
 export const placeOf = (key: string): Place | null => [...EVERY_TOPIC, CREDITS].find((t) => t.fields.some((f) => f.key === key))?.place ?? (key.startsWith("os2.bold") || key === "os2.regular" || key === "name.2" ? STYLE.place! : null)
+/** What the rules of Build names start from: of a static font it is chosen there, and All names only shows it. */
+const CHOSEN_IN_BUILD = ["os2.weight", "os2.width", "os2.italic", "os2.oblique"]
+export const chosenInBuild = (key: string, variable: boolean) => CHOSEN_IN_BUILD.includes(key) && !variable
+const ALL_NAMES: Place = { tool: "names", page: "all", title: "All names" }
+export const BUILD_NAMES: Place = { tool: "names", page: "names", title: "Build names" }
+/** Where a place leads for some fonts: Build names has no variable fonts, whose values are in All names. */
+export const placeFor = (place: Place, variable: boolean): Place => (variable && place.tool === "names" && place.page === "names" ? { ...ALL_NAMES, title: place.title } : place)
 /** The page where the value of a problem is typed: a name in All names, not where it is built, and the angle there too, not where it is measured. */
-export const typedIn = (key: string): Place => (key.startsWith("name.") || BY_HAND.some((f) => f.key === key) || !placeOf(key) ? { tool: "names", page: "all", title: "All names" } : placeOf(key)!)
+export const typedIn = (key: string, variable: boolean): Place => {
+  const place = placeOf(key)
+  if (chosenInBuild(key, variable)) return BUILD_NAMES
+  return !place || place === STYLE.place || key.startsWith("name.") || BY_HAND.some((f) => f.key === key) ? ALL_NAMES : place
+}
 
 export type InfoPage = {
   /** Its settings are remembered under this. */

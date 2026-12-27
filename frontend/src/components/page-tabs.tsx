@@ -12,6 +12,8 @@ export function PageTabs(props: { label: string; pages: { id: string; title: str
   const box = useRef<HTMLDivElement>(null)
   const ruler = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(pages.length)
+  /** The current tab and "More": less room than this and they would be drawn over what follows. */
+  const [least, setLeast] = useState(0)
   useLayoutEffect(() => {
     const measure = () => {
       const widths = [...ruler.current!.children].map((c) => (c as HTMLElement).offsetWidth + 8)
@@ -23,6 +25,7 @@ export function PageTabs(props: { label: string; pages: { id: string; title: str
       // With "More" there is less room for the tabs.
       if (total(n) > room) while (n > 1 && total(n) + 84 > room) n--
       setFit(n)
+      setLeast(widths[Math.max(at, 0)] + (pages.length > 1 ? 84 : 0))
     }
     const seen = new ResizeObserver(measure)
     seen.observe(box.current!)
@@ -33,7 +36,7 @@ export function PageTabs(props: { label: string; pages: { id: string; title: str
   if (at >= fit) shown[shown.length - 1] = pages[at]
   const rest = pages.filter((p) => !shown.includes(p))
   return (
-    <div ref={box} className="relative ml-1 flex min-w-32 flex-1 self-stretch">
+    <div ref={box} className="relative ml-1 flex flex-1 self-stretch" style={{ minWidth: least }}>
       <div ref={ruler} aria-hidden className="invisible absolute flex h-0 gap-0 overflow-hidden font-semibold whitespace-nowrap">
         {pages.map((p) => (
           <span key={p.id} className="shrink-0 px-2">

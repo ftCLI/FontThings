@@ -13,6 +13,7 @@ import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/compone
 import { Banner } from "@/components/ui/banner"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { Toolbar } from "@/components/toolbar"
 import { api, type FontFile, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesReport, type OutlinesResult, type OutlinesState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -28,16 +29,16 @@ const shortTitle = (c: OutlinesCommand) => c.title.replace(/^Remove glyphs$/, "R
 
 /**
  * Outlines and glyphs: the fonts of the folder in a table, as in Fix, with what the commands
- * checked change in each one; the commands, grouped, in the panel. The commands chosen are checked
- * on copies of the selected fonts (or of all those shown; only what was not checked yet). Each Apply
- * is one step of Undo. In Glyph set it runs the commands chosen, in the order of the list; in
- * Outlines only the one the table shows: on contours that another command redrew first it would
- * not do what its check showed.
+ * checked change in each one; the commands, grouped, in the panel. They are checked on copies of
+ * the selected fonts (or of all those shown; only what was not checked yet). Each Apply is one step
+ * of Undo. In Glyph set Check and Apply run the commands chosen, in the order of the list. Outlines
+ * has no boxes: both run the command opened, which the table shows, as on contours that another
+ * command redrew first it would not do what its check showed; with none opened Check tries them all.
  */
 export function OutlinesTool(props: { /** The commands on the contours and the units per em, or those on which glyphs there are. */ part: "outlines" | "glyphs"; /** The command to show at first, asked by another tool. */ focus?: string; folder: Folder; onChanged: () => void; onShowLog: () => void }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<OutlinesState | null>(null)
-  // The commands whose box is checked: the ones Check runs, and Apply in Glyph set.
+  // In Glyph set, the commands whose box is checked: the ones Check and Apply run.
   const [chosenSet, setChosen] = useState<Set<string>>(new Set())
   // The command opened in the panel: the table shows what it does to each font.
   const [focusId, setFocusId] = useState<string | null>(props.focus ?? null)
@@ -121,13 +122,10 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
   const table = useFontTable({ all: folder.fonts, rows })
   const { selectedIds } = table
   const focused = commands.find((c) => c.id === focusId) ?? null
-  const chosen = commands.filter((c) => chosenSet.has(c.id)).map((c) => c.id)
-  /** One command at a time: the one opened, or the only one chosen. */
+  /** One command at a time, with no boxes: the one opened. */
   const single = props.part === "outlines"
-  const next = focused ?? (chosen.length === 1 ? commands.find((c) => c.id === chosen[0])! : null)
-  const applied = single ? (next ? [next.id] : []) : chosen
-  // With no box checked, Check runs the command opened.
-  const toCheck = chosen.length ? chosen : single ? applied : []
+  const applied = commands.filter((c) => (single ? c === focused : chosenSet.has(c.id))).map((c) => c.id)
+  const toCheck = single && !focused ? commands.map((c) => c.id) : applied
 
   // Check and Apply go to the selected fonts, or with none selected to all those shown.
   const targetIds = useMemo(() => (selectedIds.length ? selectedIds : rows.map((f) => f.id)), [selectedIds, rows])
@@ -153,7 +151,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
   // Contours commands take the hinting of the glyphs they change.
   const hinted = commands.some((c) => applied.includes(c.id) && c.group === "Contours") ? folder.fonts.filter((f) => fontIds.includes(f.id) && f.hinting).length : 0
   // Never "Apply 0 commands…".
-  const applyLabel = single ? (next ? `Apply ${next.title}` : "Apply a command") : chosen.length ? `Apply ${plural(chosen.length, "command")}` : "Apply commands"
+  const applyLabel = single ? (focused ? `Apply ${focused.title}` : "Apply a command") : applied.length ? `Apply ${plural(applied.length, "command")}` : "Apply commands"
   const noCommand = "Check the box of the commands in the list: only those run, on the fonts selected or, with none selected, on those shown."
   const showCommands = panelOpen ? undefined : { label: "Show the commands", run: () => showPanel(true) }
   /** Every font of the folder again: no filter, and not only the ones that change. */
@@ -165,7 +163,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
   /** Why Apply has nothing to do: its dialog says it. */
   const missing = ((): Missing | null => {
     if (!folder.fonts.length) return { title: "No fonts to change", text: "The folder has no fonts." }
-    if (single && !next) return { title: "No command is open", text: "Open a command in the list: the table shows what it changes, and Apply runs that one. The others can follow, one at a time, each on the outlines the last one left.", action: showCommands }
+    if (single && !focused) return { title: "No command is open", text: "Open a command in the list: the table shows what it changes, and Apply runs that one. The others can follow, one at a time, each on the outlines the last one left.", action: showCommands }
     if (!applied.length) return { title: "No command is chosen", text: noCommand, action: showCommands }
     if (!selectedIds.length && !rows.length) return noFontShown(showAll)
     if (!fontIds.length)
@@ -175,7 +173,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <Toolbar>
         <FontFilters fonts={folder.fonts} group />
         <ToggleSwitch
           className="ml-2"
@@ -189,26 +187,25 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
           Only changing
         </ToggleSwitch>
         <div className="flex-1" />
-        {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
-        <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} narrow="max-[1599px]:hidden" />
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} />
         {running ? null : !toCheck.length ? (
           <Button variant="primary" title="Check the box of the commands to check: only those run, on the fonts selected or shown" onClick={() => check()}>
             <ChecklistIcon /> Check
           </Button>
         ) : checkFonts.length ? (
-          <Button variant="primary" title={`The commands checked run on copies of the fonts ${where} in memory: nothing is written until you apply`} onClick={() => check()}>
+          <Button variant="primary" title={`${!single ? "The commands chosen run" : focused ? "The command opened runs" : "All the commands run, each by itself,"} on copies of the fonts ${where} in memory: nothing is written until you apply`} onClick={() => check()}>
             <ChecklistIcon /> Check {plural(checkCommands.length, "command")}
-            <span className="max-[1439px]:hidden">on {plural(checkFonts.length, "font")}</span>
+            <span className="fit-2:hidden">on {plural(checkFonts.length, "font")}</span>
           </Button>
         ) : (
-          <Button disabled={!targetIds.length} title={`Run the commands checked again on the fonts ${where}`} aria-label="Check again" onClick={() => check(true)}>
-            <SyncIcon /> <span className="max-[1199px]:hidden">Check again</span>
+          <Button disabled={!targetIds.length} title={`Run ${!single ? "the commands chosen" : focused ? "the command opened" : "all the commands"} again on the fonts ${where}`} aria-label="Check again" onClick={() => check(true)}>
+            <SyncIcon /> <span className="fit-2:hidden">Check again</span>
           </Button>
         )}
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Commands" title="The commands, their options and what they do (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Commands</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Commands</span>
         </Button>
-      </div>
+      </Toolbar>
       {state.job?.running && (
         <JobBar
           doing={state.job.kind === "check" ? "Checking" : "Applying"}
@@ -224,8 +221,9 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
       )}
       {!anyChecked && !running && (
         <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
-          Nothing checked yet. Check the box of the commands to try, then Check: they run on copies of the fonts in memory, and nothing is written until you apply.
-          {single && " Then open one to see what it changes, and apply it: they are applied one at a time."}
+          {single
+            ? "Nothing checked yet. Check tries the command opened, or all of them with none opened (it takes longer), on copies of the fonts in memory. They are applied one at a time: open one to see what it changes."
+            : "Nothing checked yet. Check the box of the commands to try, then Check: they run on copies of the fonts in memory, and nothing is written until you apply."}
         </div>
       )}
 
@@ -264,7 +262,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
           widthsKey="fontthings.outlines.widths"
           commands={
             <>
-              <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => check(!checkFonts.length)} title="Run the commands checked on copies of the selected fonts in memory">
+              <Button variant="invisible" className="shrink-0" disabled={running} onClick={() => check(!checkFonts.length)} title={`Run ${!single ? "the commands chosen" : focused ? "the command opened" : "all the commands"} on copies of the selected fonts in memory`}>
                 <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
               </Button>
               <Button variant="invisible" className="shrink-0" disabled={running} onClick={apply}>
@@ -319,7 +317,6 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
             title="Commands"
             noun="command"
             subtitle={`${plural(commands.length, "command")} · ${single ? "applied one at a time" : "applied in the order of the list"}`}
-            box={(c) => `${single ? "Check" : "Apply"} ${c.title}`}
             widthKey="fontthings.outlines.panel"
             groups={[...new Set(commands.map((c) => c.group))].map((g) => ({ title: g, operations: commands.filter((c) => c.group === g) }))}
             words={(c) => c.cli}
@@ -360,7 +357,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
               )
             }}
             nothing="nothing to change"
-            chosen={chosenSet}
+            chosen={single ? undefined : chosenSet}
             onChosen={setChosen}
             focusId={focusId}
             onFocus={setFocusId}
@@ -379,10 +376,10 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="flex min-w-0 items-center gap-1">
           <span className="truncate text-muted-foreground">
-            {single ? (next?.title ?? "No command open") : `${plural(chosen.length, "command")} chosen`}
+            {single ? (focused?.title ?? "No command open") : `${plural(applied.length, "command")} chosen`}
             {applied.length > 0 && ` · ${plural(changingFonts, "font")} ${where} will change${uncheckedFonts.length ? ` · ${uncheckedFonts.length} not checked` : ""}`}
           </span>
-          {!single && chosen.length > 0 && (
+          {!single && applied.length > 0 && (
             <Button variant="invisible" size="sm" className="shrink-0 px-1.5 text-muted-foreground" aria-label="Clear the commands chosen" title="Clear the commands chosen" disabled={running} onClick={() => setChosen(new Set())}>
               <XIcon />
             </Button>

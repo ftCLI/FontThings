@@ -161,7 +161,7 @@ function DoublesDialog({ doubles, answer }: Asking) {
   )
 }
 
-/** How far an activation is: its words go in a narrow window, the bar stays. */
+/** How far an activation is: its words go when the header is tight, the bar stays. */
 function Progress({ progress, narrow }: { progress: ActiveProgress; narrow?: string }) {
   const text = `${progress.title}… ${progress.done} of ${progress.total}`
   return (
@@ -180,13 +180,13 @@ export function ActiveFontsButton() {
   useEffect(() => {
     if (!fonts.length) setOpen(false)
   }, [fonts.length])
-  if (!fonts.length) return progress && <Progress progress={progress} narrow="max-[1099px]:hidden" />
+  if (!fonts.length) return progress && <Progress progress={progress} narrow="fit-1:hidden" />
   const folders = [...new Set(fonts.map((f) => f.folder))]
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {progress && !open && <Progress progress={progress} narrow="max-[1199px]:hidden" />}
+      {progress && !open && <Progress progress={progress} narrow="fit-1:hidden" />}
       <Button title="The fonts that the other apps can use now" aria-label={`Active fonts: ${fonts.length}`} onClick={() => setOpen(true)}>
-        <BroadcastIcon className="text-success" /> <span className="max-[1099px]:hidden">Active</span> <Counter>{fonts.length}</Counter>
+        <BroadcastIcon className="text-success" /> <span className="fit-1:hidden">Active</span> <Counter>{fonts.length}</Counter>
       </Button>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
