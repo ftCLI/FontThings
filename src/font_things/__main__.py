@@ -3,7 +3,7 @@
 import argparse
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from font_things import __version__
@@ -71,6 +71,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         return fail(f"The window cannot be opened: {type(e).__name__}: {e}", 1)
 
 
+def _on_quit(run: Callable[[], None]) -> None:
+    """
+    macOS ends the program itself when the app is quit (Cmd+Q, the Dock): nothing after the loop of
+    the window runs then, but what is asked here.
+    """
+    if sys.platform != "darwin":
+        return
+    import AppKit  # noqa: PLC0415 - of pywebview, only on macOS
+
+    AppKit.NSNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
+        AppKit.NSApplicationWillTerminateNotification, None, None, lambda _: run()
+    )
+
+
 def _run_window(api: Api) -> int:
     import webview  # noqa: PLC0415 - only the app window needs it
 
@@ -105,6 +119,7 @@ def _run_window(api: Api) -> int:
     api._folder_dialog = choose_folder
     api._close_window = window.destroy
     window.events.closing += on_closing
+    _on_quit(api._active_close)
     try:
         webview.start()
     finally:

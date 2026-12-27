@@ -461,7 +461,7 @@ class Api:
         if not on:
             return self._active_done(self._active_drop([f.path for f in fonts]), False)
         if system is None:
-            return self._active_done("Fonts can be activated only on Windows for now", True)
+            return self._active_done("Fonts can be activated only on Windows and macOS", True)
         found = [_source(f) for f in fonts if not f.flavor and f.path not in self._active.fonts]
         choice = _doubles(found)
         if choice is not None and prefer is None:
@@ -498,7 +498,11 @@ class Api:
         if twice:
             parts.append(f"{twice} also installed: apps may show the installed version")
         if failed:
-            parts.append(f"{len(failed)} refused by Windows")
+            parts.append(f"{len(failed)} refused by {system.name}")
+        if n:
+            parts.append(
+                f"An app that doesn't show {'it' if n == 1 else 'them'} has to be restarted"
+            )
         return self._active_done(" · ".join(parts), bool(failed) or n == 0)
 
     def active_drop(self, paths: list[str] | None = None) -> Json:
@@ -4251,7 +4255,7 @@ def _doubles(sources: list[active_fonts.Source]) -> Json | None:
 
 
 def _full_names(font: active_fonts.Source) -> set[str]:
-    """How Windows can name the font in its list of the installed ones, in lower case."""
+    """How the system can name the font in its list of the installed ones, in lower case."""
     family, style = font.family.lower(), font.style.lower()
     return {f"{family} {style}", family} if style == "regular" else {f"{family} {style}"}
 

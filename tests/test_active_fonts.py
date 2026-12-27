@@ -1,5 +1,6 @@
 import io
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,6 +20,8 @@ def _open(file: Path) -> list[TTFont]:
 
 class Fake:
     """A system that remembers the files it was given."""
+
+    name = "Windows"
 
     def __init__(self) -> None:
         self.loaded: dict[Path, bytes] = {}
@@ -74,6 +77,7 @@ def test_copies_are_activated_and_closing_takes_them_back(
     state = api.active_set([0, 1], True)
     assert _ids(state) == {0, 1}
     assert state["report"]["text"].startswith("2 fonts activated")
+    assert state["report"]["text"].endswith("has to be restarted")
     assert system.told == 1
     assert not any(p.is_relative_to(fonts_folder) for p in system.loaded)
     api.close()
@@ -123,7 +127,7 @@ def test_what_cannot_be_activated_is_said(api: Api, system: Fake) -> None:
     assert "1 also installed" in report["text"]
     assert report["error"]
     api._active.system = None
-    assert "only on Windows" in api.active_set([2], True)["report"]["text"]
+    assert "only on Windows and macOS" in api.active_set([2], True)["report"]["text"]
 
 
 def test_what_a_run_left_is_cleaned(system: Fake, tmp_path: Path, fonts_folder: Path) -> None:
@@ -137,12 +141,22 @@ def test_what_a_run_left_is_cleaned(system: Fake, tmp_path: Path, fonts_folder: 
     assert not left.exists()
 
 
+def test_the_fonts_of_another_window_stay(system: Fake, tmp_path: Path, fonts_folder: Path) -> None:
+    other = ActiveFonts(system, tmp_path / "copies")
+    font = Source(fonts_folder / "IBMPlexSans-Bold.ttf", "IBM Plex Sans", "Bold", "TTF")
+    other.activate([font])
+    ActiveFonts(system, tmp_path / "copies").clean()
+    assert len(system.loaded) == 1
+    other.close()
+    assert not system.loaded
+
+
 def test_names_of_the_registry() -> None:
     assert names_of_entry("Cambria & Cambria Math (TrueType)") == {"cambria", "cambria math"}
 
 
-def test_only_windows_for_now(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(active_fonts.sys, "platform", "darwin")
+def test_not_on_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(active_fonts.sys, "platform", "linux")
     assert active_fonts.this_system() is None
 
 
@@ -326,8 +340,21 @@ def _windows_has(family: str) -> bool:
     return face.value == family
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the fonts of Windows")
-def test_windows_has_the_active_fonts(tmp_path: Path) -> None:
+def _mac_has(family: str) -> bool:
+    """Whether another program finds the font, by its PostScript name."""
+    font = f'$.NSFont.fontWithNameSize("{family.replace(" ", "")}", 12)'
+    script = f'ObjC.import("AppKit"); !{font}.isNil()'
+    done = subprocess.run(
+        ["osascript", "-l", "JavaScript", "-e", script], capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip() == "true"
+
+
+_system_has = _mac_has if sys.platform == "darwin" else _windows_has
+
+
+@pytest.mark.skipif(sys.platform not in ("win32", "darwin"), reason="the fonts of the system")
+def test_the_system_has_the_active_fonts(tmp_path: Path) -> None:
     sources = []
     for i in range(3):
         for file, form in (("IBMPlexSans-Bold.ttf", "TTF"), ("SourceSans3-Regular.otf", "OTF")):
@@ -343,14 +370,41 @@ def test_windows_has_the_active_fonts(tmp_path: Path) -> None:
     active = ActiveFonts(active_fonts.this_system(), tmp_path / "copies")
     try:
         assert active.activate([s for s in sources if s.format == "OTF"]) == ([], [])
-        assert all(_windows_has(f) for f in families)
+        assert all(_system_has(f) for f in families)
         # The TTF of one takes the place of its OTF, and the others stay.
         failed, replaced = active.activate([s for s in sources if s.format == "TTF"][:1])
         assert (failed, [s.format for s in replaced]) == ([], ["OTF"])
-        assert all(_windows_has(f) for f in families)
+        assert all(_system_has(f) for f in families)
+        # Taken back alone: those that were with it stay.
+        assert active.deactivate([sources[3].path]) == 1
+        assert [_system_has(f) for f in families] == [True, False, True]
         # The files of the folder are free.
         for source in sources:
             source.path.unlink()
     finally:
         active.close()
-    assert not any(_windows_has(f) for f in families)
+    assert not any(_system_has(f) for f in families)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the fonts of macOS")
+def test_the_installed_fonts_of_macos() -> None:
+    system = active_fonts.this_system()
+    assert system is not None
+    assert "helvetica" in system.installed()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS ends the program itself")
+def test_quitting_on_macos_runs_what_is_left(tmp_path: Path) -> None:
+    code = f"""
+from pathlib import Path
+import AppKit
+from PyObjCTools import AppHelper
+from font_things.__main__ import _on_quit
+_on_quit(lambda: Path({str(tmp_path / "done")!r}).touch())
+app = AppKit.NSApplication.sharedApplication()
+AppHelper.callAfter(app.terminate_, None)
+app.run()
+Path({str(tmp_path / "after")!r}).touch()
+"""
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=60)
+    assert [p.name for p in tmp_path.iterdir()] == ["done"]
