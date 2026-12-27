@@ -12,7 +12,7 @@ import { Select } from "@/components/ui/select"
 import { api, type FontFile, type Folder, type GlyphData, type GlyphEntry, type GlyphFilter, type GlyphList } from "@/lib/api"
 import { layerOpen, typing } from "@/lib/keys"
 import { cn } from "@/lib/utils"
-import { GlyphDrawing, LAYERS, type Layer } from "@/tools/fonts/GlyphDrawing"
+import { contoursOf, GlyphDrawing, LAYERS, type Layer } from "@/tools/fonts/GlyphDrawing"
 
 const NO_CODE = "Without a code"
 type Show = "all" | "uncoded" | GlyphFilter
@@ -71,6 +71,11 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
   const [panelOpen, setPanelOpen] = useState(() => stored("panel") !== "closed")
   const [large, setLarge] = useState(false)
   const [width, setWidth] = usePanelWidth("fontthings.glyphs.panel-width")
+  /** The component under the pointer in the panel, lit in the drawing (also the large one). */
+  const [lit, setLit] = useState<number | null>(null)
+  useEffect(() => {
+    setLit(null)
+  }, [gid])
   const [layers, setLayers] = useState<Set<Layer>>(() => new Set((stored("layers")?.split(",") as Layer[]) ?? ["points", "coordinates", "lines", "anchors", "fill"]))
   const showLayers = (l: Set<Layer>) => {
     setLayers(l)
@@ -303,7 +308,7 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
         {error ? (
           <p className="flex-1 px-4 py-6 text-destructive select-text">{error}</p>
         ) : large && list && drawn ? (
-          <LargeGlyph list={list} glyph={drawn} place={order.indexOf(drawn.gid)} total={order.length} layers={layers} onLayers={showLayers} onStep={step} onClose={() => setLarge(false)} />
+          <LargeGlyph list={list} glyph={drawn} lit={lit} place={order.indexOf(drawn.gid)} total={order.length} layers={layers} onLayers={showLayers} onStep={step} onClose={() => setLarge(false)} />
         ) : scanning || !list ? (
           <p className="flex-1 px-4 py-6 text-muted-foreground">{list ? `Reading every glyph of ${font.file}…` : "Reading the glyphs…"}</p>
         ) : order.length === 0 ? (
@@ -323,6 +328,8 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
               list={list}
               glyph={drawn}
               layers={layers}
+              lit={lit}
+              onLit={setLit}
               large={large}
               onLayers={showLayers}
               onEnlarge={() => setLarge(true)}
@@ -608,7 +615,7 @@ function ShowMenu(props: { glyph: GlyphData; layers: Set<Layer>; onLayers: (laye
 }
 
 /** The glyph in the place of the grid: Esc or the button goes back, the arrows go to the ones next to it. */
-function LargeGlyph(props: { list: GlyphList; glyph: GlyphData; place: number; total: number; layers: Set<Layer>; onLayers: (layers: Set<Layer>) => void; onStep: (by: number) => void; onClose: () => void }) {
+function LargeGlyph(props: { list: GlyphList; glyph: GlyphData; place: number; total: number; layers: Set<Layer>; lit: number | null; onLayers: (layers: Set<Layer>) => void; onStep: (by: number) => void; onClose: () => void }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b bg-muted px-2">
@@ -629,7 +636,7 @@ function LargeGlyph(props: { list: GlyphList; glyph: GlyphData; place: number; t
         </Button>
         <ShowMenu glyph={props.glyph} layers={props.layers} onLayers={props.onLayers} />
       </div>
-      <GlyphDrawing glyph={props.glyph} list={props.list} layers={props.layers} zoom className="min-h-0 flex-1" />
+      <GlyphDrawing glyph={props.glyph} list={props.list} layers={props.layers} lit={props.lit} zoom className="min-h-0 flex-1" />
     </div>
   )
 }
@@ -640,6 +647,8 @@ function GlyphPanel(props: {
   glyph: GlyphData
   layers: Set<Layer>
   large: boolean
+  lit: number | null
+  onLit: (component: number | null) => void
   onLayers: (layers: Set<Layer>) => void
   onEnlarge: () => void
   onGlyph: (gid: number) => void
@@ -647,8 +656,10 @@ function GlyphPanel(props: {
 }) {
   const { list, glyph: g, layers } = props
   const entry = list.glyphs[g.gid]
-  const [lit, setLit] = useState<number | null>(null)
-  const points = g.contours.flat()
+  const { lit, onLit: setLit } = props
+  const contours = contoursOf(g)
+  const points = contours.flatMap((c) => c.points)
+  const place = g.components.length > 0 ? "Those of the components" : ""
   const on = points.filter((p) => p[2]).length
   return (
     <>
@@ -681,7 +692,7 @@ function GlyphPanel(props: {
                   ["Bounding box", `${g.bounds[0]}, ${g.bounds[1]} to ${g.bounds[2]}, ${g.bounds[3]}`, "x and y, lowest and highest"],
                 ] as Line[])
               : [["Outline", "Empty", ""] as Line]),
-            ...(points.length ? ([["Contours", String(g.contours.length), ""], ["Points", `${points.length} (${on} on the curve, ${points.length - on} off)`, ""]] as Line[]) : []),
+            ...(points.length ? ([["Contours", String(contours.length), place], ["Points", `${points.length} (${on} on the curve, ${points.length - on} off)`, place]] as Line[]) : []),
           ]}
         />
         {g.components.length > 0 && (

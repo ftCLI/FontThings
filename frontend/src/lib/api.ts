@@ -38,7 +38,8 @@ export type GlyphData = {
   names: [code: number, name: string][]
   d: string
   contours: [number, number, 0 | 1][][]
-  components: { name: string; gid: number; at: number[]; d: string }[]
+  /** `contours`: those the component draws, where it draws them. */
+  components: { name: string; gid: number; at: number[]; d: string; contours: [number, number, 0 | 1][][] }[]
   width: number
   bounds: [number, number, number, number] | null
   anchors: { x: number; y: number; name: string }[]
