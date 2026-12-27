@@ -210,8 +210,8 @@ check goes in `tests/test_ui_rules.py`.
 - What a click shows, a second click in the same place hides, and the
   control looks pressed meanwhile (`aria-pressed`). A menu item says what
   its click does now ("Show details", "Hide details" when they are in sight).
-- A table to type in (the words of the styles, in Rules): Add puts the keyboard in the first field to type of the
-  new row, and goes back to a row not finished rather than start another. Enter goes to what is missing or saves the row
+- A table to type in (the words of the styles, in Rules): Add puts the keyboard in the first field of the
+  new row, with what it proposes selected, and goes back to a row not finished rather than start another. Enter goes to what is missing or saves the row
   (after a new one it goes to Add), Esc takes back what was typed, the up and down arrows change row. A row is saved when it is left;
   one that is wrong stays, says why under it, and never keeps the others from being saved.
 - Not: a click after which nothing has the keyboard; a second menu of the row that differs from its right-click menu; a

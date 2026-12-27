@@ -72,8 +72,8 @@ const CLASSES = {
 }
 const FIELDS = ["Class", "Short word", "Long word"] as const
 
-/** A row as it is typed; `was` is what the mapping has of it, null for a row just added. */
-type Row = { id: number; text: [string, string, string]; was: MappingEntry | null; tried?: boolean }
+/** A row as it is typed; `was` is what the mapping has of it, null for a row just added, which starts with the class `given`. */
+type Row = { id: number; text: [string, string, string]; was: MappingEntry | null; given?: string; tried?: boolean }
 
 let lastId = 0
 const textOf = (e: MappingEntry): Row["text"] => [String(e[0]), String(e[1]), String(e[2])]
@@ -136,6 +136,8 @@ function MappingTable(
     return twice ? { reason: `The class ${Number(t)} is in the table already`, sure: false } : null
   }
   const isEmpty = (row: Row, j: number) => !row.text[j].trim()
+  /** A row added where nothing was typed yet. */
+  const isUntouched = (row: Row) => !row.was && row.text[0] === row.given && isEmpty(row, 1) && isEmpty(row, 2)
   /** The first field of a row that keeps it from being saved, or null. */
   const firstWrong = (row: Row): number | null => (classProblem(row) ? 0 : isEmpty(row, 1) ? 1 : isEmpty(row, 2) ? 2 : null)
   /** What is wrong in a row, once it was left or Enter asked for it: the fields, and the reason under the row. */
@@ -157,9 +159,9 @@ function MappingTable(
     if (JSON.stringify(sent) !== JSON.stringify(entries)) void props.onSet(props.kind, sent).then((ok) => !ok && setRows(entries.map(rowOf)))
     return next
   }
-  /** The keyboard or a click left a row: it is saved; a new one without words goes away. */
+  /** The keyboard or a click left a row: it is saved; a new one where nothing was typed goes away. */
   const leave = (row: Row) => {
-    if (!row.was && isEmpty(row, 1) && isEmpty(row, 2)) return setRows(rows.filter((r) => r.id !== row.id))
+    if (isUntouched(row)) return setRows(rows.filter((r) => r.id !== row.id))
     if (isEdited(row)) save(rows.map((r) => (r.id === row.id ? { ...r, tried: true } : r)))
   }
   const update = (row: Row, j: number, value: string) => setRows(rows.map((r) => (r.id === row.id ? { ...r, text: r.text.map((t, k) => (k === j ? value : t)) as Row["text"] } : r)))
@@ -167,10 +169,12 @@ function MappingTable(
     // One row at a time: with one not finished, Add goes back to it.
     const open = value === undefined ? rows.find((r) => firstWrong(r) !== null) : undefined
     if (open) return setGoTo({ row: open.id, field: firstWrong(open)! })
-    const known = save(rows.filter((r) => r.was || !isEmpty(r, 1) || !isEmpty(r, 2)))
-    const row: Row = { id: ++lastId, text: [String(value ?? (classes ? freeClass(known, classes) : "")), "", ""], was: null }
+    const known = save(rows.filter((r) => !isUntouched(r)))
+    const given = String(value ?? (classes ? freeClass(known, classes) : ""))
+    const row: Row = { id: ++lastId, text: [given, "", ""], was: null, given }
     setRows(classes ? byClass([...known, row]) : [...known, row])
-    setGoTo({ row: row.id, field: 1 })
+    // The class is only proposed, selected to type another one over it; the one of some fonts is right already.
+    setGoTo({ row: row.id, field: classes && value === undefined ? 0 : 1 })
   }
   const remove = (row: Row) => {
     const at = rows.indexOf(row)
