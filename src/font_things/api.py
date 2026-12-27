@@ -499,6 +499,10 @@ class Api:
             parts.append(f"{twice} also installed: apps may show the installed version")
         if failed:
             parts.append(f"{len(failed)} refused by {system.name}")
+        if n:
+            parts.append(
+                f"An app that doesn't show {'it' if n == 1 else 'them'} has to be restarted"
+            )
         return self._active_done(" · ".join(parts), bool(failed) or n == 0)
 
     def active_drop(self, paths: list[str] | None = None) -> Json:

@@ -638,6 +638,7 @@ the `active_*` methods of `api.py`). On Windows and macOS, and not for WOFF and 
   and the static ones of its family can be active together: only a warning.
 - They are of the window, not of the folder: closing it keeps them. While some are active the header has
   "Active N", with the list by folder and "Deactivate all".
+- Some apps read the fonts only when they start (Word on the Mac, at times Photoshop): the bar says to restart them.
 - They are deactivated when the window is already gone, so that nobody waits (`_active_close`). What a run
   that ended badly left is taken back at the next start (`clean`), but not what another window has active (`_hold`).
 - On macOS they are registered for the session (`MacOS`), and Cmd+Q ends the program without coming back from

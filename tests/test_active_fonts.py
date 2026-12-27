@@ -77,6 +77,7 @@ def test_copies_are_activated_and_closing_takes_them_back(
     state = api.active_set([0, 1], True)
     assert _ids(state) == {0, 1}
     assert state["report"]["text"].startswith("2 fonts activated")
+    assert state["report"]["text"].endswith("has to be restarted")
     assert system.told == 1
     assert not any(p.is_relative_to(fonts_folder) for p in system.loaded)
     api.close()
