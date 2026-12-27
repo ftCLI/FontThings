@@ -38,7 +38,8 @@ export type GlyphData = {
   names: [code: number, name: string][]
   d: string
   contours: [number, number, 0 | 1][][]
-  components: { name: string; gid: number; at: number[]; d: string }[]
+  /** `contours`: those the component draws, where it draws them. */
+  components: { name: string; gid: number; at: number[]; d: string; contours: [number, number, 0 | 1][][] }[]
   width: number
   bounds: [number, number, number, number] | null
   anchors: { x: number; y: number; name: string }[]
@@ -151,6 +152,16 @@ export type OutlinesState = {
 }
 export type GlyphDrawing = { d: string; pts: [number, number, number][]; adv: number }
 export type GlyphDrawings = { glyph: string; before: GlyphDrawing | null; after: GlyphDrawing | null; upm: number }
+/** Fonts › Features: a feature of a font, of GSUB or GPOS; `auto`: an application applies it by itself. */
+export type ViewedFeature = { tag: string; name: string; tables: ("GSUB" | "GPOS")[]; auto: boolean }
+export type TextLanguage = { key: string; script: string; code: string }
+export type FeatureView = { features: ViewedFeature[]; languages: TextLanguage[] }
+/** A text a feature changes, without and with it; `wider`: by how many units; `language`: the one it needs. */
+export type FeatureExample = { text: string; language: TextLanguage | null; wider: number; before: TextDrawing; after: TextDrawing }
+/** `count`: the texts it changes; `uncoded`: the glyphs it takes that no character gives. */
+export type FeatureExamples = { tag: string; count: number; uncoded: number; languages: TextLanguage[]; items: FeatureExample[] }
+/** A text with some features on, and each feature that changes it, without and with that one. */
+export type FeatureText = { drawn: TextDrawing; names: string[]; changes: Record<string, { before: TextDrawing; after: TextDrawing }> }
 /** Features: a substitution feature of a font. */
 export type FontFeature = { tag: string; /** The name the font gives it ("Alternate a"), or nothing. */ name: string }
 /** `taken`: the stylistic sets of GPOS, which are not free either. `error`: why the features can't be read. */
@@ -600,6 +611,9 @@ export const api = {
   glyphsPaths: (fontId: number, gids: number[], at: Record<string, number>) => call<Record<string, [d: string, width: number]>>("glyphs_paths", fontId, gids, at),
   glyphsGlyph: (fontId: number, gid: number, at: Record<string, number>) => call<GlyphData>("glyphs_glyph", fontId, gid, at),
   glyphsFilter: (fontId: number, kind: GlyphFilter) => call<number[]>("glyphs_filter", fontId, kind),
+  featureView: (fontId: number) => call<FeatureView>("feature_view", fontId),
+  featureExamples: (fontId: number, tags: string[], at: Record<string, number>, most: number) => call<FeatureExamples[]>("feature_examples", fontId, tags, at, most),
+  featureText: (fontId: number, text: string, on: string[], language: string, at: Record<string, number>) => call<FeatureText>("feature_text", fontId, text, on, language, at),
   featuresState: () => call<FeaturesState>("features_state"),
   featuresDraw: (fontId: number, text: string, tags: string[]) => call<FeaturesPreview>("features_draw", fontId, text, tags),
   featuresDrawLanguage: (fontId: number, text: string, key: string) => call<FeaturesPreview>("features_draw_language", fontId, text, key),

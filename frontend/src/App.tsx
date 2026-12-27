@@ -26,6 +26,7 @@ import { SpecimenTool } from "@/tools/SpecimenTool"
 import { PageTabs } from "@/components/page-tabs"
 import { FontsTool } from "@/tools/FontsTool"
 import { GlyphsPage } from "@/tools/fonts/GlyphsPage"
+import { FontFeatures } from "@/tools/fonts/FontFeatures"
 import type { InfoPageId } from "@/tools/info/pages"
 import { NamingTool } from "@/tools/NamingTool"
 
@@ -216,7 +217,7 @@ export default function App() {
               <FontViewProvider key={folder.path} folder={folder}>
                 <PendingProvider folder={folder} onChanged={refresh} onShowLog={showLog}>
                 {tool === "fonts" ? (
-                  page === "glyphs" ? <GlyphsPage folder={folder} /> : values("values")
+                  page === "glyphs" ? <GlyphsPage folder={folder} focus={focusFix} /> : page === "features" ? <FontFeatures {...shared!} onGo={go} /> : values("values")
                 ) : tool === "check" ? (
                   <FixTool {...shared!} focus={focusFix} onGo={go} />
                 ) : tool === "names" ? (

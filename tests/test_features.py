@@ -76,7 +76,7 @@ def test_apply_undo_redo(fonts_folder: Path) -> None:
     )
     state = _wait(api)
     assert state["report"]["saved"] == 1 and state["report"]["unchanged"] == 2
-    assert state["undo"] == "Features: smcp and c2sc to ss07 on 1 font"
+    assert state["undo"] == "Feature tags: smcp and c2sc to ss07 on 1 font"
     assert _tags(state, ids[REGULAR]) == sorted([*before, "ss07"])
     names = {f["tag"]: f["name"] for f in state["fonts"][str(ids[REGULAR])]["features"]}
     assert names["ss07"] == "Small caps"
@@ -154,7 +154,7 @@ def test_several_sets_at_once(fonts_folder: Path, remove: bool) -> None:
     ]
     api.features_apply(copies, remove, [ids[REGULAR]])
     state = _wait(api)
-    assert state["undo"] == "Features: 3 copies on 1 font"
+    assert state["undo"] == "Feature tags: 3 copies on 1 font"
     # One feature in two sets is removed after the last of them.
     left = {"c2sc", "smcp", "case"} & set(_tags(state, ids[REGULAR]))
     assert left == (set() if remove else {"c2sc", "smcp", "case"})
@@ -297,7 +297,7 @@ def test_the_features_missing_in_a_language(fonts_folder: Path) -> None:
 
     api.features_languages(["latn/ESP"], [ids[REGULAR]])
     state = _wait(api)
-    assert state["undo"] == "Features: 1 language on 1 font"
+    assert state["undo"] == "Feature tags: 1 language on 1 font"
     left = {language["key"] for language in state["fonts"][str(ids[REGULAR])]["languages"]}
     assert left == set(found) - {"latn/ESP"}
     assert len(_shaped(path, "ff", "liga", spanish)) == 1

@@ -27,11 +27,12 @@ export const SECTIONS: Section[] = [
       {
         id: "fonts",
         title: "Fonts",
-        summary: "Every font, its values and glyphs",
+        summary: "Values, glyphs and features",
         icon: TableIcon,
         pages: [
           { id: "values", title: "Values" },
           { id: "glyphs", title: "Glyphs" },
+          { id: "features", title: "Features" },
         ],
         commands: ["print font-info", "print font-names", "print instances"],
         ready: true,
@@ -86,14 +87,13 @@ export const SECTIONS: Section[] = [
       },
       {
         id: "features",
-        title: "Features",
+        title: "Feature tags",
         summary: "Small caps and sets, for every app",
         icon: SparkleIcon,
         pages: [
           { id: "copy", title: "Copy" },
           { id: "names", title: "Set names" },
           { id: "languages", title: "Languages" },
-          { id: "compare", title: "Compare" },
         ],
         commands: ["gsub copy-feature"],
         ready: true,

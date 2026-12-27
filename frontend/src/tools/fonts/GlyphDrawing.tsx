@@ -19,7 +19,7 @@ type View = { x: number; y: number; scale: number }
 
 /**
  * A glyph as the file has it, in font units: on-curve points as squares, off-curve ones as
- * circles, an arrow where a contour starts. Large (`zoom`), the wheel zooms where the pointer is
+ * circles, an arrow where a contour starts; those of the components are grey. Large (`zoom`), the wheel zooms where the pointer is
  * and a drag moves the drawing.
  */
 export function GlyphDrawing(props: {
@@ -82,6 +82,7 @@ export function GlyphDrawing(props: {
 
   const toScreen = `translate(${X(0)} ${Y(0)}) scale(${v.scale} ${-v.scale})`
   const r = props.zoom ? 3.5 : 2.5
+  const contours = contoursOf(g)
   return (
     <div
       ref={box}
@@ -144,30 +145,33 @@ export function GlyphDrawing(props: {
             )}
           </g>
           {layers.has("points") &&
-            g.contours.map((c, n) => {
+            contours.map(({ points: c, part }, n) => {
+              // The points of a component are not of this glyph: they are changed in the glyph it takes.
+              const own = part === null || part === props.lit
+              const line = own ? "stroke-accent-text" : "stroke-muted-foreground"
               const next = (i: number) => c[(i + 1) % c.length]
               return (
                 <g key={n}>
                   {c.map((p, i) => {
                     const q = next(i)
                     // A handle joins a point to its off-curve one; two in a row only in TrueType, where a point is implied between them.
-                    return p[2] !== q[2] || (!p[2] && list.truetype) ? <line key={i} x1={X(p[0])} y1={Y(p[1])} x2={X(q[0])} y2={Y(q[1])} className="stroke-accent-text opacity-60" /> : null
+                    return p[2] !== q[2] || (!p[2] && list.truetype) ? <line key={i} x1={X(p[0])} y1={Y(p[1])} x2={X(q[0])} y2={Y(q[1])} className={cn("opacity-60", line)} /> : null
                   })}
                   {c.map((p, i) =>
                     p[2] ? (
-                      <rect key={i} x={X(p[0]) - r} y={Y(p[1]) - r} width={r * 2} height={r * 2} className="fill-background stroke-accent-text" />
+                      <rect key={i} x={X(p[0]) - r} y={Y(p[1]) - r} width={r * 2} height={r * 2} className={cn("fill-background", line)} />
                     ) : (
-                      <circle key={i} cx={X(p[0])} cy={Y(p[1])} r={r} className="fill-background stroke-accent-text" />
+                      <circle key={i} cx={X(p[0])} cy={Y(p[1])} r={r} className={cn("fill-background", line)} />
                     ),
                   )}
-                  {c.length > 1 && <Start x={X(c[0][0])} y={Y(c[0][1])} to={[X(c[1][0]), Y(c[1][1])]} size={r * 3} />}
+                  {c.length > 1 && <Start x={X(c[0][0])} y={Y(c[0][1])} to={[X(c[1][0]), Y(c[1][1])]} size={r * 3} className={own ? "fill-accent-text" : "fill-muted-foreground"} />}
                 </g>
               )
             })}
           {layers.has("coordinates") &&
             layers.has("points") &&
             props.zoom &&
-            apart(g.contours.flat(), X, Y, size).map(({ p, x, y }, i) => (
+            apart(contours.flatMap((c) => c.points), X, Y, size).map(({ p, x, y }, i) => (
               <text key={i} x={x} y={y} className="fill-muted-foreground text-xs tabular-nums">
                 {p[0]}, {p[1]}
               </text>
@@ -198,6 +202,11 @@ export function GlyphDrawing(props: {
   )
 }
 
+/** Every contour a glyph draws: its own, and those of its components (`part`, the place in the list). */
+export function contoursOf(g: GlyphData) {
+  return [...g.contours.map((points) => ({ points, part: null as number | null })), ...g.components.flatMap((c, part) => c.contours.map((points) => ({ points, part })))]
+}
+
 /** The labels of the lines, moved apart when two lines are close (cap height and ascender). */
 function placed(lines: [string, number][], Y: (y: number) => number) {
   let last = -Infinity
@@ -223,8 +232,8 @@ function apart(points: [number, number, 0 | 1][], X: (x: number) => number, Y: (
 }
 
 /** Where a contour starts, and which way it goes. */
-function Start(props: { x: number; y: number; to: [number, number]; size: number }) {
+function Start(props: { x: number; y: number; to: [number, number]; size: number; className: string }) {
   const angle = (Math.atan2(props.to[1] - props.y, props.to[0] - props.x) * 180) / Math.PI
   const s = props.size
-  return <path transform={`translate(${props.x} ${props.y}) rotate(${angle})`} d={`M${s * 0.6} ${-s * 0.5}L${s * 1.5} 0L${s * 0.6} ${s * 0.5}Z`} className="fill-accent-text" />
+  return <path transform={`translate(${props.x} ${props.y}) rotate(${angle})`} d={`M${s * 0.6} ${-s * 0.5}L${s * 1.5} 0L${s * 0.6} ${s * 0.5}Z`} className={props.className} />
 }
