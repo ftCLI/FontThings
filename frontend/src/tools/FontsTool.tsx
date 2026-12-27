@@ -1,6 +1,7 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   AlertIcon,
+  BroadcastIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -78,6 +79,7 @@ import { cn } from "@/lib/utils"
 import { compareGroups, fileIn, FontFilters, groupKey, groupName, GroupTitle, useFontView, type GroupBy } from "@/components/font-view"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
+import { useActiveFonts } from "@/components/active-fonts"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { BitsPanel, type BitsTopic } from "@/tools/info/BitsPanel"
@@ -558,6 +560,16 @@ function ValuesPage(props: PageProps) {
   }, [running, load]) // eslint-disable-line react-hooks/exhaustive-deps
   const fail = (e: unknown) => setReport({ text: message(e), error: true })
   const selectedIds = [...selected]
+  const active = useActiveFonts()
+  /** Give fonts to the other apps, or take them back: the bar says how it went. */
+  const activate = (ids: number[], on: boolean) => {
+    active.set(ids, on).then((r) => setReport(r), fail)
+  }
+  /** Activate, Deactivate, or both when only some of the fonts are active. */
+  const activation = (ids: number[]) => [
+    ...(ids.some((id) => !active.ids.has(id)) ? [{ title: "Activate", hint: "Let the other apps use these fonts, without installing them, until FontThings is closed", run: () => activate(ids.filter((id) => !active.ids.has(id)), true) }] : []),
+    ...(ids.some((id) => active.ids.has(id)) ? [{ title: "Deactivate", hint: "The other apps no longer have these fonts", run: () => activate(ids.filter((id) => active.ids.has(id)), false) }] : []),
+  ]
   const targets = (id: number) => (selected.has(id) ? selectedIds : [id])
   /** After an edit that went well: what the bar still says is of a command before it, and its Undo would take back this edit. */
   const done = () => {
@@ -1003,6 +1015,12 @@ function ValuesPage(props: PageProps) {
           </button>
         )}
         {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
+        {!editable &&
+          activation(selectedIds).map((a) => (
+            <Button key={a.title} variant="invisible" className="shrink-0" title={a.hint} onClick={a.run}>
+              {a.title}
+            </Button>
+          ))}
         {(groups.length > fit || takeBackAll) && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
@@ -1234,6 +1252,11 @@ function ValuesPage(props: PageProps) {
                       <span role="rowheader" className={cn(stickyCell(isSel), "left-10 flex min-w-0 items-center gap-2 pr-3", scrolledX && "border-r")} title={f.file}>
                         <span className="truncate">{fileIn(f, groupBy)}</span>
                         {rowChanged && <span className="size-2 shrink-0 rounded-full bg-primary" title={["Changed, waits for Write:", ...changeList].join("\n")} />}
+                        {active.ids.has(f.id) && (
+                          <span className="grid shrink-0 text-success" role="img" aria-label="Active" title="Active: the other apps can use it until FontThings is closed">
+                            <BroadcastIcon />
+                          </span>
+                        )}
                         {problems.has(f.id) && (
                           // What looks wrong in the font: the panel says it in full, with the fixes.
                           <button
@@ -1326,6 +1349,12 @@ function ValuesPage(props: PageProps) {
                           </ContextMenuSub>
                         ),
                     )}
+                    {!editable &&
+                      activation(targets(f.id)).map((a) => (
+                        <ContextMenuItem key={a.title} title={a.hint} onSelect={a.run}>
+                          {a.title}
+                        </ContextMenuItem>
+                      ))}
                     <ContextMenuSeparator />
                     <ContextMenuItem onSelect={() => showDetails(!detailsShown)}>{detailsShown ? "Hide details" : "Show details"}</ContextMenuItem>
                     {editable && (

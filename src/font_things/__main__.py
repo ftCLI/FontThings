@@ -59,7 +59,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     hide_console_windows()
     api = Api(str(args.folder) if args.folder else None, args.recursive)
     if args.browser:
-        serve(api, args.port)
+        try:
+            serve(api, args.port)
+        finally:
+            api._active_close()
         return 0
 
     try:
@@ -102,7 +105,11 @@ def _run_window(api: Api) -> int:
     api._folder_dialog = choose_folder
     api._close_window = window.destroy
     window.events.closing += on_closing
-    webview.start()
+    try:
+        webview.start()
+    finally:
+        # The window is gone already: nobody waits for the fonts to be deactivated.
+        api._active_close()
     return 0
 
 

@@ -25,6 +25,7 @@ from foundrytools_cli.lib.utils.css_builder import WebFontEntry
 
 from font_things import (
     __version__,
+    active_fonts,
     cff_names,
     converter,
     feature_compare,
@@ -226,6 +227,9 @@ class Api:
         # is running.
         self._specimen: specimen.Previews | None = None
         self._specimen_exporting = False
+        #: The fonts the other apps can use, of any folder: closing the folder keeps them.
+        self._active = active_fonts.ActiveFonts(active_fonts.this_system())
+        self._active.clean()
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -277,6 +281,7 @@ class Api:
             self._add_log("info", f"Opened {workspace.folder}{where}: {_fonts(workspace)}")
             for error in workspace.errors:
                 self._add_log("warning", f"Not read: {error}")
+            self._active_refresh()
             return self._snapshot()
 
     def opening(self) -> Json | None:
@@ -417,6 +422,84 @@ class Api:
             time.sleep(0.05)
         if close is not None:
             close()
+
+    # Fonts for the other apps ------------------------------------------------------------------
+
+    def active_state(self) -> Json:
+        """
+        The fonts the other apps can use: ``fonts``, of any folder, with their id where they are
+        in the open one, and ``supported``, whether this system can.
+        """
+        with self._lock:
+            return self._active_state()
+
+    def active_set(self, font_ids: list[int], on: bool) -> Json:
+        """
+        Activate or deactivate fonts of the open folder: the state, with how it went in
+        ``report``.
+        """
+        with self._lock:
+            ws = self._require()
+            fonts = [ws.fonts[i] for i in font_ids]
+            if not on:
+                n = self._active_drop([f.path for f in fonts])
+                return self._active_state(f"{_count(n)} deactivated", False)
+            if self._active.system is None:
+                return self._active_state("Fonts can be activated only on Windows for now", True)
+            usable = [f for f in fonts if not f.flavor and f.path not in self._active.fonts]
+            web = sum(1 for f in fonts if f.flavor)
+            installed = self._active.system.installed()
+            start = time.monotonic()
+            failed = self._active.activate((f.path, f.family, f.style) for f in usable)
+            n = len(usable) - len(failed)
+            self._add_log("info", f"Activated {_count(n)} in {time.monotonic() - start:.2f} s")
+            for path, why in failed:
+                self._add_log("error", f"{path.name}: not activated: {why}")
+            parts = [f"{_count(n)} activated: the other apps can use {'it' if n == 1 else 'them'}"]
+            if n == 0:
+                parts = ["No font activated"]
+            if web:
+                parts.append(f"{web} web font{'s' if web != 1 else ''} left out (only TTF and OTF)")
+            twice = sum(1 for f in usable if _full_names(f) & installed)
+            if twice:
+                parts.append(f"{twice} also installed: apps may show the installed version")
+            if failed:
+                parts.append(f"{len(failed)} refused by Windows")
+            return self._active_state(" · ".join(parts), bool(failed) or n == 0)
+
+    def active_drop(self, paths: list[str] | None = None) -> Json:
+        """Deactivate these files, of any folder; ``None``: every font."""
+        with self._lock:
+            self._active_drop(self._active.fonts if paths is None else map(Path, paths))
+            return self._active_state()
+
+    def _active_drop(self, paths: Iterable[Path]) -> int:
+        start = time.monotonic()
+        n = self._active.deactivate(paths)
+        if n:
+            self._add_log("info", f"Deactivated {_count(n)} in {time.monotonic() - start:.2f} s")
+        return n
+
+    def _active_state(self, text: str | None = None, error: bool = False) -> Json:
+        ids = {f.path: i for i, f in enumerate(self._workspace.fonts)} if self._workspace else {}
+        return {
+            "supported": self._active.system is not None,
+            "fonts": [{**f.json(), "id": ids.get(p)} for p, f in self._active.fonts.items()],
+            "report": None if text is None else {"text": text, "error": error},
+        }
+
+    def _active_refresh(self) -> None:
+        """Fonts were written or read again: the other apps get those that are active anew."""
+        fonts = self._workspace.fonts if self._workspace else []
+        known = {f.path: (f.family, f.style) for f in fonts}
+        changed = self._active.refresh(known.get)
+        if changed:
+            self._add_log("info", f"Given again to the other apps: {_count(len(changed))}")
+
+    def _active_close(self) -> None:
+        """The window is closed: the other apps lose the fonts."""
+        with self._lock:
+            self._active.close()
 
     # Fonts -----------------------------------------------------------------------------------
 
@@ -706,6 +789,7 @@ class Api:
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
         ids = set(font_ids)
+        self._active_refresh()
         self._outlines_fonts_changed(ids)
         self._fix_report = None
         if self._fix_results is None:
@@ -1579,6 +1663,7 @@ class Api:
 
     def _files_followed(self, ws: Workspace, moves: list[tuple[Path, Path]]) -> None:
         """After files moved: Naming's project follows them, and the folder is read again."""
+        self._active.moved(moves)
         try:
             if files.follow_naming(ws.folder, moves):
                 self._add_log("info", "The names project follows the new file names")
@@ -3953,9 +4038,18 @@ def _info_preview(path: Path, tab: str, edits: FontEdits) -> Json:
     }
 
 
-def _fonts(workspace: Workspace) -> str:
-    n = len(workspace.fonts)
+def _count(n: int) -> str:
     return f"{n} font{'' if n == 1 else 's'}"
+
+
+def _fonts(workspace: Workspace) -> str:
+    return _count(len(workspace.fonts))
+
+
+def _full_names(font: FontFile) -> set[str]:
+    """How Windows can name the font in its list of the installed ones, in lower case."""
+    family, style = font.family.lower(), font.style.lower()
+    return {f"{family} {style}", family} if style == "regular" else {f"{family} {style}"}
 
 
 def _rel(path: Path, folder: Path) -> str:

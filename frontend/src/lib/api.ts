@@ -565,7 +565,15 @@ export function ready(): Promise<void> {
 
 export const isBrowserMode = inBrowser
 
+/** A font the other apps can use now: `id` where it is a font of the open folder. */
+export type ActiveFont = { path: string; file: string; folder: string; family: string; style: string; id: number | null }
+export type ActiveState = { supported: boolean; fonts: ActiveFont[]; report: { text: string; error: boolean } | null }
+
 export const api = {
+  activeState: () => call<ActiveState>("active_state"),
+  activeSet: (ids: number[], on: boolean) => call<ActiveState>("active_set", ids, on),
+  /** Deactivate these files, of any folder; without them, every font. */
+  activeDrop: (paths?: string[]) => call<ActiveState>("active_drop", paths ?? null),
   initial: () => call<Snapshot>("initial"),
   snapshot: () => call<Snapshot>("snapshot"),
   pickFolder: (recursive: boolean) => call<Snapshot | null>("pick_folder", recursive),
