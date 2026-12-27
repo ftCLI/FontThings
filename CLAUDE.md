@@ -578,10 +578,13 @@ Fonts › Glyphs (`fonts/GlyphsPage.tsx`, `glyphs.py`, the `glyphs_*` methods of
 
 ## Active fonts
 
-Activate and Deactivate (row menu and selection of Fonts › Values): the other apps can use the fonts
+Activate and Deactivate (footer and row menu of Fonts › Values): the other apps can use the fonts
 without installing them, until FontThings is closed (`active_fonts.py`, `components/active-fonts.tsx`,
 the `active_*` methods of `api.py`). Only on Windows for now, and not for WOFF and WOFF2.
 
+- They are the command of Fonts, at the right of its footer as in the other tools: for the selected fonts or, with
+  none selected, those shown (`ActivateButtons`). They count fonts, not files, and are not shown where the system
+  can't do it. Not: only among the commands of the selection, where nobody finds them.
 - Copies are activated, never the files of the folder: Windows keeps an active file open, and the tools
   couldn't write it. A font written, renamed or read again is given anew (`_active_refresh`): a tool
   that writes fonts calls `_fix_fonts_changed`, or the other apps keep the old ones.

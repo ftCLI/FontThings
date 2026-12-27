@@ -7,9 +7,13 @@ import { Counter } from "@/components/ui/badge"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ProgressBar } from "@/components/progress"
 import type { ReportMessage } from "@/components/report-bar"
-import { api, type ActiveDoubles, type ActiveFont, type ActiveProgress, type ActiveState, type Snapshot } from "@/lib/api"
+import { api, type ActiveDoubles, type ActiveFont, type ActiveProgress, type ActiveState, type FontFile, type Snapshot } from "@/lib/api"
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 type ActiveFonts = {
+  /** Whether this system can: where it can't, the commands are not shown. */
+  supported: boolean
   fonts: ActiveFont[]
   /** Those of the open folder, by id. */
   ids: Set<number>
@@ -70,13 +74,45 @@ export function ActiveFontsProvider({ snap, children }: { snap: Snapshot | null;
   const drop = useCallback(async (paths?: string[]) => void (await run(() => api.activeDrop(paths))), [run])
   const value = useMemo(() => {
     const fonts = state?.fonts ?? []
-    return { fonts, ids: new Set(fonts.flatMap((f) => (f.id === null ? [] : [f.id]))), running, progress, set, drop }
+    return { supported: state?.supported ?? false, fonts, ids: new Set(fonts.flatMap((f) => (f.id === null ? [] : [f.id]))), running, progress, set, drop }
   }, [state, running, progress, set, drop])
   return (
     <Context.Provider value={value}>
       {children}
       {asking && <DoublesDialog {...asking} />}
     </Context.Provider>
+  )
+}
+
+/** A font, whatever file it is in: only one of its files can be active. */
+const fontOf = (f: FontFile) => `${f.family}\n${f.style}\n${f.variable}`.toLowerCase()
+
+/** The commands of Fonts, at the right of its footer: for the selected fonts or, with none selected, those shown. */
+export function ActivateButtons({ fonts, selected, onSet }: { fonts: FontFile[]; selected: FontFile[]; onSet: (ids: number[], on: boolean) => void }) {
+  const { ids, running } = useActiveFonts()
+  const chosen = selected.length > 0
+  const targets = chosen ? selected : fonts
+  const on = targets.filter((f) => ids.has(f.id))
+  // A font active in another file is given from this one only when this one is selected.
+  const given = new Set(on.map(fontOf))
+  const off = targets.filter((f) => !ids.has(f.id) && (chosen || !given.has(fontOf(f))))
+  // The web fonts can't be activated: they are not counted, and the bar says so when there is nothing else.
+  const n = new Set(off.filter((f) => !f.flavor).map(fontOf)).size
+  const which = chosen ? "the selected fonts" : "the fonts shown"
+  if (!targets.length) return null
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {on.length > 0 && (
+        <Button disabled={running} title={`Take ${which} back from the other apps`} onClick={() => onSet(on.map((f) => f.id), false)}>
+          Deactivate {plural(on.length, "font")}
+        </Button>
+      )}
+      {(n > 0 || !on.length) && (
+        <Button variant="primary" disabled={running} title={`Let the other apps use ${which}, without installing them, until FontThings is closed`} onClick={() => onSet(off.map((f) => f.id), true)}>
+          <BroadcastIcon /> {n ? `Activate ${plural(n, "font")}` : "Activate"}
+        </Button>
+      )}
+    </div>
   )
 }
 

@@ -79,7 +79,7 @@ import { cn } from "@/lib/utils"
 import { compareGroups, fileIn, FontFilters, groupKey, groupName, GroupTitle, useFontView, type GroupBy } from "@/components/font-view"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
-import { useActiveFonts } from "@/components/active-fonts"
+import { ActivateButtons, useActiveFonts } from "@/components/active-fonts"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { BitsPanel, type BitsTopic } from "@/tools/info/BitsPanel"
@@ -1016,12 +1016,6 @@ function ValuesPage(props: PageProps) {
           </button>
         )}
         {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
-        {!editable &&
-          activation(selectedIds).map((a) => (
-            <Button key={a.title} variant="invisible" className="shrink-0" disabled={active.running} title={a.hint} onClick={a.run}>
-              {a.title}
-            </Button>
-          ))}
         {(groups.length > fit || takeBackAll) && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
@@ -1351,6 +1345,7 @@ function ValuesPage(props: PageProps) {
                         ),
                     )}
                     {!editable &&
+                      active.supported &&
                       activation(targets(f.id)).map((a) => (
                         <ContextMenuItem key={a.title} disabled={active.running} title={a.hint} onSelect={a.run}>
                           {a.title}
@@ -1470,7 +1465,12 @@ function ValuesPage(props: PageProps) {
             )}
           </>
         )}
-        {page.mode === "view" ? <div className="flex-1" /> : <PendingFooter part="edits" without="edits" disabled={running} />}
+        {page.mode === "view" ? (
+          <>
+            <div className="flex-1" />
+            {active.supported && <ActivateButtons fonts={fonts} selected={selectedIds.map((id) => folder.fonts[id])} onSet={activate} />}
+          </>
+        ) : <PendingFooter part="edits" without="edits" disabled={running} />}
       </footer>
 
       <Dialog open={reloadOpen} onOpenChange={setReloadOpen}>
