@@ -35,7 +35,7 @@ from foundrytools_cli.lib.core.font import Font
 
 from font_things.naming import edits, family_names
 from font_things.naming.apply import CollisionError, apply_rows, find_collisions, find_similar_names
-from font_things.naming.details import font_details
+from font_things.naming.details import LABELS, font_details
 from font_things.naming.reads import FontReads
 from font_things.naming.state import (
     NamesCache,
@@ -559,7 +559,9 @@ class NamingApi:
             return {
                 "lines": [
                     {
-                        "label": line.label,
+                        # In words, with the field in the tooltip, as in Details.
+                        "label": LABELS["OS/2"].get(line.label, line.label),
+                        "field": f"OS/2.{line.label}" if line.label in LABELS["OS/2"] else "",
                         "old": line.current,
                         "new": line.new,
                         "changed": line.changed,
