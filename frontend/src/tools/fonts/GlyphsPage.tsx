@@ -76,7 +76,7 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
   useEffect(() => {
     setLit(null)
   }, [gid])
-  const [layers, setLayers] = useState<Set<Layer>>(() => new Set((stored("layers")?.split(",") as Layer[]) ?? ["points", "coordinates", "lines", "anchors", "fill"]))
+  const [layers, setLayers] = useState<Set<Layer>>(() => new Set((stored("layers")?.split(",") as Layer[]) ?? ["points", "lines", "anchors", "fill"]))
   const showLayers = (l: Set<Layer>) => {
     setLayers(l)
     store("layers", [...l].join(","))
