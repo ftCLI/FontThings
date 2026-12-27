@@ -156,7 +156,8 @@ def test_every_value_says_where_it_is_changed() -> None:
     """The tool and the page of each topic are in the menu, and are a page that changes it."""
     menu = (TOOLS / "index.ts").read_text(encoding="utf-8")
     places = re.findall(r'place: \{ tool: "(\w+)"(?:, page: "(\w+)")?', _topics())
-    assert len(places) == _topics().count(": Topic = {")
+    # The technical values are only shown: no tool changes them.
+    assert len(places) == _topics().count(": Topic = {") - 1
     for tool, page in places:
         entry = re.search(rf'id: "{tool}",\s+title(.*?)ready:', menu, re.S)
         assert entry, tool

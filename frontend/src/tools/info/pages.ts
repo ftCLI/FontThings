@@ -18,8 +18,8 @@ export type Topic = {
   fields: Field[]
   open?: boolean
   bits?: BitsTopic
-  /** The tool that changes its values: Fonts, which only shows them, says it and goes there. */
-  place: Place
+  /** The tool that changes its values: Fonts, which only shows them, says it and goes there. None: they are only shown. */
+  place?: Place
 }
 
 /** The names of the font, by ID, as every tool calls them. */
@@ -77,6 +77,8 @@ const SLOPE: Topic = {
   ],
   place: { tool: "check", title: "Check › Slope", focus: "fix.italic-angle" },
 }
+/** The values of the slope typed with the style: the caret slope follows the angle. */
+const BY_HAND = SLOPE.fields.filter((f) => f.key === "post.italic-angle" || f.key === "hhea.offset")
 const LINE: Topic = {
   id: "line",
   title: "Line height",
@@ -142,11 +144,11 @@ const COVERAGE: Topic = {
     { key: "os2.unicode-ranges", label: "Unicode ranges" },
     { key: "os2.code-pages", label: "Code page ranges" },
   ],
-  place: { tool: "tables", title: "Tables › Character ranges" },
+  place: { tool: "glyphs", title: "Glyph set › Character ranges", focus: "os2.recalc-unicode-ranges" },
 }
 const TABLES: Topic = {
   id: "tables",
-  title: "Tables",
+  title: "Technical values",
   bits: "technical",
   fields: [
     { key: "head.upm" },
@@ -162,14 +164,13 @@ const TABLES: Topic = {
     { key: "head.lowest-ppem", label: "Smallest readable size (ppem)", more: true },
     { key: "head.direction", label: "Font direction hint", more: true },
   ],
-  place: { tool: "tables", title: "Tables" },
 }
 
 /** Every topic, in the order of the menu: what Fonts shows, and where each value is changed. */
 export const EVERY_TOPIC = [NAMES, STYLE, SLOPE, LINE, HEIGHTS, VERSION, CFF, COVERAGE, TABLES]
-export const placeOf = (key: string): Place | null => [...EVERY_TOPIC, CREDITS].find((t) => t.fields.some((f) => f.key === key))?.place ?? (key.startsWith("os2.bold") || key === "os2.regular" || key === "name.2" ? STYLE.place : null)
-/** The page where the value of a problem is typed: a name in All names, not where it is built. */
-export const typedIn = (key: string): Place => (key.startsWith("name.") || !placeOf(key) ? { tool: "names", page: "all", title: "All names" } : placeOf(key)!)
+export const placeOf = (key: string): Place | null => [...EVERY_TOPIC, CREDITS].find((t) => t.fields.some((f) => f.key === key))?.place ?? (key.startsWith("os2.bold") || key === "os2.regular" || key === "name.2" ? STYLE.place! : null)
+/** The page where the value of a problem is typed: a name in All names, not where it is built, and the angle there too, not where it is measured. */
+export const typedIn = (key: string): Place => (key.startsWith("name.") || BY_HAND.some((f) => f.key === key) || !placeOf(key) ? { tool: "names", page: "all", title: "All names" } : placeOf(key)!)
 
 export type InfoPage = {
   /** Its settings are remembered under this. */
@@ -186,7 +187,6 @@ export type InfoPage = {
   /** The commands of the selected fonts and of a row. */
   names?: boolean
   embedding?: boolean
-  rebuild?: boolean
   /** The file, its tables and features at the end of the panel. */
   file?: boolean
 }
@@ -194,9 +194,8 @@ const BASE = ["style", "format", "os2.weight", "os2.width", "head.revision", "gl
 export const PAGES = {
   values: { id: "fonts", mode: "view", topics: EVERY_TOPIC, base: BASE, lead: [], file: true },
   info: { id: "info", mode: "edit", topics: [CREDITS, VERSION], lead: [], embedding: true },
-  all: { id: "all-names", mode: "edit", topics: [NAMES, STYLE, CFF], lead: [], names: true },
+  all: { id: "all-names", mode: "edit", topics: [NAMES, { ...STYLE, fields: [...STYLE.fields, ...BY_HAND] }, CFF], lead: [], names: true },
   heights: { id: "heights", mode: "edit", about: "The heights of the letters, their average width and the underline. The line height doesn't use them.", topics: [HEIGHTS], lead: ["style"] },
-  tables: { id: "tables", mode: "edit", topics: [{ ...TABLES, title: "Technical values" }, COVERAGE, { ...SLOPE, title: "Slope by hand" }], lead: ["format"], rebuild: true },
 } satisfies Record<string, InfoPage>
 export type InfoPageId = keyof typeof PAGES
 

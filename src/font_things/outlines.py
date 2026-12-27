@@ -20,6 +20,7 @@ from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, get_operation
+from foundrytools_cli.lib.utils.unicode import OS_2_UNICODE_RANGES
 
 from font_things import jobs
 from font_things.converter import UPM_STEPS
@@ -42,6 +43,8 @@ class Command:
     unit: str
 
 
+#: The group of the commands on the ranges the font declares in OS/2.
+RANGES = "Character ranges"
 #: The commands, in the order of the list and of Apply.
 COMMANDS: tuple[Command, ...] = (
     Command("ttf.decompose", "Contours", "Decompose components", "glyph"),
@@ -55,6 +58,9 @@ COMMANDS: tuple[Command, ...] = (
     Command("cmap.drop-mac", "Glyphs", "Drop the Macintosh subtables", "subtable"),
     Command("font.set-production-names", "Glyphs", "Production names", "name"),
     Command("font.sort-glyphs", "Glyphs", "Sort glyphs", "font"),
+    # After the commands on the characters, which they follow.
+    Command("os2.recalc-unicode-ranges", RANGES, "Unicode ranges", "range"),
+    Command("os2.recalc-codepage-ranges", RANGES, "Code page ranges", "code page"),
     Command("ttf.scale-upm", "Units per em", "Scale units per em", "font"),
 )
 _BY_ID = {c.id: c for c in COMMANDS}
@@ -76,6 +82,7 @@ LABELS = {
     ("otf.round-coordinates", "subroutinize"): "Subroutinize",
     ("otf.round-coordinates", "drop_hinting_data"): "Drop the hinting data",
     ("ttf.scale-upm", "target_upm"): "Units per em",
+    ("os2.recalc-unicode-ranges", "percentage"): "Smallest part of a range (%)",
 }
 #: The usual values of a number, which its arrow keys go to (as the units per em of the Converter).
 STEPS: dict[tuple[str, str], Json] = {
@@ -87,6 +94,44 @@ HIDDEN = {("font.remove-glyphs", "glyph_ids")}
 DEFAULTS: Params = {
     "font.remove-glyphs": {"unreachable_only": True},
     "ttf.scale-upm": {"target_upm": 1000},
+}
+
+#: The code pages by their bit of OS/2.ulCodePageRange, as the OpenType specification names them.
+CODE_PAGES = {
+    0: "Latin 1",
+    1: "Latin 2: Eastern Europe",
+    2: "Cyrillic",
+    3: "Greek",
+    4: "Turkish",
+    5: "Hebrew",
+    6: "Arabic",
+    7: "Windows Baltic",
+    8: "Vietnamese",
+    16: "Thai",
+    17: "Japanese",
+    18: "Chinese: Simplified",
+    19: "Korean Wansung",
+    20: "Chinese: Traditional",
+    21: "Korean Johab",
+    29: "Macintosh character set",
+    30: "OEM character set",
+    31: "Symbol character set",
+    48: "IBM Greek",
+    49: "MS-DOS Russian",
+    50: "MS-DOS Nordic",
+    51: "Arabic (864)",
+    52: "MS-DOS Canadian French",
+    53: "Hebrew (862)",
+    54: "MS-DOS Icelandic",
+    55: "MS-DOS Portuguese",
+    56: "IBM Turkish",
+    57: "IBM Cyrillic",
+    58: "Latin 2 (852)",
+    59: "MS-DOS Baltic",
+    60: "Greek (737)",
+    61: "Arabic (708)",
+    62: "Latin 1 (850)",
+    63: "US (437)",
 }
 
 #: Commands whose items are the glyphs whose outlines change.
@@ -189,6 +234,16 @@ def _outlines(ttfont: TTFont) -> dict[str, tuple[Any, ...]]:
     return found
 
 
+def _ranges(op_id: str, ttfont: TTFont) -> dict[int, str]:
+    """The ranges a font declares, by bit, with their names."""
+    os2 = ttfont["OS/2"]
+    if op_id == "os2.recalc-codepage-ranges":
+        return {bit: CODE_PAGES.get(bit, f"Bit {bit}") for bit in os2.getCodePageRanges()}
+    # A bit of several blocks has the name of the first one.
+    names = {block.bit_number: block.block_name for block in reversed(OS_2_UNICODE_RANGES)}
+    return {bit: names.get(bit, f"Bit {bit}") for bit in os2.getUnicodeRanges()}
+
+
 def _items(c: Command, before: TTFont, before_outlines: Any, font: Font, result: Any) -> list[str]:
     """What a command changed in a font, as the page lists it."""
     after = font.ttfont
@@ -205,6 +260,12 @@ def _items(c: Command, before: TTFont, before_outlines: Any, font: Font, result:
     if c.id == "ttf.scale-upm":
         old_upm, new_upm = before["head"].unitsPerEm, after["head"].unitsPerEm
         return [f"{old_upm} → {new_upm} units per em"] if old_upm != new_upm else []
+    if c.group == RANGES:
+        was, now_is = _ranges(c.id, before), _ranges(c.id, after)
+        return [
+            *(f"Add {now_is[bit]}" for bit in sorted(now_is.keys() - was.keys())),
+            *(f"Remove {was[bit]}" for bit in sorted(was.keys() - now_is.keys())),
+        ]
     if c.unit in _OUTLINE_UNITS:
         now = _outlines(after)
         return sorted(g for g, drawing in now.items() if before_outlines.get(g) != drawing)
@@ -274,7 +335,9 @@ def check_font(path: Path, params: Params, op_ids: list[str] | None = None) -> d
             result = op.run(font, **params[c.id])
             items = _items(c, before, before_outlines, font, result) if result.modified else []
             status = "error" if result.failed else "needed" if items else "ok"
-            report[c.id] = {"status": status, "messages": _messages(result, items), "items": items}
+            # The items name the ranges already.
+            messages = [] if c.group == RANGES and items else _messages(result, items)
+            report[c.id] = {"status": status, "messages": messages, "items": items}
         except Exception as e:  # noqa: BLE001 - a command that fails on a font is reported
             report[c.id] = {
                 "status": "error",

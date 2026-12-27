@@ -11,13 +11,14 @@ from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationResult, Param, get_operation
 
 from font_things import name_records, problems
-from font_things.info import LINKED_STYLES
+from font_things.info import LINKED_STYLES, NEW_OS2
 
 GROUP = "value"
 NAME, FLAGS = "The style name", "The flags"
 
 #: The problems each fix puts right, by id: a problem is in the list of Check once.
 PROBLEMS: dict[str, tuple[str, ...]] = {
+    "value.os2-version": ("os2-version",),
     "fix.fs-selection": ("no-style-flag", "regular-with-style", "mac-style"),
     "fix.italic-angle": ("slanted-not-italic", "italic-not-slanted", "caret-and-angle"),
     "value.style-and-flags": ("style-and-flags",),
@@ -28,6 +29,7 @@ PROBLEMS: dict[str, tuple[str, ...]] = {
     "value.name-ids": ("name-ids",),
 }
 TITLES = {
+    "value.os2-version": "Old OS/2 table",
     "value.style-and-flags": "Style name and flags differ",
     "value.style-name": "Style name not one of the four",
     "value.postscript-name": "PostScript name not valid",
@@ -112,6 +114,21 @@ def _name_ids(font: Font) -> OperationResult:
     return result
 
 
+def _os2_version(font: Font) -> OperationResult:
+    """
+    Upgrades an OS/2 table of version 0 or 1, which has no x-height, cap height and max context.
+
+    The new values are measured on the glyphs and the features.
+    """
+    result = OperationResult()
+    if _has(problems.values_of(font), "value.os2-version"):
+        old = font.t_os_2.version
+        font.t_os_2.upgrade(NEW_OS2)
+        result.info("os2_version", old=str(old), new=str(NEW_OS2))
+        result.modified = True
+    return result
+
+
 def _style_name(_font: Font) -> OperationResult:
     """
     The style name (name ID 2) can only be Regular, Italic, Bold or Bold Italic.
@@ -141,6 +158,7 @@ def operations() -> list[Operation]:
         help="The other one is changed to say the same.",
     )
     return [
+        Operation(id="value.os2-version", run=_os2_version),
         Operation(id="value.style-and-flags", run=_style_and_flags, params=(keep,)),
         Operation(id="value.style-name", run=_style_name),
         Operation(id="value.postscript-name", run=_postscript_name),

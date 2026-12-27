@@ -17,7 +17,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** The parts of a write, in the order of its dialog. */
 const PARTS: { id: PendingPart; title: string; help: string; untouched: string; short: string }[] = [
-  { id: "edits", title: "Values changed by hand", help: "The edits of Names and style, Metrics, Tables and Check.", untouched: "", short: "with edits" },
+  { id: "edits", title: "Values changed by hand", help: "The edits of Names and style, Metrics and Check.", untouched: "", short: "with edits" },
   { id: "names", title: "New names", help: "The names built with the rules of Names and style.", untouched: "You changed nothing in Build names: these are the names its rules would give.", short: "with new names" },
   { id: "line", title: "New line height", help: "The line height of the families, from Metrics.", untouched: "You changed nothing in Line height: these are the values its method would give.", short: "with a new line height" },
 ]
@@ -265,7 +265,7 @@ function PendingWrite(props: {
               ? null
               : {
                   title: "Nothing to write",
-                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Metrics, Tables and Check waits here until Write." : "The folder has no fonts.",
+                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Metrics and Check waits here until Write." : "The folder has no fonts.",
                 }
       }
       title={review && fonts.length ? `Write ${plural(fonts.length, "font")}` : "Write"}

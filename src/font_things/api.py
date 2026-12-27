@@ -2669,37 +2669,6 @@ class Api:
         outcome = {"changed": len(ids) - len(idle), "total": len(ids)}
         return {**self.info_state(tab), "outcome": outcome}
 
-    def info_rebuild(self, tab: str, font_ids: list[int]) -> Json:
-        """
-        Rebuild the fonts when they are written (all of them when ``font_ids`` is empty), as
-        ``ftcli font rebuild``: an edit that waits, one step of Undo. A font already waiting
-        for a rebuild doesn't get a second one.
-        """
-        with self._lock:
-            ws = self._require()
-            self._check_info_idle()
-            ids = [
-                i
-                for i in (sorted(set(font_ids)) if font_ids else range(len(ws.fonts)))
-                if 0 <= i < len(ws.fonts)
-            ]
-            new = [
-                i for i in ids if i not in self._info_edits or not self._info_edits[i].rebuilds()
-            ]
-            if new:
-                edits_before = copy.deepcopy(self._info_edits)
-                self._info_action += 1
-                for i in new:
-                    edits = self._info_edits.setdefault(i, FontEdits())
-                    edits.commands.append((self._info_action, info.REBUILD, {}))
-                    self._info_changed(i)
-                title = info.command_title(info.REBUILD, {})
-                self._info_step(
-                    {"kind": "command", "title": title, "fonts": len(new)}, edits_before
-                )
-        outcome = {"changed": len(new), "total": len(ids)}
-        return {**self.info_state(tab), "outcome": outcome}
-
     @contextmanager
     def _info_one_step(self, what: Json) -> Iterator[dict[int, FontEdits]]:
         """
@@ -2847,6 +2816,9 @@ class Api:
                 ids = []
             for i in ids:
                 values = found[i][0]
+                if fix_id == "upgrade-os2":
+                    self._info_set_value("OS/2", [i], "os2.version", info.NEW_OS2)
+                    continue
                 if fix_id == "cff-name":
                     self.info_command("CFF", [i], "cff.set-names", {"font_name": values["name.6"]})
                     continue

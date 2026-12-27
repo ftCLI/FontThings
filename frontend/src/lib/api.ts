@@ -661,7 +661,6 @@ export const api = {
   convertRedo: () => call<ConvertState>("convert_redo"),
   infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
-  infoRebuild: (tab: string, fontIds: number[]) => call<InfoState>("info_rebuild", tab, fontIds),
   pending: () => call<Pending>("pending"),
   pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),
   pendingReview: () => call<PendingReview[]>("pending_review"),

@@ -93,6 +93,8 @@ const usePage = () => useContext(PageContext)
 /** The words of the trade that a label can't avoid, said in a line under the value. */
 const ABOUT: Record<string, string> = {
   "os2.ribbi": "Which of the four fonts of a family this one is, for the Bold and Italic buttons of apps. It sets the style name (name ID 2) and the Regular, Bold and Italic flags (OS/2 and head) together. The full style, as Light Italic, goes in OT style name.",
+  "post.italic-angle": "How much the letters lean, in degrees: negative to the right. The caret slope follows it. Check › Slope measures it on the glyphs.",
+  "hhea.offset": "How far the text cursor moves to fall between two slanted letters: many italics leave it 0.",
   "os2.wws": "On when weight, width and slope alone tell the fonts of the family apart (WWS): then the font needs no WWS names (IDs 21 and 22).",
   "os2.typo-metrics": "On: apps take the line height from the typographic ascender, descender and line gap of OS/2, not from the Windows ones.",
 }
@@ -674,20 +676,6 @@ function ValuesPage(props: PageProps) {
       })
       .catch(fail)
   }
-  /** Rebuild the fonts when they are written (ftcli font rebuild): every table compiled again. */
-  const rebuild = (ids: number[]) =>
-    api
-      .infoRebuild("OS/2", ids)
-      .then((s) => {
-        const o = s.outcome
-        if (o) {
-          const how = o.changed === 0 ? (o.total === 1 ? "this font is already rebuilt when written" : "these fonts are already rebuilt when written") : o.total === 1 ? "done, it waits for Write" : `${o.changed} of ${o.total} fonts, they wait for Write`
-          setReport({ text: `Rebuild: ${how}`, error: false, undo: o.changed > 0 })
-        }
-        return load()
-      })
-      .catch(fail)
-  const rebuildHint = "Compile every table again when writing, as ftcli font rebuild: it can fix tables that opening and saving keep as they are"
   const run = (tab: string, op: InfoOp, ids: number[]) => {
     if (op.params.length && !op.preset) return setDialog({ tab, op, ids })
     start(tab, op, ids, op.preset ?? {})
@@ -1015,7 +1003,7 @@ function ValuesPage(props: PageProps) {
           </button>
         )}
         {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
-        {(groups.length > fit || page.rebuild || takeBackAll) && <DropdownMenu>
+        {(groups.length > fit || takeBackAll) && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="invisible" className="shrink-0" title="The other commands for the selected fonts">
               More <TriangleDownIcon className="text-muted-foreground" />
@@ -1028,11 +1016,6 @@ function ValuesPage(props: PageProps) {
                 <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
               </DropdownMenuSub>
             ))}
-            {page.rebuild && (
-              <DropdownMenuItem title={rebuildHint} onSelect={() => void rebuild(selectedIds)}>
-                Rebuild
-              </DropdownMenuItem>
-            )}
             {takeBackAll && <DropdownMenuItem onSelect={() => reset(selectedIds)}>Take back the edits</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>}
@@ -1343,11 +1326,6 @@ function ValuesPage(props: PageProps) {
                           </ContextMenuSub>
                         ),
                     )}
-                    {page.rebuild && (
-                      <ContextMenuItem title={rebuildHint} onSelect={() => void rebuild(targets(f.id))}>
-                        Rebuild
-                      </ContextMenuItem>
-                    )}
                     <ContextMenuSeparator />
                     <ContextMenuItem onSelect={() => showDetails(!detailsShown)}>{detailsShown ? "Hide details" : "Show details"}</ContextMenuItem>
                     {editable && (
@@ -1510,7 +1488,7 @@ function ValuesPage(props: PageProps) {
   )
 }
 
-/** What the edits change: the values, and the fonts where only names or commands (Rebuild) change. */
+/** What the edits change: the values, and the fonts where only names or commands change. */
 function changesText(values: number, fonts: number, writable: number): string {
   const others = Math.max(0, writable - fonts)
   const parts = [values ? `${plural(values, "value")} changed in ${plural(fonts, "font")}` : "", others ? (values ? `${plural(others, "more font")} changed` : `${plural(others, "font")} changed`) : ""]
@@ -1641,8 +1619,7 @@ const PLACES: Place[] = [
   { tool: "names", page: "names", title: "Names and style" },
   { tool: "metrics", page: "line", title: "Metrics" },
   { tool: "outlines", title: "Outlines" },
-  { tool: "glyphs", title: "Glyphs" },
-  { tool: "tables", title: "Tables" },
+  { tool: "glyphs", title: "Glyph set" },
 ]
 
 const isChanged = (row: InfoRow | undefined, key: string) => !!row?.after && row.after[key] !== row.values[key]
@@ -2313,7 +2290,7 @@ function FontPanel(props: {
               </div>
             )}
           </div>,
-          !canEdit && editIn(page.topics[0].place),
+          !canEdit && editIn(page.topics[0].place!),
         )}
         {topics.map(({ topic: t, fields: all }) => {
           // Behind "more values": the seldom needed ones that say nothing now. One that is on, changed or has a problem is in sight.
@@ -2411,7 +2388,7 @@ function FontPanel(props: {
                   </button>
                 )}
                 </>,
-                !canEdit ? editIn(t.place) : <>
+                !canEdit ? t.place && editIn(t.place) : <>
                   {/* One recalculation is the button itself; a menu only to choose among several. */}
                   {recalcsOf(data, t).length === 1 &&
                     recalcsOf(data, t).map((r) => (

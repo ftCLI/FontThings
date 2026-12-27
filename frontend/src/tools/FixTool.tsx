@@ -32,7 +32,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const GROUPS: { title: string; names: string[] }[] = [
   { title: "Names", names: ["postscript-name", "cff-name", "name-spaces", "name-ids"] },
   { title: "Style and metadata", names: ["style-name", "style-and-flags", "fs-selection", "italic-angle", "weight-class", "monospace", "invalid-values"] },
-  { title: "Tables and character map", names: ["unwanted-tables", "control-chars", "kern-table", "unhinted-gasp", "integer-ppem-if-hinted"] },
+  { title: "Tables and character map", names: ["os2-version", "max-context", "unwanted-tables", "control-chars", "kern-table", "unhinted-gasp", "integer-ppem-if-hinted"] },
   {
     title: "Glyphs and components",
     names: ["empty-notdef", "nbsp-missing", "nbsp-width", "legacy-accents", "overlaps-bit", "nested-components", "duplicate-components", "transformed-components"],
@@ -405,7 +405,7 @@ export function FixTool(props: {
             onParam={(fix, name, value) => void call(() => api.fixSetParam(fix, name, value))}
             scope={(s) => `${s} only`}
             command={(f) => {
-              if (f.values) return ""
+              if (!f.id.startsWith("fix.")) return ""
               const params = f.params.filter((p) => state.params[f.id]?.[p.name] !== p.default)
               return ["ftcli fix", f.name, ...params.map((p) => (p.type === "bool" ? p.flag : `${p.flag} ${state.params[f.id]?.[p.name]}`)), "FOLDER"].join(" ")
             }}

@@ -2,6 +2,8 @@ import time
 from pathlib import Path
 
 import pytest
+from fontTools.ttLib import TTFont
+from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.operations import OperationError
 
 from font_things import outlines
@@ -159,3 +161,22 @@ def test_check_only_what_is_asked(fonts_folder: Path) -> None:
     assert "font.add-extremes" in state["results"][str(regular)]
     with pytest.raises(ValueError, match="Check the box"):
         api.outlines_check([], [regular])
+
+
+def test_the_character_ranges_are_named(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    font = TTFont(path)
+    # Thai, which the font has no letter of, and no Latin 1.
+    font["OS/2"].setUnicodeRanges(font["OS/2"].getUnicodeRanges() | {24})
+    font["OS/2"].setCodePageRanges(font["OS/2"].getCodePageRanges() - {0})
+    font.save(path)
+    ids = ["os2.recalc-unicode-ranges", "os2.recalc-codepage-ranges"]
+    params = outlines.bind_params({})
+    report = outlines.check_font(path, params, ids)
+    assert "Remove Thai" in report[ids[0]]["items"]
+    assert "Add Latin 1" in report[ids[1]]["items"]
+    assert (
+        outlines.apply_commands(path, ids, params, SaveOptions(overwrite=True))["status"] == "saved"
+    )
+    again = outlines.check_font(path, params, ids)
+    assert [again[i]["status"] for i in ids] == ["ok", "ok"]
