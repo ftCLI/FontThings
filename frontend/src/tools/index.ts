@@ -41,10 +41,6 @@ export const SECTIONS: Section[] = [
         title: "Check",
         summary: "What is wrong, and its fix",
         icon: CheckCircleIcon,
-        pages: [
-          { id: "problems", title: "Problems" },
-          { id: "fixes", title: "Fixes" },
-        ],
         commands: ["fix (18 commands)"],
         ready: true,
       },

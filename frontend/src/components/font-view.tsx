@@ -6,7 +6,6 @@ import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuLabe
 import { Input } from "@/components/ui/input"
 import { FormatMenu, isVariable, kindOf } from "@/components/format-menu"
 import type { FontFile, Folder } from "@/lib/api"
-import { cn } from "@/lib/utils"
 
 export type GroupBy = "family" | "folder" | "none"
 const GROUP_BY: { id: GroupBy; title: string }[] = [

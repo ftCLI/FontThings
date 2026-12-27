@@ -21,14 +21,17 @@ import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { UndoRedo } from "@/components/undo-redo"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
-import { api, type Fix, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
+import { api, type Fix, type FixProblems, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
+import { Banner } from "@/components/ui/banner"
 import { cn } from "@/lib/utils"
+import { typedIn, type Place } from "@/tools/info/pages"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** The groups of the list of fixes (one level: a title, a count, closed when nothing in it is needed). */
 const GROUPS: { title: string; names: string[] }[] = [
-  { title: "Style and metadata", names: ["fs-selection", "italic-angle", "weight-class", "monospace", "invalid-values"] },
+  { title: "Names", names: ["postscript-name", "cff-name", "name-spaces", "name-ids"] },
+  { title: "Style and metadata", names: ["style-name", "style-and-flags", "fs-selection", "italic-angle", "weight-class", "monospace", "invalid-values"] },
   { title: "Tables and character map", names: ["unwanted-tables", "control-chars", "kern-table", "unhinted-gasp", "integer-ppem-if-hinted"] },
   {
     title: "Glyphs and components",
@@ -40,9 +43,10 @@ const GROUPS: { title: string; names: string[] }[] = [
 const shortTitle = (fix: Fix) => fix.title.replace(/ of unhinted fonts$/, "").replace(/^Weight class of variable fonts$/, "Weight class")
 
 /**
- * Check and fix: the fonts of the folder in a table, as in the other tools, with the fixes each
- * one needs; the fixes, grouped, in the panel. The fixes chosen run on the fonts selected (or on
- * all those shown), where they are needed.
+ * Check: the fonts of the folder in a table, as in the other tools, with the problems of each one;
+ * the problems, grouped, in the panel. What the values say is there at once, what the glyphs say
+ * after "Check N fonts". The fixes of the problems chosen run on the fonts selected (or on all
+ * those shown) that have them, over the files, at once: one step of Undo.
  */
 export function FixTool(props: {
   folder: Folder
@@ -50,9 +54,7 @@ export function FixTool(props: {
   onShowLog: () => void
   /** The fix to show at first, asked by another tool. */
   focus?: string
-  /** Check the fonts on opening (the button of Problems), but those already checked. */
-  checkNow?: boolean
-  onCheckStarted?: () => void
+  onGo: (to: Place) => void
 }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<FixState | null>(null)
@@ -69,7 +71,8 @@ export function FixTool(props: {
   const [report, setReport] = useState<{ said: ReportMessage; fonts?: FixReport["fonts"] } | null>(null)
   const [noFonts, setNoFonts] = useState(false)
   const running = Boolean(state?.job?.running)
-  const lastResults = useRef<FixState["results"]>(null)
+  const lastFound = useRef<string | null>(null)
+  const [problems, setProblems] = useState<FixProblems | null>(null)
 
   const showError = useCallback((e: unknown) => setReport({ said: { text: e instanceof Error ? e.message : String(e), error: true } }), [])
   const call = useCallback(
@@ -86,21 +89,17 @@ export function FixTool(props: {
     [showError],
   )
 
-  // Nothing is checked until asked, here or in Problems: with many fonts a check takes a while.
-  const checkNow = useRef(props.checkNow)
-  const { onCheckStarted } = props
+  // The glyphs are not checked until asked: with many fonts it takes a while.
   useEffect(() => {
-    const asked = checkNow.current && folder.fonts.length > 0
-    checkNow.current = false
-    onCheckStarted?.()
-    api
-      .fixState()
-      .then((s) => {
-        setState(s)
-        if (asked && !s.job?.running && (!s.results || s.stale || s.unchecked.length > 0)) void call(() => api.fixCheck())
-      })
-      .catch(showError)
+    api.fixState().then(setState, showError)
   }, [folder.path, showError])
+  // What the values say is known at once, and again when the fonts are read again.
+  useEffect(() => {
+    api.fixProblems().then(setProblems, (e) => {
+      setProblems({})
+      showError(e)
+    })
+  }, [folder.fonts, showError])
 
   // While a check or a fix runs, ask for its progress; when it ends, the folder may have changed.
   useEffect(() => {
@@ -135,21 +134,35 @@ export function FixTool(props: {
     void call(() => api.fixCheck(ids))
   }
 
-  const fixes = useMemo(() => state?.catalog ?? [], [state])
-  const resultOf = useCallback((fontId: number, fixId: string): FixResult | undefined => state?.results?.[String(fontId)]?.[fixId], [state])
-  const neededBy = useCallback((fontId: number) => fixes.filter((f) => resultOf(fontId, f.id)?.status === "needed"), [fixes, resultOf])
-  const fontsNeeding = useCallback((fixId: string) => folder.fonts.filter((f) => resultOf(f.id, fixId)?.status === "needed").map((f) => f.id), [folder.fonts, resultOf])
+  const fixes = useMemo<Fix[]>(() => state?.catalog ?? [], [state])
+  const resultOf = useCallback(
+    (fontId: number, fix: Fix): FixResult | undefined => {
+      const checked = state?.results?.[String(fontId)]?.[fix.id]
+      const said = problems?.[String(fontId)]?.[fix.id]
+      if (checked?.status === "error" || checked?.status === "hand" || (checked?.status === "needed" && !fix.values)) return checked
+      if (!said) return fix.values ? { status: "ok", messages: [] } : checked
+      return { status: fix.by_hand ? "hand" : "needed", messages: said.messages }
+    },
+    [state, problems],
+  )
+  const neededBy = useCallback((fontId: number) => fixes.filter((f) => ["needed", "hand"].includes(resultOf(fontId, f)?.status ?? "")), [fixes, resultOf])
+  /** The fonts with a problem, and those where its fix puts it right. */
+  const fontsWith = useCallback((fix: Fix) => folder.fonts.filter((f) => ["needed", "hand"].includes(resultOf(f.id, fix)?.status ?? "")).map((f) => f.id), [folder.fonts, resultOf])
+  const fontsToFix = useCallback((fix: Fix) => folder.fonts.filter((f) => resultOf(f.id, fix)?.status === "needed").map((f) => f.id), [folder.fonts, resultOf])
 
-  // New results: choose the fixes that some font needs.
+  // New results: choose the problems that a fix puts right in some font.
   useEffect(() => {
-    if (!state?.results || state.results === lastResults.current) return
-    lastResults.current = state.results
-    setChosen(new Set(state.catalog.filter((f) => fontsNeeding(f.id).length > 0).map((f) => f.id)))
-  }, [state, fontsNeeding])
+    if (!state || !problems) return
+    const now = fixes.filter((f) => fontsToFix(f).length > 0).map((f) => f.id)
+    // The same ones found again (an option changed, another check): the choice stays.
+    if (now.join() === lastFound.current) return
+    lastFound.current = now.join()
+    setChosen(new Set(now))
+  }, [state, problems, fixes, fontsToFix])
 
   const shown = useMemo(() => {
     return folder.fonts
-      .filter((f) => !onlyToFix || !state?.results?.[String(f.id)] || neededBy(f.id).length > 0)
+      .filter((f) => !onlyToFix || neededBy(f.id).length > 0)
       .filter(view.matches)
       .sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }))
   }, [folder.fonts, view.matches, onlyToFix, state, neededBy])
@@ -159,14 +172,18 @@ export function FixTool(props: {
   const fixFocused = fixes.find((f) => f.id === focusFix) ?? null
 
   // The fonts the fixes go to: the selected ones, or with none selected all those shown, where a chosen fix is needed.
-  const target = (selectedIds.length ? selectedIds : rows.map((f) => f.id)).filter((id) => [...chosen].some((fix) => resultOf(id, fix)?.status === "needed"))
+  const target = (selectedIds.length ? selectedIds : rows.map((f) => f.id)).filter((id) => fixes.some((fix) => chosen.has(fix.id) && resultOf(id, fix)?.status === "needed"))
 
-  if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the fixes…</div>
+  /** Of the problems chosen, those that these fonts have. */
+  const applied = fixes.filter((fix) => chosen.has(fix.id) && target.some((id) => resultOf(id, fix)?.status === "needed"))
+
+  if (!state || !problems) return <div className="grid h-full place-items-center text-muted-foreground">Reading the problems…</div>
   const unchecked = state.results && !state.stale ? state.unchecked.length : 0
   const where = selectedIds.length ? "selected" : "shown"
-  // The button never says "0 fixes to 0 fonts": without something to apply it is only "Apply fixes…".
-  const applyLabel = chosen.size && target.length ? `Apply ${plural(chosen.size, "fix", "fixes")} to ${plural(target.length, "font")}` : "Apply fixes"
-  const neededFixes = fixes.filter((f) => fontsNeeding(f.id).length > 0).map((f) => f.id)
+  // The button never counts zero: without something to fix it is only "Fix the problems…".
+  const applyLabel = target.length ? `Fix ${plural(applied.length, "problem")} in ${plural(target.length, "font")}` : "Fix the problems"
+  const found = fixes.filter((f) => fontsWith(f).length > 0)
+  const neededFixes = fixes.filter((f) => fontsToFix(f).length > 0).map((f) => f.id)
   /** Every font of the folder again: no filter, and not only the ones that change. */
   const showAll = () => {
     view.clearFilters()
@@ -176,10 +193,10 @@ export function FixTool(props: {
   /** Why Apply has nothing to do: its dialog says it, with the way there. */
   const missing = ((): Missing | null => {
     if (!folder.fonts.length) return { title: "No fonts to fix", text: "The folder has no fonts." }
-    if (!state.results)
+    if (!state.results && !target.length)
       return {
         title: "The fonts are not checked yet",
-        text: "Check runs every fix on copies of the fonts in memory and shows which ones each font needs. Nothing is written until you apply.",
+        text: "The values have no problem that a fix puts right. Check looks at the glyphs and the tables too, on copies of the fonts in memory: nothing is written until you fix.",
         action: { label: `Check ${plural(folder.fonts.length, "font")}`, run: () => check() },
       }
     if (!chosen.size) {
@@ -188,11 +205,11 @@ export function FixTool(props: {
         showPanel(true)
       }
       return neededFixes.length
-        ? { title: "No fix is chosen", text: "Check the box of the fixes to apply, in the list of the fixes.", action: { label: `Choose the ${plural(neededFixes.length, "fix", "fixes")} needed`, run: choose } }
-        : { title: "No fix is chosen", text: "The check found nothing to fix in these fonts." }
+        ? { title: "No problem is chosen", text: "Check the box of the problems to fix, in their list.", action: { label: `Choose the ${plural(neededFixes.length, "problem")} found`, run: choose } }
+        : { title: "Nothing to fix", text: "The check found no problem that a fix puts right in these fonts." }
     }
     if (!selectedIds.length && !rows.length) return noFontShown(showAll)
-    if (!target.length) return { title: "Nothing to fix", text: `None of the ${plural(selectedIds.length || rows.length, "font")} ${where} needs the ${chosen.size === 1 ? "fix" : "fixes"} chosen.` }
+    if (!target.length) return { title: "Nothing to fix", text: `None of the ${plural(selectedIds.length || rows.length, "font")} ${where} has the ${chosen.size === 1 ? "problem" : "problems"} chosen, or its fix would change nothing.` }
     return null
   })()
   const checkButton = running ? null : !state.results ? (
@@ -216,20 +233,19 @@ export function FixTool(props: {
         <ToggleSwitch
           className="ml-2"
           checked={onlyToFix}
-          disabled={!state.results}
           onCheckedChange={(v) => {
             setOnlyToFix(v)
             localStorage.setItem("fontthings.fix.only", v ? "1" : "0")
           }}
         >
-          Only to fix
+          Only with problems
         </ToggleSwitch>
         <div className="flex-1" />
         {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
         <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} narrow="max-[1599px]:hidden" />
         {checkButton}
-        <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Fixes" title="The fixes: choose them, set their options (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Fixes</span>
+        <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Problems" title="The problems: choose the ones to fix, set their options (Enter)" onClick={() => showPanel(!panelOpen)}>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Problems</span>
         </Button>
       </div>
       {state.job?.running && (
@@ -248,10 +264,16 @@ export function FixTool(props: {
       {(state.stale || unchecked > 0 || !state.results) && !running && (
         <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
           {!state.results
-            ? "Not checked yet. The check runs every fix on copies of the fonts in memory: nothing is written until you apply."
+            ? "Only the values were compared so far. Check looks at the glyphs and the tables too, on copies of the fonts in memory: nothing is written until you fix."
             : state.stale
               ? "Some options changed after the last check: check again to see their effect."
               : `${plural(unchecked, "font is", "fonts are")} not checked: left out of the last check, or written by another tool after it.`}
+        </div>
+      )}
+
+      {state.waiting > 0 && (
+        <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
+          Edits wait for Write in {plural(state.waiting, "font")}. The problems are those of the files, without these edits.
         </div>
       )}
 
@@ -285,7 +307,7 @@ export function FixTool(props: {
                       </span>
                   ),
                 }
-              : { id: "needed", title: "Fixes needed", width: 420, end: true, tip: "The fixes each font needs; those not chosen are grey" },
+              : { id: "needed", title: "Problems", width: 420, end: true, tip: "What is wrong in each font; what is not chosen is grey" },
           ]}
           widthsKey="fontthings.fix.widths"
           commands={
@@ -309,7 +331,7 @@ export function FixTool(props: {
             const toFix = g.fonts.filter((f) => neededBy(f.id).length > 0).length
             return {
               ...g,
-              note: [plural(g.fonts.length, "font"), toFix ? `${toFix} to fix` : checked ? "nothing to fix" : "", state.results && checked < g.fonts.length ? `${g.fonts.length - checked} not checked` : ""].filter(Boolean).join(" · "),
+              note: [plural(g.fonts.length, "font"), toFix ? `${toFix} with problems` : checked ? "no problems" : "", state.results && checked < g.fonts.length ? `${g.fonts.length - checked} not checked` : ""].filter(Boolean).join(" · "),
             }
           })}
           cells={(f) => (
@@ -320,8 +342,8 @@ export function FixTool(props: {
               needed={neededBy(f.id)}
               chosen={chosen}
               focusFix={fixFocused}
-              result={fixFocused ? resultOf(f.id, fixFocused.id) : undefined}
-              error={fixes.some((x) => resultOf(f.id, x.id)?.status === "error")}
+              result={fixFocused ? resultOf(f.id, fixFocused) : undefined}
+              error={fixes.some((x) => resultOf(f.id, x)?.status === "error")}
               onFix={(id) => {
                 setFocusFix(id)
                 showPanel(true)
@@ -330,7 +352,7 @@ export function FixTool(props: {
           )}
           empty={
             <>
-              {folder.fonts.length ? (onlyToFix ? "No font shown needs a fix." : "No font shown.") : "The folder has no fonts."}{" "}
+              {folder.fonts.length ? (onlyToFix ? "No font shown has problems." : "No font shown.") : "The folder has no fonts."}{" "}
               {folder.fonts.length > 0 && (
                 <button
                   className="text-primary hover:underline"
@@ -344,18 +366,18 @@ export function FixTool(props: {
         />
         {panelOpen && (
           <OperationsPanel
-            title="Fixes"
-            noun="fix"
-            subtitle={state.results ? `${fixes.filter((f) => fontsNeeding(f.id).length > 0).length} of ${fixes.length} needed` : `${fixes.length} fixes · check the fonts to see which ones they need`}
+            title="Problems"
+            noun="problem"
+            subtitle={`${found.length} found${state.results ? "" : " in the values; the glyphs are not checked yet"}`}
             widthKey="fontthings.fix.panel"
-            groups={fixGroups(fixes, (f) => fontsNeeding(f.id).length)}
+            groups={fixGroups(fixes, (f) => fontsWith(f).length)}
             words={(f) => f.name}
-            status={(f) => ({ checked: Boolean(state.results), needed: fontsNeeding(f.id).length > 0 })}
+            status={(f) => ({ checked: true, needed: fontsWith(f).length > 0 })}
             badge={(f) => {
-              if (!state.results) return null
-              const count = fontsNeeding(f.id).length
-              const checked = Object.keys(state.results).length
-              const errors = Object.values(state.results).filter((r) => r[f.id]?.status === "error").length
+              const count = fontsWith(f).length
+              if (!state.results && !f.values && !count) return <span className="text-xs text-muted-foreground">Not checked</span>
+              const checked = state.results && !f.values ? Object.keys(state.results).length : folder.fonts.length
+              const errors = Object.values(state.results ?? {}).filter((r) => r[f.id]?.status === "error").length
               return (
                 <>
                   {errors > 0 && <Badge variant="danger">{plural(errors, "error")}</Badge>}
@@ -365,12 +387,14 @@ export function FixTool(props: {
                       {checked < folder.fonts.length ? " checked" : ""}
                     </Badge>
                   ) : (
-                    errors === 0 && <CheckCircleIcon className="text-success" aria-label="Nothing to fix" />
+                    errors === 0 && <CheckCircleIcon className="text-success" aria-label="No font has it" />
                   )}
                 </>
               )
             }}
-            nothing="nothing to fix"
+            nothing={(ops) => (state.results || ops.every((f) => f.values) ? "none found" : "not checked yet")}
+            needed="found"
+            byHand={(f) => f.by_hand}
             closeIdle
             chosen={chosen}
             onChosen={setChosen}
@@ -378,13 +402,32 @@ export function FixTool(props: {
             onFocus={setFocusFix}
             running={running}
             params={state.params}
-            onParam={(fix, name, value) => call(() => api.fixSetParam(fix, name, value))}
+            onParam={(fix, name, value) => void call(() => api.fixSetParam(fix, name, value))}
             scope={(s) => `${s} only`}
             command={(f) => {
+              if (f.values) return ""
               const params = f.params.filter((p) => state.params[f.id]?.[p.name] !== p.default)
               return ["ftcli fix", f.name, ...params.map((p) => (p.type === "bool" ? p.flag : `${p.flag} ${state.params[f.id]?.[p.name]}`)), "FOLDER"].join(" ")
             }}
-            details={(f) => fontsNeeding(f.id).length > 0 && <p className="text-xs text-muted-foreground">The table shows what it changes in each font.</p>}
+            details={(f) => {
+              if (!fontsWith(f).length) return null
+              const ids = fontsWith(f).filter((id) => resultOf(id, f)?.status === "hand")
+              if (!ids.length) return <p className="text-xs text-muted-foreground">The table shows what is wrong in each font.</p>
+              const font = folder.fonts.find((x) => x.id === (ids.includes(view.focusId ?? -1) ? view.focusId : ids[0]))!
+              const place = typedIn(problems?.[String(font.id)]?.[f.id]?.keys[0] ?? "")
+              return (
+                <Button
+                  size="sm"
+                  className="justify-self-start"
+                  onClick={() => {
+                    view.setFocusId(font.id)
+                    props.onGo(place)
+                  }}
+                >
+                  Edit {fileOf(font)} in {place.title}
+                </Button>
+              )
+            }}
             onClose={() => showPanel(false)}
           />
         )}
@@ -400,8 +443,8 @@ export function FixTool(props: {
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="min-w-0 truncate text-muted-foreground">
           {!state.results
-            ? `${plural(folder.fonts.length, "font")} · not checked`
-            : `${plural(target.length, "font")} ${where} to fix · ${plural(chosen.size, "fix", "fixes")} chosen`}
+            ? `${plural(folder.fonts.filter((f) => neededBy(f.id).length > 0).length, "font")} of ${folder.fonts.length} with problems · only the values checked`
+            : `${plural(target.length, "font")} ${where} to fix · ${plural(chosen.size, "problem")} chosen`}
         </span>
         <div className="flex-1" />
         <Button variant="primary" disabled={running} onClick={() => setApplyOpen(true)}>
@@ -413,23 +456,24 @@ export function FixTool(props: {
         open={applyOpen}
         onOpenChange={setApplyOpen}
         missing={missing}
-        title={`Apply ${plural(chosen.size, "fix", "fixes")} to ${plural(target.length, "font")}`}
+        title={applyLabel}
         description={
           <>
-            {fixes.filter((f) => chosen.has(f.id)).map((f) => f.title).join(", ")}. Each font is fixed in the order of the list and saved once; a font that no
+            {applied.map((f) => f.title).join(", ")}. Each font is fixed in the order of the list and saved once; a font that no
             fix changes is left as it is.
           </>
         }
         folder={folder.path}
         copiesName="fixed"
-        action="Apply"
+        action="Fix"
+        notes={(copies) => state.waiting > 0 && !copies && <Banner variant="warning">Edits wait for Write in {plural(state.waiting, "font")}: it puts them on top of these fixes.</Banner>}
         onWrite={(outputDir, save) => {
           setApplyOpen(false)
-          // Fixes in the order of the list.
           setReport(null)
           applying.current = true
-          void call(() => api.fixApply(fixes.filter((f) => chosen.has(f.id)).map((f) => f.id), target, outputDir, save.reorderTables, save.stamp)).then((s) => {
-            // Refused: no report comes.
+          // In the order of the list.
+          const ids = applied.map((f) => f.id)
+          void call(() => api.fixApply(ids, target, outputDir, save.reorderTables, save.stamp)).then((s) => {
             if (!s) applying.current = false
           })
         }}
@@ -454,7 +498,7 @@ function FontCells(props: {
   onFix: (id: string) => void
 }) {
   const { font: f, result } = props
-  const untouched = props.checked && (props.focusFix ? result?.status !== "needed" && result?.status !== "error" : props.needed.length === 0)
+  const untouched = (props.focusFix ? !["needed", "hand", "error"].includes(result?.status ?? "") : props.needed.length === 0)
   return (
     <>
       <FontCell header className="flex min-w-0 items-center gap-1.5 px-3">
@@ -468,12 +512,10 @@ function FontCells(props: {
         )}
       </FontCell>
       <FontCell className="flex min-w-0 items-center gap-1 self-stretch overflow-hidden px-3">
-        {!props.checked ? (
-          <span className="text-muted-foreground">Not checked</span>
-        ) : props.focusFix ? (
+        {props.focusFix ? (
           <FixEffect result={result} />
         ) : props.needed.length === 0 ? (
-          <span className="text-muted-foreground">Nothing to fix</span>
+          <span className="text-muted-foreground">{props.checked ? "No problems" : "No problems in the values"}</span>
         ) : (
           <LabelGroup
             labels={props.needed.map((fix) => ({
@@ -494,7 +536,7 @@ function FontCells(props: {
 function FixEffect({ result }: { result: FixResult | undefined }) {
   if (!result) return <span className="text-muted-foreground">Not checked</span>
   if (result.status === "n/a") return <span className="truncate text-muted-foreground">Not for this font: {result.reason}</span>
-  if (result.status === "ok") return <span className="text-muted-foreground">Nothing to fix</span>
+  if (result.status === "ok") return <span className="text-muted-foreground">No problem</span>
   const error = result.status === "error"
   return (
     <span className="flex min-w-0 items-center gap-1.5" title={result.messages.join("\n")}>

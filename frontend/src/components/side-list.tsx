@@ -3,7 +3,7 @@ import { XIcon } from "@primer/octicons-react"
 import { PanelResizer } from "@/components/ui/panel-resizer"
 import { cn } from "@/lib/utils"
 
-/** A list in the place of Details (Changes, Problems, the differences of a family): its title, a line that says what it lists, a row of controls. */
+/** A list in the place of Details (Changes, the differences of a family): its title, a line that says what it lists, a row of controls. */
 export function SideList(props: { title: string; text: string; width: number; onResize: (width: number) => void; onClose: () => void; controls?: ReactNode; children: ReactNode }) {
   return (
     <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width: props.width }} aria-label={props.title}>

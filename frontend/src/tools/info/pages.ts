@@ -75,7 +75,7 @@ const SLOPE: Topic = {
     { key: "hhea.offset", label: "Caret offset" },
     { key: "hhea.angle", label: "Caret angle (from slope rise and run)", more: true },
   ],
-  place: { tool: "check", page: "fixes", title: "Check › Fixes › Slope", focus: "fix.italic-angle" },
+  place: { tool: "check", title: "Check › Slope", focus: "fix.italic-angle" },
 }
 const LINE: Topic = {
   id: "line",
@@ -168,12 +168,14 @@ const TABLES: Topic = {
 /** Every topic, in the order of the menu: what Fonts shows, and where each value is changed. */
 export const EVERY_TOPIC = [NAMES, STYLE, SLOPE, LINE, HEIGHTS, VERSION, CFF, COVERAGE, TABLES]
 export const placeOf = (key: string): Place | null => [...EVERY_TOPIC, CREDITS].find((t) => t.fields.some((f) => f.key === key))?.place ?? (key.startsWith("os2.bold") || key === "os2.regular" || key === "name.2" ? STYLE.place : null)
+/** The page where the value of a problem is typed: a name in All names, not where it is built. */
+export const typedIn = (key: string): Place => (key.startsWith("name.") || !placeOf(key) ? { tool: "names", page: "all", title: "All names" } : placeOf(key)!)
 
 export type InfoPage = {
   /** Its settings are remembered under this. */
   id: string
-  /** `view`: the values are only shown. `fix`: as `view`, with the problems and their fixes. `edit`: they are changed here and wait for Write. */
-  mode: "view" | "edit" | "fix"
+  /** `view`: the values are only shown. `edit`: they are changed here and wait for Write. */
+  mode: "view" | "edit"
   /** What the page is for, in a line over the table: a page of one topic has no views there. */
   about?: string
   topics: Topic[]
@@ -191,7 +193,6 @@ export type InfoPage = {
 const BASE = ["style", "format", "os2.weight", "os2.width", "head.revision", "glyphs", "hinting"]
 export const PAGES = {
   values: { id: "fonts", mode: "view", topics: EVERY_TOPIC, base: BASE, lead: [], file: true },
-  problems: { id: "problems", mode: "fix", topics: EVERY_TOPIC, base: ["style", "format", "os2.weight", "os2.ribbi", "post.italic-angle"], lead: [] },
   info: { id: "info", mode: "edit", topics: [CREDITS, VERSION], lead: [], embedding: true },
   all: { id: "all-names", mode: "edit", topics: [NAMES, STYLE, CFF], lead: [], names: true },
   heights: { id: "heights", mode: "edit", about: "The heights of the letters, their average width and the underline. The line height doesn't use them.", topics: [HEIGHTS], lead: ["style"] },

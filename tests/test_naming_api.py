@@ -166,7 +166,7 @@ def test_the_elidable_word_follows_its_rename(fonts_folder: Path) -> None:
     assert snap["options"]["weight_elidable"] == "Normal"
     assert snap["rows"][2]["weightText"] == "400 · Normal (Nm)"
     assert snap["rows"][1]["new"] == italic_names
-    # And after Recalculate too.
+    # And after Detect style from too.
     assert api.recalc([1], 1)["rows"][1]["new"] == italic_names
     widths = [w if w[0] != 5 else [5, "Std", "Standard"] for w in snap["mapping"]["widths"]]
     assert api.set_mapping("widths", widths)["options"]["width_elidable"] == "Standard"
@@ -186,7 +186,7 @@ def test_mapping_edits(fonts_folder: Path) -> None:
     weights = [w if w[0] != 700 else [700, "Heavy", "Hv"] for w in weights]
     snap = api.set_mapping("weights", weights)
     assert [700, "Hv", "Heavy"] in snap["mapping"]["weights"]
-    # The rows keep their words until recalculated.
+    # The rows keep their words until the style is detected again.
     assert snap["rows"][0]["weightText"] == "700 · Bold (Bd)"
     snap = api.recalc([0], 1)
     assert snap["rows"][0]["weightText"] == "700 · Heavy (Hv)"
@@ -649,11 +649,11 @@ def test_undo_covers_the_mapping_and_the_options(fonts_folder: Path) -> None:
     assert snap["options"] == options and snap["undo"] == "Styles mapping: weights"
     snap = api.travel(True)
     assert snap["mapping"]["weights"] == weights
-    # Rebuilding rows that are as the fonts have them changes nothing.
+    # Reading again rows that are as the fonts have them changes nothing.
     assert api.rebuild()["undo"] is None
     api.edit([0], "weight", 900)
     snap = api.rebuild()
-    assert snap["undo"] == "Rebuild from fonts"
+    assert snap["undo"] == "Read the fonts again"
     assert api.travel(True)["rows"][0]["weight"] == 900
 
 

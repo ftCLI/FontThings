@@ -41,7 +41,7 @@ function missingOf(kind: MappingKind, entries: MappingEntry[], rows: FontRow[]):
 export const missingWords = (kind: MappingKind, snap: Snapshot) => missingOf(kind, snap.mapping[kind], snap.rows)
 
 export const WORDS_INTRO =
-  "Changing the words does not change the rows: use Recalculate on the page Build names, or edit the rows, to apply them. Only the word left out of the names (Regular, Normal) follows at once."
+  "Changing the words does not change the rows: use “Detect style from” on the page Build names, or edit the rows, to apply them. Only the word left out of the names (Regular, Normal) follows at once."
 
 /** The words of one kind of style: a table to edit, with an example. */
 export function StylesSection(props: Kind & { snap: Snapshot; onSet: (kind: MappingKind, entries: MappingEntry[]) => Promise<boolean>; onReset: (kind: MappingKind) => void }) {

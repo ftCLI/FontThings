@@ -128,7 +128,7 @@ def test_a_name_that_cant_be_added_says_what_to_do(fonts_folder: Path) -> None:
     api.features_apply([_to("ss07", "smcp", name="Small caps")], False, [ids[REGULAR]])
     report = _wait(api)["report"]
     if report["failed"]:  # foundrytools-cli 3.11.0; a later one adds the name
-        assert "Check › Problems" in report["fonts"][0]["messages"][0]
+        assert "delete them in Check" in report["fonts"][0]["messages"][0]
         assert path.read_bytes() == original
     else:
         assert report["saved"] == 1

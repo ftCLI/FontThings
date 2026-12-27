@@ -1,5 +1,6 @@
 """
-The Fix tool: the ``fix`` operations of the foundrytools-cli catalog (``ftcli fix …``).
+Check: the ``fix`` operations of the foundrytools-cli catalog (``ftcli fix …``) and those of the
+problems of the values (:mod:`font_things.value_fixes`), in one list.
 
 A check runs every fix on a copy of each font in memory: a fix that would change the font is
 needed for it. Applying runs the chosen fixes in sequence on each font and saves it once, only if
@@ -16,7 +17,7 @@ from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, all_operations
 
-from font_things import jobs, slope
+from font_things import jobs, problems, slope, value_fixes
 from font_things.saving import save_font
 
 Json = dict[str, Any]
@@ -26,6 +27,7 @@ Params = dict[str, dict[str, Any]]
 #: The name of each fix in the window, in the order of the list.
 TITLES = {
     "fix.fs-selection": "Style flags",
+    **value_fixes.TITLES,
     "fix.italic-angle": "Slope",
     "fix.weight-class": "Weight class of variable fonts",
     "fix.monospace": "Monospaced fonts",
@@ -56,8 +58,17 @@ def title(op: Operation) -> str:
 
 
 def fix_operations() -> list[Operation]:
-    """The fixes of the catalog, in the order of :data:`TITLES`, then the new ones by id."""
+    """The fixes that run on a font, in the order they are applied."""
+    return [op for op in _listed() if op.id not in value_fixes.BY_HAND]
+
+
+def _listed() -> list[Operation]:
+    """
+    What the list shows: the fixes of the catalog and of the values, in the order of
+    :data:`TITLES`, then the new ones by id.
+    """
     ops = [slope.operation() if op.id == slope.ID else op for op in all_operations("fix")]
+    ops += value_fixes.operations()
     order = list(TITLES)
     return sorted(ops, key=lambda op: (order.index(op.id) if op.id in order else len(order), op.id))
 
@@ -152,8 +163,12 @@ def fix_catalog() -> list[Json]:
             "description": _paragraphs(op.description),
             "scope": _scope(op),
             "params": [_param_json(p) for p in op.params],
+            # Only the values tell it: known before the check.
+            "values": op.group == value_fixes.GROUP,
+            # Listed, with the way to the page where the value is typed; it has nothing to run.
+            "by_hand": op.id in value_fixes.BY_HAND,
         }
-        for op in fix_operations()
+        for op in _listed()
     ]
 
 
@@ -192,7 +207,8 @@ def _sfnt_bytes(path: Path) -> bytes:
 def check_font(path: Path, params: Params) -> dict[str, Json]:
     """
     Whether each fix is needed for a font: ``status`` is ``needed``, ``ok``, ``n/a`` (with
-    ``reason``) or ``error``, with the messages of the fix.
+    ``reason``), ``error`` or ``hand`` (a problem of the values that no fix puts right in this
+    font), with the messages of the fix.
     """
     try:
         data = _sfnt_bytes(path)
@@ -213,7 +229,25 @@ def check_font(path: Path, params: Params) -> dict[str, Json]:
             report[op.id] = {"status": "error", "messages": [f"{type(e).__name__}: {e}"]}
         finally:
             font.close()
-    return report
+    return report | _left_by_hand(data, report)
+
+
+def _left_by_hand(data: bytes, report: dict[str, Json]) -> dict[str, Json]:
+    """The problems of the values that the fixes would leave as they are."""
+    font = Font(TTFont(BytesIO(data), lazy=True))
+    try:
+        found = value_fixes.by_fix(problems.find(problems.values_of(font)))
+    except Exception:  # noqa: BLE001 - what can't be read is an error of its fix already
+        return {}
+    finally:
+        font.close()
+    left = {}
+    for op_id, problem in found.items():
+        checked = report.get(op_id, {"status": "ok", "messages": []})
+        if checked["status"] in ("ok", "n/a"):
+            messages = [*problem["messages"], *checked["messages"]]
+            left[op_id] = {"status": "hand", "messages": messages}
+    return left
 
 
 def apply_fixes(
