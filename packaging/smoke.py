@@ -14,6 +14,7 @@ from pathlib import Path
 from foundrytools_cli.lib.batch import FontStatus, SaveOptions
 from foundrytools_cli.lib.core.font import Font
 
+from font_things import hinting, pixels
 from font_things.api import Api
 from font_things.fix import bind_params, check_font
 from font_things.naming.apply import apply_rows
@@ -38,6 +39,15 @@ def run(source: Path) -> None:
         for op, result in report.items():
             text = " ".join(map(str, result["messages"]))
             assert not any(name in text for name in missing), (file.name, op, text)
+    # Hinting: both programs (ttfautohint runs from the bundle) and the preview (FreeType).
+    values = hinting.bind_params({})["hinting.hint"]
+    for name in ("IBMPlexSans-Bold.ttf", "SourceSans3-Regular.otf"):
+        tried = hinting.try_command(folder / name, "hinting.hint", values, "Hamburg")
+        assert pixels.draw(tried.after, tried.glyphs, [14])[0]["w"], name
+        report = hinting.apply_command(
+            folder / name, "hinting.hint", values, SaveOptions(overwrite=True)
+        )
+        assert report["status"] == "saved", report
     # Naming: read, change and write every font.
     state = open_project(folder)
     for row in state.rows:
@@ -61,8 +71,8 @@ def run(source: Path) -> None:
     pdf = next(p for p in saved if p.suffix == ".pdf")
     assert pdf.read_bytes()[:5] == b"%PDF-", "the PDF is not one"
     print(
-        f"Smoke test passed: fixes checked, {len(state.rows)} fonts written and read back, "
-        f"specimen of {family['name']} saved (web, languages, PDF)."
+        f"Smoke test passed: fixes checked, fonts hinted, {len(state.rows)} fonts written "
+        f"and read back, specimen of {family['name']} saved (web, languages, PDF)."
     )
 
 

@@ -731,6 +731,7 @@ version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "foundrytools-cli", extra = ["specimen"] },
+    { name = "freetype-py" },
     { name = "pywebview" },
     { name = "skia-pathops" },
     { name = "uharfbuzz" },
@@ -755,7 +756,8 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "foundrytools-cli", extras = ["specimen"], specifier = ">=3.12.0,<4" },
+    { name = "foundrytools-cli", extras = ["specimen"], specifier = ">=3.13.0,<4" },
+    { name = "freetype-py", specifier = ">=2.5" },
     { name = "pywebview", specifier = ">=6.2,<7" },
     { name = "skia-pathops", specifier = ">=0.9" },
     { name = "uharfbuzz", specifier = ">=0.50" },
@@ -896,7 +898,7 @@ woff = [
 
 [[package]]
 name = "foundrytools-cli"
-version = "3.12.0"
+version = "3.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "afdko" },
@@ -913,15 +915,29 @@ dependencies = [
     { name = "ufolib2" },
     { name = "win32-setctime", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ed/55/a1d8f4f2255f553f71bfb88002d6f83a7a6577534d3a386a68015175cd68/foundrytools_cli-3.12.0.tar.gz", hash = "sha256:cd46ac114bf400dbbf3378a46d25fccf3d4a73ed39573efeab84b583e5af1183", size = 740704, upload-time = "2026-12-27T12:34:26.892Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/bb/534f37eedbead05a249bd88b0d4efd13a8d1539a6f0141e59ac04098e312/foundrytools_cli-3.13.0.tar.gz", hash = "sha256:785001e85cc41ea7e0102369615e7186a9366030b76a46fd396daeca1ee5cd18", size = 741395, upload-time = "2026-12-27T20:20:04.896Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0e/1d/f79200612a1d55690a182a95e5787f767966373a4b31684b30d1f118b958/foundrytools_cli-3.12.0-py3-none-any.whl", hash = "sha256:6c75cb0d98383f2973c7022189b26f2401f36593254a086b1dfa459462cd04b6", size = 796498, upload-time = "2026-12-27T12:34:25.695Z" },
+    { url = "https://files.pythonhosted.org/packages/71/71/80d736627cfccb9412500fb76ae7f25501290fea59d9868c5fd823cd7587/foundrytools_cli-3.13.0-py3-none-any.whl", hash = "sha256:5047741d2903119e9b5eb8c91333a8246ef3f304dbd4c8ae9ebc8c375af53e7d", size = 797680, upload-time = "2026-12-27T20:20:03.448Z" },
 ]
 
 [package.optional-dependencies]
 specimen = [
     { name = "hyperglot" },
     { name = "typst" },
+]
+
+[[package]]
+name = "freetype-py"
+version = "2.5.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d0/9c/61ba17f846b922c2d6d101cc886b0e8fb597c109cedfcb39b8c5d2304b54/freetype-py-2.5.1.zip", hash = "sha256:cfe2686a174d0dd3d71a9d8ee9bf6a2c23f5872385cf8ce9f24af83d076e2fbd", size = 851738, upload-time = "2024-08-29T18:32:26.37Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/38/a8/258dd138ebe60c79cd8cfaa6d021599208a33f0175a5e29b01f60c9ab2c7/freetype_py-2.5.1-py3-none-macosx_10_9_universal2.whl", hash = "sha256:d01ded2557694f06aa0413f3400c0c0b2b5ebcaabeef7aaf3d756be44f51e90b", size = 1747885, upload-time = "2024-08-29T18:32:17.604Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/93/280ad06dc944e40789b0a641492321a2792db82edda485369cbc59d14366/freetype_py-2.5.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:5d2f6b3d68496797da23204b3b9c4e77e67559c80390fc0dc8b3f454ae1cd819", size = 1051055, upload-time = "2024-08-29T18:32:19.153Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/36/853cad240ec63e21a37a512ee19c896b655ce1772d803a3dd80fccfe63fe/freetype_py-2.5.1-py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_12_x86_64.manylinux2010_x86_64.whl", hash = "sha256:289b443547e03a4f85302e3ac91376838e0d11636050166662a4f75e3087ed0b", size = 1043856, upload-time = "2024-08-29T18:32:20.565Z" },
+    { url = "https://files.pythonhosted.org/packages/93/6f/fcc1789e42b8c6617c3112196d68e87bfe7d957d80812d3c24d639782dcb/freetype_py-2.5.1-py3-none-musllinux_1_1_aarch64.whl", hash = "sha256:cd3bfdbb7e1a84818cfbc8025fca3096f4f2afcd5d4641184bf0a3a2e6f97bbf", size = 1108180, upload-time = "2024-08-29T18:32:21.871Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/1b/161d3a6244b8a820aef188e4397a750d4a8196316809576d015f26594296/freetype_py-2.5.1-py3-none-musllinux_1_1_x86_64.whl", hash = "sha256:3c1aefc4f0d5b7425f014daccc5fdc7c6f914fb7d6a695cc684f1c09cd8c1660", size = 1106792, upload-time = "2024-08-29T18:32:23.134Z" },
+    { url = "https://files.pythonhosted.org/packages/93/6e/bd7fbfacca077bc6f34f1a1109800a2c41ab50f4704d3a0507ba41009915/freetype_py-2.5.1-py3-none-win_amd64.whl", hash = "sha256:0b7f8e0342779f65ca13ef8bc103938366fecade23e6bb37cb671c2b8ad7f124", size = 814608, upload-time = "2024-08-29T18:32:24.648Z" },
 ]
 
 [[package]]

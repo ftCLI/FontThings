@@ -116,12 +116,15 @@ export function OperationsPanel<O extends PanelOperation>(props: {
       <PanelHeader title={props.title} onClose={props.onClose}>
         {props.subtitle}
       </PanelHeader>
-      <div className="shrink-0 border-b px-4 py-3">
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" placeholder={`Find a ${props.noun}`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Find a ${props.noun}`} />
+      {/* A few commands are all in sight: no field to find one. */}
+      {props.groups.reduce((n, g) => n + g.operations.length, 0) > 5 && (
+        <div className="shrink-0 border-b px-4 py-3">
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input className="pl-8" placeholder={`Find a ${props.noun}`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Find a ${props.noun}`} />
+          </div>
         </div>
-      </div>
+      )}
       {/* The box of all the commands (those found, with words typed), as the one over a table. */}
       {boxes && <div className="flex h-9 shrink-0 items-center gap-2.5 border-b px-4">
         <ChoiceField

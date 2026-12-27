@@ -22,6 +22,12 @@ FONT_SUFFIXES = {".ttf", ".otf", ".woff", ".woff2"}
 COLLECTION_SUFFIXES = {".ttc", ".otc"}
 #: The tables that only a hinted TrueType font has.
 TT_HINTING_TABLES = ("fpgm", "prep", "cvt ")
+#: How the program of the fonts hinted by ttfautohint starts: the same in all of them, also where
+#: its name was left out of the font (``ftcli ttf autohint``).
+TTFAUTOHINT_FPGM = bytes.fromhex("b0002c20b000555845592020")
+#: The ``prep`` that only turns on the smoothing at every size: of fonts with no hints (``gftools
+#: fix-nonhinting``, Google Fonts).
+SMOOTH_PREP = bytes.fromhex("b801ff85b0048d")
 
 
 @dataclass(frozen=True)
@@ -117,9 +123,17 @@ def hinting_of(font: Font) -> str:
     """How the font is hinted, without reading every glyph of a TrueType font."""
     if font.is_ps:
         return "PostScript" if ps_hinted(font.ttfont) else ""
-    if not any(tag in font.ttfont for tag in TT_HINTING_TABLES):
+    found = [tag for tag in TT_HINTING_TABLES if tag in font.ttfont]
+    if not found or (found == ["prep"] and _program(font.ttfont, "prep") == SMOOTH_PREP):
         return ""
-    return "ttfautohint" if "ttfautohint" in font.t_name.get_debug_name(5) else "TrueType"
+    if "ttfautohint" in font.t_name.get_debug_name(5):
+        return "ttfautohint"
+    ours = "fpgm" in found and _program(font.ttfont, "fpgm").startswith(TTFAUTOHINT_FPGM)
+    return "ttfautohint" if ours else "TrueType"
+
+
+def _program(ttfont: TTFont, tag: str) -> bytes:
+    return bytes(ttfont[tag].program.getBytecode())
 
 
 def obfuscated_name(font: Font) -> str:

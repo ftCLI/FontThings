@@ -17,12 +17,13 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 - [11. Outlines](#11-outlines)
 - [12. Glyph set](#12-glyph-set)
 - [13. Feature tags](#13-feature-tags)
-- [14. Converter](#14-converter)
-- [15. Specimen](#15-specimen)
-- [16. Rename and organize](#16-rename-and-organize)
-- [17. Undo and Redo](#17-undo-and-redo)
-- [18. Keyboard shortcuts](#18-keyboard-shortcuts)
-- [19. Troubleshooting](#19-troubleshooting)
+- [14. Hinting](#14-hinting)
+- [15. Converter](#15-converter)
+- [16. Specimen](#16-specimen)
+- [17. Rename and organize](#17-rename-and-organize)
+- [18. Undo and Redo](#18-undo-and-redo)
+- [19. Keyboard shortcuts](#19-keyboard-shortcuts)
+- [20. Troubleshooting](#20-troubleshooting)
 
 ## 1. Key ideas
 
@@ -39,18 +40,19 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 | | **Outlines** | Contours and units per em. |
 | | **Glyph set** | Which glyphs there are, their names and their characters. |
 | | **Feature tags** | Small caps and stylistic sets for every app. |
+| | **Hinting** | Sharper letters at small sizes. |
 | Export | **Converter** | OTF, TTF, web fonts. |
 | | **Specimen** | A web page and a PDF of a family. |
 | Files | **Rename and organize** | File names, folders and dates. |
 
-**Hinting**, **Instancer** and **Recipes** are marked *Soon*: they are not there yet.
+**Instancer** and **Recipes** are marked *Soon*: they are not there yet.
 
 **Two ways of changing a font.** Each page follows one of them:
 
 - **Where you type values, they wait.** In Names and style and in Metrics nothing is written until you click **Write…**. One Write saves the changes of all these pages.
-- **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Converter and Rename and organize show what they will do first, then do it on the files when you click their green button.
+- **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Hinting, Converter and Rename and organize show what they will do first, then do it on the files when you click their green button.
 
-**Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 17). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
+**Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 18). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
 
 ## 2. Installing and starting the app
 
@@ -359,7 +361,7 @@ The commands on the contours, **one at a time**:
 3. Click a font: the panel shows its glyphs **Now** and **After**, with the new points in color. A double click on a drawing shows it large; the left and right arrows go through the glyphs.
 4. **Apply** writes the fonts. A dialog asks whether to write over them or to save copies.
 
-Most of these commands take away the hinting of the glyphs they change: the dialog says so. After an Apply, what was checked before is checked again on the new outlines.
+Most of these commands take away the hinting of the glyphs they change: the dialog says so, and Hinting (section 14) puts it back. After an Apply, what was checked before is checked again on the new outlines.
 
 ## 12. Glyph set
 
@@ -406,7 +408,43 @@ The names that apps such as InDesign show in the place of *Stylistic set 1*. The
 
 A font can name a language and leave some features out of it: a text marked in that language then loses them. This page lists those languages. Some fonts do it on purpose, so none is chosen: look at the preview, check the languages to complete, then **Add features…**.
 
-## 14. Converter
+## 14. Hinting
+
+<img src="images/hinting.png" alt="Hinting: a text at 14 pixels, now and after Hint automatically." width="800">
+
+*Hinting: a text at 14 pixels, now and after Hint automatically.*
+
+The hints of a font fit its letters to the pixels of the screen. They count at small sizes on Windows; macOS leaves them out.
+
+The column **Hinting** says what each font has now: **None**, **PostScript**, **ttfautohint**, or **TrueType, other tool** when the hints of a TrueType font were made with something else, maybe by hand.
+
+The commands run **one at a time**:
+
+| Command | What it does |
+| --- | --- |
+| **Hint automatically** | New hints for every glyph, in the place of those the font has: with ttfautohint in a TrueType font, with the autohint of AFDKO in a PostScript one. |
+| **Remove hinting** | Takes the hints away, for a smaller file. |
+| **Measure zones and stems** | Measures the heights and the widths of the strokes that the hints of a PostScript font line up with, then hints its glyphs again. |
+| **Fix overlapping stems** | Joins the stems nearly in the same place, which make steps in the letters on Windows. PostScript only; Hint automatically does it already. |
+
+1. Open a command. The table says what it does to each font: a grey one stays as it is, a yellow triangle warns that hints of another tool go away. No command can make those again.
+2. Click a font: the panel draws a text **Now** and **After**, pixel by pixel. Type your own text and choose its size. A double click on a drawing shows all the sizes from 10 to 24 pixels together.
+3. The green button writes the fonts. A dialog asks whether to write over them or to save copies.
+
+**Only not hinted** shows only the fonts without hints.
+
+<img src="images/hinting-zones.png" alt="Measure zones and stems: the zones over some letters, and the values now and after." width="800">
+
+*Measure zones and stems: the zones over some letters, and the values now and after.*
+
+A PostScript font made from a TrueType one has no zones: Hint automatically measures them first.
+
+- **Variable fonts** are left as they are: the programs that make the hints work for the default style alone, or break the font. Hint the static fonts made from it.
+- **A font with a restricted license** (**Embedding: Restricted**) asks for the permission of its owner before ttfautohint changes it. The dialog has a box to say that you have it; without it the font stays as it is.
+- Hint the fonts last: most of the commands of Outlines take the hints away.
+- The drawing tells the font before from the font after. Each system uses the hints in its own way, so an app can show the letters a little differently.
+
+## 15. Converter
 
 <img src="images/converter.png" alt="Converter, to web fonts." width="800">
 
@@ -431,7 +469,7 @@ The fonts you convert never change. Undo puts back only the files that were repl
 
 At the end of the panel, **Same as** has the command of `ftcli` that does the same thing, to use it in a script.
 
-## 15. Specimen
+## 16. Specimen
 
 <img src="images/specimen.png" alt="Specimen: the preview of the web page of a family." width="800">
 
@@ -454,7 +492,7 @@ When the fonts change after an export, a bar says that the specimen is older tha
 
 The specimen shows the font files: changes that wait for Write are not in it.
 
-## 16. Rename and organize
+## 17. Rename and organize
 
 <img src="images/rename.png" alt="Rename and organize: the new name and folder of each font." width="800">
 
@@ -466,13 +504,13 @@ The specimen shows the font files: changes that wait for Write are not in it.
 
 Nothing moves while some changes wait for Write: write them first, or take them back.
 
-## 17. Undo and Redo
+## 18. Undo and Redo
 
 **Undo** and **Redo** are in the toolbar of every tool that changes something. Their tooltips say what they take back.
 
 - In Names and style and in Metrics, Undo takes back the last change that waits, whichever of their pages made it.
 - When no change is left, it takes back the last **write over the fonts**: the files are again as they were before it, and your changes wait again.
-- In Check, Outlines, Glyph set, Feature tags and Converter, Undo takes back the last write over the fonts, whichever tool made it.
+- In Check, Outlines, Glyph set, Feature tags, Hinting and Converter, Undo takes back the last write over the fonts, whichever tool made it.
 - In Rename and organize the files go back to their names, folders or dates.
 
 Some limits:
@@ -481,7 +519,7 @@ Some limits:
 - a font that another program changed after the write can't be put back: the app says which one;
 - copies saved in a folder are not taken back: delete them if you don't need them.
 
-## 18. Keyboard shortcuts
+## 19. Keyboard shortcuts
 
 **?** shows this list in the app. On macOS, use Cmd in the place of Ctrl.
 
@@ -514,7 +552,7 @@ Some limits:
 | Ctrl+I | In Build names: show or hide the panel. |
 | ←, → | In the large drawing of Outlines and Glyph set: the previous or the next glyph. |
 
-## 19. Troubleshooting
+## 20. Troubleshooting
 
 **Some fonts are missing from the table.** A filter hides them: clear the filter field, **Format** and **Only changed**. Fonts in subfolders need **Open folder and subfolders…**. Variable fonts are not in Build names.
 

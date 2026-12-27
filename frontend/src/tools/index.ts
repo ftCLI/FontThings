@@ -98,7 +98,7 @@ export const SECTIONS: Section[] = [
         commands: ["gsub copy-feature"],
         ready: true,
       },
-      { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },
+      { id: "hinting", title: "Hinting", summary: "Sharper at small sizes", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf fix-hintmasks", "otf recalc-stems", "otf recalc-zones", "ttf autohint", "ttf dehint"], ready: true },
     ],
   },
   {

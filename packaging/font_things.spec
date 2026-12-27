@@ -10,7 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, get_package_paths
 
 from font_things import __version__
 
@@ -27,9 +27,9 @@ if not (HERE.parent / "src" / "font_things" / "web" / "index.html").is_file():
 
 # Modules that foundrytools-cli and fontTools can import but the app never needs. fontTools falls
 # back to the standard library for lxml (XML) and unicodedata2 (Unicode data); zopfli is only an
-# option of WOFF, pyclipper only for booleanOperations (UFO overlap removal). brotli stays: the
-# Converter (Web) and the Specimen write WOFF2.
-EXCLUDES = ["lxml", "zopfli", "pyclipper", "unicodedata2", "tkinter"]
+# option of WOFF. brotli stays: the Converter (Web) and the Specimen write WOFF2. pyclipper too:
+# otfautohint (Hinting) imports it.
+EXCLUDES = ["lxml", "zopfli", "unicodedata2", "tkinter"]
 
 datas = [
     # names_to_unicodes.json and the other glyph-name data: read when the lib is imported.
@@ -47,8 +47,17 @@ hiddenimports = collect_submodules("foundrytools_cli.lib.operations")
 # Hyperglot loads its checks by name.
 hiddenimports += collect_submodules("hyperglot")
 
+# Programs that run from their packages: the one that hints the TrueType fonts (Hinting, Converter)
+# and the one that subroutinizes the PostScript ones.
+SUFFIX = ".exe" if sys.platform == "win32" else ""
+binaries = [
+    (str(Path(get_package_paths(package)[1]) / f"{program}{SUFFIX}"), package)
+    for package, program in (("ttfautohint", "ttfautohint"), ("cffsubr", "tx"))
+]
+
 a = Analysis(
     [str(HERE / ("smoke.py" if SMOKE else "launch.py"))],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=EXCLUDES,

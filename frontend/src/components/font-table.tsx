@@ -141,7 +141,11 @@ export function FontTable<F extends { id: number }>(props: {
   const uid = useId()
   const rowId = (id: number) => `${uid}font${id}`
   const widths = useColumnWidths(props.widthsKey, Object.fromEntries(columns.map((c) => [c.id, c.width])))
-  const template = { gridTemplateColumns: gridColumns([40, ...columns.map((c) => (c.fill || c.end ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]) }
+  const template = {
+    gridTemplateColumns: gridColumns([40, ...columns.map((c) => (c.fill || c.end ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]),
+    // In a narrow window the rows go on under the columns out of sight.
+    minWidth: 40 + columns.reduce((sum, c) => sum + widths.width(c.id), 0),
+  }
 
   // Fonts selected in another tool that this one can't select: they are counted, not acted on.
   const others = t.all.filter((f) => t.selected.has(f.id) && !t.can(f.id)).length

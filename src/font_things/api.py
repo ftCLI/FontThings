@@ -34,12 +34,14 @@ from font_things import (
     features,
     files,
     glyphs,
+    hinting,
     history,
     info,
     jobs,
     metrics,
     name_records,
     outlines,
+    pixels,
     problems,
     specimen,
     value_fixes,
@@ -175,6 +177,16 @@ class Api:
         self._compare_read: dict[Path, tuple[Stamp, feature_compare.Read | None]] = {}
         self._features_job: Job | None = None
         self._features_report: Json | None = None
+        # Hinting: what was read of each font, with the stamp of its file; the values of the
+        # commands; the running command and the report of the last one.
+        self._hinting_read: dict[Path, tuple[Stamp, Json]] = {}
+        self._hinting_params: hinting.Params = hinting.bind_params({})
+        self._hinting_job: Job | None = None
+        self._hinting_report: Json | None = None
+        #: The last previews, one made at a time; the number of the last one asked for.
+        self._hinting_tried: dict[tuple[Any, ...], Any] = {}
+        self._hinting_lock = threading.Lock()
+        self._hinting_asked = 0
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
         self._naming: NamingApi | None = None
         #: What Naming needs of the fonts, read with the folder.
@@ -261,6 +273,7 @@ class Api:
         read: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         names = FontReads(scan.folder, _stamp)
         read_features: dict[Path, tuple[Stamp, Json]] = {}
+        read_hinting: dict[Path, tuple[Stamp, Json]] = {}
 
         def values(font_id: int, path: Path, font: Font) -> None:
             # Fonts, the checks and Naming need them: the file is not opened again for each.
@@ -269,6 +282,7 @@ class Api:
                 read[font_id, tab] = (stamp, _info_values_of(font, tab))
             names.read(path, font)
             read_features[path] = (stamp, features.read(font.ttfont))
+            read_hinting[path] = (stamp, hinting.read(font.ttfont))
 
         self._scan = scan
         try:
@@ -284,6 +298,7 @@ class Api:
             self._info_now = read
             self._naming_reads = names
             self._features_read = read_features
+            self._hinting_read = read_hinting
             where = " and subfolders" if recursive else ""
             self._add_log("info", f"Opened {workspace.folder}{where}: {_fonts(workspace)}")
             for error in workspace.errors:
@@ -367,6 +382,7 @@ class Api:
             or self._metrics_writing()
             or self._outlines_writing()
             or self._features_writing()
+            or self._hinting_writing()
         )
         waiting_fonts = {i for i, e in self._info_edits.items() if e}
         if self._metrics_undo and self._workspace is not None:
@@ -412,6 +428,7 @@ class Api:
                     self._metrics_job,
                     self._outlines_job,
                     self._features_job,
+                    self._hinting_job,
                 )
                 if job is not None
             ]
@@ -827,6 +844,12 @@ class Api:
         self._features_report = None
         self._features_read = {}
         self._compare_read = {}
+        if self._hinting_job is not None:
+            self._hinting_job.cancel()
+        self._hinting_job = None
+        self._hinting_report = None
+        self._hinting_read = {}
+        self._hinting_tried = {}
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
@@ -909,6 +932,7 @@ class Api:
         self._add_log("info", f"{'Undone' if back else 'Redone'}: {step.title}")
         self._outlines_report = None
         self._features_report = None
+        self._hinting_report = None
         self._metrics_report = None
         outlines_checked = self._outlines_checked(list(paths))
         changed = self._fonts_rewritten(ws, paths)
@@ -959,6 +983,7 @@ class Api:
         for font_id, path in paths.items():
             self._info_changed(font_id)
             self._features_read.pop(path, None)
+            self._hinting_read.pop(path, None)
             self._compare_read.pop(path, None)
         self._fix_fonts_changed(changed)
         if self._naming is not None:
@@ -1392,41 +1417,84 @@ class Api:
         output_dir: str | None,
         reorder_tables: bool,
     ) -> Json:
-        """
-        Run a command of the tool on the fonts, in a thread, and save each font that changed:
-        over the original (one step of Undo), or in ``output_dir``.
-        """
+        """Run a command of the tool on the fonts, in a thread (``_change_fonts``)."""
         with self._lock:
-            ws = self._require()
-            reason = self._writes_blocked()
-            if reason:
-                raise RuntimeError(reason)
-            for job in (self._fix_job, self._outlines_job, self._metrics_job):
-                if job is not None and not job.finished:
-                    raise RuntimeError("Wait for the running check to finish.")
-            fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
-            folder = ws.folder
-            what = f"Feature tags: {what}"
 
-            def work(item: tuple[int, FontFile]) -> Json:
-                font_id, entry = item
-                out = Path(output_dir).expanduser() if output_dir else None
-                if out is not None:
-                    out = out / Path(entry.file).parent
-                options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                result = {"id": font_id, "file": entry.file, **change(entry.path, options)}
-                with self._lock:
-                    if self._workspace is ws:
-                        self._log_fixed(result)
-                return result
-
-            def done(job: Job) -> None:
-                self._features_applied(job, folder, what, overwrite=not output_dir)
+            def done(report: Json) -> bool:
+                # Not of a folder closed meanwhile, or of a job another one took the place of.
+                if self._features_job is not job:
+                    return False
+                self._features_report = report
+                return True
 
             self._features_report = None
-            self._add_log("info", f"{what} on {len(fonts)} font(s)")
-            self._features_job = Job("apply", fonts, work, done, name=_file_of).start()
+            job = self._features_job = self._change_fonts(
+                f"Feature tags: {what}", change, font_ids, output_dir, reorder_tables, done
+            )
+            job.start()
             return self._features_state()
+
+    def _change_fonts(
+        self,
+        what: str,
+        change: Callable[[Path, SaveOptions], Json],
+        font_ids: list[int],
+        output_dir: str | None,
+        reorder_tables: bool,
+        reported: Callable[[Json], bool],
+    ) -> Job:
+        """
+        The job, to start, that runs a command on some fonts and saves each one that changed: over
+        the original (one step of Undo), or in ``output_dir``. ``reported`` gets how it went, and
+        says whether the job is still the one of its tool.
+        """
+        ws = self._require()
+        reason = self._writes_blocked()
+        if reason:
+            raise RuntimeError(reason)
+        for check in (self._fix_job, self._outlines_job, self._metrics_job):
+            if check is not None and not check.finished:
+                raise RuntimeError("Wait for the running check to finish.")
+        fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
+
+        def work(item: tuple[int, FontFile]) -> Json:
+            font_id, entry = item
+            out = Path(output_dir).expanduser() if output_dir else None
+            if out is not None:
+                out = out / Path(entry.file).parent
+            options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+            result = {"id": font_id, "file": entry.file, **change(entry.path, options)}
+            with self._lock:
+                if self._workspace is ws:
+                    self._log_fixed(result)
+            return result
+
+        def done(job: Job) -> None:
+            saved = [r for r in job.results if r["status"] == "saved"]
+            failed = [r for r in job.results if r["status"] == "failed"]
+            report = {
+                "saved": len(saved),
+                "unchanged": sum(r["status"] == "unchanged" for r in job.results),
+                "failed": len(failed),
+                "total": len(job.items),
+                "cancelled": job.cancelled,
+                "overwrite": not output_dir,
+                "fonts": [{k: v for k, v in r.items() if k != "before"} for r in job.results],
+            }
+            with self._lock:
+                if not reported(report):
+                    return
+                self._add_log(
+                    "error" if failed else "info",
+                    f"{what} done: {len(saved)} saved, {len(failed)} failed",
+                )
+                if output_dir or not saved or self._workspace is not ws:
+                    return
+                self._writes_record(ws, what, saved)
+                self._fonts_rewritten(ws, {r["id"]: ws.fonts[r["id"]].path for r in saved})
+
+        self._add_log("info", f"{what} on {len(fonts)} font(s)")
+        return Job("apply", fonts, work, done, name=_file_of)
 
     def features_undo(self) -> Json:
         """Put back the fonts of the last write over the originals, as they were before."""
@@ -1454,31 +1522,6 @@ class Api:
     def _features_writing(self) -> bool:
         return self._features_job is not None and not self._features_job.finished
 
-    def _features_applied(self, job: Job, folder: Path, what: str, overwrite: bool) -> None:
-        saved = [r for r in job.results if r["status"] == "saved"]
-        failed = [r for r in job.results if r["status"] == "failed"]
-        with self._lock:
-            if job is not self._features_job:
-                return
-            self._features_report = {
-                "saved": len(saved),
-                "unchanged": sum(r["status"] == "unchanged" for r in job.results),
-                "failed": len(failed),
-                "total": len(job.items),
-                "cancelled": job.cancelled,
-                "overwrite": overwrite,
-                "fonts": [{k: v for k, v in r.items() if k != "before"} for r in job.results],
-            }
-            self._add_log(
-                "error" if failed else "info",
-                f"{what} done: {len(saved)} saved, {len(failed)} failed",
-            )
-            ws = self._workspace
-            if not overwrite or not saved or ws is None or ws.folder != folder:
-                return
-            self._writes_record(ws, what, saved)
-            self._fonts_rewritten(ws, {r["id"]: ws.fonts[r["id"]].path for r in saved})
-
     def _features_state(self) -> Json:
         ws = self._require()
         job = self._features_job
@@ -1496,6 +1539,158 @@ class Api:
             "fonts": fonts,
             "job": job.progress() if job is not None else None,
             "report": self._features_report,
+            "undo": self._writes.undo_title,
+            "redo": self._writes.redo_title,
+            "waiting": sum(1 for e in self._info_edits.values() if e),
+        }
+
+    # Hinting ---------------------------------------------------------------------------------
+
+    def hinting_state(self) -> Json:
+        """
+        The commands and their values, what tells their effect on each font, the running one, the
+        report of the last one, Undo and Redo.
+        """
+        with self._lock:
+            return self._hinting_state()
+
+    def hinting_set_param(self, command_id: str, name: str, value: Any) -> Json:
+        with self._lock:
+            values = {**self._hinting_params[hinting.command(command_id).id], name: value}
+            self._hinting_params = hinting.bind_params({**self._hinting_params, command_id: values})
+            return self._hinting_state()
+
+    def hinting_pixels(
+        self, font_id: int, command_id: str, text: str, sizes: list[int]
+    ) -> Json | None:
+        """
+        A text pixel by pixel, now and after a command, at each size; ``None`` when another
+        preview was asked for meanwhile.
+        """
+        sizes = [size for size in sizes if size in pixels.SIZES]
+        tried = self._hinting_try(
+            font_id,
+            command_id,
+            text,
+            lambda path, v: hinting.try_command(path, command_id, v, text),
+        )
+        if tried is None:
+            return None
+        return {
+            "own": tried.own,
+            "messages": tried.messages,
+            "now": pixels.draw(tried.before, tried.glyphs, sizes),
+            "after": pixels.draw(tried.after, tried.glyphs, sizes),
+        }
+
+    def hinting_zones(self, font_id: int) -> Json | None:
+        """The zones and the stems of a font, now and measured; ``None`` as above."""
+        found: Json | None = self._hinting_try(
+            font_id, "hinting.zones", "", lambda path, v: hinting.zones(path, v["keep_zones"])
+        )
+        return found
+
+    def _hinting_try(
+        self, font_id: int, command_id: str, text: str, make: Callable[[Path, Json], Any]
+    ) -> Any:
+        """What ``make`` gives for a font, kept; only the last one asked for is made."""
+        with self._lock:
+            path = self._require().fonts[font_id].path
+            values = dict(self._hinting_params[hinting.command(command_id).id])
+            self._hinting_asked += 1
+            asked = self._hinting_asked
+        key = (path, _stamp(path), command_id, repr(sorted(values.items())), text)
+        with self._hinting_lock:
+            if key not in self._hinting_tried:
+                if asked != self._hinting_asked:
+                    return None
+                tried = make(path, values)
+                while len(self._hinting_tried) >= 8:
+                    self._hinting_tried.pop(next(iter(self._hinting_tried)))
+                self._hinting_tried[key] = tried
+            return self._hinting_tried[key]
+
+    def hinting_apply(
+        self,
+        command_id: str,
+        font_ids: list[int],
+        ignore_restrictions: bool = False,
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """
+        Run a command on the fonts, in a thread, and save each one that changed: over the original
+        (one step of Undo), or in ``output_dir``. ``ignore_restrictions``: the user may modify the
+        fonts whose license asks for a permission.
+        """
+        with self._lock:
+            title = hinting.command(command_id).title
+            values = dict(self._hinting_params[command_id])
+
+            def change(path: Path, options: SaveOptions) -> Json:
+                return hinting.apply_command(
+                    path, command_id, values, options, stamp, ignore_restrictions
+                )
+
+            def done(report: Json) -> bool:
+                if self._hinting_job is not job:
+                    return False
+                self._hinting_report = report
+                return True
+
+            self._hinting_report = None
+            job = self._hinting_job = self._change_fonts(
+                title, change, font_ids, output_dir, reorder_tables, done
+            )
+            job.start()
+            return self._hinting_state()
+
+    def hinting_undo(self) -> Json:
+        """Put back the fonts of the last write over the originals, as they were before."""
+        with self._lock:
+            self._writes_travel(back=True, tool="hinting")
+            return self._hinting_state()
+
+    def hinting_redo(self) -> Json:
+        with self._lock:
+            self._writes_travel(back=False, tool="hinting")
+            return self._hinting_state()
+
+    def hinting_pause(self, paused: bool = True) -> Json:
+        with self._lock:
+            if self._hinting_job is not None:
+                self._hinting_job.pause(paused)
+            return self._hinting_state()
+
+    def hinting_cancel(self) -> Json:
+        with self._lock:
+            if self._hinting_job is not None:
+                self._hinting_job.cancel()
+            return self._hinting_state()
+
+    def _hinting_writing(self) -> bool:
+        return self._hinting_job is not None and not self._hinting_job.finished
+
+    def _hinting_state(self) -> Json:
+        ws = self._require()
+        job = self._hinting_job
+        fonts: Json = {}
+        for i, entry in enumerate(ws.fonts):
+            kept = self._hinting_read.get(entry.path)
+            # Not while they are written: a file is read when it is whole.
+            if not self._hinting_writing():
+                stamp = _stamp(entry.path)
+                if kept is None or kept[0] != stamp:
+                    kept = (stamp, hinting.read_file(entry.path))
+                    self._hinting_read[entry.path] = kept
+            fonts[str(i)] = kept[1] if kept else hinting.EMPTY
+        return {
+            "catalog": hinting.catalog(),
+            "params": self._hinting_params,
+            "fonts": fonts,
+            "job": job.progress() if job is not None else None,
+            "report": self._hinting_report,
             "undo": self._writes.undo_title,
             "redo": self._writes.redo_title,
             "waiting": sum(1 for e in self._info_edits.values() if e),
@@ -1580,6 +1775,7 @@ class Api:
             self._metrics_job,
             self._outlines_job,
             self._features_job,
+            self._hinting_job,
         )
         if unsaved["writing"] or any(j is not None and not j.finished for j in busy):
             return "Another tool is working on the fonts: wait for it to finish"

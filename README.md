@@ -13,7 +13,7 @@ All the font logic lives in [`foundrytools-cli`](https://pypi.org/project/foundr
 
 How to use it is in the [user manual](docs/manual.md).
 
-**Status:** early development. Every tool works but Hinting, Instancer and Recipes, which come later. Nothing has been released yet.
+**Status:** early development. Every tool works but Instancer and Recipes, which come later. Nothing has been released yet.
 
 Names and style has [Font Naming Assistant](https://github.com/ftCLI/FontNamingAssistant) inside FontThings: the same pages (Build names, and its Styles and Naming options together in Rules) and the same project files in `ftCLI_files`, on the fonts of the open folder.
 
