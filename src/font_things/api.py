@@ -974,7 +974,8 @@ class Api:
     ) -> Json:
         """
         Run the commands, in the order of the list, on the fonts, in a thread, and save each font
-        that changed (those on the outlines go one at a time: ``outlines.ALONE``): over the original (one step of Undo), or in ``output_dir``.
+        that changed: over the original (one step of Undo), or in ``output_dir``. Those on the
+        outlines go one at a time (``outlines.ALONE``).
         """
         with self._lock:
             ws = self._require()
