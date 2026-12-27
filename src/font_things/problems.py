@@ -31,6 +31,7 @@ FIXES = {
     "cff-name": "Set the CFF name as the PostScript name",
     "strip-names": "Strip the spaces",
     "delete-names": "Delete these names",
+    "upgrade-os2": "Upgrade the OS/2 table",
 }
 #: A few words for each problem, by id: what a list of fonts with the same problem says.
 TITLES = {
@@ -47,6 +48,7 @@ TITLES = {
     "cff-name": "PostScript and CFF names differ",
     "name-spaces": "Names with spaces at the ends",
     "name-ids": "Name IDs not valid",
+    "os2-version": "Old OS/2 table",
 }
 #: The key of the values that holds every record of the name table: its string by record key.
 RECORDS = "name.records"
@@ -294,6 +296,22 @@ def _name_ids(values: Json) -> list[Problem]:
     return [Problem("name-ids", text, (), ("delete-names",), short)]
 
 
+def _os2_version(values: Json) -> list[Problem]:
+    version = values.get("os2.version")
+    if version is None or version >= info.OLDEST_OS2:
+        return []
+    return [
+        Problem(
+            "os2-version",
+            f"The OS/2 table has version {version}, which has no x-height, no cap height and no "
+            f"max context. Version {info.NEW_OS2} has them, measured on the glyphs.",
+            ("os2.version",),
+            ("upgrade-os2",),
+            f"Version {version}",
+        )
+    ]
+
+
 def merge(tabs: dict[str, Json]) -> Json:
     """The values :func:`find` reads, by key, from those of each tab of :data:`TABS`."""
     values: Json = {}
@@ -327,4 +345,5 @@ def find(values: Json) -> list[Problem]:
         *_postscript_name(values),
         *_name_spaces(values),
         *_name_ids(values),
+        *_os2_version(values),
     ]

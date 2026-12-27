@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField } from "@/components/form-field"
 import { Input } from "@/components/ui/input"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
-import { ParamInput } from "@/components/param-input"
+import { ParamInput, paramsText } from "@/components/param-input"
 import type { FixParam } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -175,6 +175,8 @@ export function OperationsPanel<O extends PanelOperation>(props: {
               {isOpen &&
                 g.operations.map((op) => {
                   const isFocus = props.focusId === op.id
+                  const values = !isFocus && chosen.has(op.id) ? paramsText(op.params, props.params[op.id]) : ""
+                  const Arrow = isFocus ? ChevronDownIcon : ChevronRightIcon
                   return (
                     <div key={op.id} data-op={op.id} className={cn("scroll-mt-8 border-b", isFocus && "bg-selection")}>
                       <div className="flex cursor-default items-start gap-2.5 px-4 py-2 hover:bg-accent" onClick={() => props.onFocus(isFocus ? null : op.id)}>
@@ -191,8 +193,27 @@ export function OperationsPanel<O extends PanelOperation>(props: {
                             {op.title}
                           </div>
                           {isFocus && <div className="text-xs text-muted-foreground">{op.summary}</div>}
+                          {/* What it runs with, without opening it. */}
+                          {values && (
+                            <div className="truncate text-xs text-muted-foreground" title={values}>
+                              {values}
+                            </div>
+                          )}
                         </div>
                         <span className="flex shrink-0 items-center gap-1">{props.badge(op)}</span>
+                        {/* The row opens: its options are there. */}
+                        <button
+                          className="-mr-1 grid size-5 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                          aria-expanded={isFocus}
+                          aria-label={`${op.params.length ? "Options" : "Details"} of ${op.title}`}
+                          title={isFocus ? "Close" : op.params.length ? "Show its options" : "Show what it does"}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            props.onFocus(isFocus ? null : op.id)
+                          }}
+                        >
+                          <Arrow />
+                        </button>
                       </div>
                       {isFocus && (
                         <div className="grid gap-3 px-4 pb-3 pl-10">

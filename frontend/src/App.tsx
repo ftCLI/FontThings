@@ -40,7 +40,7 @@ export default function App() {
   const [tool, setTool] = useState<ToolId>("fonts")
   /** The page open in each tool with pages; without one, its first. */
   const [pages, setPages] = useState<Partial<Record<ToolId, string>>>({})
-  /** The fix to show in Check, asked by another tool. */
+  /** The fix to show in Check, or the command in Glyph set, asked by another tool. */
   const [focusFix, setFocusFix] = useState<string | undefined>()
   const go = useCallback((to: { tool: ToolId; page?: string; focus?: string }) => {
     setFocusFix(to.focus)
@@ -230,11 +230,9 @@ export default function App() {
                 ) : tool === "outlines" ? (
                   <OutlinesTool key="outlines" part="outlines" {...shared!} />
                 ) : tool === "glyphs" ? (
-                  <OutlinesTool key="glyphs" part="glyphs" {...shared!} />
+                  <OutlinesTool key="glyphs" part="glyphs" focus={focusFix} {...shared!} />
                 ) : tool === "features" ? (
                   <FeaturesTool {...shared!} page={page as FeaturesPage} onPage={setPage} />
-                ) : tool === "tables" ? (
-                  values("tables")
                 ) : tool === "converter" ? (
                   <ConverterTool {...shared!} />
                 ) : tool === "specimen" ? (

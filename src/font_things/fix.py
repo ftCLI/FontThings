@@ -15,14 +15,23 @@ from typing import Any
 from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
-from foundrytools_cli.lib.operations import Operation, OperationError, all_operations
+from foundrytools_cli.lib.operations import (
+    Operation,
+    OperationError,
+    OperationResult,
+    all_operations,
+)
 
 from font_things import jobs, problems, slope, value_fixes
+from font_things.info import OLDEST_OS2
 from font_things.saving import save_font
 
 Json = dict[str, Any]
 #: Parameter values of the fixes, by operation id.
 Params = dict[str, dict[str, Any]]
+
+#: What Check looks for by itself, next to the fixes of ftcli.
+MAX_CONTEXT = "check.max-context"
 
 #: The name of each fix in the window, in the order of the list.
 TITLES = {
@@ -32,6 +41,7 @@ TITLES = {
     "fix.weight-class": "Weight class of variable fonts",
     "fix.monospace": "Monospaced fonts",
     "fix.invalid-values": "Out-of-range values",
+    MAX_CONTEXT: "Max context too low",
     "fix.unwanted-tables": "Unwanted tables",
     "fix.control-chars": "Control characters",
     "fix.empty-notdef": "Empty .notdef",
@@ -57,6 +67,29 @@ def title(op: Operation) -> str:
     return TITLES.get(op.id, op.name.replace("-", " ").capitalize())
 
 
+def _max_context(font: Font) -> OperationResult:
+    """
+    Corrects a max context (OS/2.usMaxContext) lower than the features of the font need.
+
+    It says how many glyphs a feature looks at, at most: with a lower value an app that trusts it
+    may leave a substitution or a kerning out. A higher value does no harm, and stays.
+    """
+    result = OperationResult()
+    os2 = font.t_os_2
+    # A version without the value is a problem of its own.
+    if os2.version < OLDEST_OS2:
+        return result
+    declared = os2.max_context or 0
+    os2.recalc_max_context()
+    needed = os2.max_context or 0
+    if needed > declared:
+        result.info(f"Max context is {declared}, the features need {needed}")
+        result.modified = True
+    else:
+        os2.max_context = declared
+    return result
+
+
 def fix_operations() -> list[Operation]:
     """The fixes that run on a font, in the order they are applied."""
     return [op for op in _listed() if op.id not in value_fixes.BY_HAND]
@@ -68,7 +101,7 @@ def _listed() -> list[Operation]:
     :data:`TITLES`, then the new ones by id.
     """
     ops = [slope.operation() if op.id == slope.ID else op for op in all_operations("fix")]
-    ops += value_fixes.operations()
+    ops += [*value_fixes.operations(), Operation(id=MAX_CONTEXT, run=_max_context)]
     order = list(TITLES)
     return sorted(ops, key=lambda op: (order.index(op.id) if op.id in order else len(order), op.id))
 

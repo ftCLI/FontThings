@@ -281,49 +281,36 @@ def test_a_recalculation_is_an_edit_too(fonts_folder: Path) -> None:
 def test_a_recalculation_takes_the_options_of_its_command(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
     options = {r["id"]: r["params"] for r in app.info_state("OS/2")["recalcs"]}
-    assert [(p["name"], p["flag"], p["default"]) for p in options["os2.recalc-unicode-ranges"]] == [
-        ("percentage", "-p", 33.0)
+    assert [(p["name"], p["flag"]) for p in options["os2.recalc-x-height"]] == [
+        ("glyph_name", "-gn")
     ]
-    assert [p["name"] for p in options["os2.recalc-x-height"]] == ["glyph_name"]
     assert options["os2.recalc-avg-width"] == []
 
-    counts = {}
-    for percentage in (1, 90):
-        app.info_reset("OS/2")
-        app.info_recalc(
-            "OS/2", [SOURCE_IT], "os2.recalc-unicode-ranges", {"percentage": percentage}
-        )
-        row = _rows(_wait(app))[SOURCE_IT]
-        counts[percentage] = (row["after"] or row["values"])["os2.unicode-ranges"]
-    assert counts[1] > counts[90]
-    assert any("Unicode ranges (-p 90" in e["text"] for e in app.snapshot()["log"])
+    app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-x-height", {"glyph_name": "H"})
+    row = _rows(_wait(app))[SOURCE_IT]
+    assert row["after"]["os2.x-height"] > row["values"]["os2.x-height"]
+    assert any("(-gn H" in e["text"] for e in app.snapshot()["log"])
 
     # An empty option is left out: the command's default.
     app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-x-height", {"glyph_name": ""})
     _wait(app)
 
 
-@pytest.mark.parametrize(
-    "params, message",
-    [({"percentage": 0}, "less than"), ({"percentage": 101}, "greater than"), ({"foo": 1}, "foo")],
-)
-def test_wrong_options_of_a_recalculation_are_refused(
-    fonts_folder: Path, params: dict[str, Any], message: str
-) -> None:
+def test_wrong_options_of_a_recalculation_are_refused(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
-    with pytest.raises(ValueError, match=message):
-        app.info_recalc("OS/2", [], "os2.recalc-unicode-ranges", params)
+    with pytest.raises(ValueError, match="foo"):
+        app.info_recalc("OS/2", [], "os2.recalc-x-height", {"foo": 1})
 
 
 def test_the_options_of_a_recalculation_are_used_again_when_writing(fonts_folder: Path) -> None:
     app = _open(fonts_folder)
-    app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-unicode-ranges", {"percentage": 90})
+    app.info_recalc("OS/2", [SOURCE_IT], "os2.recalc-x-height", {"glyph_name": "H"})
     after = _rows(_wait(app))[SOURCE_IT]["after"]
     assert after is not None
     app.info_write("OS/2")
     _wait(app)
-    ranges = _rows(app.info_state("OS/2"))[SOURCE_IT]["values"]["os2.unicode-ranges"]
-    assert ranges == after["os2.unicode-ranges"]
+    height = _rows(app.info_state("OS/2"))[SOURCE_IT]["values"]["os2.x-height"]
+    assert height == after["os2.x-height"]
 
 
 def test_hhea_and_post_are_read(fonts_folder: Path) -> None:
@@ -697,23 +684,34 @@ def test_the_operations_run_in_order() -> None:
     ]
 
 
-def test_a_rebuild_waits_for_write_and_compiles_every_table(fonts_folder: Path) -> None:
-    path = fonts_folder / "SourceSans3-Regular.otf"
-    before = path.read_bytes()
+def _old_os2(path: Path, version: int) -> None:
+    font = TTFont(path)
+    font["OS/2"].version = version
+    font.save(path)
+
+
+def test_a_value_upgrades_the_os2_table_that_lacks_it(fonts_folder: Path) -> None:
+    path = sorted(fonts_folder.iterdir())[SOURCE_IT]
+    _old_os2(path, 3)
     app = _open(fonts_folder)
-    state = app.info_rebuild("OS/2", [SOURCE_REGULAR])
-    assert state["outcome"] == {"changed": 1, "total": 1}
-    assert state["undo"] == {"kind": "command", "title": "Rebuild", "fonts": 1}
-    assert _rows(state)[SOURCE_REGULAR]["modified"]
-    # A second one is no edit.
-    assert app.info_rebuild("OS/2", [SOURCE_REGULAR])["outcome"]["changed"] == 0
-    assert [c["title"] for c in app.info_changes()] == ["Rebuild"]
-    assert app.info_undo("OS/2")["pending"] == 0
-    app.info_redo("OS/2")
+    row = _rows(app.info_edit("OS/2", [SOURCE_IT], "os2.oblique", True))[SOURCE_IT]
+    assert not row["error"]
+    assert (row["after"]["os2.oblique"], row["after"]["os2.version"]) == (True, info.NEW_OS2)
+    assert any("from version 3 to 4" in m for m in row["messages"])
+    # Taken back, the table stays as it is.
+    app.info_reset_value("OS/2", [SOURCE_IT], "os2.oblique")
+    assert app.info_state("OS/2")["pending"] == 0
+    app.info_edit("OS/2", [SOURCE_IT], "os2.oblique", True)
     app.info_write("OS/2")
     _wait(app)
-    assert path.read_bytes() != before
-    assert app.info_state("OS/2")["pending"] == 0
+    assert TTFont(path)["OS/2"].version == info.NEW_OS2
+
+
+def test_a_value_the_os2_table_has_does_not_upgrade_it(fonts_folder: Path) -> None:
+    _old_os2(sorted(fonts_folder.iterdir())[SOURCE_IT], 3)
+    app = _open(fonts_folder)
+    row = _rows(app.info_edit("OS/2", [SOURCE_IT], "os2.x-height", 400))[SOURCE_IT]
+    assert (row["after"]["os2.x-height"], row["after"]["os2.version"]) == (400, 3)
 
 
 def _slope(app: Api, font_id: int) -> tuple[Any, ...]:

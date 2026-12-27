@@ -1,7 +1,7 @@
 import type { Icon } from "@primer/octicons-react"
-import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, DatabaseIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, SparkleIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
+import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, SparkleIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
-export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "tables" | "converter" | "instancer" | "specimen" | "files" | "recipes"
+export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "converter" | "instancer" | "specimen" | "files" | "recipes"
 
 export type Tool = {
   id: ToolId
@@ -81,7 +81,7 @@ export const SECTIONS: Section[] = [
         title: "Glyph set",
         summary: "Which glyphs, names, characters",
         icon: AppsIcon,
-        commands: ["font remove-glyphs", "font sort-glyphs", "font set-production-names", "cmap"],
+        commands: ["font remove-glyphs", "font sort-glyphs", "font set-production-names", "cmap", "os2 recalc-unicode-ranges", "os2 recalc-codepage-ranges"],
         ready: true,
       },
       {
@@ -99,7 +99,6 @@ export const SECTIONS: Section[] = [
         ready: true,
       },
       { id: "hinting", title: "Hinting", summary: "TrueType and PostScript", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf recalc-stems", "otf recalc-zones", "otf subr", "otf desubr", "ttf autohint", "ttf dehint"], ready: false },
-      { id: "tables", title: "Tables", summary: "Technical values, ranges", icon: DatabaseIcon, commands: ["os2", "head", "post", "font rebuild"], ready: true },
     ],
   },
   {

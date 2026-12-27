@@ -6,8 +6,9 @@ from typing import Any
 
 import pytest
 from fontTools.ttLib import TTFont
+from foundrytools_cli.lib.batch import SaveOptions
 
-from font_things import problems, value_fixes
+from font_things import fix, info, problems, value_fixes
 from font_things.api import Api
 
 SOURCE_IT, SOURCE_REGULAR = 1, 2
@@ -151,3 +152,34 @@ def test_an_edit_that_waits_goes_on_top_of_a_fix(fonts_folder: Path, italic: Pat
     names = app.info_state("name")["rows"][SOURCE_IT]["names"]
     assert names["1"]["string"] == "Source Sans 3" and names["16"]["after"] == "Another"
     assert app.fix_state()["waiting"] == 2
+
+
+def test_an_old_os2_table_is_upgraded(fonts_folder: Path, italic: Path) -> None:
+    font = TTFont(italic)
+    x_height = font["OS/2"].sxHeight
+    font["OS/2"].version = 1
+    font.save(italic)
+    app = _open(fonts_folder)
+    assert app.fix_problems().keys() == {str(SOURCE_IT)}
+    # The same fix as an edit that waits, in the pages of the values.
+    after = app.info_fix("OS/2", [], "upgrade-os2")["rows"][SOURCE_IT]["after"]
+    assert after["os2.version"] == info.NEW_OS2
+    app.info_reset("OS/2")
+    assert _fix(app, "value.os2-version")["saved"] == 1
+    os2 = TTFont(italic)["OS/2"]
+    assert (os2.version, os2.sxHeight) == (info.NEW_OS2, x_height)
+    assert app.fix_problems() == {}
+
+
+@pytest.mark.parametrize(("declared", "needed"), [(0, True), (999, False)])
+def test_only_a_max_context_too_low_is_corrected(italic: Path, declared: int, needed: bool) -> None:
+    font = TTFont(italic)
+    right = font["OS/2"].usMaxContext
+    assert right > 0
+    font["OS/2"].usMaxContext = declared
+    font.save(italic)
+    params = fix.bind_params({})
+    found = fix.check_font(italic, params)[fix.MAX_CONTEXT]
+    assert found["status"] == ("needed" if needed else "ok")
+    fix.apply_fixes(italic, [fix.MAX_CONTEXT], params, SaveOptions(overwrite=True))
+    assert TTFont(italic)["OS/2"].usMaxContext == (right if needed else declared)

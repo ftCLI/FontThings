@@ -6,6 +6,16 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import type { FixParam } from "@/lib/api"
 
+const labelOf = (p: FixParam) => p.label || p.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
+
+/** The values typed or chosen for a command, in a line ("Units per em: 1000"): what its closed row says. */
+export const paramsText = (params: FixParam[], values: Record<string, unknown> | undefined) =>
+  params
+    .map((p) => [p, values?.[p.name]] as const)
+    .filter(([p, v]) => p.type !== "bool" && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length))
+    .map(([p, v]) => `${labelOf(p)}: ${Array.isArray(v) ? v.join(", ") : p.choice_labels[String(v)] ?? String(v)}`)
+    .join(" · ")
+
 /**
  * A parameter of a fix or a command, as every option of a panel (FormField, ChoiceField): a check
  * box with its label and help, or the label over the field (a menu of choices, a number with its
@@ -13,7 +23,7 @@ import type { FixParam } from "@/lib/api"
  */
 export function ParamInput(props: { param: FixParam; value: unknown; disabled: boolean; onChange: (value: unknown) => void }) {
   const { param: p } = props
-  const label = p.label || p.name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
+  const label = labelOf(p)
   if (p.type === "bool")
     return (
       <ChoiceField

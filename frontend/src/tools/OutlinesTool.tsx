@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils"
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 /** How an item of a command is counted: "3 glyphs", "1 mapping". */
+/** The ranges are named in words: not in the type of the glyph names. */
+const isRanges = (c: OutlinesCommand) => c.group === "Character ranges"
 const unitOf = (c: OutlinesCommand, n: number) => (c.unit === "font" ? "" : plural(n, c.unit))
 
 /** The short name of a command in a cell of the table. */
@@ -30,17 +32,17 @@ const shortTitle = (c: OutlinesCommand) => c.title.replace(/^Remove glyphs$/, "R
  * on copies of the selected fonts (or of all those shown; only what was not checked yet) and
  * applied in the order of the list; each Apply is one step of Undo.
  */
-export function OutlinesTool(props: { /** The commands on the contours and the units per em, or those on which glyphs there are. */ part: "outlines" | "glyphs"; folder: Folder; onChanged: () => void; onShowLog: () => void }) {
+export function OutlinesTool(props: { /** The commands on the contours and the units per em, or those on which glyphs there are. */ part: "outlines" | "glyphs"; /** The command to show at first, asked by another tool. */ focus?: string; folder: Folder; onChanged: () => void; onShowLog: () => void }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<OutlinesState | null>(null)
   // The commands whose box is checked: the ones Check and Apply run.
   const [chosenSet, setChosen] = useState<Set<string>>(new Set())
   // The command opened in the panel: the table shows what it does to each font.
-  const [focusId, setFocusId] = useState<string | null>(null)
+  const [focusId, setFocusId] = useState<string | null>(props.focus ?? null)
   const [applyOpen, setApplyOpen] = useState(false)
   const view = useFontView()
   const [onlyChanging, setOnlyChanging] = useState(() => localStorage.getItem("fontthings.outlines.only") === "1")
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.outlines.panel-open") !== "0")
+  const [panelOpen, setPanelOpen] = useState(() => Boolean(props.focus) || localStorage.getItem("fontthings.outlines.panel-open") !== "0")
   const showPanel = (open: boolean) => {
     setPanelOpen(open)
     localStorage.setItem("fontthings.outlines.panel-open", open ? "1" : "0")
@@ -96,8 +98,13 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
     [call, onChanged],
   )
 
-  const commands = useMemo(() => (state?.catalog ?? []).filter((c) => (c.group === "Glyphs") === (props.part === "glyphs")), [state, props.part])
-  const resultOf = useCallback((fontId: number, id: string): OutlinesResult | undefined => state?.results[String(fontId)]?.[id], [state])
+  const commands = useMemo(() => (state?.catalog ?? []).filter((c) => ["Glyphs", "Character ranges"].includes(c.group) === (props.part === "glyphs")), [state, props.part])
+  /** What was checked of these commands, by font: the other tool has the results of its own. */
+  const results = useMemo(() => {
+    const mine = Object.entries(state?.results ?? {}).map(([font, found]) => [font, Object.fromEntries(Object.entries(found).filter(([id]) => commands.some((c) => c.id === id)))] as const)
+    return Object.fromEntries(mine.filter(([, found]) => Object.keys(found).length)) as OutlinesState["results"]
+  }, [state, commands])
+  const resultOf = useCallback((fontId: number, id: string): OutlinesResult | undefined => results[String(fontId)]?.[id], [results])
   /** The commands that change a font, of those checked on it. */
   const changing = useCallback((fontId: number) => commands.filter((c) => resultOf(fontId, c.id)?.status === "needed"), [commands, resultOf])
   const shown = useMemo(
@@ -132,7 +139,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
   const apply = () => setApplyOpen(true)
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the commands…</div>
-  const anyChecked = Object.keys(state.results).length > 0
+  const anyChecked = Object.keys(results).length > 0
   const where = selectedIds.length ? "selected" : "shown"
   // Contours commands take the hinting of the glyphs they change.
   const hinted = commands.some((c) => chosenSet.has(c.id) && c.group === "Contours") ? folder.fonts.filter((f) => fontIds.includes(f.id) && f.hinting).length : 0
@@ -261,7 +268,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
             return true
           }}
           groups={groups?.map((g) => {
-            const checked = g.fonts.filter((f) => state.results[String(f.id)]).length
+            const checked = g.fonts.filter((f) => results[String(f.id)]).length
             const change = g.fonts.filter((f) => changing(f.id).length > 0).length
             return {
               ...g,
@@ -272,7 +279,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
             <FontCells
               font={f}
               name={fileOf(f)}
-              results={state.results[String(f.id)]}
+              results={results[String(f.id)]}
               changing={changing(f.id)}
               chosen={chosenSet}
               focus={focused}
@@ -502,7 +509,7 @@ function CommandEffect({ command: c, result }: { command: OutlinesCommand; resul
     <span className="flex min-w-0 items-center gap-1.5" title={[...result.messages, n ? result.items.slice(0, 200).join(", ") : ""].filter(Boolean).join("\n")}>
       {error ? <XCircleIcon className="shrink-0 text-destructive" /> : <AlertIcon className="shrink-0 text-attention" />}
       {!error && unitOf(c, n) && <Counter className="shrink-0">{unitOf(c, n)}</Counter>}
-      <span className={cn("truncate", error ? "text-destructive" : n > 0 && "font-mono text-xs")}>{text}</span>
+      <span className={cn("truncate", error ? "text-destructive" : n > 0 && !isRanges(c) && "font-mono text-xs")}>{text}</span>
     </span>
   )
 }
@@ -590,7 +597,7 @@ function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; resu
                 {g}
               </button>
             ) : (
-              <span key={g} className="rounded-md border bg-background px-1.5 py-0.5 font-mono text-xs select-text">
+              <span key={g} className={cn("rounded-md border bg-background px-1.5 py-0.5 text-xs select-text", !isRanges(c) && "font-mono")}>
                 {g}
               </span>
             ),

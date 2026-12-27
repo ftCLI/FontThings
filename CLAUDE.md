@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Features, Hinting (soon), Tables |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Features, Hinting (soon) |
 | Export | Converter, Instancer (soon), Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -27,10 +27,12 @@ ftcli: what a user wants to change says where to go.
 - Where values are typed they wait for Write; where commands are run they
   apply at once, with Undo. A page does one of the two, never both: Check
   fixes the files at once, the pages of the values never do.
-- The slope is worked out in one place, Check › Slope; its values by
-  hand are in Tables, the flags in Names and style.
+- The slope is worked out in one place, Check › Slope; the italic angle
+  and the caret offset by hand are in All names, with the flags of the style.
+- The technical values (dates, bounding box, version of the tables, max
+  context) are never typed: they are only shown, in Fonts.
 - Not: a page named after a command or a table of the font when a topic
-  says it; the same value edited in two tools; two pages with one name
+  says it (a tool Tables, of all that had no place); the same value edited in two tools; two pages with one name
   (Fonts › Glyphs shows them, Glyph set changes which there are).
 
 ## UI follows GitHub Primer
@@ -224,7 +226,9 @@ check goes in `tests/test_ui_rules.py`.
   dialog of Write font by font, the effect of a fix on each font).
 - The filter field finds a font by what the user sees of it (file, family,
   style, the names it will get).
-- Not: a choice that has to be typed from memory (an id, a tag) when a
+- Not: an option that nothing says is there until a name is clicked (the units
+  per em of Scale units per em);
+  a choice that has to be typed from memory (an id, a tag) when a
   menu can list it.
 
 ### 7. Fast for who knows (N7 · S2)
@@ -330,8 +334,9 @@ hand. Each proposal lists the components it reuses.
   to its `FontTable` (Check, Outlines, Glyph set): groups of one level (closed
   when nothing is needed), "Find a ...", the box of each command, the
   box of a group and "Select all" (those found, with words typed) and what
-  the check found (`badge`); a command opened shows what it changes
-  (`result`), its options and what it does, and the table shows what it
+  the check found (`badge`); a command opened (a click on its
+  row, or its arrow) shows what it changes (`result`), its options and what it does; closed and
+  chosen, its row says the values it runs with ("Units per em: 1000", `paramsText`), and the table shows what it
   does to each font. A tool gives its groups and never builds the list by
   hand.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
@@ -381,7 +386,7 @@ hand. Each proposal lists the components it reuses.
 `FontsTool` draws every page that shows or edits the values of the font
 tables (OS/2, hhea, post, head, CFF, name), as GitHub Projects' table view:
 Fonts › Values, Names and style › Info and license and All
-names, Metrics › Heights and widths, Tables. A page has the views of its
+names, Metrics › Heights and widths. A page has the views of its
 topics, a side panel with their values for the font clicked or the selected
 fonts (values that differ show their range), and its commands in the row's
 context menu and in the row of the views when fonts are selected. Edits
@@ -389,7 +394,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
 `api.py`.
 
 - What a page shows and does is in `PAGES` (`info/pages.ts`): its topics, its
-  `mode` (`view`: only shown; `edit`), its commands (`names`, `embedding`, `rebuild`), a line that
+  `mode` (`view`: only shown; `edit`), its commands (`names`, `embedding`), a line that
   says what it is for (`about`) when it has one topic and so no views. The
   parts of `FontsTool` read it with `usePage`. Each page remembers its own
   views, columns and open sections (`stored`, `store`).
@@ -514,11 +519,10 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   Font Squirrel adds 200-203 and 55555) is a problem (`name-ids`): its fix
   deletes the names, but those that a feature, an axis or a palette points to
   (`used_name_ids`, read from the font only when the fix is asked).
-- Rebuild (`ftcli font rebuild`, `info.REBUILD`, `info_rebuild`) waits as
-  the commands do, in the row menu and with the selection: every table is
-  compiled again when the font is written. It changes no value shown,
-  so the previews leave it out and the font counts as changed; a font
-  already waiting for one doesn't get a second.
+- A value that the OS/2 table of the font is too old for (Oblique before
+  version 4, x-height before 2: `info.NEEDS_OS2`) takes the table to version
+  4 when it is written (`_upgrade_os2`), and the panel says so. The version
+  is no edit of its own there: it goes back with the value.
 - The fix of the style flags is `ftcli fix fs-selection` as a
   recalculation (`info.STYLE_FLAGS`), offered by the problems that need it
   and in Check: it is not in the Recalculate menus.
@@ -582,6 +586,9 @@ What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
   the `fix` commands of foundrytools-cli find on copies of the fonts in memory
   after "Check N fonts" (`check_font`). A problem that both find is one line,
   its fix (`PROBLEMS` of `value_fixes.py`: Style flags, Slope).
+- "Max context too low" (`fix.MAX_CONTEXT`) is made here too, and needs the
+  check: only a value lower than the features need is a problem. "Old OS/2
+  table" is only for versions 0 and 1, which lack values.
 - Fix runs the fixes of the problems chosen on the files, at once: one step of
   Undo and Redo (see Writes that can be taken back). Those of the values are
   operations made here (`value_fixes.py`). The `ReportBar` offers Undo and opens
@@ -700,15 +707,18 @@ The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
 `font correct-contours`, `otf check-outlines`, `font simplify-contours`,
 `font add-extremes`, `otf round-coordinates`, `font remove-glyphs`,
 `cmap rebuild`, `cmap drop-mac`, `font set-production-names`,
-`font sort-glyphs`, `ttf scale-upm`) from the operations catalog
+`font sort-glyphs`, `os2 recalc-unicode-ranges`, `os2 recalc-codepage-ranges`,
+`ttf scale-upm`) from the operations catalog
 (`outlines.py`, the `outlines_*` methods of `api.py`), as Check: the fonts in
 a `FontTable`, the commands in an `OperationsPanel` on the right (Contours,
-Glyphs, Units per em, in the order they are applied), each checked on
+Glyphs, Character ranges, Units per em, in the order they are applied), each checked on
 copies in memory.
 
 - `OutlinesTool` draws both: Outlines has the commands on the contours and
   the units per em, Glyph set those on which glyphs there are, their names and
-  their characters (`part`). A check or an Apply goes for the commands shown.
+  their characters (`part`), with the ranges declared for them. Those are
+  commands and never a problem of Check: a good font declares ranges it
+  covers only in part, and a recalculation takes them away. A check or an Apply goes for the commands shown.
 - The table has File and "Changes": a label per command that changes the
   font, of those checked on it (`attention` when the command is chosen,
   grey when not). A click on a label, or on a command in the panel, turns
@@ -812,7 +822,7 @@ Features and the Converter.
 
 ## One Write
 
-Names and style, Metrics and Tables share one Write and one Undo
+Names and style and Metrics share one Write and one Undo
 (`components/pending.tsx`, the `pending_*` methods of `api.py`,
 `waiting.py`): what is changed in one waits with what is changed in the
 others, and each font is opened and saved once.
