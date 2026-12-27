@@ -23,7 +23,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
-    title: "Names and style",
+    title: "Build names",
     keys: [
       ["Ctrl+F", "Go to the filter"],
       ["Ctrl+I", "Show or hide Details"],
@@ -50,6 +50,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
 ]
 
 export const HELP_LINKS: HelpLink[] = [
+  { label: "User manual", url: "https://github.com/ftCLI/FontThings/blob/main/docs/manual.md" },
   { label: "ftcli documentation", url: "https://foundrytools-cli.readthedocs.io/en/stable/" },
   { label: "FontThings on GitHub", url: "https://github.com/ftCLI/FontThings" },
 ]

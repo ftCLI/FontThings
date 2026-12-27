@@ -972,6 +972,14 @@ stamp of its file: a file that changed since is read again.
 (`Scan`): the page asks how far it is (`opening`) and can stop it
 (`stop_opening`), and then what was open stays open.
 
+## Docs
+
+- `docs/manual.md` is the user manual, opened by Help: update it with every change of the UI, in the same PR. In English, for
+  who uses the app: what to do and what happens, not how it is made. No PDF for now.
+- Its screenshots are in `docs/images`, in the manual as `<img src="images/NAME.png" alt=… width=…>` with the caption in
+  italics under it: 1280 × 760 at scale 2, light theme, the whole window (800 wide) or a dialog alone (480 to 560).
+- `tests/test_manual.py` checks its links, its images, the names of the tools and pages, and the keys.
+
 ## Code
 
 - A tool saves its fonts with `save_font` of `saving.py`, never with the one of
