@@ -587,6 +587,8 @@ Activate and Deactivate (footer and row menu of Fonts › Values): the other app
 without installing them, until FontThings is closed (`active_fonts.py`, `components/active-fonts.tsx`,
 the `active_*` methods of `api.py`). Only on Windows for now, and not for WOFF and WOFF2.
 
+- The web fonts are left out on purpose: mostly copies of the desktop ones, often with fewer characters or no names,
+  and many of their licenses don't cover the apps. Who needs one converts it first. The menu of their row has no Activate.
 - They are the command of Fonts, at the right of its footer as in the other tools: for the selected fonts or, with
   none selected, those shown (`ActivateButtons`). They count fonts, not files, and are not shown where the system
   can't do it. Not: only among the commands of the selection, where nobody finds them.

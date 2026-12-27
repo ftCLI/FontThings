@@ -566,9 +566,9 @@ function ValuesPage(props: PageProps) {
     setReport(null)
     active.set(ids, on).then((r) => r && setReport(r), fail)
   }
-  /** Activate, Deactivate, or both when only some of the fonts are active. */
+  /** Activate, Deactivate, or both when only some of the fonts are active; none for the web fonts, which can't be activated. */
   const activation = (ids: number[]) => [
-    ...(ids.some((id) => !active.ids.has(id)) ? [{ title: "Activate", hint: "Let the other apps use these fonts, without installing them, until FontThings is closed", run: () => activate(ids.filter((id) => !active.ids.has(id)), true) }] : []),
+    ...(ids.some((id) => !active.ids.has(id) && !folder.fonts[id].flavor) ? [{ title: "Activate", hint: "Let the other apps use these fonts, without installing them, until FontThings is closed", run: () => activate(ids.filter((id) => !active.ids.has(id)), true) }] : []),
     ...(ids.some((id) => active.ids.has(id)) ? [{ title: "Deactivate", hint: "The other apps no longer have these fonts", run: () => activate(ids.filter((id) => active.ids.has(id)), false) }] : []),
   ]
   const targets = (id: number) => (selected.has(id) ? selectedIds : [id])
