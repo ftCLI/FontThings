@@ -581,6 +581,31 @@ Fonts › Glyphs (`fonts/GlyphsPage.tsx`, `glyphs.py`, the `glyphs_*` methods of
   Coordinates are off until chosen there: over a whole glyph they are noise.
 - It shows the font files: edits that wait for Write are not in it.
 
+## Active fonts
+
+Activate and Deactivate (footer and row menu of Fonts › Values): the other apps can use the fonts
+without installing them, until FontThings is closed (`active_fonts.py`, `components/active-fonts.tsx`,
+the `active_*` methods of `api.py`). Only on Windows for now, and not for WOFF and WOFF2.
+
+- The web fonts are left out on purpose: mostly copies of the desktop ones, often with fewer characters or no names,
+  and many of their licenses don't cover the apps. Who needs one converts it first. The menu of their row has no Activate.
+- They are the command of Fonts, at the right of its footer as in the other tools: for the selected fonts or, with
+  none selected, those shown (`ActivateButtons`). They count fonts, not files, and are not shown where the system
+  can't do it. Not: only among the commands of the selection, where nobody finds them.
+- Copies are activated, never the files of the folder: Windows keeps an active file open, and the tools
+  couldn't write it. A font written, renamed or read again is given anew (`_active_refresh`): a tool
+  that writes fonts calls `_fix_fonts_changed`, or the other apps keep the old ones.
+- Windows takes nearly the same time for each file, whatever is in it (up to 0.4 s): the fonts go up to
+  50 at a time in a temporary TTC, TrueType apart from PostScript (it refuses a mixed one). Not: a
+  call for each font.
+- A font (family and style) is active in one file: activated from another one, this takes its place and the
+  bar says so. Selected in several files, a dialog asks which format and which folder. A variable font
+  and the static ones of its family can be active together: only a warning.
+- They are of the window, not of the folder: closing it keeps them. While some are active the header has
+  "Active N", with the list by folder and "Deactivate all".
+- They are deactivated when the window is already gone, so that nobody waits (`_active_close`). What a run
+  that ended badly left is taken back at the next start (`clean`).
+
 ## The features of a font
 
 Fonts › Features (`fonts/FontFeatures.tsx`, `feature_view.py`, `feature_compare.py`, the `feature_*`
