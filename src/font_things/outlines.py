@@ -5,8 +5,9 @@ and the character map (``ftcli font``, ``cmap``, ``otf check-outlines``/``round-
 TrueType fonts (:mod:`font_things.rounding`), which ``ftcli`` does not.
 
 As in Fix, a check runs every command on a copy of each font in memory and keeps what it would
-change: the glyphs (drawn before and after on request), the names, the mappings. Applying runs the
-chosen commands in the order of the list on each font and saves it once; the bytes of the fonts
+change: the glyphs (drawn before and after on request), the names, the mappings. Applying runs one
+command on the outlines, or the chosen commands on the glyphs in the order of the list, on each
+font and saves it once; the bytes of the fonts
 saved over the originals are kept, so that Undo puts them back.
 """
 
@@ -46,6 +47,9 @@ class Command:
 
 #: The group of the commands on the ranges the font declares in OS/2.
 RANGES = "Character ranges"
+#: The groups whose commands are applied one at a time: on outlines that another command redrew
+#: first, one does not do what its check showed.
+ALONE = ("Contours", "Units per em")
 #: The commands, in the order of the list and of Apply.
 COMMANDS: tuple[Command, ...] = (
     Command("ttf.decompose", "Contours", "Decompose components", "glyph"),

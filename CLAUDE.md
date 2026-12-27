@@ -773,7 +773,7 @@ copies in memory.
   commands and never a problem of Check: a good font declares ranges it
   covers only in part, and a recalculation takes them away. A check or an Apply goes for the commands shown.
 - The table has File and "Changes": a label per command that changes the
-  font, of those checked on it (`attention` when the command is chosen,
+  font, of those checked on it (in Glyph set `attention` when the command is chosen,
   grey when not). A click on a label, or on a command in the panel, turns
   the column into what that command changes in each font (how many glyphs
   and which, or why nothing); the fonts it leaves alone are grey. The ✕
@@ -787,7 +787,7 @@ copies in memory.
   says, per command, in how many of those fonts it changes something. A
   command whose values change loses its check alone ("check again",
   `changed`); a font written by a tool loses its own.
-- Apply is never disabled: with no command checked it says so; the fonts
+- Apply is never disabled: with no command opened (Outlines) or checked (Glyph set) it says so; the fonts
   where a chosen command was not checked go too (the command runs, only a
   font it changes is saved), and the dialog says so, with "Check first".
 - The command opened in the panel shows what it changes in the font
@@ -798,8 +798,14 @@ copies in memory.
   (`outlines_glyph`, a few kept). A double click on a drawing, or the
   button over them, shows both large in a Dialog (`GlyphDialog`), where
   Previous and Next (the Left and Right arrows) go through the glyphs.
-- Apply runs the commands chosen in the order of the list and saves each
-  font once. Saved over the fonts, it is one step of Undo and Redo (see
+- Outlines applies **one command at a time** (`single`, `ALONE` of `outlines.py`): the one opened, which the
+  table shows, or the only one with its box checked; its name is on the button. The boxes there are for Check
+  alone, which tries several on the fonts as they are. After an Apply what was checked on those
+  fonts is checked again, on the new outlines. Not: several in one go. Each was checked by itself, so
+  after another one it does something else: in IBM Plex Sans 462 of the 725 glyphs changed by all of
+  them were as no preview showed, and Simplify and Add extremes in the other order give other outlines.
+- In Glyph set Apply runs the commands chosen, in the order of the list, and saves each font once: they
+  draw no outline again. In both, a write over the fonts is one step of Undo and Redo (see
   Writes that can be taken back). Copies (default `<folder>/outlines`)
   are no step. The dialog warns when Contours commands meet hinted fonts and when
   edits wait for Write.

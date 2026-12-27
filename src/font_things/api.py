@@ -1088,7 +1088,8 @@ class Api:
     ) -> Json:
         """
         Run the commands, in the order of the list, on the fonts, in a thread, and save each font
-        that changed: over the original (one step of Undo), or in ``output_dir``.
+        that changed: over the original (one step of Undo), or in ``output_dir``. Those on the
+        outlines go one at a time (``outlines.ALONE``).
         """
         with self._lock:
             ws = self._require()
@@ -1104,6 +1105,8 @@ class Api:
             if unknown or not op_ids:
                 raise ValueError(f"Unknown or no commands: {', '.join(sorted(unknown))}")
             chosen = [i for i in order if i in op_ids]
+            if len(chosen) > 1 and any(outlines.command(i).group in outlines.ALONE for i in chosen):
+                raise ValueError("The commands on the outlines are applied one at a time.")
             fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
             params = self._outlines_params
             folder = ws.folder
