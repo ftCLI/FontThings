@@ -9,6 +9,7 @@ import { AppIcon } from "@/components/app-icon"
 import { api, isBrowserMode, ready, type Folder, type LogEntry, type Opening, type Snapshot, type Unsaved } from "@/lib/api"
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
+import { ActiveFontsButton, ActiveFontsProvider } from "@/components/active-fonts"
 import { PendingProvider } from "@/components/pending"
 import { OpeningProgress, useOpening } from "@/components/progress"
 import { FontViewProvider } from "@/components/font-view"
@@ -143,6 +144,8 @@ export default function App() {
   const values = (id: InfoPageId) => shared && <FontsTool key={id} page={id} {...shared} busy={busy} onReload={() => run(api.reload)} onGo={go} />
 
   return (
+    // Of the whole window: the fonts stay active when the folder is closed.
+    <ActiveFontsProvider snap={snap}>
     <div className="flex h-full flex-col">
       <header className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
         <AppIcon className="size-7 shrink-0" />
@@ -156,6 +159,7 @@ export default function App() {
           )}
         </div>
         {folder && current.pages ? <PageTabs key={tool} label={`${current.title} pages`} pages={current.pages} current={page!} onPick={setPage} /> : <div className="flex-1" />}
+        <ActiveFontsButton />
         <ThemeSwitch />
         <HelpMenu shortcuts={SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch((e) => setError(e instanceof Error ? e.message : String(e)))} />
         {folder && (
@@ -252,6 +256,7 @@ export default function App() {
       )}
       <LeaveDialog leaving={leaving} onClose={() => setLeaving(null)} />
     </div>
+    </ActiveFontsProvider>
   )
 }
 
