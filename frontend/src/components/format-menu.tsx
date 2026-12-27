@@ -30,7 +30,7 @@ export function FormatMenu(props: { fonts: FontFile[]; kinds: Set<string>; onKin
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button aria-label={active ? `Format: ${plural(active, "filter")} on` : "Format"} title="Show only the fonts of a format">
-          <FilterIcon /> <span className="max-[1199px]:hidden">Format</span>
+          <FilterIcon /> <span className="fit-2:hidden">Format</span>
           {active > 0 && <Counter>{active}</Counter>}
           <TriangleDownIcon />
         </Button>

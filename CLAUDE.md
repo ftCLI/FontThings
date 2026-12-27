@@ -27,12 +27,24 @@ ftcli: what a user wants to change says where to go.
 - Where values are typed they wait for Write; where commands are run they
   apply at once, with Undo. A page does one of the two, never both: Check
   fixes the files at once, the pages of the values never do.
+- The weight, the width and the slope of a static font (`chosenInBuild` of `info/pages.ts`) are chosen
+  in Build names, which makes the names from them: All names shows them in grey, with a button that goes
+  there. Of a variable font, which Build names doesn't have, they are typed in All names (`placeFor`), and
+  the footer of Build names says how many there are. What the rules give (the names, the RIBBI style) can
+  be typed over in All names.
+- What waits in Build names and in Line height is shown in every page of the values as it will be written (`built` of the rows,
+  `built.py`), under the edits made there: "700 → 500", with "From Build names" or "From Line height" (`from_line`) in the tooltip. It is changed
+  and taken back in its own page, so it has no "take back" here and is not in Changes. What the Rules or the method of the line height
+  only propose (nothing changed yet) is not shown. `built.values_after` works them out without opening the font:
+  `test_the_values_shown_are_the_ones_written` keeps it as the write.
 - The slope is worked out in one place, Check › Slope; the italic angle
   and the caret offset by hand are in All names, with the flags of the style.
 - The technical values (dates, bounding box, version of the tables, max
   context) are never typed: they are only shown, in Fonts.
 - Not: a page named after a command or a table of the font when a topic
-  says it (a tool Tables, of all that had no place); the same value edited in two tools; two pages with one name
+  says it (a tool Tables, of all that had no place); the same value edited in two tools
+  or pages (a weight typed in All names that Build names didn't know); a page that shows the value of the file
+  when another page has changed it; fonts a page leaves out without a word; two pages with one name
   (Fonts › Glyphs shows them, Glyph set changes which there are; Fonts ›
   Features shows them, Feature tags changes them).
 
@@ -58,7 +70,7 @@ and copy its sizes, colors and states. Don't invent new styles.
     medium (32 px, 14 px text), `sm` = small (28 px, 12 px), `lg` = large.
   - `.segmented` in `index.css` = SegmentedControl.
   - ToggleSwitch = ToggleSwitch (small, label on the left): for an
-    option that is on or off and applies at once (Only changed). A Button `selected` stays for toggles that open a
+    option that is on or off and applies at once (Only changed, the same words in every table). A Button `selected` stays for toggles that open a
     panel (Details).
   - Checkbox = Checkbox, Radio = Radio (never the system's radio),
     Input = TextInput, Select = Select (never a bare `<select>`).
@@ -73,8 +85,11 @@ and copy its sizes, colors and states. Don't invent new styles.
     A confirmation puts its text in DialogMessage, in the body.
   - Banner = Banner (`info`, `success`, `warning`, `critical`: the muted
     fill, the border and the icon of the variant): what to know before
-    going on, in a dialog over the fields it is about. No hand-made boxes
-    in a dialog.
+    going on, in a dialog over the fields it is about, in a panel, or as wide as
+    the page over a table (`flush`: the buttons on the right). One in a page:
+    what else there is to say goes in the same one. "Nothing checked yet" is
+    `info`; `warning` is for what can go wrong. No hand-made boxes
+    (`test_a_notice_is_a_banner`).
   - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
     text, `variant="danger"` for what deletes (red only when
     highlighted). An item that can be on is a `DropdownMenuChoice` (or
@@ -110,7 +125,8 @@ and copy its sizes, colors and states. Don't invent new styles.
   12 px semibold in sentence case, never uppercase.
 - Focus: a 2 px solid outline in `ring`: inside buttons and text
   inputs, outside checkboxes and radios. After `outline-none` it needs
-  `focus-visible:outline-solid` too, or nothing is drawn.
+  `focus-visible:outline-solid` too, or nothing is drawn. A plain button has it from
+  `index.css`. Never a ring.
 - Current items (tab, sidebar item, toggle) keep their width when their
   weight changes: a hidden semibold copy (`data-text` + `::after`).
 - Icons: GitHub's Octicons (`@primer/octicons-react`, `XxxIcon`), 16 px;
@@ -187,13 +203,18 @@ check goes in `tests/test_ui_rules.py`.
 - The ✕ that clears the selection is next to "N selected", so it stays in
   sight when a panel leaves little room for the commands.
 - The command of a tool (Write, Apply, Convert, Export) is at the right
-  of its footer.
+  of its footer. It is the only green button of the page (Primer: one primary
+  button); Check, in the toolbar, is a default one.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
 - What a click shows, a second click in the same place hides, and the
   control looks pressed meanwhile (`aria-pressed`). A menu item says what
   its click does now ("Show details", "Hide details" when they are in sight).
-- Not: a second menu of the row that differs from its right-click menu; a
+- A table to type in (the words of the styles, in Rules): Add puts the keyboard in the first field of the
+  new row, with what it proposes selected, and goes back to a row not finished rather than start another. Enter goes to what is missing or saves the row
+  (after a new one it goes to Add), Esc takes back what was typed, the up and down arrows change row. A row is saved when it is left;
+  one that is wrong stays, says why under it, and never keeps the others from being saved.
+- Not: a click after which nothing has the keyboard; a second menu of the row that differs from its right-click menu; a
   button that shows a column which only another part of the page can hide.
 
 ### 5. Errors are prevented (N5 · S5)
@@ -253,7 +274,8 @@ check goes in `tests/test_ui_rules.py`.
   is in the panel.
 - The commands of the selection that don't fit go in "More", by the width
   measured (not by fixed breakpoints). Buttons of a toolbar that would not
-  fit keep only their icon, with an `aria-label` and the tooltip.
+  fit keep only their icon, with an `aria-label` and the tooltip (`Toolbar`). A page is tried at 900 px
+  too, the narrowest the window gets: nothing may leave it.
 - Not: the same information in the table and in the panel; a menu with one
   item; a view of one topic that shows the fields of another.
 
@@ -331,6 +353,10 @@ hand. Each proposal lists the components it reuses.
   values and Build names have tables of their own but the same groups
   (`groupKey`, `groupName`, `GroupTitle`); the row of a folder only sums
   up its columns, as it can hold several families.
+- `Toolbar` and `useFit` (`toolbar.tsx`): the toolbar of every page, the header, the footer of Build names. What
+  doesn't fit gets smaller a level at a time, by the width measured: `fit-1:hidden` on what goes first (Undo,
+  Redo, "Group by:"), `fit-2:hidden` on the text of the other buttons, `fit-3` for the filter field; at `fit-4`
+  a toolbar takes two lines. No `max-[N px]` in the tools.
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
   to its `FontTable` (Check, Outlines, Glyph set): groups of one level (closed
   when nothing is needed), "Find a ...", the box of each command, the
@@ -338,7 +364,7 @@ hand. Each proposal lists the components it reuses.
   the check found (`badge`); a command opened (a click on its
   row, or its arrow) shows what it changes (`result`), its options and what it does; closed and
   chosen, its row says the values it runs with ("Units per em: 1000", `paramsText`), and the table shows what it
-  does to each font. A tool gives its groups and never builds the list by
+  does to each font. Without `chosen` it has no boxes (Outlines). A tool gives its groups and never builds the list by
   hand.
 - `ParamInput` (`param-input.tsx`): a parameter of the operations
   catalog, from its json (`_param_json`): `OperationsPanel` draws them.
@@ -354,6 +380,14 @@ hand. Each proposal lists the components it reuses.
   opened in the browser of the system (`open_link`, only the addresses
   of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
   shortcut is added there. A key is shown in a `Kbd`.
+- `Tooltips` (`tooltips.tsx`, once, in `main.tsx`) = Primer's Tooltip, for every `title` of the app: a tool only gives
+  the `title`. The keyboard on a control shows it as the pointer does (of a long one the start); F1 shows all of it and, in a table of fonts, what the
+  tooltips of the current row say. In a line whose label has the tooltip and whose value has the keyboard (the panel of the
+  values), `data-tip-scope` on the line gives the value that of the label. A button with only an icon has an `aria-label` too.
+  Not: what is needed to go on said only in a tooltip of plain text out of a table, which the keyboard can't get to; a
+  button that shows only under the pointer (`group-hover:opacity-100` goes with `focus-visible:opacity-100`).
+- `PanelHeader` (`panel-header.tsx`): the top of every side panel: the title (the file of the font shown,
+  where the panel is of a font), a line in 12 px under it and the X that closes the panel.
 - `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes of the
   pages of the values, Compare families of Fonts), with the fonts of each line.
 - `PendingProvider`, `PendingUndoRedo` and `PendingFooter` (`pending.tsx`):
@@ -361,7 +395,7 @@ hand. Each proposal lists the components it reuses.
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
   with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
   typing in a field or under a dialog). A tool gives what each takes back
-  and `onTravel`; `narrow` is the width under which only the icons stay.
+  and `onTravel`.
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
   `ProgressBar` (`progress.tsx`) = Primer's ProgressBar: the bar itself.
@@ -442,7 +476,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   "Style name" are IDs 1 and 2, "OT family name" and "OT style name" are
   IDs 16 and 17, "WWS family name" and "WWS style name" are IDs 21 and 22. Family and Style alone are the full ones of the font
   (Light Italic: IDs 21/22, or 16/17, or 1/2), as in the columns of every
-  tool. "RIBBI style" is the command of the menus that sets the style name
+  tool. The ID goes after the label: "Family name (ID 1)". "RIBBI style" is the command of the menus that sets the style name
   and its flags.
 - The Regular, Bold and Italic flags and the style name (ID 2) are one
   value, in the table and in the panel: the RIBBI style (`RIBBI`, worked
@@ -470,7 +504,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   a family, the panel), never a "✓" typed; changed, it has the blue dot of
   a changed font next to it. In words it is "On" or "Off".
 - The row of a family sums up each column: the value its fonts share, or
-  "N values"; a value set there goes to all the fonts of the family.
+  "N values" (muted: values that differ are no problem of their own); a value set there goes to all
+  the fonts of the family.
 - In the panel, what is edited with a click shows it (EditMark: a pencil
   under the pointer, the arrow of a menu) and what is only shown is grey.
   A changed value has its own "take back" button when the edit is its
@@ -729,8 +764,7 @@ languages, Typst for the PDF), which FontThings depends on.
   &sections=&theme=`), without building it again.
 - It shows the font files: edits that wait for Write are not in it.
 - The panel of the options closes with its X and with Options in the
-  toolbar, as the panel of Check (`panel-open`, remembered);
-  under 1440 px the buttons of the toolbar keep only their icon.
+  toolbar, as the panel of Check (`panel-open`, remembered).
 - Export is at the right of the footer, as the commands of the other
   tools. It saves the web page, the PDF or both in
   `<folder>/<family>/` (by default `specimen` in the open folder, as the
@@ -775,21 +809,21 @@ copies in memory.
   commands and never a problem of Check: a good font declares ranges it
   covers only in part, and a recalculation takes them away. A check or an Apply goes for the commands shown.
 - The table has File and "Changes": a label per command that changes the
-  font, of those checked on it (`attention` when the command is chosen,
+  font, of those checked on it (in Glyph set `attention` when the command is chosen,
   grey when not). A click on a label, or on a command in the panel, turns
   the column into what that command changes in each font (how many glyphs
   and which, or why nothing); the fonts it leaves alone are grey. The ✕
-  of the title, or Esc, shows every command again. "Only changing" hides
+  of the title, or Esc, shows every command again. "Only changed" hides
   the fonts no command changes.
 - Check and Apply go to the selected fonts, or with none selected to those
   shown (the filter field, the Format menu, "Group by" of `FontFilters`).
-- Check runs only the commands checked, and only where they were not
+- Check runs only the commands chosen (Outlines: the one opened, or all with none opened), and only where they were not
   checked yet (`outlines_check(op_ids, font_ids)`; "Check again" runs them
   all again): the checks made before stay, by font and command. The panel
   says, per command, in how many of those fonts it changes something. A
   command whose values change loses its check alone ("check again",
   `changed`); a font written by a tool loses its own.
-- Apply is never disabled: with no command checked it says so; the fonts
+- Apply is never disabled: with no command opened (Outlines) or checked (Glyph set) it says so; the fonts
   where a chosen command was not checked go too (the command runs, only a
   font it changes is saved), and the dialog says so, with "Check first".
 - The command opened in the panel shows what it changes in the font
@@ -800,8 +834,13 @@ copies in memory.
   (`outlines_glyph`, a few kept). A double click on a drawing, or the
   button over them, shows both large in a Dialog (`GlyphDialog`), where
   Previous and Next (the Left and Right arrows) go through the glyphs.
-- Apply runs the commands chosen in the order of the list and saves each
-  font once. Saved over the fonts, it is one step of Undo and Redo (see
+- Outlines applies **one command at a time** (`single`, `ALONE` of `outlines.py`): the one opened, which the
+  table shows; its name is on the button. It has no boxes: with them, two were checked and Apply ran neither. After an Apply what was checked on those
+  fonts is checked again, on the new outlines. Not: several in one go. Each was checked by itself, so
+  after another one it does something else: in IBM Plex Sans 462 of the 725 glyphs changed by all of
+  them were as no preview showed, and Simplify and Add extremes in the other order give other outlines.
+- In Glyph set Apply runs the commands chosen, in the order of the list, and saves each font once: they
+  draw no outline again. In both, a write over the fonts is one step of Undo and Redo (see
   Writes that can be taken back). Copies (default `<folder>/outlines`)
   are no step. The dialog warns when Contours commands meet hinted fonts and when
   edits wait for Write.
@@ -832,9 +871,10 @@ and Languages are each a command with its table, panel, write dialog and step of
     font is never written over.
   - The original features stay. Removing them is a box that shows a warning Banner under it, and
     again in the write dialog.
-- **Set names**: the names of the stylistic sets and of the character variants. A name goes to all the
-  fonts selected, or shown, that have the set; the write dialog warns when it takes the place of
-  different names. It keeps its name ID, unless another feature uses it.
+- **Set names**: the names of the stylistic sets and of the character variants, family by family: ss01 of
+  a family is not ss01 of another. The panel has those of the family of the font shown; a name goes to its
+  fonts selected, or shown, that have the set, and one write takes the names typed in every family. The
+  dialog warns when a name takes the place of different ones. Not: one name for every family in sight. It keeps its name ID, unless another feature uses it.
 - **Languages**: those a font names (LangSys) without some features of their script (GSUB and GPOS), which
   a text in that language loses. None is chosen by itself: some fonts do it on purpose. The
   ligatures of Turkish and of the languages written like it are never missing (`_DOTLESS`).

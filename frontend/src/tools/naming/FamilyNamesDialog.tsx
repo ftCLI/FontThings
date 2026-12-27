@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
-import { ArrowRightIcon, InfoIcon } from "@primer/octicons-react"
+import { ArrowRightIcon } from "@primer/octicons-react"
 import { api, type FamilyNames, type Snapshot } from "@/tools/naming/api"
+import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -17,9 +18,20 @@ export function FamilyNamesBanner(props: { hints: FamilyNames; onReview: () => v
     proposals.length ? `${plural(proposals.length, "word")} could go in the styles mapping` : "",
   ].filter(Boolean)
   return (
-    <div className="mx-4 mt-2 flex items-center gap-3 rounded-md border border-primary/30 bg-selection px-3 py-1.5">
-      <InfoIcon className="size-4 shrink-0 text-accent-text" />
-      <span className="min-w-0 flex-1 truncate">
+    <Banner
+      flush
+      actions={
+        <>
+          <Button size="sm" onClick={props.onReview}>
+            Review…
+          </Button>
+          <Button size="sm" variant="invisible" onClick={props.onDismiss} title="Hide until the folder is opened again">
+            Dismiss
+          </Button>
+        </>
+      }
+    >
+      <span className="truncate">
         {parts.join(", and ")}
         {first && (
           <span className="text-muted-foreground">
@@ -28,13 +40,7 @@ export function FamilyNamesBanner(props: { hints: FamilyNames; onReview: () => v
           </span>
         )}
       </span>
-      <Button onClick={props.onReview}>
-        Review…
-      </Button>
-      <Button variant="invisible" onClick={props.onDismiss} title="Hide until the folder is opened again">
-        Dismiss
-      </Button>
-    </div>
+    </Banner>
   )
 }
 

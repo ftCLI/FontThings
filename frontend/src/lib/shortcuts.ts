@@ -7,6 +7,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     keys: [
       ["?", "Show this list"],
       ["Ctrl+O", "Open a folder"],
+      ["F1", "Show the tooltip of the control in use or, in a table, those of the current row"],
       ["F6, Shift+F6", "Go to the next or the previous part of the window"],
       ["Ctrl+Z", "Undo the last change, or the last write over the fonts"],
       ["Ctrl+Y, Ctrl+Shift+Z", "Redo"],

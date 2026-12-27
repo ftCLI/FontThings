@@ -154,9 +154,9 @@ export function PendingProvider(props: { folder: Folder; onChanged: () => void; 
 }
 
 /** Undo and Redo in the toolbar of a page whose changes wait for Write: the same steps in all of them. */
-export function PendingUndoRedo(props: { disabled?: boolean; narrow: string; keys?: boolean }) {
+export function PendingUndoRedo(props: { disabled?: boolean; keys?: boolean }) {
   const { undo, redo, running, travel } = usePending()
-  return <UndoRedo undo={undo} redo={redo} disabled={props.disabled || running} onTravel={travel} narrow={props.narrow} keys={props.keys} />
+  return <UndoRedo undo={undo} redo={redo} disabled={props.disabled || running} onTravel={travel} keys={props.keys} />
 }
 
 /** The end of the footer of those pages: what waits in all of them (or how far the write is), and Write. */

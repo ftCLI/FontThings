@@ -323,6 +323,8 @@ def test_preview(fonts_folder: Path) -> None:
     api = Naming(fonts_folder)
     api.edit([2], "family", "Previewed")
     preview = api.preview(2)
+    weight = next(line for line in preview["lines"] if line["label"] == "Weight class")
+    assert weight["field"] == "OS/2.usWeightClass"
     family = next(line for line in preview["lines"] if line["label"] == "Family name (ID 1)")
     assert family["new"] == "Previewed" and family["changed"] is True
     with pytest.raises(ValueError, match="No row"):
@@ -342,7 +344,7 @@ def test_details(fonts_folder: Path) -> None:
     assert sections["Other names"]["compact"] and not sections["Names written"]["compact"]
     assert all(not line["label"].startswith("1 ·") for line in sections["Other names"]["lines"])
     family = next(
-        line for line in sections["Names written"]["lines"] if line["label"] == "1 · Family name"
+        line for line in sections["Names written"]["lines"] if line["label"] == "Family name (ID 1)"
     )
     assert family["old"] == "Source Sans 3" and family["new"] == "Detailed" and family["changed"]
     names = sections["Names written"]["lines"] + sections["Other names"]["lines"]

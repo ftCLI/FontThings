@@ -315,6 +315,10 @@ export type InfoRow = {
   names?: Record<string, InfoName>
   /** Writing changes the font, in any table. */
   modified: boolean
+  /** The values that what waits in Line height and Build names changes, as they are after it and after the edits. */
+  built?: Record<string, InfoValue>
+  /** Those of `built` that come from Line height. */
+  from_line?: string[]
   /** The values with an edit of their own (set by hand or recalculated): they can be taken back one by one. */
   own?: string[]
 }
@@ -633,7 +637,7 @@ export const api = {
   featuresCompare: () => call<FeaturesComparison>("features_compare"),
   featuresApply: (copies: FeatureCopy[], removeOld: boolean, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<FeaturesState>("features_apply", copies, removeOld, fontIds, outputDir, reorderTables, stamp),
-  featuresRename: (names: Record<string, string>, fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<FeaturesState>("features_rename", names, fontIds, outputDir, reorderTables, stamp),
+  featuresRename: (families: { names: Record<string, string>; fonts: number[] }[], outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<FeaturesState>("features_rename", families, outputDir, reorderTables, stamp),
   featuresLanguages: (keys: string[], fontIds: number[], outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<FeaturesState>("features_languages", keys, fontIds, outputDir, reorderTables, stamp),
   featuresUndo: () => call<FeaturesState>("features_undo"),
   featuresRedo: () => call<FeaturesState>("features_redo"),

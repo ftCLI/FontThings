@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
+import { Toolbar } from "@/components/toolbar"
 import { api, type FeatureExample, type FeatureExamples, type FeatureText, type FeatureView, type Folder, type GlyphList, type TextDrawing, type ViewedFeature } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { languageName, titleOf } from "@/tools/features/common"
@@ -160,7 +161,7 @@ export function FeaturesPage(props: { folder: Folder; onGo: (to: { tool: ToolId;
   const changing = typed ? Object.keys(typed.changes).length : 0
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <Toolbar>
         {props.mode}
         <FontPicker fonts={fonts} font={font} onPick={view.setFocusId} />
         <div className="-ml-1 flex">
@@ -174,9 +175,9 @@ export function FeaturesPage(props: { folder: Folder; onGo: (to: { tool: ToolId;
         <Input className="w-80 min-w-28 shrink" placeholder="Type a text to try the features" value={text} onChange={(e) => setText(e.target.value)} aria-label="Text to try the features" />
         <div className="flex-1" />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} title="What the feature chosen changes" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Details</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Details</span>
         </Button>
-      </div>
+      </Toolbar>
       {now && now.list.axes.length > 0 && <Axes list={now.list} location={location} onLocation={setLocation} />}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
@@ -191,7 +192,7 @@ export function FeaturesPage(props: { folder: Folder; onGo: (to: { tool: ToolId;
                   </Button>
                 )}
                 <ToggleSwitch checked={only} onCheckedChange={setOnly}>
-                  Only changing
+                  Only changed
                 </ToggleSwitch>
                 {now.view.languages.length > 0 && (
                   <Select className="w-48 min-w-24 shrink" value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language of the text">

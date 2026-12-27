@@ -91,7 +91,7 @@ LABELS: dict[str, dict[str, str]] = {
         "version": "Version",
     },
     "head": {"macStyle": "Style flags", "fontRevision": "Revision"},
-    "post": {"italicAngle": "Italic angle", "isFixedPitch": "Fixed pitch"},
+    "post": {"italicAngle": "Italic angle", "isFixedPitch": "Monospaced"},
 }
 
 #: Text of a value that the font does not have.
@@ -220,10 +220,9 @@ def font_details(state: ProjectState, row: FontRow) -> FontDetails:
     for key in sorted(old_names.keys() | new_names.keys(), key=lambda k: (k[0], k[1] != 3, k[1:])):
         name_id = key[0]
         default = "Font-specific" if name_id >= 256 else "Reserved"
-        label = f"{name_id} · {NAME_LABELS.get(name_id, default)}"
         platform = platform_label(*key[1:])
-        if platform:
-            label += f" · {platform}"
+        where = f", {platform}" if platform else ""
+        label = f"{NAME_LABELS.get(name_id, default)} (ID {name_id}{where})"
         (names if name_id in NAME_IDS else others).lines.append(
             DetailLine(
                 label, old_names.get(key, ABSENT), new_names.get(key, ABSENT), bool(platform)

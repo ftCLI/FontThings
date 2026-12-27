@@ -118,20 +118,18 @@ def test_a_wrong_choice_is_refused(fonts_folder: Path, old: list[str], new: str)
         api.features_apply([_to(new, *old)], False, [ids[REGULAR]])
 
 
-def test_a_name_that_cant_be_added_says_what_to_do(fonts_folder: Path) -> None:
+def test_a_name_goes_in_a_font_with_an_id_that_is_not_valid(fonts_folder: Path) -> None:
     path = fonts_folder / REGULAR
     with TTFont(path) as font:
+        last = max(record.nameID for record in font["name"].names)
         font["name"].setName("Font Squirrel", 55555, 3, 1, 0x409)
         font.save(path)
     api, ids = _open(fonts_folder)
-    original = path.read_bytes()
     api.features_apply([_to("ss07", "smcp", name="Small caps")], False, [ids[REGULAR]])
-    report = _wait(api)["report"]
-    if report["failed"]:  # foundrytools-cli 3.11.0; a later one adds the name
-        assert "delete them in Check" in report["fonts"][0]["messages"][0]
-        assert path.read_bytes() == original
-    else:
-        assert report["saved"] == 1
+    assert _wait(api)["report"]["saved"] == 1
+    names = TTFont(path)["name"]
+    assert names.getDebugName(last + 1) == "Small caps"
+    assert names.getDebugName(55555) == "Font Squirrel"
 
 
 def _shaped(path: Path, text: str, tag: str, system: tuple[str, str] | None = None) -> list[str]:
@@ -207,7 +205,8 @@ def test_names_of_the_sets(fonts_folder: Path) -> None:
     before = names()
     with TTFont(path) as font:
         records = {(n.nameID, n.platformID, str(n)) for n in font["name"].names}
-    api.features_rename({"ss01": " Mine ", "ss02": "", "ss19": "No such set"}, list(ids.values()))
+    named = {"ss01": " Mine ", "ss02": "", "ss19": "No such set"}
+    api.features_rename([{"names": named, "fonts": list(ids.values())}])
     state = _wait(api)
     # The other fonts with a set ss01 are changed too, the ones without it are not.
     assert state["report"]["failed"] == 0 and state["report"]["saved"] >= 1
@@ -219,12 +218,36 @@ def test_names_of_the_sets(fonts_folder: Path) -> None:
     assert len({i for i, _, _ in records - after}) == 2
     assert {text for _, _, text in after - records} == {"Mine"}
     # Once more, nothing changes.
-    api.features_rename({"ss01": "Mine", "ss02": ""}, [ids[REGULAR]])
+    api.features_rename([{"names": {"ss01": "Mine", "ss02": ""}, "fonts": [ids[REGULAR]]}])
     assert _wait(api)["report"]["unchanged"] == 1
     # A set without a name gets one again.
-    api.features_rename({"ss02": "Again"}, [ids[REGULAR]])
+    api.features_rename([{"names": {"ss02": "Again"}, "fonts": [ids[REGULAR]]}])
     _wait(api)
     assert names()["ss02"] == "Again" and names()["ss03"] == before["ss03"]
+
+
+def test_each_family_has_its_own_names(fonts_folder: Path) -> None:
+    api, ids = _open(fonts_folder)
+    others = [n for n in ids if n != REGULAR and "ss01" in _set_names(api, ids[n])]
+    assert others
+    families = [
+        {"names": {"ss01": "One"}, "fonts": [ids[REGULAR]]},
+        {"names": {"ss01": "Two"}, "fonts": [ids[others[0]]]},
+    ]
+    api.features_rename(families)
+    # One write, and one step of Undo for both.
+    assert _wait(api)["report"]["saved"] == 2
+    assert _set_names(api, ids[REGULAR])["ss01"] == "One"
+    assert _set_names(api, ids[others[0]])["ss01"] == "Two"
+    assert api.features_state()["undo"].startswith("Feature tags: 2 names")
+    with pytest.raises(ValueError):
+        api.features_rename([])
+
+
+def _set_names(api: Api, font_id: int) -> dict[str, str]:
+    """The names of the features of a font, by tag."""
+    read = api.features_state()["fonts"][str(font_id)]["features"]
+    return {f["tag"]: f["name"] for f in read}
 
 
 def test_a_name_two_sets_share_is_not_changed_for_both(tmp_path: Path) -> None:
@@ -250,7 +273,7 @@ def test_only_the_sets_have_a_name(fonts_folder: Path) -> None:
     api, ids = _open(fonts_folder)
     for names in ({}, {"smcp": "Small caps"}):
         with pytest.raises(ValueError):
-            api.features_rename(names, [ids[REGULAR]])
+            api.features_rename([{"names": names, "fonts": [ids[REGULAR]]}])
 
 
 def _without(path: Path, script: str, language: str, tags: set[str]) -> None:

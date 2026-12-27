@@ -26,6 +26,7 @@ from foundrytools_cli.lib.utils.css_builder import WebFontEntry
 from font_things import (
     __version__,
     active_fonts,
+    built,
     cff_names,
     converter,
     feature_compare,
@@ -185,6 +186,11 @@ class Api:
         self._info_edits: dict[int, FontEdits] = {}
         self._info_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         self._info_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
+        # The same with what waits in Line height and Build names under the edits: with the edits
+        # and what waits when they were worked out.
+        self._info_built: dict[
+            tuple[int, str], tuple[Stamp, FontEdits | None, built.Waits, Json]
+        ] = {}
         self._info_job: Job | None = None
         self._info_report: Json | None = None
         # How the last write went, and when: it stays until the folder changes.
@@ -778,6 +784,7 @@ class Api:
         self._info_edits = {}
         self._info_now = {}
         self._info_after = {}
+        self._info_built = {}
         self._info_report = None
         self._info_last_write = None
         self._info_undo, self._info_redo = [], []
@@ -1088,7 +1095,8 @@ class Api:
     ) -> Json:
         """
         Run the commands, in the order of the list, on the fonts, in a thread, and save each font
-        that changed: over the original (one step of Undo), or in ``output_dir``.
+        that changed: over the original (one step of Undo), or in ``output_dir``. Those on the
+        outlines go one at a time (``outlines.ALONE``).
         """
         with self._lock:
             ws = self._require()
@@ -1104,6 +1112,8 @@ class Api:
             if unknown or not op_ids:
                 raise ValueError(f"Unknown or no commands: {', '.join(sorted(unknown))}")
             chosen = [i for i in order if i in op_ids]
+            if len(chosen) > 1 and any(outlines.command(i).group in outlines.ALONE for i in chosen):
+                raise ValueError("The commands on the outlines are applied one at a time.")
             fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
             params = self._outlines_params
             folder = ws.folder
@@ -1326,18 +1336,27 @@ class Api:
 
     def features_rename(
         self,
-        names: dict[str, str],
-        font_ids: list[int],
+        families: list[Json],
         output_dir: str | None = None,
         reorder_tables: bool = True,
         stamp: bool = False,
     ) -> Json:
-        """Set the names of the stylistic sets and of the character variants, by their tags."""
-        names = features.check_names(names)
+        """
+        Set the names of the stylistic sets and of the character variants, family by family: ss01
+        of one is not ss01 of another. Each has its ``names``, by tag, and its ``fonts``.
+        """
+        if not families:
+            raise ValueError("Type the names to change.")
+        ws = self._require()
+        checked = [(features.check_names(f["names"]), f["fonts"]) for f in families]
+        by_path = {
+            ws.fonts[i].path: names for names, ids in checked for i in ids if 0 <= i < len(ws.fonts)
+        }
+        count = sum(len(names) for names, _ in checked)
         return self._features_run(
-            f"name of {next(iter(names))}" if len(names) == 1 else f"{len(names)} names",
-            lambda path, options: features.name_features(path, names, options, stamp),
-            font_ids,
+            f"name of {next(iter(checked[0][0]))}" if count == 1 else f"{count} names",
+            lambda path, options: features.name_features(path, by_path[path], options, stamp),
+            [i for _, ids in checked for i in ids],
             output_dir,
             reorder_tables,
         )
@@ -2477,14 +2496,22 @@ class Api:
 
         In the name tab, a row has no values but its main names (``names``, by name ID) and the
         number of records its edits change, and ``records`` are those of the font ``focus``.
+
+        ``built`` has the values that what waits in Line height and Build names changes, as they
+        are after it and after the edits: the page shows what the font will have, wherever it was
+        chosen; ``from_line`` are those of the line height. The names and the records have them
+        already.
         """
         columns = _info_columns(tab)
         records = tab in info.RECORD_TABS
+        all_waits = self._built_waiting()
+        waits = {i: w for i, all_of in all_waits.items() if (w := all_of.of(tab))}
         with self._lock:
             ws = self._require()
             fonts = list(enumerate(ws.fonts))
             edits = copy.deepcopy(self._info_edits)
             now, after = dict(self._info_now), dict(self._info_after)
+            kept = dict(self._info_built)
             # The job as it was when the edits were copied: a job that finishes while the rows
             # are read still shows as running, so its results are never missed.
             job = self._info_job.progress() if self._info_job is not None else None
@@ -2501,6 +2528,7 @@ class Api:
         rows: list[Json] = []
         read_now: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         read_after: dict[tuple[int, str], tuple[Stamp, Json]] = {}
+        with_names: dict[int, Json] = {}
         for font_id, entry in fonts:
             key, stamp = (font_id, tab), _stamp(entry.path)
             values = now.get(key)
@@ -2519,19 +2547,49 @@ class Api:
                 row["messages"] = preview[1]["messages"]
                 row["error"] = row["error"] or preview[1]["error"]
                 row["modified"] = preview[1]["modified"]
+            row["built"], row["from_line"] = {}, []
+            wait = waits.get(font_id)
+            if wait is not None and not row["error"] and (columns or records):
+                known = kept.get(key)
+                if known is None or known[:3] != (stamp, font_edits, wait):
+                    known = (
+                        stamp,
+                        font_edits,
+                        wait,
+                        _info_with_built(entry.path, tab, row, wait, font_edits),
+                    )
+                    kept[key] = known
+                with_names[font_id] = known[3]
+                before = row["after"] or row["values"]
+                if not records:
+                    row["built"] = {k: v for k, v in known[3].items() if before.get(k) != v}
+                    row["from_line"] = [k for k in row["built"] if wait.is_line(k)]
             rows.append(row)
         focused: list[Json] | None = None
         if records:
             for row in rows:
+                after_all = with_names.get(row["id"], row["after"])
                 if row["id"] == focus:
-                    focused = name_records.records_json(row["values"], row["after"])
+                    focused = name_records.records_json(row["values"], after_all)
                 row["changes"] = name_records.changes(row["values"], row["after"])
                 # The names the table shows for every font; the other records only for ``focus``.
-                row["names"] = name_records.main_names(row["values"], row["after"])
+                row["names"] = name_records.main_names(row["values"], after_all)
+                if row["id"] in with_names:
+                    edited = name_records.main_names(row["values"], row["after"])
+                    row["built"] = {
+                        f"name.{i}": n["after"]
+                        for i, n in row["names"].items()
+                        if n["after"] != edited[i]["after"]
+                    }
                 row["values"], row["after"] = {}, None
         with self._lock:
             if self._workspace is ws:
                 self._info_now.update(read_now)
+                self._info_built = {
+                    k: v
+                    for k, v in kept.items()
+                    if k[0] in all_waits and v[2] == all_waits[k[0]].of(k[1])
+                }
                 for key, preview in read_after.items():
                     # Only if the edits did not change meanwhile.
                     if self._info_edits.get(key[0]) == edits.get(key[0]):
@@ -2568,6 +2626,22 @@ class Api:
             "last_write": last_write,
         }
 
+    def _built_waiting(self) -> dict[int, built.Waits]:
+        """What waits in Line height and in Build names, by font id."""
+        naming = self._naming
+        rows = naming.waiting() if naming is not None else {}
+        with self._lock:
+            ws = self._require()
+            # As for the names: what the method would give is not a choice until something is.
+            line = self._line_waiting(ws) if self._metrics_undo else {}
+            if not rows and not line:
+                return {}
+            waits = {
+                i: built.Waits(rows.get(f.path.resolve()), line.get(i))
+                for i, f in enumerate(ws.fonts)
+            }
+            return {i: w for i, w in waits.items() if w != built.Waits()}
+
     def info_edit(self, tab: str, font_ids: list[int], key: str, value: Any) -> Json:
         """
         Set a value in the fonts: an edit that waits to be written. A value equal to the one a
@@ -2601,7 +2675,13 @@ class Api:
             ws = self._require()
             self._check_info_idle()
             fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
-        now = {i: _info_read(entry.path, tab)["values"].get(key) for i, entry in fonts}
+        # Over what waits in Line height and Build names: typed as the font has it, a value they
+        # change is an edit all the same.
+        waits = self._built_waiting()
+        now = {}
+        for i, entry in fonts:
+            read = _info_read(entry.path, tab)["values"]
+            now[i] = (built.values_after(tab, read, waits[i]) if i in waits else read).get(key)
         with self._lock:
             if self._workspace is not ws:
                 raise RuntimeError("The folder changed: try again.")
@@ -2880,7 +2960,7 @@ class Api:
         for i in sorted(set(font_ids)):
             if not 0 <= i < len(names):
                 continue
-            values = flags[i]["after"] or flags[i]["values"] or {}
+            values = {**(flags[i]["after"] or flags[i]["values"] or {}), **flags[i]["built"]}
             bold, italic = values.get("os2.bold"), values.get("os2.italic")
             if bold is None or italic is None:
                 continue
@@ -3080,11 +3160,14 @@ class Api:
 
     def _info_values(self, font_id: int, tab: str, edits: bool = True) -> Json | None:
         """
-        The values of a table of a font with its edits (without, when ``edits`` is off), if they
-        were read already (``None`` if not, or if the file changed since). Called with the lock
-        held.
+        The values of a table of a font with what waits for Write, the line height, the names of
+        Build names and the edits (without, when ``edits`` is off), if they were read already
+        (``None`` if not, or if the file changed since). Called with the lock held.
         """
         ws = self._require()
+        known = self._info_built.get((font_id, tab)) if edits else None
+        if known is not None and known[0] == _stamp(ws.fonts[font_id].path):
+            return known[3]
         cache = self._info_after if edits and self._info_edits.get(font_id) else self._info_now
         cached = cache.get((font_id, tab))
         if cached is None or cached[0] != _stamp(ws.fonts[font_id].path):
@@ -3166,6 +3249,25 @@ class Api:
         plan = self._metrics_plan(ws, measured)["fonts"]
         return {int(i): p for i, p in plan.items() if p["status"] == "change"}
 
+    def _line_waiting(self, ws: Workspace) -> dict[int, built.LineHeight]:
+        """The line height of the fonts it changes, with what writes it."""
+        plans = self._pending_line(ws)
+        if not plans:
+            return {}
+        options = self._metrics_options
+        groups = metrics.families(self._metrics_current(ws) or {}, options.single_family)
+        return {
+            i: built.LineHeight(
+                plan,
+                (
+                    groups[plan["family"]],
+                    options,
+                    dict(self._metrics_manual.get(plan["family"], {})),
+                ),
+            )
+            for i, plan in plans.items()
+        }
+
     def pending(self) -> Json:
         """
         What a write would do, by part: ``edits`` (the values changed by hand), ``names`` (the
@@ -3176,6 +3278,7 @@ class Api:
         naming = self._naming
         rows = naming.changing() if naming is not None else {}
         collisions = naming.collisions() if naming is not None else []
+        waits = self._built_waiting()
         similar = naming.similar() if naming is not None else []
         with self._lock:
             ws = self._require()
@@ -3184,7 +3287,10 @@ class Api:
             edits = [
                 i
                 for i, e in sorted(self._info_edits.items())
-                if e and i < len(ws.fonts) and not self._info_unchanged(i, ws.fonts[i].path)
+                if e
+                and i < len(ws.fonts)
+                # Over a value built, one typed as the font has it changes something.
+                and (i in waits or not self._info_unchanged(i, ws.fonts[i].path))
             ]
             line = sorted(self._pending_line(ws))
             undo, redo = self._last_step(True), self._last_step(False)
@@ -3315,12 +3421,7 @@ class Api:
                 raise RuntimeError("Wait for the running check or fix to finish.")
             self._check_convert_idle()
             self._check_metrics_idle()
-            line = self._pending_line(ws) if "line" in parts else {}
-            options = self._metrics_options
-            groups = {}
-            if line:
-                measured = self._metrics_current(ws) or {}
-                groups = metrics.families(measured, options.single_family)
+            line = self._line_waiting(ws) if "line" in parts else {}
             chosen = range(len(ws.fonts)) if font_ids is None else sorted(set(font_ids))
             items: list[tuple[int, FontFile, waiting.FontWork]] = []
             for i in chosen:
@@ -3328,9 +3429,7 @@ class Api:
                     continue
                 work = waiting.FontWork()
                 if i in line:
-                    key = line[i]["family"]
-                    manual = dict(self._metrics_manual.get(key, {}))
-                    work.line = (groups[key], options, manual)
+                    work.line = line[i].work
                 work.names = rows.get(ws.fonts[i].path.resolve())
                 if "edits" in parts and self._info_edits.get(i):
                     work.edits = copy.deepcopy(self._info_edits[i])
@@ -4087,6 +4186,17 @@ def _info_preview(path: Path, tab: str, edits: FontEdits) -> Json:
         "error": "",
         "modified": after.modified,
     }
+
+
+def _info_with_built(
+    path: Path, tab: str, row: Json, waits: built.Waits, edits: FontEdits | None
+) -> Json:
+    """The values of a tab after what waits in Line height and Build names, and after the edits."""
+    if edits or built.needs_font(waits):
+        values = built.preview(path, tab, waits, edits or FontEdits())
+        if values is not None:
+            return values
+    return built.values_after(tab, row["after"] or row["values"], waits)
 
 
 def _count(n: int) -> str:

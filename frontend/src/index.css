@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* The levels of a bar that gets tight (components/toolbar.tsx): `fit-2:hidden` from the second on. */
+@custom-variant fit-1 (&:is([data-fit~="1"], [data-fit~="1"] *));
+@custom-variant fit-2 (&:is([data-fit~="2"], [data-fit~="2"] *));
+@custom-variant fit-3 (&:is([data-fit~="3"], [data-fit~="3"] *));
+@custom-variant fit-4 (&:is([data-fit~="4"], [data-fit~="4"] *));
 
 /* Mona Sans 2.027 from github/mona-sans (double-storey a by default, unlike the
    2.000 build on Google Fonts and Fontsource), cut to
@@ -22,6 +27,8 @@
   --card-foreground: #1f2328;
   --popover: #ffffff;
   --popover-foreground: #1f2328;
+  --tooltip: #25292e;
+  --tooltip-foreground: #ffffff;
   --primary: #0969da;
   --primary-foreground: #ffffff;
   --secondary: #f6f8fa;
@@ -92,6 +99,8 @@
   --card-foreground: #f0f6fc;
   --popover: #010409;
   --popover-foreground: #f0f6fc;
+  --tooltip: #3d444d;
+  --tooltip-foreground: #ffffff;
   --primary: #1f6feb;
   --primary-foreground: #ffffff;
   --secondary: #151b23;
@@ -169,6 +178,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-tooltip: var(--tooltip);
+  --color-tooltip-foreground: var(--tooltip-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -232,6 +243,8 @@
   html, body, #root { @apply h-full; }
   body { @apply bg-background text-foreground font-sans text-sm antialiased select-none overflow-hidden; }
   button { @apply cursor-default; }
+  /* Primer's focus, for what has no outline of its own: 2 px, solid, inside. */
+  :where(button, a, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 }
 
 /* Primer's SegmentedControl: a grey track; the item that is on is a white "knob" with a border,

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertIcon, CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, ScreenFullIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
+import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -23,6 +25,7 @@ import {
   type MetricsValues,
 } from "@/lib/api"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
+import { Toolbar } from "@/components/toolbar"
 import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -200,8 +203,8 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   }
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <span className="shrink-0 text-muted-foreground">Method</span>
+      <Toolbar>
+        <span className="shrink-0 text-muted-foreground fit-1:hidden">Method</span>
         <div className="segmented" role="radiogroup" aria-label="Method">
           {state.methods.map((m) => (
             <button key={m.id} role="radio" aria-checked={m.id === state.options.method} data-on={m.id === state.options.method} disabled={running} title={m.help} onClick={() => m.id !== state.options.method && call(() => api.metricsSetOption("method", m.id))}>
@@ -211,7 +214,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
             </button>
           ))}
         </div>
-        <div className="mx-2 h-5 w-px shrink-0 bg-border" />
+        <div className="mx-2 h-5 w-px shrink-0 bg-border fit-4:hidden" />
         <FontFilters fonts={folder.fonts} />
         <ToggleSwitch
           className="ml-2"
@@ -221,15 +224,14 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
             localStorage.setItem("fontthings.metrics.only", v ? "1" : "0")
           }}
         >
-          Only changing
+          Only changed
         </ToggleSwitch>
         <div className="flex-1" />
-        {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
-        <PendingUndoRedo narrow="max-[1439px]:hidden" />
+        <PendingUndoRedo />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Details" title="The values of the font shown, its family and the options (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Details</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Details</span>
         </Button>
-      </div>
+      </Toolbar>
       {job?.running && (
         <JobBar
           doing={job.kind === "measure" ? "Measuring" : "Writing"}
@@ -285,6 +287,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
             onOption={(name, value) => call(() => api.metricsSetOption(name, value))}
             onManual={(family, name, value) => call(() => api.metricsSetManual(family, name, value))}
             onReset={() => call(api.metricsReset)}
+            onClose={() => showPanel(false)}
           />
         )}
       </div>
@@ -381,6 +384,7 @@ function MetricsPanel(props: {
   onOption: (name: string, value: unknown) => void
   onManual: (family: string, name: string, value: number | null) => void
   onReset: () => void
+  onClose: () => void
 }) {
   const { state, font, plan: p, family } = props
   const [width, setWidth] = usePanelWidth("fontthings.metrics.panel")
@@ -390,17 +394,14 @@ function MetricsPanel(props: {
   const command = (family && state.commands[family.key]) ?? state.commands["*"]
   const manualOf = (name: "ascender" | "descender" | "line_gap") => family?.manual[name] ?? null
   return (
-    <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Line height">
+    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Line height">
       <PanelResizer width={width} onResize={setWidth} />
-      <div className="h-full overflow-y-auto px-5 py-4">
+      <PanelHeader title={font ? font.file : "Line height"} tooltip={font?.file} onClose={props.onClose}>
+        {font ? `${font.format} · ${font.family} ${font.style} · ${font.upm} UPM` : "Click a font to see it."}
+      </PanelHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {font && (
           <section className="mb-4 border-b pb-4">
-            <h2 className="truncate text-base font-semibold select-text" title={font.file}>
-              {font.file}
-            </h2>
-            <p className="mt-1 text-muted-foreground">
-              {font.format} · {font.family} {font.style} · {font.upm} UPM
-            </p>
             {p?.status === "error" && (
               <p className="mt-2 flex items-start gap-1.5 text-destructive select-text">
                 <XCircleIcon className="mt-0.5 shrink-0" /> {p.error}
@@ -448,15 +449,16 @@ function MetricsPanel(props: {
                   )}
                 </div>
                 {p.notes.filter((n) => n.level === "warning").length > 0 && (
-                  <div className="mt-3 grid gap-1.5 rounded-md border border-attention-border bg-attention-muted px-3 py-2">
+                  <Banner variant="warning" className="mt-3">
                     {p.notes
                       .filter((n) => n.level === "warning")
                       .map((n) => (
-                        <p key={n.text} className="flex gap-1.5 text-xs select-text">
-                          <AlertIcon className="mt-px size-3.5 shrink-0 text-attention" /> <span>{n.text[0].toUpperCase() + n.text.slice(1)}{n.family ? " (the family)" : ""}</span>
+                        <p key={n.text}>
+                          {n.text[0].toUpperCase() + n.text.slice(1)}
+                          {n.family ? " (the family)" : ""}
                         </p>
                       ))}
-                  </div>
+                  </Banner>
                 )}
               </>
             )}

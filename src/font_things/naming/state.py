@@ -278,6 +278,14 @@ class NamesCache:
             menu_name=_menu_name(name_set.names),
         )
 
+    def after(self, state: ProjectState, row: FontRow) -> FontValues | None:
+        """The values of the row's font after writing its names (none when they can't be built)."""
+        info, values = self._font(state.project.font_file(row))
+        try:
+            return values_after_commit(build_names(row, info, state.options), values, state.options)
+        except Exception:  # noqa: BLE001 - said in the table of the names
+            return None
+
     def super_family_effect(self, state: ProjectState) -> tuple[int, bool]:
         """
         How many of the checked rows the Super family option gives other names, on or off, and

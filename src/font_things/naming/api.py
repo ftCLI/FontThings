@@ -35,7 +35,7 @@ from foundrytools_cli.lib.core.font import Font
 
 from font_things.naming import edits, family_names
 from font_things.naming.apply import CollisionError, apply_rows, find_collisions, find_similar_names
-from font_things.naming.details import font_details
+from font_things.naming.details import LABELS, font_details
 from font_things.naming.reads import FontReads
 from font_things.naming.state import (
     NamesCache,
@@ -48,6 +48,7 @@ from font_things.naming.state import (
     preview_lines,
     similar_rows,
 )
+from font_things.naming.values import FontValues
 from font_things.workspace import FONT_SUFFIXES
 
 Json = dict[str, Any]
@@ -190,6 +191,15 @@ class Step:
     options: NamingOptions
     #: Its place among the changes of all the pages (0: not given yet).
     at: int = 0
+
+
+@dataclass(frozen=True)
+class Waiting:
+    """What the names built would put into a font: its values after them, its row, the options."""
+
+    after: FontValues
+    row: FontRow
+    options: NamingOptions
 
 
 class NamingApi:
@@ -549,7 +559,9 @@ class NamingApi:
             return {
                 "lines": [
                     {
-                        "label": line.label,
+                        # In words, with the field in the tooltip, as in Details.
+                        "label": LABELS["OS/2"].get(line.label, line.label),
+                        "field": f"OS/2.{line.label}" if line.label in LABELS["OS/2"] else "",
                         "old": line.current,
                         "new": line.new,
                         "changed": line.changed,
@@ -817,6 +829,21 @@ class NamingApi:
                 }
                 for row in state.rows
                 if row.selected and (names := self._names.names(state, row)).changed
+            }
+
+    def waiting(self) -> dict[Path, Waiting]:
+        """
+        What waits for Write in the rows it would change, by the file of their font: nothing
+        until something was changed here, as the names the rules would give are only proposed.
+        """
+        if not self.steps()[0]:
+            return {}
+        rows = self.rows_to_write()
+        with self._lock:
+            return {
+                file: Waiting(after, row, options)
+                for file, (row, options) in rows.items()
+                if (after := self._names.after(self._require(), row)) is not None
             }
 
     def collisions(self) -> list[str]:

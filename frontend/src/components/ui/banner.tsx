@@ -13,12 +13,22 @@ const VARIANTS = {
  * Primer's Banner: something to know before going on, in a box with the muted fill and the border
  * of its variant and the icon of the variant on the left (info, success, warning, critical).
  * The text is `children`; `title` is the line in semibold over it, `actions` the buttons under it.
- * In a dialog it stands over the fields it is about.
+ * In a dialog it stands over the fields it is about. `flush` = Primer's flush and compact Banner, as
+ * wide as the page, over a table or under a toolbar: no sides nor corners, the buttons on the right.
+ * One in a page: what else there is to say goes in the same one. `label` names it for a screen reader.
  */
-export function Banner(props: { variant?: keyof typeof VARIANTS; title?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode }) {
+export function Banner(props: { variant?: keyof typeof VARIANTS; title?: ReactNode; actions?: ReactNode; flush?: boolean; label?: string; className?: string; children?: ReactNode }) {
   const { Icon, box, icon } = VARIANTS[props.variant ?? "info"]
+  if (props.flush)
+    return (
+      <div data-slot="banner" role="note" aria-label={props.label} className={cn("flex shrink-0 items-start gap-2 border-b px-4 py-1", box, props.className)}>
+        <Icon className={cn("my-2 size-4 shrink-0", icon)} />
+        <div className="my-1.5 grid min-w-0 flex-1 gap-1 select-text">{props.children}</div>
+        {props.actions && <div className="my-0.5 flex shrink-0 gap-2">{props.actions}</div>}
+      </div>
+    )
   return (
-    <div data-slot="banner" role="note" className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-start rounded-md border p-2", box, props.className)}>
+    <div data-slot="banner" role="note" aria-label={props.label} className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-start rounded-md border p-2", box, props.className)}>
       <span className="grid place-items-center p-2">
         <Icon className={cn("size-4", icon)} />
       </span>

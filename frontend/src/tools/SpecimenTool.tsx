@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
-import { AlertIcon, BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SidebarCollapseIcon, SyncIcon, XIcon } from "@primer/octicons-react"
+import { BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SidebarCollapseIcon, SyncIcon } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
+import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
@@ -10,6 +12,7 @@ import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { Toolbar } from "@/components/toolbar"
 import { api, type Folder, type SpecimenExported, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -142,7 +145,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <Toolbar>
             <Select className="w-56 min-w-0 shrink" value={name} onChange={(e) => chooseFamily(e.target.value)} aria-label="Family">
               {families.map((f) => (
                 <option key={f.name}>{f.name}</option>
@@ -160,7 +163,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
                 <button key={id} role="radio" aria-checked={device === id} data-on={device === id} aria-label={label} title={`The preview as wide as a ${id}`} onClick={() => setDevice(id)}>
                   <span>
                     <Icon />
-                    <span data-text={label} className="max-[1439px]:hidden">
+                    <span data-text={label} className="fit-2:hidden">
                       {label}
                     </span>
                   </span>
@@ -168,38 +171,43 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
               ))}
             </div>
             <Button disabled={!src} aria-label="Open in browser" title="Open the preview in the browser" onClick={() => src && void api.specimenOpen(src)}>
-              <LinkExternalIcon /> <span className="max-[1439px]:hidden">Open in browser</span>
+              <LinkExternalIcon /> <span className="fit-2:hidden">Open in browser</span>
             </Button>
             <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The fonts, the text, the sections and the theme of the specimen" onClick={() => showPanel(!panelOpen)}>
-              <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Options</span>
+              <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Options</span>
             </Button>
-          </div>
+          </Toolbar>
           {outdated.length > 0 && (
-            <div className="flex items-center gap-2 border-b border-attention-border bg-attention-muted px-4 py-2">
-              <AlertIcon className="shrink-0 text-attention" />
-              <span className="min-w-0 flex-1 truncate" title={exportFolder ?? undefined}>
+            <Banner
+              flush
+              variant="warning"
+              actions={
+                <>
+                  {mine.length > 0 && (
+                    <Button size="sm" disabled={updating} title="Export it again, with the options it was exported with" onClick={() => void update(mine)}>
+                      {updating ? <SyncIcon className="animate-spin" /> : <SyncIcon />} Update
+                    </Button>
+                  )}
+                  {outdated.length > mine.length && (
+                    <Button size="sm" disabled={updating} title="Export again every specimen older than its fonts, each with its options" onClick={() => void update(outdated)}>
+                      {updating && mine.length === 0 ? <SyncIcon className="animate-spin" /> : null} Update all ({outdated.length})
+                    </Button>
+                  )}
+                </>
+              }
+            >
+              <span className="truncate" title={exportFolder ?? undefined}>
                 {mine.length > 0
                   ? `The specimen of ${name} exported in ${exportFolder} is older than its fonts.`
                   : `${outdated.length} exported ${outdated.length === 1 ? "specimen is" : "specimens are"} older than ${outdated.length === 1 ? "its" : "their"} fonts (${[...new Set(outdated.map((e) => e.family))].join(", ")}).`}
               </span>
-              {mine.length > 0 && (
-                <Button size="sm" disabled={updating} title="Export it again, with the options it was exported with" onClick={() => void update(mine)}>
-                  {updating ? <SyncIcon className="animate-spin" /> : <SyncIcon />} Update
-                </Button>
-              )}
-              {outdated.length > mine.length && (
-                <Button size="sm" disabled={updating} title="Export again every specimen older than its fonts, each with its options" onClick={() => void update(outdated)}>
-                  {updating && mine.length === 0 ? <SyncIcon className="animate-spin" /> : null} Update all ({outdated.length})
-                </Button>
-              )}
-            </div>
+            </Banner>
           )}
           <div className="relative min-h-0 flex-1 overflow-auto bg-muted p-4">
             {buildError ? (
-              <div className="mx-auto mt-8 flex max-w-xl items-start gap-2 rounded-md border border-danger-border bg-danger-muted p-4">
-                <AlertIcon className="mt-0.5 shrink-0 text-destructive" />
-                <span className="select-text">The specimen could not be built: {buildError}</span>
-              </div>
+              <Banner variant="critical" className="mx-auto mt-8 max-w-xl">
+                The specimen could not be built: {buildError}
+              </Banner>
             ) : src ? (
               <iframe key={page?.url} title={`${name} specimen`} src={src} className={cn("mx-auto block h-full rounded-md border bg-background", device === "phone" ? "w-[390px]" : "w-full")} />
             ) : waiting && !building ? (
@@ -224,15 +232,9 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
         {panelOpen && (
           <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Specimen">
             <PanelResizer width={width} onResize={setWidth} />
-            <div className="flex shrink-0 items-start gap-2 border-b px-4 pt-3 pb-3">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-semibold">Specimen</h2>
-                <p className="text-xs text-muted-foreground">The web page of the family, as Export saves it</p>
-              </div>
-              <Button variant="invisible" size="sm" className="px-1.5 text-muted-foreground" aria-label="Close" title="Close the panel" onClick={() => showPanel(false)}>
-                <XIcon />
-              </Button>
-            </div>
+            <PanelHeader title="Specimen" onClose={() => showPanel(false)}>
+              The web page of the family, as Export saves it
+            </PanelHeader>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
               <p className="text-muted-foreground">
                 It changes here as you choose. It shows the font files: edits waiting for Write are not in it until they are written.

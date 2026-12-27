@@ -234,3 +234,32 @@ def test_round_coordinates_is_for_static_fonts(variable_folder: Path) -> None:
     op_id = "otf.round-coordinates"
     report = outlines.check_font(variable_folder / "TestVF.ttf", outlines.bind_params({}), [op_id])
     assert report[op_id]["reason"] == "static fonts only"
+
+
+def test_the_commands_on_the_outlines_go_one_at_a_time(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    font_id = ids["SourceSans3-Regular.otf"]
+    before = (fonts_folder / "SourceSans3-Regular.otf").read_bytes()
+    for other in ("font.simplify-contours", "cmap.drop-mac"):
+        with pytest.raises(ValueError, match="one at a time"):
+            api.outlines_apply(["font.add-extremes", other], [font_id])
+    assert (fonts_folder / "SourceSans3-Regular.otf").read_bytes() == before
+
+
+def test_the_other_commands_are_checked_again_on_the_new_outlines(fonts_folder: Path) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+    ids = {f["file"]: f["id"] for f in api.snapshot()["folder"]["fonts"]}
+    font_id = ids["SourceSans3-Regular.otf"]
+    both = ["font.simplify-contours", "font.add-extremes"]
+    api.outlines_check(both, [font_id])
+    first = _wait(api)["results"][str(font_id)]
+    assert {first[op]["status"] for op in both} == {"needed"}
+    api.outlines_apply(both[:1], [font_id])
+    # The Apply starts a check of what was checked on the font: both, on what it wrote.
+    _wait(api)
+    after = _wait(api)["results"][str(font_id)]
+    assert set(after) == set(both)
+    assert after["font.add-extremes"]["status"] == "ok"

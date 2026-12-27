@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -18,6 +19,7 @@ import { UndoRedo } from "@/components/undo-redo"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { Toolbar } from "@/components/toolbar"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn, joinPath } from "@/lib/utils"
 
@@ -212,8 +214,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {/* The conversion first; then, on the left as in Fonts and Naming, the filters. */}
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <span className="shrink-0 text-muted-foreground max-[1439px]:hidden">Convert to</span>
+      <Toolbar>
+        <span className="shrink-0 text-muted-foreground fit-1:hidden">Convert to</span>
         <div className="segmented" role="radiogroup" aria-label="Convert to">
           {state.targets.map((t) => (
             <button
@@ -234,7 +236,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
             </button>
           ))}
         </div>
-        <div className="mx-2 h-5 w-px shrink-0 bg-border" />
+        <div className="mx-2 h-5 w-px shrink-0 bg-border fit-4:hidden" />
         <FontFilters fonts={rows} group />
         <ToggleSwitch
           className="ml-2"
@@ -247,11 +249,11 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           Only convertible
         </ToggleSwitch>
         <div className="flex-1" />
-        <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} narrow="hidden" />
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options of the conversion and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Options</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Options</span>
         </Button>
-      </div>
+      </Toolbar>
       {state.job?.running && (
         <JobBar
           doing="Converting"
@@ -354,6 +356,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           onOption={(id, name, value) => call(() => api.convertSetOption(id, name, value))}
           onReset={(id) => call(() => api.convertResetOptions(id))}
           onError={setError}
+          onClose={() => showPanel(false)}
         />}
       </div>
 
@@ -448,6 +451,7 @@ function ConverterPanel(props: {
   onOption: (id: string, name: string, value: unknown) => void
   onReset: (id: string) => void
   onError: (message: string) => void
+  onClose: () => void
 }) {
   const { state, font, plan, output } = props
   const [width, setWidth] = usePanelWidth("fontthings.converter.panel")
@@ -464,17 +468,14 @@ function ConverterPanel(props: {
   // Several commands are steps, each on the files of the one before.
   const commands = (state.commands[target.id] ?? [target.command]).map((command) => [command, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" "))
   return (
-    <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Conversion">
+    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Conversion">
       <PanelResizer width={width} onResize={setWidth} />
-      <div className="h-full overflow-y-auto px-5 py-4">
+      <PanelHeader title={font ? font.file : "Conversion"} tooltip={font?.file} onClose={props.onClose}>
+        {font ? `${font.format} · ${font.family} ${font.style}` : "Click a font to see it."}
+      </PanelHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {font && (
           <section className="mb-4 border-b pb-4">
-            <h2 className="truncate text-base font-semibold select-text" title={font.file}>
-              {font.file}
-            </h2>
-            <p className="mt-1 text-muted-foreground">
-              {font.format} · {font.family} {font.style}
-            </p>
             {plan?.status === "ok" ? (
               <>
                 {plan.out_files.map((f) => (

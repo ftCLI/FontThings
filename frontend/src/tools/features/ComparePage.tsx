@@ -177,7 +177,7 @@ export function ComparePage(props: FeaturesPageProps & { fonts: FontFile[]; comp
                   <div key={d.id} data-difference={d.id} className="border-b py-2">
                     <div className="px-2">
                       <button
-                        className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
                         aria-expanded={opened}
                         onClick={() => toggle(d.id)}
                       >

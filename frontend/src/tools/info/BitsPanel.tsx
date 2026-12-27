@@ -1,4 +1,4 @@
-import { XIcon } from "@primer/octicons-react";
+import { PanelHeader } from "@/components/panel-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Radio } from "@/components/ui/radio";
 import type { InfoColumn, InfoRow, InfoValue } from "@/lib/api";
@@ -242,25 +242,13 @@ export function BitsPanel(props: {
       className="flex min-h-0 flex-1 flex-col"
       aria-label="Bits"
     >
-      <div className="flex shrink-0 items-start gap-2 border-b px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold">{row ? row.file : "Bits"}</h2>
-          <p className="text-xs text-muted-foreground">
-            {!row
-              ? "Click a font to see its bits."
-              : targets.length > 1
-                ? `Edits go to the ${targets.length} selected fonts; a dash = the fonts differ.`
-                : "Edits go to this font. Click the check box of other fonts to edit them together."}
-          </p>
-        </div>
-        <button
-          className="-mr-1 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-          onClick={props.onClose}
-          aria-label="Close"
-        >
-          <XIcon />
-        </button>
-      </div>
+      <PanelHeader title={row ? row.file : "Bits"} tooltip={row?.file} onClose={props.onClose}>
+        {!row
+          ? "Click a font to see its bits."
+          : targets.length > 1
+            ? `Edits go to the ${targets.length} selected fonts; a dash = the fonts differ.`
+            : "Edits go to this font. Click the check box of other fonts to edit them together."}
+      </PanelHeader>
       {row && (
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {props.topic === "style" && (

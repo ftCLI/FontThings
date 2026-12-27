@@ -122,11 +122,18 @@ def test_a_focus_outline_is_drawn(path: Path) -> None:
     ``focus-visible:outline-2`` after it draws nothing without ``focus-visible:outline-solid``.
     """
     found = [
-        f"line {n}: outline-none with focus-visible:outline-2: add focus-visible:outline-solid"
+        f"line {n}: a button without its focus outline (outline-2 with outline-solid, never a ring)"
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-        if "outline-none" in line
-        and "focus-visible:outline-2" in line
-        and "focus-visible:outline-solid" not in line
+        if "focus-visible:ring" in line
+        or (
+            "outline-none" in line
+            and "focus-visible:outline-2" in line
+            and "focus-visible:outline-solid" not in line
+        )
+        or (
+            re.search(r'<button className="(?!group )[^"]*outline-none', line)
+            and "focus-visible:" not in line
+        )
     ]
     assert not found, "\n".join(found)
 
@@ -220,3 +227,82 @@ def test_the_ribbi_style_has_one_place():
     assert names and "2" not in names[1].split(", ")
     topics = _topics()
     assert topics.count('"os2.ribbi"') == 1
+
+
+@pytest.mark.parametrize("path", _files(), ids=lambda p: str(p.relative_to(TOOLS)))
+def test_a_toolbar_fits_by_the_width_measured(path: Path) -> None:
+    """Every toolbar is a Toolbar: with breakpoints of the window its buttons went out of it."""
+    code = path.read_text(encoding="utf-8")
+    assert 'data-region="toolbar"' not in code, "use Toolbar (components/toolbar.tsx)"
+    assert not re.search(r"max-\[\d+px\]:hidden", code), "use fit-1:hidden to fit-3:hidden"
+
+
+def test_the_style_of_a_static_font_is_chosen_in_one_page() -> None:
+    """Weight, width and slope: Build names chooses them, All names only shows them."""
+    chosen = re.search(r"const CHOSEN_IN_BUILD = \[(.*?)\]", PAGES)
+    assert chosen
+    keys = set(re.findall(r'"([^"]+)"', chosen[1]))
+    assert keys == {"os2.weight", "os2.width", "os2.italic", "os2.oblique"}
+    code = (TOOLS / "FontsTool.tsx").read_text(encoding="utf-8")
+    # A cell, the row of a family and the panel: the three places where a value is typed.
+    assert code.count("chosenInBuild(") >= 3
+
+
+@pytest.mark.parametrize("path", sorted(TOOLS.rglob("*.tsx")), ids=lambda p: p.name)
+def test_one_primary_button_in_a_page(path: Path) -> None:
+    """Primer: one primary button in sight, the command of the footer of a page or a dialog."""
+    code = path.read_text(encoding="utf-8")
+    for button in re.finditer(r'variant=(?:"primary"|\{[^}]*"primary")', code):
+        before = code[: button.start()]
+        opened = max(before.rfind("<footer"), before.rfind("<DialogFooter"))
+        closed = max(before.rfind("</footer>"), before.rfind("</DialogFooter>"))
+        assert opened > closed, "a primary button out of the footer: use the default variant"
+
+
+def test_a_notice_is_a_banner() -> None:
+    """The muted fill with its border is Primer's Banner (``ui/banner.tsx``), never made by hand."""
+    own = ("components/ui/banner.tsx", "components/report-bar.tsx")
+    found = [
+        f"{path.relative_to(SOURCES).as_posix()} line {n}: use Banner"
+        for path in sorted(SOURCES.rglob("*.tsx"))
+        if path.relative_to(SOURCES).as_posix() not in own
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if re.search(r"border-(attention|danger|accent|success)-border bg-\w+-muted", line)
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_the_header_of_a_panel_is_the_shared_one() -> None:
+    """The title of a side panel, its line and its X are ``PanelHeader``."""
+    found = [
+        path.relative_to(SOURCES).as_posix()
+        for path in sorted(TOOLS.rglob("*.tsx"))
+        if re.search(r'aria-label="Close( the panel)?"', path.read_text(encoding="utf-8"))
+    ]
+    assert not found, f"use PanelHeader: {found}"
+
+
+def test_the_tooltips_are_the_shared_ones() -> None:
+    """``Tooltips`` (``tooltips.tsx``) shows every ``title``, to the keyboard too: no other one."""
+    assert "<Tooltips />" in (SOURCES / "main.tsx").read_text(encoding="utf-8")
+    found = [
+        path.relative_to(SOURCES).as_posix()
+        for path in sorted(SOURCES.rglob("*.tsx"))
+        if path.name != "tooltips.tsx"
+        and re.search(r'role="tooltip"|\bTooltip\b', path.read_text(encoding="utf-8"))
+    ]
+    assert not found, f"give a title: {found}"
+
+
+def test_a_button_with_only_an_icon_has_a_name() -> None:
+    """Its title is no name: it is taken away while the pointer is on it."""
+    found = []
+    for path in sorted(SOURCES.rglob("*.tsx")):
+        text = path.read_text(encoding="utf-8")
+        for name in ("button", "Button"):
+            for line, tag in _opening_tags(text, name):
+                start = text.index(tag) + len(tag)
+                only_icon = re.match(rf"\s*>?\s*<\w*Icon\b[^>]*/>\s*</{name}>", text[start:])
+                if only_icon and "aria-label" not in tag:
+                    found.append(f"{path.relative_to(SOURCES).as_posix()} line {line}")
+    assert not found, f"add an aria-label: {found}"

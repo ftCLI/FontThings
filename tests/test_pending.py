@@ -166,3 +166,104 @@ def test_a_line_height_chosen_is_asked_about_when_the_folder_closes(fonts_folder
     assert api.unsaved()["fonts"] == 0
     api.metrics_set_option("method", "bbox")
     assert api.unsaved()["fonts"] == len(api.pending()["parts"]["line"]["fonts"]) > 0
+
+
+def _shown(api: Api, tab: str, font_id: int = 1) -> dict[str, Any]:
+    """The values of a font as the pages show them: the file, the edits, what is built."""
+    row = api.info_state(tab)["rows"][font_id]
+    return {**(row["after"] or row["values"]), **row["built"]}
+
+
+def test_what_waits_in_build_names_is_shown_with_the_values(fonts_folder: Path) -> None:
+    api = _open(fonts_folder)
+    assert not any(row["built"] for row in api.info_state("OS/2")["rows"])
+    api.naming("edit", [[1], "weight", 500])
+    row = api.info_state("OS/2")["rows"][1]
+    assert row["built"]["os2.weight"] == 500 != row["values"]["os2.weight"]
+    # Not an edit of these pages: nothing of theirs to take back.
+    assert not row["modified"] and row["own"] == []
+    names = api.info_state("name", 1)
+    assert "name.4" in names["rows"][1]["built"]
+    assert any(r["status"] == "changed" for r in names["records"])
+    api.pending_travel(True)
+    assert not any(row["built"] for row in api.info_state("OS/2")["rows"])
+
+
+def test_an_edit_is_shown_over_the_names_built(fonts_folder: Path) -> None:
+    api = _open(fonts_folder)
+    was = api.info_state("name")["rows"][1]["names"]["4"]["string"]
+    api.naming("edit", [[1], "weight", 500])
+    built = api.info_state("name")["rows"][1]["names"]["4"]["after"]
+    assert built != was
+    # Typed as the file has it: an edit all the same, that wins over the name built.
+    api.info_command("name", [1], "name.set-name", {"name_id": 4, "name_string": was})
+    row = api.info_state("name")["rows"][1]
+    assert row["names"]["4"]["after"] == was and "name.4" not in row["built"]
+    assert 1 in api.pending()["parts"]["edits"]["fonts"]
+    assert _shown(api, "OS/2")["os2.weight"] == 500
+    _write(api, PARTS)
+    assert api.info_state("name")["rows"][1]["names"]["4"]["string"] == was
+
+
+def test_the_values_shown_are_the_ones_written(fonts_folder: Path) -> None:
+    api = _open(fonts_folder)
+    ids = list(range(len(api.naming("snapshot")["rows"])))
+    api.naming("edit", [ids, "weight", 600])
+    api.naming("edit", [ids[:1], "slope", "italic"])
+    waits = api.pending()["parts"]["names"]["fonts"]
+    assert waits
+    tabs = ("OS/2", "head", "CFF", "post", "hhea")
+    shown = {(t, i): _shown(api, t, i) for t in tabs for i in waits}
+    records = {i: api.info_state("name", i)["records"] for i in waits}
+    _write(api, ["names"])
+    for (tab, i), values in shown.items():
+        now = api.info_state(tab)["rows"][i]["values"]
+        skip = {"head.modified", "head.revision"}
+        assert {k: v for k, v in values.items() if k not in skip} == {
+            k: v for k, v in now.items() if k not in skip
+        }, (tab, i)
+    for i, before in records.items():
+        after = {r["key"]: r["string"] for r in api.info_state("name", i)["records"]}
+        assert {r["key"]: r["after"] for r in before if r["after"] is not None} == after
+
+
+def test_a_line_height_that_waits_is_shown_with_the_values(fonts_folder: Path) -> None:
+    api = _open(fonts_folder)
+    ids = range(len(api.info_state("hhea")["rows"]))
+    # What the method would give is no choice yet.
+    assert not any(row["built"] for row in api.info_state("hhea")["rows"])
+    api.metrics_set_option("method", "bbox")
+    api.naming("edit", [[1], "weight", 500])
+    api.info_edit("hhea", [1], "hhea.offset", 7)
+    waits = api.pending()["parts"]["line"]["fonts"]
+    assert waits
+    row = api.info_state("hhea")["rows"][1]
+    assert "hhea.ascent" in row["built"] and set(row["from_line"]) == set(row["built"])
+    assert row["own"] == ["hhea.offset"]
+    os2 = api.info_state("OS/2")["rows"][1]
+    assert "os2.weight" in os2["built"] and "os2.weight" not in os2["from_line"]
+    shown = {(t, i): _shown(api, t, i) for t in ("OS/2", "hhea") for i in ids}
+    _write(api, PARTS)
+    for (tab, i), values in shown.items():
+        assert values == api.info_state(tab)["rows"][i]["values"], (tab, i)
+    assert not any(row["built"] for row in api.info_state("hhea")["rows"])
+
+
+def test_a_line_height_upgrades_an_old_os2_table_in_what_is_shown(fonts_folder: Path) -> None:
+    path = sorted(p for p in fonts_folder.iterdir() if p.suffix in (".ttf", ".otf"))[0]
+    font = TTFont(path)
+    os2 = font["OS/2"]
+    os2.version, os2.fsSelection = 1, os2.fsSelection & 0x7F
+    for name in ("sxHeight", "sCapHeight", "usDefaultChar", "usBreakChar", "usMaxContext"):
+        if hasattr(os2, name):
+            delattr(os2, name)
+    font.save(path)
+    api = _open(fonts_folder)
+    files = [f["file"] for f in api.info_state("OS/2")["rows"]]
+    i = files.index(path.name)
+    api.metrics_set_option("method", "bbox")
+    row = api.info_state("OS/2")["rows"][i]
+    assert row["built"]["os2.version"] == 4 and "os2.x-height" in row["from_line"]
+    shown = _shown(api, "OS/2", i)
+    _write(api, ["line"])
+    assert api.info_state("OS/2")["rows"][i]["values"] == shown

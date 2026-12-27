@@ -476,7 +476,7 @@ POST_GROUPS = (
             ),
             Column(
                 "post.fixed-pitch",
-                "Fixed pitch",
+                "Monospaced",
                 "isFixedPitch",
                 "flag",
                 lambda f: bool(f.t_post.fixed_pitch),
@@ -1354,13 +1354,18 @@ def _modified(font: Font, cff: tuple[Any, ...] | None) -> bool:
     return bool(changes)
 
 
-def preview(path: Path, tab: str, edits: FontEdits) -> Preview:
+def preview(
+    path: Path, tab: str, edits: FontEdits, first: Callable[[Font], None] | None = None
+) -> Preview:
     """
     A tab of a font after writing the edits, computed on a copy of the font in memory (the
-    recalculations put back their computed values, the quick ones run again).
+    recalculations put back their computed values, the quick ones run again). ``first`` is what
+    else is written into the font, before them.
     """
     font = _open(path)
     try:
+        if first is not None:
+            first(font)
         cff = _cff_names(font, edits)
         messages: list[str] = []
         for op_id, params in edits.calls():

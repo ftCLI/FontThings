@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { ChevronDownIcon, ChevronRightIcon, SearchIcon, XIcon } from "@primer/octicons-react"
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
 import { Badge, Counter } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField } from "@/components/form-field"
 import { Input } from "@/components/ui/input"
@@ -22,7 +22,7 @@ export type PanelOperation = {
 
 /**
  * The commands of a tool, next to its table of fonts: in groups of one level (a title, how many
- * of its commands some font needs; closed when none does, with `closeIdle`), with a field that finds one. Each has
+ * of its commands some font needs; closed when none does, with `closeIdle`), with a field that finds one. With `chosen` each has
  * its box (the commands chosen are the ones applied; the box of a group and "Select all" check
  * several at once) and what the check found; a click opens
  * it: what the check found (`result`), its options, what it does, and whatever the tool adds (`details`). The table then shows what
@@ -52,8 +52,9 @@ export function OperationsPanel<O extends PanelOperation>(props: {
   byHand?: (op: O) => boolean
   /** Such a group starts closed (Fix: many fixes, few needed), until a command of it is opened or found. */
   closeIdle?: boolean
-  chosen: Set<string>
-  onChosen: (chosen: Set<string>) => void
+  /** The commands whose box is checked. None where the tool runs only the command opened (Outlines): no box is drawn. */
+  chosen?: Set<string>
+  onChosen?: (chosen: Set<string>) => void
   /** The command opened. */
   focusId: string | null
   onFocus: (id: string | null) => void
@@ -74,7 +75,8 @@ export function OperationsPanel<O extends PanelOperation>(props: {
   none?: string
   onClose: () => void
 }) {
-  const { chosen } = props
+  const boxes = props.chosen !== undefined
+  const chosen = props.chosen ?? new Set<string>()
   const [width, setWidth] = usePanelWidth(props.widthKey)
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -98,7 +100,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
       if (on) next.add(id)
       else next.delete(id)
     }
-    props.onChosen(next)
+    props.onChosen?.(next)
   }
   /** The box of several commands: checked when all are chosen, a dash when some are. */
   const boxOf = (ids: string[]) => {
@@ -111,15 +113,9 @@ export function OperationsPanel<O extends PanelOperation>(props: {
     // No more than half of the window, whatever the width asked for.
     <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label={props.title}>
       <PanelResizer width={width} onResize={setWidth} />
-      <div className="flex shrink-0 items-start gap-2 border-b px-4 pt-3 pb-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">{props.title}</h2>
-          <p className="text-xs text-muted-foreground">{props.subtitle}</p>
-        </div>
-        <Button variant="invisible" size="sm" className="px-1.5 text-muted-foreground" aria-label="Close" title="Close the panel" onClick={props.onClose}>
-          <XIcon />
-        </Button>
-      </div>
+      <PanelHeader title={props.title} onClose={props.onClose}>
+        {props.subtitle}
+      </PanelHeader>
       <div className="shrink-0 border-b px-4 py-3">
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -127,7 +123,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
         </div>
       </div>
       {/* The box of all the commands (those found, with words typed), as the one over a table. */}
-      <div className="flex h-9 shrink-0 items-center gap-2.5 border-b px-4">
+      {boxes && <div className="flex h-9 shrink-0 items-center gap-2.5 border-b px-4">
         <ChoiceField
           className="min-w-0 flex-1"
           control={<Checkbox className="mt-0.5" checked={boxOf(shownIds)} disabled={props.running || !shownIds.length} onCheckedChange={(v) => toggle(shownIds, v === true)} />}
@@ -137,7 +133,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
         <span className="shrink-0 text-xs text-muted-foreground">
           {chosen.size} of {props.groups.reduce((n, g) => n + boxed(g.operations).length, 0)} chosen
         </span>
-      </div>
+      </div>}
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto">
         {groups.map((g) => {
           if (!g.operations.length) return null
@@ -150,7 +146,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
           return (
             <section key={g.title}>
               <div className="sticky top-0 z-10 flex h-8 items-center gap-2.5 border-b bg-muted pr-3 pl-4">
-                <Checkbox
+                {boxes && <Checkbox
                   checked={boxOf(boxed(g.operations))}
                   disabled={props.running || !boxed(g.operations).length}
                   aria-label={`Select all in ${g.title}`}
@@ -161,7 +157,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
                       v === true,
                     )
                   }
-                />
+                />}
                 <button
                   className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-xs font-semibold text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   aria-expanded={isOpen}
@@ -175,12 +171,12 @@ export function OperationsPanel<O extends PanelOperation>(props: {
               {isOpen &&
                 g.operations.map((op) => {
                   const isFocus = props.focusId === op.id
-                  const values = !isFocus && chosen.has(op.id) ? paramsText(op.params, props.params[op.id]) : ""
+                  const values = !isFocus && (boxes ? chosen.has(op.id) : props.status(op).checked) ? paramsText(op.params, props.params[op.id]) : ""
                   const Arrow = isFocus ? ChevronDownIcon : ChevronRightIcon
                   return (
                     <div key={op.id} data-op={op.id} className={cn("scroll-mt-8 border-b", isFocus && "bg-selection")}>
                       <div className="flex cursor-default items-start gap-2.5 px-4 py-2 hover:bg-accent" onClick={() => props.onFocus(isFocus ? null : op.id)}>
-                        {props.byHand?.(op) ? <span className="w-4 shrink-0" /> : <Checkbox
+                        {!boxes ? null : props.byHand?.(op) ? <span className="w-4 shrink-0" /> : <Checkbox
                           className="mt-0.5"
                           checked={chosen.has(op.id)}
                           disabled={props.running}
@@ -216,7 +212,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
                         </button>
                       </div>
                       {isFocus && (
-                        <div className="grid gap-3 px-4 pb-3 pl-10">
+                        <div className={cn("grid gap-3 px-4 pb-3", boxes && "pl-10")}>
                           {op.scope.length > 0 && (
                             <div className="flex gap-1">
                               {op.scope.map((s) => (
