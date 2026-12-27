@@ -11,6 +11,8 @@ FontThings is a desktop app for [ftCLI](https://github.com/ftCLI/FoundryTools-CL
 
 All the font logic lives in [`foundrytools-cli`](https://pypi.org/project/foundrytools-cli/), which FontThings uses as a library. A fix made there therefore applies to both the command line and the app.
 
+How to use it is in the [user manual](docs/manual.md).
+
 **Status:** early development. Every tool works but Hinting, Instancer and Recipes, which come later. Nothing has been released yet.
 
 Names and style has [Font Naming Assistant](https://github.com/ftCLI/FontNamingAssistant) inside FontThings: the same pages (Build names, and its Styles and Naming options together in Rules) and the same project files in `ftCLI_files`, on the fonts of the open folder.
