@@ -64,6 +64,10 @@ def test_a_glyph_as_the_file_has_it(fonts_folder: Path) -> None:
     parts = [c.glyphName for c in glyf[composite].components]
     assert [c["name"] for c in data["components"]] == parts and not data["contours"]
     assert data["stems"] is None
+    # The points of the components are where the glyph draws them.
+    drawn = [p[:2] for c in data["components"] for contour in c["contours"] for p in contour]
+    placed, _, _ = glyf[composite].getCoordinates(glyf)
+    assert sorted(drawn) == sorted([x, y] for x, y in placed)
     # The part says which glyphs use it.
     part = api.glyphs_glyph(plex, font.getGlyphID(parts[0]), {})
     assert composite in [name for _, name in part["used_by"]]

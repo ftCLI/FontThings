@@ -17,6 +17,7 @@ import pathops
 import uharfbuzz as hb
 from fontTools import unicodedata as ft_unicode
 from fontTools.misc.psCharStrings import SimpleT2Decompiler
+from fontTools.misc.transform import Transform
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -91,6 +92,22 @@ class _Points:
         self.components.append((name, [round(v, 4) for v in transformation]))
 
 
+def _placed_contours(glyph_set: Any, name: str, at: Transform) -> list[list[list[float]]]:
+    """The contours a component draws, where it draws them, with those of its own components."""
+    pen = _Points()
+    glyph_set[name].drawPoints(pen)
+    found = []
+    for contour in pen.contours:
+        placed = []
+        for x, y, on in contour:
+            px, py = at.transformPoint((x, y))
+            placed.append([round(px, 2), round(py, 2), on])
+        found.append(placed)
+    for base, transform in pen.components:
+        found += _placed_contours(glyph_set, base, at.transform(transform))
+    return found
+
+
 def subtables(lookup: Any) -> list[Any]:
     return [getattr(st, "ExtSubTable", st) for st in lookup.SubTable]
 
@@ -109,6 +126,15 @@ class GlyphFont:
         self.order = self.font.getGlyphOrder()
         self.gid = {name: i for i, name in enumerate(self.order)}
         self.upm = self.font["head"].unitsPerEm
+        #: What Fonts › Features found that each feature changes.
+        self.kept: dict[str, Any] = {}
+
+    def has(self, character: str) -> bool:
+        return ord(character) in self.characters
+
+    @cached_property
+    def characters(self) -> set[int]:
+        return {code for codes in self.codes.values() for code in codes}
 
     @cached_property
     def hb_face(self) -> Any:
@@ -207,7 +233,13 @@ class GlyphFont:
             pen = SVGPathPen(glyph_set)
             glyph_set[base].draw(pen)
             components.append(
-                {"name": base, "gid": self.gid[base], "at": transform, "d": pen.getCommands()}
+                {
+                    "name": base,
+                    "gid": self.gid[base],
+                    "at": transform,
+                    "d": pen.getCommands(),
+                    "contours": _placed_contours(glyph_set, base, Transform(*transform)),
+                }
             )
         return {
             "gid": gid,
