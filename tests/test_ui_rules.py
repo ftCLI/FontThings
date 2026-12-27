@@ -283,7 +283,7 @@ def test_the_header_of_a_panel_is_the_shared_one() -> None:
 
 
 def test_the_tooltips_are_the_shared_ones() -> None:
-    """``Tooltips`` (``tooltips.tsx``) shows every ``title``, to the keyboard too: no other tooltip."""
+    """``Tooltips`` (``tooltips.tsx``) shows every ``title``, to the keyboard too: no other one."""
     assert "<Tooltips />" in (SOURCES / "main.tsx").read_text(encoding="utf-8")
     found = [
         path.relative_to(SOURCES).as_posix()
