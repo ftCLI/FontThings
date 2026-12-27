@@ -380,6 +380,12 @@ hand. Each proposal lists the components it reuses.
   opened in the browser of the system (`open_link`, only the addresses
   of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
   shortcut is added there. A key is shown in a `Kbd`.
+- `Tooltips` (`tooltips.tsx`, once, in `main.tsx`) = Primer's Tooltip, for every `title` of the app: a tool only gives
+  the `title`. The keyboard on a control shows it as the pointer does (of a long one the start); F1 shows all of it and, in a table of fonts, what the
+  tooltips of the current row say. In a line whose label has the tooltip and whose value has the keyboard (the panel of the
+  values), `data-tip-scope` on the line gives the value that of the label. A button with only an icon has an `aria-label` too.
+  Not: what is needed to go on said only in a tooltip of plain text out of a table, which the keyboard can't get to; a
+  button that shows only under the pointer (`group-hover:opacity-100` goes with `focus-visible:opacity-100`).
 - `PanelHeader` (`panel-header.tsx`): the top of every side panel: the title (the file of the font shown,
   where the panel is of a font), a line in 12 px under it and the X that closes the panel.
 - `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes of the

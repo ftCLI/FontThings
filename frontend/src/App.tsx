@@ -574,6 +574,7 @@ function ThemeSwitch() {
           role="radio"
           aria-checked={mode === value}
           data-on={mode === value}
+          aria-label={`${label} theme`}
           title={`${label} theme`}
           onClick={() => {
             setThemeMode(value)

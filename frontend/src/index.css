@@ -27,6 +27,8 @@
   --card-foreground: #1f2328;
   --popover: #ffffff;
   --popover-foreground: #1f2328;
+  --tooltip: #25292e;
+  --tooltip-foreground: #ffffff;
   --primary: #0969da;
   --primary-foreground: #ffffff;
   --secondary: #f6f8fa;
@@ -97,6 +99,8 @@
   --card-foreground: #f0f6fc;
   --popover: #010409;
   --popover-foreground: #f0f6fc;
+  --tooltip: #3d444d;
+  --tooltip-foreground: #ffffff;
   --primary: #1f6feb;
   --primary-foreground: #ffffff;
   --secondary: #151b23;
@@ -174,6 +178,8 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-tooltip: var(--tooltip);
+  --color-tooltip-foreground: var(--tooltip-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
