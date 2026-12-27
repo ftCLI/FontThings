@@ -80,7 +80,7 @@ import {
 import { cn } from "@/lib/utils"
 import { compareGroups, fileIn, FontFilters, groupKey, groupName, GroupTitle, useFontView, type GroupBy } from "@/components/font-view"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
-import { Cell, EditBox, EditMark, numeric, show } from "@/tools/info/Cell"
+import { Cell, EditBox, EditMark, builtIn, numeric, show } from "@/tools/info/Cell"
 import { ActivateButtons, useActiveFonts } from "@/components/active-fonts"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
@@ -215,7 +215,7 @@ function changeTitle(c: Pick<InfoChange, "kind" | "title" | "key">, labelOf: (k:
 /** Every table's row of a font, merged: the values now and after writing, by column key. */
 type Merged = { rows: Map<number, InfoRow>; columns: Map<string, InfoColumn>; recalcs: InfoOp[]; states: Record<string, InfoState> }
 
-/** Whether the names that wait in Build names change the font. */
+/** Whether what waits in Line height or Build names changes the font. */
 const isBuilt = (row: InfoRow | undefined) => !!row?.built && Object.keys(row.built).length > 0
 
 function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
@@ -233,6 +233,7 @@ function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
       m.modified ||= r.modified
       m.own = [...(m.own ?? []), ...(r.own ?? [])]
       m.built = { ...m.built, ...r.built }
+      m.from_line = [...(m.from_line ?? []), ...(r.from_line ?? [])]
       m.messages = [...new Set([...m.messages, ...r.messages])]
       m.error ||= r.error
       rows.set(r.id, m)
@@ -257,7 +258,7 @@ function merge(states: Record<string, InfoState>, names?: InfoState): Merged {
     }
   }
   // A font with edits in one table: the others are the same after writing.
-  // What the names of Build names change is written too, whatever page it was chosen in.
+  // What Line height and Build names change is written too, whatever page it was chosen in.
   for (const m of rows.values()) if (m.after || isBuilt(m)) m.after = { ...m.values, ...m.after, ...m.built }
   columns.set(RIBBI, RIBBI_COLUMN)
   for (const m of rows.values()) {
@@ -378,7 +379,7 @@ function ValuesPage(props: PageProps) {
   // The fonts that writing changes, and those whose names (or CFF names) it changes.
   const [modified, setModified] = useState<{ all: Set<number>; names: Set<number> }>({ all: new Set(), names: new Set() })
   const writable = modified.all.size
-  /** The fonts that the names waiting in Build names change: their values are shown as they will be. */
+  /** The fonts that what waits in Line height and Build names changes: their values are shown as they will be. */
   const built = useMemo(() => new Set([...(data?.rows.values() ?? [])].filter(isBuilt).map((r) => r.id)), [data])
   const [onlyChanged, setOnlyChanged] = useState(false)
   // What looks wrong in the fonts, by font, as they are after the edits that wait; the footer shows only those fonts.
@@ -853,7 +854,7 @@ function ValuesPage(props: PageProps) {
   const labelOf = (key: string) => topicLabel(key) ?? columnOf(key)?.name ?? key
 
   const valueColumns = data ? ownValues(data) : []
-  // Those of the edits: what comes from Build names is counted apart.
+  // Those of the edits: what comes from Line height and Build names is counted apart.
   const editedIn = (r: InfoRow) => valueColumns.filter((c) => isChanged(r, c.key) && !(c.key in r.built!))
   const changed = data ? [...data.rows.values()].filter((r) => editedIn(r).length > 0) : []
   const changedValues = changed.reduce((n, r) => n + editedIn(r).length, 0)
@@ -1204,7 +1205,7 @@ function ValuesPage(props: PageProps) {
             const rowChanges = valueColumns.filter((c) => isChanged(row, c.key))
             const rowChanged = modified.all.has(f.id) || built.has(f.id)
             const changeList = [
-              ...rowChanges.map((c) => `${labelOf(c.key)}: ${show(c, row!.values[c.key] ?? null)} → ${show(c, afterOf(row, c.key) as InfoValue)}${c.key in row!.built! ? " (from Build names)" : ""}`),
+              ...rowChanges.map((c) => `${labelOf(c.key)}: ${show(c, row!.values[c.key] ?? null)} → ${show(c, afterOf(row, c.key) as InfoValue)}${c.key in row!.built! ? ` (from ${builtIn(row!, c.key)})` : ""}`),
               // The main names are among the values; "Names" stands for the other records.
               ...(modified.names.has(f.id) && !rowChanges.some((c) => nameIdOf(c.key) !== null) ? ["Names"] : []),
             ]
@@ -1480,7 +1481,7 @@ function ValuesPage(props: PageProps) {
                 <ListUnorderedIcon /> {changesText(changedValues, changed.length, writable)}
               </Button>
             ) : (
-              // What waits in Build names is counted by the footer of Write, next to it.
+              // What waits in Line height and Build names is counted by the footer of Write, next to it.
               page.mode !== "view" && !built.size && <span className="shrink-0 whitespace-nowrap text-muted-foreground">No changes</span>
             )}
           </>
@@ -2005,7 +2006,7 @@ function FontPanel(props: {
     const ids = changedFonts(key)
     const lines = ids.map((id) => {
       const r = data.rows.get(id)!
-      return `${fileOf(id)}: ${show(c, r.values[key] ?? null)} → ${show(c, afterOf(r, key) as InfoValue)}${key in r.built! ? " (from Build names)" : ""}`
+      return `${fileOf(id)}: ${show(c, r.values[key] ?? null)} → ${show(c, afterOf(r, key) as InfoValue)}${key in r.built! ? ` (from ${builtIn(r, key)})` : ""}`
     })
     // With several fonts, how many of them the edits change.
     return (ids.length && targets.length > 1 ? [`Changed in ${ids.length} of ${targets.length} fonts:`, ...lines] : lines).join("\n")

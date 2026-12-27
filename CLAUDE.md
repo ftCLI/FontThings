@@ -32,10 +32,10 @@ ftcli: what a user wants to change says where to go.
   there. Of a variable font, which Build names doesn't have, they are typed in All names (`placeFor`), and
   the footer of Build names says how many there are. What the rules give (the names, the RIBBI style) can
   be typed over in All names.
-- What waits in Build names is shown in every page of the values as it will be written (`built` of the rows,
-  `built.py`), under the edits made there: "700 → 500", with "From Build names" in the tooltip. It is changed
-  and taken back in Build names, so it has no "take back" here and is not in Changes. The names the Rules
-  only propose (nothing changed yet) are not shown. `built.values_after` works them out without opening the font:
+- What waits in Build names and in Line height is shown in every page of the values as it will be written (`built` of the rows,
+  `built.py`), under the edits made there: "700 → 500", with "From Build names" or "From Line height" (`from_line`) in the tooltip. It is changed
+  and taken back in its own page, so it has no "take back" here and is not in Changes. What the Rules or the method of the line height
+  only propose (nothing changed yet) is not shown. `built.values_after` works them out without opening the font:
   `test_the_values_shown_are_the_ones_written` keeps it as the write.
 - The slope is worked out in one place, Check › Slope; the italic angle
   and the caret offset by hand are in All names, with the flags of the style.

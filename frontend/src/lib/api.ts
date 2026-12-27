@@ -315,8 +315,10 @@ export type InfoRow = {
   names?: Record<string, InfoName>
   /** Writing changes the font, in any table. */
   modified: boolean
-  /** The values that the names waiting in Build names change, as they are after them and after the edits. */
+  /** The values that what waits in Line height and Build names changes, as they are after it and after the edits. */
   built?: Record<string, InfoValue>
+  /** Those of `built` that come from Line height. */
+  from_line?: string[]
   /** The values with an edit of their own (set by hand or recalculated): they can be taken back one by one. */
   own?: string[]
 }

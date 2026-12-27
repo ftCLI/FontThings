@@ -29,9 +29,12 @@ export function EditMark(props: { choice?: boolean }) {
   )
 }
 
-/** The tooltip of a value that Build names changes, now and after; null when it doesn't. */
+/** The page where a value that waits was chosen, when it is not an edit; null when nothing there changes it. */
+export const builtIn = (row: InfoRow, key: string): string | null => (!row.built || !(key in row.built) ? null : row.from_line?.includes(key) ? "Line height" : "Build names")
+
+/** The tooltip of a value that another page changes, now and after; null when it doesn't. */
 export const builtText = (row: InfoRow, column: InfoColumn): string | null =>
-  row.built && column.key in row.built ? `${show(column, row.values[column.key] ?? null)} → ${show(column, row.built[column.key])}\nFrom Build names, waits for Write` : null
+  builtIn(row, column.key) ? `${show(column, row.values[column.key] ?? null)} → ${show(column, row.built![column.key])}\nFrom ${builtIn(row, column.key)}, waits for Write` : null
 
 /** A value of a font: now, or now → after when an edit changes it; click to edit it. */
 export function Cell(props: {
