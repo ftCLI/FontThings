@@ -10,4 +10,4 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
-      - run: pip install -q fonttools && python probe/win.py
+      - run: pip install -q fonttools && python probe/win2.py
