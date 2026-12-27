@@ -690,7 +690,8 @@ export const api = {
   convertCancel: () => call<ConvertState>("convert_cancel"),
   convertUndo: () => call<ConvertState>("convert_undo"),
   convertRedo: () => call<ConvertState>("convert_redo"),
-  infoState: (tab: string, focus: number | null = null) => call<InfoState>("info_state", tab, focus),
+  /** With `alone` only the font `focus` is in the rows. */
+  infoState: (tab: string, focus: number | null = null, alone = false) => call<InfoState>("info_state", tab, focus, alone),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   pending: () => call<Pending>("pending"),
   pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),

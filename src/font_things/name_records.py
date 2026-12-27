@@ -7,6 +7,7 @@ ID) to the string, so that they go through the same caches and previews as the v
 other tabs; the page gets them as a list, with what each record becomes after the edits.
 """
 
+import functools
 from typing import Any
 
 from fontTools.ttLib.tables._n_a_m_e import (
@@ -122,6 +123,7 @@ def record_key(platform_id: int, enc_id: int, lang_id: int, name_id: int) -> str
     return f"{platform_id}/{enc_id}/{lang_id}/{name_id}"
 
 
+@functools.lru_cache(maxsize=4096)  # The fonts of a folder have nearly the same records.
 def _parse(key: str) -> tuple[int, int, int, int]:
     platform_id, enc_id, lang_id, name_id = (int(x) for x in key.split("/"))
     return platform_id, enc_id, lang_id, name_id
@@ -172,10 +174,13 @@ def main_names(now: dict[str, Any], after: dict[str, Any] | None) -> dict[str, J
     fonts that have them, so the platforms don't end up with different names.
     """
     after = now if after is None else after
+    by_id: dict[int, list[str]] = {}
+    for key in now.keys() | after.keys():
+        by_id.setdefault(name_id_of(key), []).append(key)
     names: dict[str, Json] = {}
     for name_id in MAIN_IDS:
         keys = sorted(
-            (k for k in now.keys() | after.keys() if _parse(k)[3] == name_id),
+            by_id.get(name_id, ()),
             key=lambda k: (_parse(k)[:3] != _WINDOWS_ENGLISH, _parse(k)[0] != 3, _parse(k)),
         )
         if not keys:

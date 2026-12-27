@@ -78,6 +78,7 @@ import {
   type NameRecord,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { Rows, type RowItem, type RowsHandle } from "@/components/rows"
 import { compareGroups, fileIn, FontFilters, groupKey, groupName, GroupTitle, useFontView, type GroupBy } from "@/components/font-view"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Cell, EditBox, EditMark, builtIn, numeric, show } from "@/tools/info/Cell"
@@ -456,11 +457,27 @@ function ValuesPage(props: PageProps) {
         a.file.localeCompare(b.file),
     )
   }, [folder.fonts, matches, groupBy, sortBy, sortValue, onlyChanged, modified, onlyProblems, problems])
+  // The rows of the table: the fonts, each group after the row with its name.
+  const items = useMemo(() => {
+    const rows: TableRow[] = []
+    let group = { key: "", fonts: [] as FontFile[] }
+    for (const f of fonts) {
+      const key = groupKey(f, groupBy)
+      if (groupBy !== "none" && (!group.fonts.length || group.key !== key)) {
+        group = { key, fonts: [] }
+        rows.push({ key: `g-${f.id}`, group, of: f })
+      }
+      group.fonts.push(f)
+      rows.push({ key: String(f.id), font: f.id, of: f })
+    }
+    return rows
+  }, [fonts, groupBy])
   // The font of the panel: the one clicked; if the filter hides it, a selected one still shown, or else the first.
   const focused = fonts.find((f) => f.id === focusId) ?? fonts.find((f) => selected.has(f.id)) ?? fonts[0] ?? null
 
   // Up and down move the focused font, as in a list.
   const list = useRef<HTMLDivElement>(null)
+  const rowsShown = useRef<RowsHandle>(null)
   // The rows have an id: the table says which one the keys are on (aria-activedescendant).
   const uid = useId()
   const rowId = (id: number) => `${uid}font${id}`
@@ -482,10 +499,17 @@ function ValuesPage(props: PageProps) {
       setSelected(new Set(between(anchor.current, next.id)))
     }
     setFocusId(next.id)
-    list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
+    rowsShown.current?.show(next.id)
   }
+  // A value typed, or left with Esc: the table has the keyboard again, on the same font.
+  const wasEditing = useRef(editing)
+  useEffect(() => {
+    if (wasEditing.current && !editing && document.activeElement === document.body) list.current?.focus({ preventScroll: true })
+    wasEditing.current = editing
+  }, [editing])
   /** Open the menu of a row where `at` is: the same menu as the right click, for the "⋯" of the row and for the keyboard. */
   const openRowMenu = (id: number, at?: Element | null) => {
+    if (!at) rowsShown.current?.show(id)
     const row = list.current?.querySelector(`[data-font="${id}"]`)
     if (!row) return
     const box = (at ?? row.children[1] ?? row).getBoundingClientRect()
@@ -534,10 +558,19 @@ function ValuesPage(props: PageProps) {
   }
   useEffect(() => {
     if (!focused) return
-    api
-      .infoState("name", focused.id)
-      .then(setNames)
-      .catch(() => {})
+    const id = focused.id
+    // An arrow held down goes over many fonts: only the one it stops on is read.
+    let left = false
+    const timer = setTimeout(() => {
+      api
+        .infoState("name", id, true)
+        .then((s) => left || setNames(s))
+        .catch(() => {})
+    }, 60)
+    return () => {
+      left = true
+      clearTimeout(timer)
+    }
   }, [focused?.id, data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // While a write runs, ask how far it is; when it ends, say how it went and read the fonts again.
@@ -734,7 +767,7 @@ function ValuesPage(props: PageProps) {
   const showFont = (id: number) => {
     if (!fonts.some((f) => f.id === id)) clearFilters()
     setFocusId(id)
-    requestAnimationFrame(() => list.current?.querySelector(`[data-font="${id}"]`)?.scrollIntoView({ block: "nearest" }))
+    requestAnimationFrame(() => rowsShown.current?.show(id))
   }
   /** Fix a problem in the fonts that have it: edits that wait, or (the style flags) a recalculation, which says how it went. */
   const fix = (ids: number[], f: InfoProblem["fixes"][number]) => {
@@ -1141,6 +1174,7 @@ function ValuesPage(props: PageProps) {
           role="grid"
           aria-label="Fonts"
           aria-multiselectable="true"
+          aria-rowcount={items.length + 1}
           aria-activedescendant={focused ? rowId(focused.id) : undefined}
         >
           {/* As wide as its widest row: the header, the family rows and the fonts all have that width. */}
@@ -1195,11 +1229,10 @@ function ValuesPage(props: PageProps) {
             </div>
             </div>
           )}
-          {fonts.map((f, i) => {
+          <Rows items={items} current={focused?.id} handle={rowsShown} row={(item, index) => {
+            if (item.group) return <GroupRow index={index + 2} variable={(id) => isVariable(folder.fonts[id])} by={groupBy} name={groupName(item.group.key, groupBy, root)} ids={item.group.fonts.map((g) => g.id)} selected={selected} onSelect={select} template={template} blanks={0} columns={cols.map((k) => (k === "family" || baseOf(k) ? undefined : columnOf(k)))} rows={data?.rows} problems={item.group.fonts.filter((g) => problems.has(g.id)).length} onEdit={edit} />
+            const f = item.of
             const row = data?.rows.get(f.id)
-            const key = groupKey(f, groupBy)
-            const startsGroup = groupBy !== "none" && (i === 0 || groupKey(fonts[i - 1], groupBy) !== key)
-            const inGroup = startsGroup ? fonts.filter((g) => groupKey(g, groupBy) === key) : []
             const isSel = selected.has(f.id)
             const m = menus(targets(f.id), "context")
             const rowChanges = valueColumns.filter((c) => isChanged(row, c.key))
@@ -1210,178 +1243,176 @@ function ValuesPage(props: PageProps) {
               ...(modified.names.has(f.id) && !rowChanges.some((c) => nameIdOf(c.key) !== null) ? ["Names"] : []),
             ]
             return (
-              <Fragment key={f.id}>
-                {startsGroup && <GroupRow variable={(id) => isVariable(folder.fonts[id])} by={groupBy} name={groupName(key, groupBy, root)} ids={inGroup.map((g) => g.id)} selected={selected} onSelect={select} template={template} blanks={0} columns={cols.map((k) => (k === "family" || baseOf(k) ? undefined : columnOf(k)))} rows={data?.rows} problems={inGroup.filter((g) => problems.has(g.id)).length} onEdit={edit} />}
-                <ContextMenu>
-                  <ContextMenuTrigger asChild>
+              <ContextMenu>
+                <ContextMenuTrigger asChild>
+                  <div
+                    id={rowId(f.id)}
+                    role="row"
+                    aria-rowindex={index + 2}
+                    aria-selected={isSel}
+                    data-font={f.id}
+                    // Shift+click checks a range: no text selected with it.
+                    onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                    // A click shows the font; Ctrl+click and Shift+click check, as on the check box.
+                    onClick={(e) => {
+                      setFocusId(f.id)
+                      if ((e.target as HTMLElement).closest("button,input,textarea,[role=checkbox],[role=menuitem]")) return
+                      if (e.shiftKey && anchor.current !== null) select(between(anchor.current, f.id), true)
+                      else if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                        select([f.id], !selected.has(f.id))
+                        anchor.current = f.id
+                      }
+                    }}
+                    // The menu is of this font: the panel shows it, as its "Show details" or "Hide details" says.
+                    onContextMenu={() => setFocusId(f.id)}
+                    className={cn(
+                      "group relative grid h-9 items-center border-b hover:bg-accent",
+                      isSel && "bg-selection hover:bg-selection",
+                      // The font the keys act on, when the table has the keyboard: over the cells that stay in place.
+                      focused?.id === f.id &&
+                        "after:pointer-events-none after:absolute after:inset-0 after:z-[3] group-focus-visible/list:after:outline-2 group-focus-visible/list:after:-outline-offset-2 group-focus-visible/list:after:outline-ring group-focus-visible/list:after:outline-solid",
+                    )}
+                    style={template}
+                  >
                     <div
-                      id={rowId(f.id)}
-                      role="row"
-                      aria-selected={isSel}
-                      data-font={f.id}
-                      // Shift+click checks a range: no text selected with it.
-                      onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-                      // A click shows the font; Ctrl+click and Shift+click check, as on the check box.
-                      onClick={(e) => {
-                        setFocusId(f.id)
-                        if ((e.target as HTMLElement).closest("button,input,textarea,[role=checkbox],[role=menuitem]")) return
-                        if (e.shiftKey && anchor.current !== null) select(between(anchor.current, f.id), true)
-                        else if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                          select([f.id], !selected.has(f.id))
-                          anchor.current = f.id
-                        }
+                      role="gridcell"
+                      className={cn(stickyCell(isSel), "left-0 grid place-items-center", focused?.id === f.id && panelOpen && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary")}
+                      // With Shift, the fonts from the one checked before to this one go with it.
+                      onClickCapture={(e) => {
+                        ranged.current = e.shiftKey
                       }}
-                      // The menu is of this font: the panel shows it, as its "Show details" or "Hide details" says.
-                      onContextMenu={() => setFocusId(f.id)}
-                      className={cn(
-                        "group relative grid h-9 items-center border-b hover:bg-accent",
-                        isSel && "bg-selection hover:bg-selection",
-                        // The font the keys act on, when the table has the keyboard: over the cells that stay in place.
-                        focused?.id === f.id &&
-                          "after:pointer-events-none after:absolute after:inset-0 after:z-[3] group-focus-visible/list:after:outline-2 group-focus-visible/list:after:-outline-offset-2 group-focus-visible/list:after:outline-ring group-focus-visible/list:after:outline-solid",
-                      )}
-                      style={template}
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <div
-                        role="gridcell"
-                        className={cn(stickyCell(isSel), "left-0 grid place-items-center", focused?.id === f.id && panelOpen && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary")}
-                        // With Shift, the fonts from the one checked before to this one go with it.
-                        onClickCapture={(e) => {
-                          ranged.current = e.shiftKey
+                      <Checkbox
+                        checked={isSel}
+                        onCheckedChange={(v) => {
+                          select(ranged.current && anchor.current !== null ? between(anchor.current, f.id) : [f.id], v === true)
+                          if (!ranged.current || anchor.current === null) anchor.current = f.id
+                          ranged.current = false
                         }}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Checkbox
-                          checked={isSel}
-                          onCheckedChange={(v) => {
-                            select(ranged.current && anchor.current !== null ? between(anchor.current, f.id) : [f.id], v === true)
-                            if (!ranged.current || anchor.current === null) anchor.current = f.id
-                            ranged.current = false
-                          }}
-                          aria-label="Select this font"
-                        />
-                      </div>
-                      <span role="rowheader" className={cn(stickyCell(isSel), "left-10 flex min-w-0 items-center gap-2 pr-3", scrolledX && "border-r")} title={f.file}>
-                        <span className="truncate">{fileIn(f, groupBy)}</span>
-                        {rowChanged && <span className="size-2 shrink-0 rounded-full bg-primary" title={["Changed, waits for Write:", ...changeList].join("\n")} />}
-                        {active.ids.has(f.id) && (
-                          <span className="grid shrink-0 text-success" role="img" aria-label="Active" title="Active: the other apps can use it until FontThings is closed">
-                            <BroadcastIcon />
-                          </span>
-                        )}
-                        {problems.has(f.id) && (
-                          // What looks wrong in the font: the panel says it in full, with the fixes.
-                          <button
-                            className="grid shrink-0 place-items-center rounded-sm text-attention outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
-                            aria-label={plural(problems.get(f.id)!.length, "problem")}
-                            title={[`${plural(problems.get(f.id)!.length, "problem")}:`, ...problems.get(f.id)!.map((p) => `• ${p.text}`)].join("\n")}
-                            onClick={() => {
-                              showDetails(true)
-                            }}
-                          >
-                            <AlertIcon />
-                          </button>
-                        )}
-                      </span>
-                      {cols.map((k) => {
-                        if (k === "family")
-                          return (
-                            <span key={k} role="gridcell" className="truncate px-3">
-                              {f.family}
-                            </span>
-                          )
-                        const b = baseOf(k)
-                        if (b)
-                          return (
-                            <span key={b.id} role="gridcell" className={cn("truncate px-3", b.numeric && "text-right tabular-nums", b.id === "hinting" && !f.hinting && "text-muted-foreground")}>
-                              {baseText(f, b.id)}
-                            </span>
-                          )
-                        const c = columnOf(k)
-                        if (!c || !row) return <span key={k} role="gridcell" />
-                        // A name is typed for one font; for the selected fonts together, only the family names.
-                        const nameId = nameIdOf(k)
-                        const locked = !editable
-                          ? undefined
-                          : (isSel ? selectedIds : [f.id]).some((id) => chosenInBuild(k, isVariable(folder.fonts[id])))
-                          ? CHOSEN_NOTE
-                          : isSel && selected.size > 1 && single(k)
-                            ? k === RIBBI
-                              ? "The RIBBI style is of one font: select only this one to change it"
-                              : `With ${selected.size} fonts selected, only the family names are typed for all of them: this one differs from font to font. Use the Names menu (Find and replace, Build)`
-                            : nameId !== null && row.names?.[nameId]?.set === null
-                              ? "Only shown: ftcli doesn't set a name in this language"
-                              : undefined
-                        return (
-                          // A click on a value edits it and, as anywhere in the row, shows the font in the panel.
-                          <div key={k} role="gridcell" className="h-full min-w-0" title={locked}>
-                            <Cell
-                              column={c}
-                              row={row}
-                              className={cn("flex h-full w-full min-w-0 items-center px-3", c.kind === "flag" ? "justify-center" : ["int", "float"].includes(c.kind) ? "justify-end" : "justify-start")}
-                              disabled={!!locked}
-                              editing={editing === `${f.id}:${k}`}
-                              onStartEdit={() => setEditing(`${f.id}:${k}`)}
-                              check={checkOf(k)}
-                              hint={hintOf(k)}
-                              onCancel={() => setEditing(null)}
-                              onSet={(v) => edit(targets(f.id), k, v, typedKind(c))}
-                            />
-                          </div>
-                        )
-                      })}
-                      {/* The commands of the row, for who doesn't think of the right click: the same menu. */}
-                      <div role="gridcell" className={cn(stickyCell(isSel), "right-0 grid place-items-center shadow-[-1px_0_0_var(--border)]")} onClick={(e) => e.stopPropagation()}>
-                        <button
-                          className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-                          title="Commands"
-                          aria-label={isSel && selected.size > 1 ? `Commands for the ${selected.size} selected fonts` : `Commands for ${f.file}`}
-                          aria-haspopup="menu"
-                          onClick={(e) => openRowMenu(f.id, e.currentTarget)}
-                        >
-                          <KebabHorizontalIcon />
-                        </button>
-                      </div>
-                      <span />
+                        aria-label="Select this font"
+                      />
                     </div>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent className="w-64">
-                    <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">{isSel && selected.size > 1 ? `${selected.size} selected fonts` : f.file}</div>
-                    {(
-                      [
-                        ["Names", page.names && m.names],
-                        ["Recalculate", editable && m.recalc && m.recalc.length > 0 && m.recalc],
-                        ["Embedding", page.embedding && m.embedding],
-                        ["Edit in", !editable && m.editIn],
-                      ] as [string, React.ReactNode][]
-                    ).map(
-                      ([title, items]) =>
-                        items && (
-                          <ContextMenuSub key={title}>
-                            <ContextMenuSubTrigger>{title}</ContextMenuSubTrigger>
-                            <ContextMenuSubContent>{items}</ContextMenuSubContent>
-                          </ContextMenuSub>
-                        ),
-                    )}
-                    {!editable &&
-                      active.supported &&
-                      activation(targets(f.id)).map((a) => (
-                        <ContextMenuItem key={a.title} disabled={active.running} title={a.hint} onSelect={a.run}>
-                          {a.title}
-                        </ContextMenuItem>
-                      ))}
-                    <ContextMenuSeparator />
-                    <ContextMenuItem onSelect={() => showDetails(!detailsShown)}>{detailsShown ? "Hide details" : "Show details"}</ContextMenuItem>
-                    {editable && (
-                      <ContextMenuItem disabled={!targets(f.id).some((id) => modified.all.has(id))} onSelect={() => reset(targets(f.id))}>
-                        Take back the edits
+                    <span role="rowheader" className={cn(stickyCell(isSel), "left-10 flex min-w-0 items-center gap-2 pr-3", scrolledX && "border-r")} title={f.file}>
+                      <span className="truncate">{fileIn(f, groupBy)}</span>
+                      {rowChanged && <span className="size-2 shrink-0 rounded-full bg-primary" title={["Changed, waits for Write:", ...changeList].join("\n")} />}
+                      {active.ids.has(f.id) && (
+                        <span className="grid shrink-0 text-success" role="img" aria-label="Active" title="Active: the other apps can use it until FontThings is closed">
+                          <BroadcastIcon />
+                        </span>
+                      )}
+                      {problems.has(f.id) && (
+                        // What looks wrong in the font: the panel says it in full, with the fixes.
+                        <button
+                          className="grid shrink-0 place-items-center rounded-sm text-attention outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+                          aria-label={plural(problems.get(f.id)!.length, "problem")}
+                          title={[`${plural(problems.get(f.id)!.length, "problem")}:`, ...problems.get(f.id)!.map((p) => `• ${p.text}`)].join("\n")}
+                          onClick={() => {
+                            showDetails(true)
+                          }}
+                        >
+                          <AlertIcon />
+                        </button>
+                      )}
+                    </span>
+                    {cols.map((k) => {
+                      if (k === "family")
+                        return (
+                          <span key={k} role="gridcell" className="truncate px-3">
+                            {f.family}
+                          </span>
+                        )
+                      const b = baseOf(k)
+                      if (b)
+                        return (
+                          <span key={b.id} role="gridcell" className={cn("truncate px-3", b.numeric && "text-right tabular-nums", b.id === "hinting" && !f.hinting && "text-muted-foreground")}>
+                            {baseText(f, b.id)}
+                          </span>
+                        )
+                      const c = columnOf(k)
+                      if (!c || !row) return <span key={k} role="gridcell" />
+                      // A name is typed for one font; for the selected fonts together, only the family names.
+                      const nameId = nameIdOf(k)
+                      const locked = !editable
+                        ? undefined
+                        : (isSel ? selectedIds : [f.id]).some((id) => chosenInBuild(k, isVariable(folder.fonts[id])))
+                        ? CHOSEN_NOTE
+                        : isSel && selected.size > 1 && single(k)
+                          ? k === RIBBI
+                            ? "The RIBBI style is of one font: select only this one to change it"
+                            : `With ${selected.size} fonts selected, only the family names are typed for all of them: this one differs from font to font. Use the Names menu (Find and replace, Build)`
+                          : nameId !== null && row.names?.[nameId]?.set === null
+                            ? "Only shown: ftcli doesn't set a name in this language"
+                            : undefined
+                      return (
+                        // A click on a value edits it and, as anywhere in the row, shows the font in the panel.
+                        <div key={k} role="gridcell" className="h-full min-w-0" title={locked}>
+                          <Cell
+                            column={c}
+                            row={row}
+                            className={cn("flex h-full w-full min-w-0 items-center px-3", c.kind === "flag" ? "justify-center" : ["int", "float"].includes(c.kind) ? "justify-end" : "justify-start")}
+                            disabled={!!locked}
+                            editing={editing === `${f.id}:${k}`}
+                            onStartEdit={() => setEditing(`${f.id}:${k}`)}
+                            check={checkOf(k)}
+                            hint={hintOf(k)}
+                            onCancel={() => setEditing(null)}
+                            onSet={(v) => edit(targets(f.id), k, v, typedKind(c))}
+                          />
+                        </div>
+                      )
+                    })}
+                    {/* The commands of the row, for who doesn't think of the right click: the same menu. */}
+                    <div role="gridcell" className={cn(stickyCell(isSel), "right-0 grid place-items-center shadow-[-1px_0_0_var(--border)]")} onClick={(e) => e.stopPropagation()}>
+                      <button
+                        className="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+                        title="Commands"
+                        aria-label={isSel && selected.size > 1 ? `Commands for the ${selected.size} selected fonts` : `Commands for ${f.file}`}
+                        aria-haspopup="menu"
+                        onClick={(e) => openRowMenu(f.id, e.currentTarget)}
+                      >
+                        <KebabHorizontalIcon />
+                      </button>
+                    </div>
+                    <span />
+                  </div>
+                </ContextMenuTrigger>
+                <ContextMenuContent className="w-64">
+                  <div className="px-4 py-1.5 text-xs font-semibold text-muted-foreground">{isSel && selected.size > 1 ? `${selected.size} selected fonts` : f.file}</div>
+                  {(
+                    [
+                      ["Names", page.names && m.names],
+                      ["Recalculate", editable && m.recalc && m.recalc.length > 0 && m.recalc],
+                      ["Embedding", page.embedding && m.embedding],
+                      ["Edit in", !editable && m.editIn],
+                    ] as [string, React.ReactNode][]
+                  ).map(
+                    ([title, items]) =>
+                      items && (
+                        <ContextMenuSub key={title}>
+                          <ContextMenuSubTrigger>{title}</ContextMenuSubTrigger>
+                          <ContextMenuSubContent>{items}</ContextMenuSubContent>
+                        </ContextMenuSub>
+                      ),
+                  )}
+                  {!editable &&
+                    active.supported &&
+                    activation(targets(f.id)).map((a) => (
+                      <ContextMenuItem key={a.title} disabled={active.running} title={a.hint} onSelect={a.run}>
+                        {a.title}
                       </ContextMenuItem>
-                    )}
-                  </ContextMenuContent>
-                </ContextMenu>
-              </Fragment>
+                    ))}
+                  <ContextMenuSeparator />
+                  <ContextMenuItem onSelect={() => showDetails(!detailsShown)}>{detailsShown ? "Hide details" : "Show details"}</ContextMenuItem>
+                  {editable && (
+                    <ContextMenuItem disabled={!targets(f.id).some((id) => modified.all.has(id))} onSelect={() => reset(targets(f.id))}>
+                      Take back the edits
+                    </ContextMenuItem>
+                  )}
+                </ContextMenuContent>
+              </ContextMenu>
             )
-          })}
+          }} />
           </div>
         </div>
         {changesOpen && data && (
@@ -1555,7 +1586,12 @@ const stickyCell = (selected: boolean) =>
   cn("sticky z-[1] h-full bg-background", selected ? "bg-[linear-gradient(var(--selection),var(--selection))]" : "group-hover:bg-[linear-gradient(var(--accent),var(--accent))]")
 
 /** The row of a family, over its fonts: its check box checks them all. */
+/** A row of the table: a font, or the group whose first font it is. */
+type TableRow = RowItem & { of: FontFile; group?: { key: string; fonts: FontFile[] } }
+
 function GroupRow(props: {
+  /** Its place in the table, for a screen reader. */
+  index: number
   by: GroupBy
   name: string
   ids: number[]
@@ -1573,7 +1609,7 @@ function GroupRow(props: {
   const on = props.ids.filter((id) => props.selected.has(id)).length
   const [editing, setEditing] = useState<string | null>(null)
   return (
-    <div role="row" className="grid h-9 items-center border-b bg-muted" style={props.template}>
+    <div role="row" aria-rowindex={props.index} className="grid h-9 items-center border-b bg-muted" style={props.template}>
       <div role="gridcell" className="sticky left-0 z-[1] grid h-full place-items-center bg-muted">
         <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${props.name}`} />
       </div>

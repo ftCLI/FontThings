@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 import { useFontView } from "@/components/font-view"
+import { Rows, type RowItem, type RowsHandle } from "@/components/rows"
 import { cn } from "@/lib/utils"
 
 /** A column of the table of the fonts: the check boxes come before the first one. */
@@ -58,6 +59,7 @@ export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[];
   // Shared by the tools: the fonts selected in one are selected in the others.
   const { selected, setSelected, focusId, setFocusId } = useFontView()
   const list = useRef<HTMLDivElement>(null)
+  const shown = useRef<RowsHandle>(null)
   // Where a range starts, and whether the check box was clicked with Shift.
   const anchor = useRef<number | null>(null)
   const ranged = useRef(false)
@@ -95,9 +97,9 @@ export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[];
       setSelected(new Set([...kept(), ...between(anchor.current, next.id).filter(can)]))
     }
     setFocusId(next.id)
-    list.current?.querySelector(`[data-font="${next.id}"]`)?.scrollIntoView({ block: "nearest" })
+    shown.current?.show(next.id)
   }
-  return { all, rows, selected, setSelected, selectAll, selectedIds, isSelected, focused, setFocusId, select, clear, between, move, can, list, anchor, ranged }
+  return { all, rows, selected, setSelected, selectAll, selectedIds, isSelected, focused, setFocusId, select, clear, between, move, can, list, shown, anchor, ranged }
 }
 const yes = () => true
 
@@ -181,14 +183,14 @@ export function FontTable<F extends { id: number }>(props: {
     }
   }
 
-  const row = (f: F) => {
+  const row = (f: F, index: number) => {
     const on = t.isSelected(f.id)
     const can = t.can(f.id)
     return (
       <div
-        key={f.id}
         id={rowId(f.id)}
         role="row"
+        aria-rowindex={index + 2}
         // A font that can't be selected has no state to tell.
         aria-selected={can ? on : undefined}
         data-font={f.id}
@@ -236,6 +238,27 @@ export function FontTable<F extends { id: number }>(props: {
     )
   }
 
+  const groupRow = (g: FontGroup<F>, index: number) => {
+    const ids = g.fonts.map((f) => f.id).filter(t.can)
+    const on = ids.filter(t.isSelected).length
+    return (
+      <div role="row" aria-rowindex={index + 2} className="grid h-9 items-center border-b bg-muted" style={template}>
+        <div role="gridcell" className="grid h-full place-items-center">
+          <Checkbox checked={ids.length > 0 && on === ids.length ? true : on ? "indeterminate" : false} disabled={!ids.length} onCheckedChange={(v) => t.select(ids, v === true)} aria-label={g.label} />
+        </div>
+        <div role="rowheader" aria-colspan={columns.length} className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
+          {g.title}
+          {g.note && <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{g.note}</span>}
+        </div>
+      </div>
+    )
+  }
+
+  const ofFont = (f: F) => ({ key: String(f.id), font: f.id, draw: (index: number) => row(f, index) })
+  const items: (RowItem & { draw: (index: number) => React.ReactNode })[] = props.groups
+    ? props.groups.flatMap((g) => [{ key: `g-${g.key}`, draw: (index: number) => groupRow(g, index) }, ...g.fonts.map(ofFont)])
+    : rows.map(ofFont)
+
   return (
     <div
       ref={t.list}
@@ -245,6 +268,7 @@ export function FontTable<F extends { id: number }>(props: {
       role="grid"
       aria-label="Fonts"
       aria-multiselectable="true"
+      aria-rowcount={items.length + 1}
       aria-activedescendant={focused ? rowId(focused.id) : undefined}
     >
       <div role="rowgroup" className="sticky top-0 z-10 grid" style={template}>
@@ -298,26 +322,7 @@ export function FontTable<F extends { id: number }>(props: {
           </div>
         </div>
       )}
-      {props.groups
-        ? props.groups.map((g) => {
-            const ids = g.fonts.map((f) => f.id).filter(t.can)
-            const on = ids.filter(t.isSelected).length
-            return (
-              <div key={g.key} role="rowgroup">
-                <div role="row" className="grid h-9 items-center border-b bg-muted" style={template}>
-                  <div role="gridcell" className="grid h-full place-items-center">
-                    <Checkbox checked={ids.length > 0 && on === ids.length ? true : on ? "indeterminate" : false} disabled={!ids.length} onCheckedChange={(v) => t.select(ids, v === true)} aria-label={g.label} />
-                  </div>
-                  <div role="rowheader" aria-colspan={columns.length} className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
-                    {g.title}
-                    {g.note && <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{g.note}</span>}
-                  </div>
-                </div>
-                {g.fonts.map(row)}
-              </div>
-            )
-          })
-        : rows.map(row)}
+      <Rows items={items} row={(r, index) => r.draw(index)} current={focused?.id} handle={t.shown} />
     </div>
   )
 }

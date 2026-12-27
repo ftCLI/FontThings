@@ -364,3 +364,12 @@ def test_a_style_sets_the_name_and_the_flags_in_one_step(fonts_folder: Path) -> 
     assert state["flags"] == 0 and state["edited"] == 0
     with pytest.raises(ValueError, match="RIBBI style"):
         app.info_style("name", [SOURCE_IT], "Regulares")
+
+
+def test_the_names_of_one_font_alone(fonts_folder: Path) -> None:
+    """What the panel asks for at each font: the same, without the rows of the others."""
+    app = _open(fonts_folder)
+    every, alone = app.info_state("name", SOURCE_IT), app.info_state("name", SOURCE_IT, True)
+    assert [row["id"] for row in alone["rows"]] == [SOURCE_IT]
+    assert alone["rows"][0] == every["rows"][SOURCE_IT]
+    assert alone["records"] == every["records"]
