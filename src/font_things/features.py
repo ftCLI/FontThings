@@ -388,17 +388,6 @@ def check_copies(copies: list[Json]) -> list[Json]:
     return checked
 
 
-def _add_name(font: Font, name: str) -> int:
-    try:
-        return font.t_name.add_ui_name(name)
-    except ValueError as e:
-        # foundrytools-cli 3.11.0 counts from the highest ID, also one over the limit.
-        raise ValueError(
-            "the name can't be added, as the font has names with IDs that are not valid: "
-            "delete them in Check"
-        ) from e
-
-
 def _tidy(tags: list[str]) -> str:
     return " and ".join(tag.strip() for tag in tags)
 
@@ -418,7 +407,9 @@ def _copy(font: Font, copies: list[Json], remove_old: bool) -> list[str]:
         # A feature goes with the last copy that takes it.
         later = {tag for others, _ in todo[i + 1 :] for tag in others}
         last = [tag for tag in present if tag not in later] if remove_old else []
-        name_id = _add_name(font, copy["name"]) if copy["name"] and is_set(copy["new"]) else None
+        name_id = (
+            font.t_name.add_ui_name(copy["name"]) if copy["name"] and is_set(copy["new"]) else None
+        )
         # The lib removes all the features of a copy or none.
         whole = last == present
         font.t_gsub.merge_features(present, copy["new"], keep_old=not whole, ui_name_id=name_id)
@@ -505,7 +496,7 @@ def _rename(font: Font, names: dict[str, str]) -> list[str]:
                 # In the languages of the old name too: a translation of it would be wrong now.
                 table.removeNames(nameID=own[0])
                 font.t_name.set_name(own[0], name)
-            name_id = own[0] if own else _add_name(font, name)
+            name_id = own[0] if own else font.t_name.add_ui_name(name)
             for record in found:
                 _set_params(tag, record, name_id)
         done.append(f"{tag} named {name}" if name else f"The name of {tag} removed")

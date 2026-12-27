@@ -118,20 +118,18 @@ def test_a_wrong_choice_is_refused(fonts_folder: Path, old: list[str], new: str)
         api.features_apply([_to(new, *old)], False, [ids[REGULAR]])
 
 
-def test_a_name_that_cant_be_added_says_what_to_do(fonts_folder: Path) -> None:
+def test_a_name_goes_in_a_font_with_an_id_that_is_not_valid(fonts_folder: Path) -> None:
     path = fonts_folder / REGULAR
     with TTFont(path) as font:
+        last = max(record.nameID for record in font["name"].names)
         font["name"].setName("Font Squirrel", 55555, 3, 1, 0x409)
         font.save(path)
     api, ids = _open(fonts_folder)
-    original = path.read_bytes()
     api.features_apply([_to("ss07", "smcp", name="Small caps")], False, [ids[REGULAR]])
-    report = _wait(api)["report"]
-    if report["failed"]:  # foundrytools-cli 3.11.0; a later one adds the name
-        assert "delete them in Check" in report["fonts"][0]["messages"][0]
-        assert path.read_bytes() == original
-    else:
-        assert report["saved"] == 1
+    assert _wait(api)["report"]["saved"] == 1
+    names = TTFont(path)["name"]
+    assert names.getDebugName(last + 1) == "Small caps"
+    assert names.getDebugName(55555) == "Font Squirrel"
 
 
 def _shaped(path: Path, text: str, tag: str, system: tuple[str, str] | None = None) -> list[str]:
