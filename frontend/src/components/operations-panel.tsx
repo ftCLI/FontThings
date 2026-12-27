@@ -52,6 +52,8 @@ export function OperationsPanel<O extends PanelOperation>(props: {
   byHand?: (op: O) => boolean
   /** Such a group starts closed (Fix: many fixes, few needed), until a command of it is opened or found. */
   closeIdle?: boolean
+  /** What the box of a command is for: "Apply Add extremes" if not said. */
+  box?: (op: O) => string
   chosen: Set<string>
   onChosen: (chosen: Set<string>) => void
   /** The command opened. */
@@ -184,7 +186,8 @@ export function OperationsPanel<O extends PanelOperation>(props: {
                           className="mt-0.5"
                           checked={chosen.has(op.id)}
                           disabled={props.running}
-                          aria-label={`Apply ${op.title}`}
+                          aria-label={props.box?.(op) ?? `Apply ${op.title}`}
+                          title={props.box?.(op)}
                           onClick={(e) => e.stopPropagation()}
                           onCheckedChange={(v) => toggle([op.id], v === true)}
                         />}
