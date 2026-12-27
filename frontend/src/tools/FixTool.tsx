@@ -23,8 +23,10 @@ import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { api, type Fix, type FixProblems, type FixReport, type FixResult, type FixState, type FontFile, type Folder } from "@/lib/api"
 import { Banner } from "@/components/ui/banner"
+import { Toolbar } from "@/components/toolbar"
 import { cn } from "@/lib/utils"
 import { typedIn, type Place } from "@/tools/info/pages"
+import { isVariable } from "@/components/format-menu"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -222,13 +224,13 @@ export function FixTool(props: {
     </Button>
   ) : (
     <Button variant={state.stale ? "primary" : "default"} onClick={() => check()} title="Run every fix again on copies of the fonts in memory">
-      <SyncIcon /> <span className="max-[1199px]:hidden">Check again</span>
+      <SyncIcon /> <span className="fit-2:hidden">Check again</span>
     </Button>
   )
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <Toolbar>
         <FontFilters fonts={folder.fonts} group />
         <ToggleSwitch
           className="ml-2"
@@ -241,13 +243,12 @@ export function FixTool(props: {
           Only with problems
         </ToggleSwitch>
         <div className="flex-1" />
-        {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
-        <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} narrow="max-[1599px]:hidden" />
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} />
         {checkButton}
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Problems" title="The problems: choose the ones to fix, set their options (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Problems</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Problems</span>
         </Button>
-      </div>
+      </Toolbar>
       {state.job?.running && (
         <JobBar
           doing={state.job.kind === "check" ? "Checking" : "Fixing"}
@@ -414,7 +415,7 @@ export function FixTool(props: {
               const ids = fontsWith(f).filter((id) => resultOf(id, f)?.status === "hand")
               if (!ids.length) return <p className="text-xs text-muted-foreground">The table shows what is wrong in each font.</p>
               const font = folder.fonts.find((x) => x.id === (ids.includes(view.focusId ?? -1) ? view.focusId : ids[0]))!
-              const place = typedIn(problems?.[String(font.id)]?.[f.id]?.keys[0] ?? "")
+              const place = typedIn(problems?.[String(font.id)]?.[f.id]?.keys[0] ?? "", isVariable(font))
               return (
                 <Button
                   size="sm"

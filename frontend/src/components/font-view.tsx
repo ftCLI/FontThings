@@ -154,7 +154,7 @@ export function FontFilters(props: { fonts: FontFile[]; group?: boolean }) {
   const view = useFontView()
   return (
     <>
-      <div className="relative w-72 min-w-28 shrink">
+      <div className="relative w-72 min-w-44 shrink fit-3:min-w-28 fit-4:w-48">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input className="pl-8" placeholder="Filter by file, family, style or format" value={view.filter} onChange={(e) => view.setFilter(e.target.value)} aria-label="Filter fonts" />
       </div>
@@ -171,7 +171,7 @@ function GroupByMenu(props: { value: GroupBy; folders: number; onChange: (g: Gro
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button aria-label={`Group by: ${current.title}`} title="Group the fonts by family, by the folder they are in, or not at all">
-          <RowsIcon /> <span className="max-[1439px]:hidden">Group by:</span> <span className="font-semibold max-[1199px]:hidden">{current.title}</span>
+          <RowsIcon /> <span className="fit-1:hidden">Group by:</span> <span className="font-semibold fit-2:hidden">{current.title}</span>
           <TriangleDownIcon />
         </Button>
       </DropdownMenuTrigger>

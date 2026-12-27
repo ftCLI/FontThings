@@ -74,6 +74,8 @@ import { Input } from "@/components/ui/input"
 import { gridColumns, HeaderCell, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
 import { SimilarNames } from "@/components/similar-names"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { isVariable } from "@/components/format-menu"
+import { Toolbar, useFit } from "@/components/toolbar"
 import { keyText } from "@/lib/keys"
 
 // TanStack Table: sorting and the text filter. Ties sort by file name.
@@ -139,6 +141,8 @@ export function NamingTool(props: {
   folder: Folder
   page: Page
   onPage: (page: Page) => void
+  /** Go to All names, which has the variable fonts: here there are only the static ones. */
+  onAllNames: () => void
   /** Fonts were written: the folder and the log changed. */
   onChanged: () => void
   /** A write had errors or warnings: the log, which has them, is opened. */
@@ -169,6 +173,8 @@ export function NamingTool(props: {
   const widths = useColumnWidths("fontthings.naming.widths", WIDTHS)
   const waiting = usePending()
   const isWriting = waiting.running
+  const footer = useFit<HTMLElement>()
+  const variable = props.folder.fonts.filter(isVariable).length
 
   const snapRef = useRef<Snapshot | null>(null)
   snapRef.current = snap
@@ -731,7 +737,7 @@ export function NamingTool(props: {
             onReview={() => setFamilyNamesOpen(true)}
             onDismiss={() => run(() => api.dismissFamilyNames(true))}
           />
-          <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 px-4">
+          <Toolbar className="border-b-0">
             <FontFilters fonts={props.folder.fonts} group />
             <ToggleSwitch className="ml-2" checked={onlyChanged} onCheckedChange={setOnlyChanged}>
               Only changed
@@ -740,9 +746,8 @@ export function NamingTool(props: {
             {/* The selected fonts, or every font shown when none is selected. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                {/* In a narrow window the button keeps only its icon, so that the row fits. */}
                 <Button disabled={!visible.length} aria-label="Detect style from" title="Read the width, weight, slope and optical size of the fonts in one of their names">
-                  <SyncIcon /> <span className="max-[1535px]:hidden">Detect style from</span> <TriangleDownIcon className="text-muted-foreground" />
+                  <SyncIcon /> <span className="fit-2:hidden">Detect style from</span> <TriangleDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -764,13 +769,12 @@ export function NamingTool(props: {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            {/* In a narrow window these keep only their icon, so that the row fits (Fonts does it under 1200 px: Naming has Detect style from too). */}
-            <PendingUndoRedo disabled={busy} narrow="max-[1535px]:hidden" keys={false} />
+            <PendingUndoRedo disabled={busy} keys={false} />
             {/* Both start over: one menu. */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button aria-label="Start over" disabled={isWriting} title="Go back to the project as it was when the folder was opened, or read the fonts again">
-                  <HistoryIcon /> <span className="max-[1535px]:hidden">Start over</span> <TriangleDownIcon className="text-muted-foreground" />
+                  <HistoryIcon /> <span className="fit-2:hidden">Start over</span> <TriangleDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -788,9 +792,9 @@ export function NamingTool(props: {
               onClick={() => setDetailsOpen((v) => !v)}
               title={`Show or hide the details of the font clicked last (${keyText("Ctrl+I")})`}
             >
-              <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Details</span>
+              <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Details</span>
             </Button>
-          </div>
+          </Toolbar>
           <div className="flex min-h-0 flex-1">
             <ContextMenu>
               <ContextMenuTrigger asChild>
@@ -844,7 +848,7 @@ export function NamingTool(props: {
                     {!visible.length && (
                       <div role="row">
                       <div role="gridcell" aria-colspan={columnIds.length + 2} className="p-10 text-center text-muted-foreground">
-                        {onlyChanged && !view.filtered ? "No changed fonts." : "No font matches the filter."}{" "}
+                        {!snap.rows.length && variable ? "Names are built for static fonts only: these are variable, and their names are in All names." : onlyChanged && !view.filtered ? "No changed fonts." : "No font matches the filter."}{" "}
                         {(view.filtered || onlyChanged) && (
                           <button
                             className="text-primary hover:underline"
@@ -912,19 +916,28 @@ export function NamingTool(props: {
       )}
 
       <ReportBar report={message ?? waiting.report} onClose={() => (message ? setMessage(null) : waiting.closeReport())} onUndo={waiting.undo ? () => travel(true) : undefined} onShowLog={props.onShowLog} />
-      <footer className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", (page !== "names" || message) && "border-t")}>
+      <footer ref={footer} className={cn("flex items-center gap-4 px-4 py-2.5 whitespace-nowrap", (page !== "names" || message) && "border-t")}>
         <span className="text-muted-foreground">
           {/* Until something is changed here these are no changes made, only what the rules would give. */}
           {toWrite ? (waiting.state?.parts.names.touched ? `${toWrite} font${toWrite === 1 ? "" : "s"} to change` : `The rules would change ${toWrite} font${toWrite === 1 ? "" : "s"}`) : "No fonts to change"}
           {skipped ? ` · ${skipped} skipped` : ""}
           {page === "names" && visible.length !== snap.rows.length && ` · ${visible.length} shown`}
         </span>
+        {page === "names" && variable > 0 && (
+          <button
+            className="shrink-0 rounded-sm text-accent-text outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+            title="Names are built for static fonts only: those of a variable font are typed in All names"
+            onClick={props.onAllNames}
+          >
+            {variable} variable font{variable === 1 ? "" : "s"}<span className="fit-3:hidden"> {variable === 1 ? "is" : "are"} in All names</span>
+          </button>
+        )}
         {snap.collisions.length ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-1.5 text-destructive outline-none hover:underline">
-                <AlertIcon className="size-4" />
-                {snap.collisions.length} name collision{snap.collisions.length === 1 ? "" : "s"}: nothing can be written
+              <button className="flex items-center text-destructive outline-none hover:underline">
+                <AlertIcon className="mr-1.5 size-4" />
+                {snap.collisions.length} name collision{snap.collisions.length === 1 ? "" : "s"}<span className="fit-2:hidden">: nothing can be written</span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="max-w-xl">
@@ -942,7 +955,7 @@ export function NamingTool(props: {
             <DropdownMenuTrigger asChild>
               <button className="flex items-center gap-1.5 text-attention outline-none hover:underline">
                 <AlertIcon className="size-4" />
-                Same name in Word for {similarIds.length} fonts
+                Same name in Word<span className="fit-2:hidden">for {similarIds.length} fonts</span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="max-w-xl">
@@ -954,7 +967,7 @@ export function NamingTool(props: {
         ) : (
           <span className="text-muted-foreground">No name collisions</span>
         )}
-        <span className={cn("min-w-0 truncate", snap.save_error ? "text-destructive" : "text-muted-foreground")}>
+        <span className={cn("min-w-0 truncate", snap.save_error ? "text-destructive" : "text-muted-foreground fit-1:hidden")}>
           {snap.save_error || (snap.revertable ? "Changes saved in ftCLI_files" : snap.source)}
         </span>
         <PendingFooter part="names" without="names" disabled={busy} />

@@ -18,6 +18,7 @@ import { UndoRedo } from "@/components/undo-redo"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { Toolbar } from "@/components/toolbar"
 import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn, joinPath } from "@/lib/utils"
 
@@ -212,8 +213,8 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {/* The conversion first; then, on the left as in Fonts and Naming, the filters. */}
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <span className="shrink-0 text-muted-foreground max-[1439px]:hidden">Convert to</span>
+      <Toolbar>
+        <span className="shrink-0 text-muted-foreground fit-1:hidden">Convert to</span>
         <div className="segmented" role="radiogroup" aria-label="Convert to">
           {state.targets.map((t) => (
             <button
@@ -234,7 +235,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
             </button>
           ))}
         </div>
-        <div className="mx-2 h-5 w-px shrink-0 bg-border" />
+        <div className="mx-2 h-5 w-px shrink-0 bg-border fit-4:hidden" />
         <FontFilters fonts={rows} group />
         <ToggleSwitch
           className="ml-2"
@@ -247,11 +248,11 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           Only convertible
         </ToggleSwitch>
         <div className="flex-1" />
-        <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} narrow="hidden" />
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={(back) => void travel(back)} />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options of the conversion and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Options</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Options</span>
         </Button>
-      </div>
+      </Toolbar>
       {state.job?.running && (
         <JobBar
           doing="Converting"

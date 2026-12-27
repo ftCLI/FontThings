@@ -10,6 +10,7 @@ import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { Toolbar } from "@/components/toolbar"
 import { api, type Folder, type SpecimenExported, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -142,7 +143,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
     <div className="relative flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+          <Toolbar>
             <Select className="w-56 min-w-0 shrink" value={name} onChange={(e) => chooseFamily(e.target.value)} aria-label="Family">
               {families.map((f) => (
                 <option key={f.name}>{f.name}</option>
@@ -160,7 +161,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
                 <button key={id} role="radio" aria-checked={device === id} data-on={device === id} aria-label={label} title={`The preview as wide as a ${id}`} onClick={() => setDevice(id)}>
                   <span>
                     <Icon />
-                    <span data-text={label} className="max-[1439px]:hidden">
+                    <span data-text={label} className="fit-2:hidden">
                       {label}
                     </span>
                   </span>
@@ -168,12 +169,12 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
               ))}
             </div>
             <Button disabled={!src} aria-label="Open in browser" title="Open the preview in the browser" onClick={() => src && void api.specimenOpen(src)}>
-              <LinkExternalIcon /> <span className="max-[1439px]:hidden">Open in browser</span>
+              <LinkExternalIcon /> <span className="fit-2:hidden">Open in browser</span>
             </Button>
             <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The fonts, the text, the sections and the theme of the specimen" onClick={() => showPanel(!panelOpen)}>
-              <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Options</span>
+              <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Options</span>
             </Button>
-          </div>
+          </Toolbar>
           {outdated.length > 0 && (
             <div className="flex items-center gap-2 border-b border-attention-border bg-attention-muted px-4 py-2">
               <AlertIcon className="shrink-0 text-attention" />

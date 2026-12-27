@@ -12,6 +12,7 @@ import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { Toolbar } from "@/components/toolbar"
 import { api, type FilesOptions, type FilesReport, type FilesState, type FontFile, type Folder } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -186,7 +187,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <Toolbar>
         <div className="segmented" role="radiogroup" aria-label="What changes">
           {MODES.map((m) => (
             <button key={m.id} role="radio" aria-checked={mode === m.id} data-on={mode === m.id} onClick={() => setMode(m.id)}>
@@ -196,7 +197,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
             </button>
           ))}
         </div>
-        <div className="mx-2 h-5 w-px shrink-0 bg-border" />
+        <div className="mx-2 h-5 w-px shrink-0 bg-border fit-4:hidden" />
         <FontFilters fonts={folder.fonts} group />
         <ToggleSwitch
           className="ml-2"
@@ -209,12 +210,11 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
           Only changed
         </ToggleSwitch>
         <div className="flex-1" />
-        {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
-        <UndoRedo undo={state.undo} redo={state.redo} disabled={busy || Boolean(blocked)} onTravel={(back) => void travel(back)} narrow="max-[1439px]:hidden" />
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={busy || Boolean(blocked)} onTravel={(back) => void travel(back)} />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="The options and the font shown (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1199px]:hidden">Options</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Options</span>
         </Button>
-      </div>
+      </Toolbar>
       {blocked && (
         <div className="flex items-center gap-2 border-b border-attention-border bg-attention-muted px-4 py-2">
           <AlertIcon className="shrink-0 text-attention" />

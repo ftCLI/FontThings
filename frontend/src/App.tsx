@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { DeviceDesktopIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
+import { DeviceDesktopIcon, FileDirectoryIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
@@ -13,6 +13,7 @@ import { ActiveFontsButton, ActiveFontsProvider } from "@/components/active-font
 import { PendingProvider } from "@/components/pending"
 import { OpeningProgress, useOpening } from "@/components/progress"
 import { FontViewProvider } from "@/components/font-view"
+import { useFit } from "@/components/toolbar"
 import { HelpMenu } from "@/components/help"
 import { layerOpen, nextRegion } from "@/lib/keys"
 import { HELP_LINKS, SHORTCUTS } from "@/lib/shortcuts"
@@ -135,6 +136,7 @@ export default function App() {
   const showLog = useCallback(() => setLogOpen(true), [])
 
   const folder = snap?.folder ?? null
+  const header = useFit<HTMLElement>()
   const opening = useOpening(busy)
   const current = toolById(tool) ?? TOOLS[0]
   const page = pages[tool] ?? current.pages?.[0].id
@@ -147,7 +149,7 @@ export default function App() {
     // Of the whole window: the fonts stay active when the folder is closed.
     <ActiveFontsProvider snap={snap}>
     <div className="flex h-full flex-col">
-      <header className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
+      <header ref={header} className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
         <AppIcon className="size-7 shrink-0" />
         <div className="flex shrink-0 items-center gap-2 text-base whitespace-nowrap">
           <span className="font-semibold">FontThings</span>
@@ -164,20 +166,20 @@ export default function App() {
         <HelpMenu shortcuts={SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch((e) => setError(e instanceof Error ? e.message : String(e)))} />
         {folder && (
           <>
-            <span className="flex min-w-0 max-w-[18rem] items-center gap-1.5 px-1" title={folder.path}>
+            <span className="flex min-w-24 max-w-[18rem] items-center gap-1.5 overflow-hidden px-1 fit-4:hidden" title={folder.path}>
               <FileDirectoryOpenFillIcon className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{folder.name}</span>
-              <span className="shrink-0 text-muted-foreground tabular-nums">· {countFonts(folder.fonts.length)}</span>
+              <span className="shrink-0 text-muted-foreground tabular-nums fit-1:hidden">· {countFonts(folder.fonts.length)}</span>
             </span>
-            <Button disabled={busy} onClick={() => leave("close", () => run(api.close))} title="Close this folder and go back to the start screen">
-              <XIcon /> Close folder
+            <Button disabled={busy} aria-label="Close folder" onClick={() => leave("close", () => run(api.close))} title="Close this folder and go back to the start screen">
+              <XIcon /> <span className="fit-2:hidden">Close folder</span>
             </Button>
           </>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button disabled={busy}>
-              Open folder… <TriangleDownIcon className="text-muted-foreground" />
+            <Button disabled={busy} aria-label="Open folder">
+              <FileDirectoryIcon className="hidden fit-3:block" /> <span className="fit-3:hidden">Open folder…</span> <TriangleDownIcon className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -228,7 +230,7 @@ export default function App() {
                   page === "info" || page === "all" ? (
                     values(page)
                   ) : (
-                    <NamingTool {...shared!} page={page as "names" | "rules"} onPage={setPage} />
+                    <NamingTool {...shared!} page={page as "names" | "rules"} onPage={setPage} onAllNames={() => setPage("all")} />
                   )
                 ) : tool === "metrics" ? (
                   page === "heights" ? values("heights") : <MetricsTool {...shared!} />

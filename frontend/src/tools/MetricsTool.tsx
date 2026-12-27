@@ -23,6 +23,7 @@ import {
   type MetricsValues,
 } from "@/lib/api"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
+import { Toolbar } from "@/components/toolbar"
 import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -200,8 +201,8 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
   }
   return (
     <div className="relative flex h-full min-h-0 flex-col">
-      <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <span className="shrink-0 text-muted-foreground">Method</span>
+      <Toolbar>
+        <span className="shrink-0 text-muted-foreground fit-1:hidden">Method</span>
         <div className="segmented" role="radiogroup" aria-label="Method">
           {state.methods.map((m) => (
             <button key={m.id} role="radio" aria-checked={m.id === state.options.method} data-on={m.id === state.options.method} disabled={running} title={m.help} onClick={() => m.id !== state.options.method && call(() => api.metricsSetOption("method", m.id))}>
@@ -211,7 +212,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
             </button>
           ))}
         </div>
-        <div className="mx-2 h-5 w-px shrink-0 bg-border" />
+        <div className="mx-2 h-5 w-px shrink-0 bg-border fit-4:hidden" />
         <FontFilters fonts={folder.fonts} />
         <ToggleSwitch
           className="ml-2"
@@ -224,12 +225,11 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           Only changing
         </ToggleSwitch>
         <div className="flex-1" />
-        {/* In a narrow window the buttons keep only their icon, so that the row fits. */}
-        <PendingUndoRedo narrow="max-[1439px]:hidden" />
+        <PendingUndoRedo />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Details" title="The values of the font shown, its family and the options (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="max-[1439px]:hidden">Details</span>
+          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Details</span>
         </Button>
-      </div>
+      </Toolbar>
       {job?.running && (
         <JobBar
           doing={job.kind === "measure" ? "Measuring" : "Writing"}

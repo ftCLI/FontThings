@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react"
 import { RedoIcon, UndoIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import { keyText } from "@/lib/keys"
 
 /**
@@ -16,12 +15,6 @@ export function UndoRedo(props: {
   /** While the tool works: the buttons are off and the keys do nothing. */
   disabled?: boolean
   onTravel: (back: boolean) => void
-  /**
-   * In a narrow window the buttons keep only their icon, so that the toolbar fits: the class
-   * that hides their text under the width where the toolbar of the tool gets tight
-   * ("max-[1439px]:hidden").
-   */
-  narrow: string
   /** False when the tool has the keys of its own (Naming, with the keys of its pages). */
   keys?: boolean
 }) {
@@ -52,10 +45,10 @@ export function UndoRedo(props: {
   return (
     <>
       <Button aria-label="Undo" disabled={disabled || !undo} onClick={() => travel(true)} title={undo ? `Undo: ${undo} (${keyText("Ctrl+Z")})` : "Nothing to undo"}>
-        <UndoIcon /> <span className={cn(props.narrow)}>Undo</span>
+        <UndoIcon /> <span className="fit-1:hidden">Undo</span>
       </Button>
       <Button aria-label="Redo" disabled={disabled || !redo} onClick={() => travel(false)} title={redo ? `Redo: ${redo} (${keyText("Ctrl+Y")})` : "Nothing to redo"}>
-        <RedoIcon /> <span className={cn(props.narrow)}>Redo</span>
+        <RedoIcon /> <span className="fit-1:hidden">Redo</span>
       </Button>
     </>
   )

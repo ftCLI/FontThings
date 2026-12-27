@@ -108,7 +108,7 @@ export function Cell(props: {
 
   if (!editable)
     return (
-      <div data-key={column.key} className={cn(props.className, "cursor-default", props.panel && "text-muted-foreground")} title={title}>
+      <div data-key={column.key} className={cn(props.className, "cursor-default", (props.panel || props.disabled) && "text-muted-foreground")} title={title}>
         {content}
       </div>
     )
