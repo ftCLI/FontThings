@@ -19,16 +19,21 @@ def seen(t):
 $g = (New-Object System.Drawing.Text.InstalledFontCollection).Families.Name | ? { $_ -like 'Probe0*' }
 $w = [System.Windows.Media.Fonts]::SystemFontFamilies.Source | ? { $_ -like 'Probe0*' }
 "GDI+ $(@($g).Count) WPF $(@($w).Count)" """], capture_output=True, text=True); print(t, r.stdout.strip(), r.stderr[:300], flush=True)
-print("--- one file each")
-timed("add", lambda: sum(map(add, fs))); seen("active"); timed("remove", lambda: sum(map(rem, fs))); seen("off")
+
 def build(paths, to):
     c = TTCollection(); c.fonts = [TTFont(p, lazy=True) for p in paths]; c.save(to, shareTables=False); return to.stat().st_size
-print("--- one collection")
-c = root / "all.ttc"
-timed("build", lambda: build(fs, c)); timed("add", lambda: add(c)); seen("active"); timed("remove", lambda: rem(c)); seen("off")
-for kind in (0, 1):
-    c = root / f"k{kind}.ttc"; build(fs[kind::2], c); print(["ttf", "otf"][kind], end=" "); timed("add", lambda: add(c)); rem(c)
-print("--- user fonts folder")
-u = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/Windows/Fonts"; u.mkdir(parents=True, exist_ok=True)
-us = [Path(shutil.copy(p, u / ("pr" + p.name))) for p in fs[:20]]
-timed("add 20", lambda: sum(map(add, us))); timed("remove 20", lambda: sum(map(rem, us)))
+def trial(title, files):
+    print("---", title); timed("add", lambda: [add(f) for f in files][:4]); seen("active"); timed("remove", lambda: [rem(f) for f in files][:4]); seen("off")
+cs = [root / f"k{k}.ttc" for k in (0, 1)]
+for k in (0, 1): build(fs[k::2], cs[k])
+trial("two collections of 30", cs)
+one = []
+for i, f in enumerate(fs): one.append(root / f"one{i}.ttc"); build([f], one[-1])
+trial("60 collections of one", one)
+ren = [Path(shutil.copy(f, root / f"ren{i}.ttc")) for i, f in enumerate(fs)]
+trial("60 files only named ttc", ren)
+bad = root / "bad.ttc"; data = bytearray(fs[4].read_bytes()); (root / "b.ttf").write_bytes(bytes(data[:4]) + b"\xff" * 8 + bytes(data[12:]))
+b2 = TTFont(fs[4]); del b2["cmap"]; b2.save(root / "nocmap.ttf")
+build([fs[0], root / "nocmap.ttf", fs[2]], bad); print("without cmap: alone", add(root / "nocmap.ttf"), "with others", add(bad)); rem(bad)
+v = root / "var.ttc"; build(["tests/fixtures/fonts/TestVF.ttf", fs[0]], v); print("variable and static", add(v)); rem(v)
+v = root / "var2.ttc"; build(["tests/fixtures/fonts/SourceSans3VF-Upright.otf", fs[1]], v); print("CFF2 and CFF", add(v)); rem(v)
