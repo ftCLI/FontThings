@@ -35,7 +35,8 @@ export function RulesPage(props: {
   )
   const title = "px-2 py-1.5 text-xs font-semibold text-muted-foreground"
   return (
-    <div className="flex min-h-0 flex-1">
+    // Where the preview has no room next to the rule it goes under it.
+    <div className="@container flex min-h-0 flex-1">
       <nav className="flex w-52 shrink-0 flex-col overflow-y-auto border-r px-2 py-3" aria-label="Rules">
         <div className={title}>Words of the styles</div>
         {WORD_KINDS.map((k) =>
@@ -56,10 +57,12 @@ export function RulesPage(props: {
         {OPTION_SECTIONS.map((s) => item(s.id, s.title, sectionChanged(s, snap) && <span className="size-2 rounded-full bg-primary" title="Changed from the defaults" />))}
         <p className="mt-auto px-2 pt-4 text-xs text-muted-foreground">{kind ? WORDS_INTRO : "Saved in ftCLI_files/assistant_options.json, the file that ftcli assistant commit reads too."}</p>
       </nav>
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto px-6 py-4">
-        {kind ? <StylesSection key={kind.kind} {...kind} snap={snap} onSet={props.onMapping} onReset={props.onResetMapping} /> : <OptionsSection id={current} snap={snap} onSet={props.onOptions} />}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col @5xl:flex-row">
+        <div className="@container min-h-0 min-w-0 flex-1 overflow-auto px-6 py-4">
+          {kind ? <StylesSection key={kind.kind} {...kind} snap={snap} onSet={props.onMapping} onReset={props.onResetMapping} /> : <OptionsSection id={current} snap={snap} onSet={props.onOptions} />}
+        </div>
+        <PreviewPanel snap={snap} />
       </div>
-      <PreviewPanel snap={snap} />
     </div>
   )
 }

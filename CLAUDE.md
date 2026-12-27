@@ -32,13 +32,19 @@ ftcli: what a user wants to change says where to go.
   there. Of a variable font, which Build names doesn't have, they are typed in All names (`placeFor`), and
   the footer of Build names says how many there are. What the rules give (the names, the RIBBI style) can
   be typed over in All names.
+- What waits in Build names and in Line height is shown in every page of the values as it will be written (`built` of the rows,
+  `built.py`), under the edits made there: "700 → 500", with "From Build names" or "From Line height" (`from_line`) in the tooltip. It is changed
+  and taken back in its own page, so it has no "take back" here and is not in Changes. What the Rules or the method of the line height
+  only propose (nothing changed yet) is not shown. `built.values_after` works them out without opening the font:
+  `test_the_values_shown_are_the_ones_written` keeps it as the write.
 - The slope is worked out in one place, Check › Slope; the italic angle
   and the caret offset by hand are in All names, with the flags of the style.
 - The technical values (dates, bounding box, version of the tables, max
   context) are never typed: they are only shown, in Fonts.
 - Not: a page named after a command or a table of the font when a topic
   says it (a tool Tables, of all that had no place); the same value edited in two tools
-  or pages (a weight typed in All names that Build names didn't know); fonts a page leaves out without a word; two pages with one name
+  or pages (a weight typed in All names that Build names didn't know); a page that shows the value of the file
+  when another page has changed it; fonts a page leaves out without a word; two pages with one name
   (Fonts › Glyphs shows them, Glyph set changes which there are; Fonts ›
   Features shows them, Feature tags changes them).
 
@@ -204,7 +210,11 @@ check goes in `tests/test_ui_rules.py`.
 - What a click shows, a second click in the same place hides, and the
   control looks pressed meanwhile (`aria-pressed`). A menu item says what
   its click does now ("Show details", "Hide details" when they are in sight).
-- Not: a second menu of the row that differs from its right-click menu; a
+- A table to type in (the words of the styles, in Rules): Add puts the keyboard in the first field of the
+  new row, with what it proposes selected, and goes back to a row not finished rather than start another. Enter goes to what is missing or saves the row
+  (after a new one it goes to Add), Esc takes back what was typed, the up and down arrows change row. A row is saved when it is left;
+  one that is wrong stays, says why under it, and never keeps the others from being saved.
+- Not: a click after which nothing has the keyboard; a second menu of the row that differs from its right-click menu; a
   button that shows a column which only another part of the page can hide.
 
 ### 5. Errors are prevented (N5 · S5)
