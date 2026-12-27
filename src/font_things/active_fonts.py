@@ -6,6 +6,9 @@ until it is removed or the user signs out. It keeps the file open meanwhile: so 
 never the file of the folder, which the tools can go on writing, renaming and deleting. When the
 file changes, a new copy takes the place of the old one.
 
+macOS does the same with ``CTFontManagerRegisterFontsForURL`` in the scope of the session, which
+outlives the app too.
+
 Each file given, and each taken back, costs Windows from 0.04 to 0.4 s, whatever is in it: so the
 fonts go many at a time, in collections (TTC) made for this. One collection has the outlines of one
 kind: Windows refuses those with both.
@@ -29,9 +32,14 @@ from typing import IO, Any, NamedTuple, Protocol
 from fontTools.ttLib import TTCollection, TTFont, TTLibError
 
 Json = dict[str, Any]
-#: The copies of every run of the app are in a folder each, in this one.
-COPIES = Path(tempfile.gettempdir()) / "font-things-active"
-#: In the folder of a run, open as long as the app runs: Windows doesn't delete an open file.
+#: The copies of every run of the app are in a folder each, in this one. macOS deletes what is in
+#: the temporary folder for some days, also under an app that is open: not there.
+COPIES = (
+    Path.home() / "Library" / "Application Support" / "FontThings" / "Active fonts"
+    if sys.platform == "darwin"
+    else Path(tempfile.gettempdir()) / "font-things-active"
+)
+#: In the folder of a run, held as long as the app runs (:func:`_hold`).
 RUNNING = "running"
 #: The most fonts, and bytes, of a collection: progress goes by collection, and a font that changes
 #: has its whole collection made again.
@@ -41,6 +49,9 @@ MOST_BYTES = 64 * 1024 * 1024
 
 class System(Protocol):
     """What the system does with a font file; each says whether it worked."""
+
+    #: As the messages say it.
+    name: str
 
     def add(self, file: Path) -> bool: ...
     def remove(self, file: Path) -> bool: ...
@@ -55,6 +66,8 @@ class System(Protocol):
 
 class Windows:
     """Fonts of the session, with the functions of GDI: no installation, no registry."""
+
+    name = "Windows"
 
     def __init__(self) -> None:
         import ctypes  # noqa: PLC0415
@@ -101,9 +114,117 @@ def names_of_entry(entry: str) -> set[str]:
     return {n.strip().lower() for n in entry.rsplit(" (", 1)[0].split(" & ") if n.strip()}
 
 
+class MacOS:
+    """Fonts of the session, with Core Text: macOS tells the other apps by itself."""
+
+    name = "macOS"
+    #: ``kCTFontManagerScopeSession``: every app, until the user logs out.
+    _SESSION = 3
+    _UTF8 = 0x08000100
+
+    def __init__(self) -> None:
+        import ctypes  # noqa: PLC0415
+        from ctypes import c_bool, c_char_p, c_long, c_uint32, c_void_p  # noqa: PLC0415
+
+        self._ctypes = ctypes
+        frameworks = "/System/Library/Frameworks"
+        self._cf: Any = ctypes.CDLL(f"{frameworks}/CoreFoundation.framework/CoreFoundation")
+        self._ct: Any = ctypes.CDLL(f"{frameworks}/CoreText.framework/CoreText")
+        for library, function, result, *arguments in (
+            (self._cf, "CFRelease", None, c_void_p),
+            (self._cf, "CFArrayGetCount", c_long, c_void_p),
+            (self._cf, "CFArrayGetValueAtIndex", c_void_p, c_void_p, c_long),
+            (self._cf, "CFStringGetCString", c_bool, c_void_p, c_char_p, c_long, c_uint32),
+            (self._cf, "CFURLCopyFileSystemPath", c_void_p, c_void_p, c_long),
+            (
+                self._cf,
+                "CFURLCreateFromFileSystemRepresentation",
+                c_void_p,
+                *(c_void_p, c_char_p, c_long, c_bool),
+            ),
+            (self._ct, "CTFontManagerRegisterFontsForURL", c_bool, c_void_p, c_uint32, c_void_p),
+            (self._ct, "CTFontManagerUnregisterFontsForURL", c_bool, c_void_p, c_uint32, c_void_p),
+            (self._ct, "CTFontCollectionCreateFromAvailableFonts", c_void_p, c_void_p),
+            (self._ct, "CTFontCollectionCreateMatchingFontDescriptors", c_void_p, c_void_p),
+            (self._ct, "CTFontDescriptorCopyAttribute", c_void_p, c_void_p, c_void_p),
+        ):
+            f = getattr(library, function)
+            f.restype, f.argtypes = result, arguments
+
+    def add(self, file: Path) -> bool:
+        return self._call(self._ct.CTFontManagerRegisterFontsForURL, file)
+
+    def remove(self, file: Path) -> bool:
+        return self._call(self._ct.CTFontManagerUnregisterFontsForURL, file)
+
+    def tell(self) -> None:
+        pass
+
+    def installed(self) -> set[str]:
+        names: set[str] = set()
+        collection = self._ct.CTFontCollectionCreateFromAvailableFonts(None)
+        fonts = self._ct.CTFontCollectionCreateMatchingFontDescriptors(collection)
+        for i in range(self._cf.CFArrayGetCount(fonts) if fonts else 0):
+            font = self._cf.CFArrayGetValueAtIndex(fonts, i)
+            url = self._attribute(font, "kCTFontURLAttribute")
+            path = self._text(self._cf.CFURLCopyFileSystemPath(url, 0)) if url else ""
+            self._release(url)
+            # Those active now are among them.
+            if not path.startswith(str(COPIES)):
+                names.add(self._text(self._attribute(font, "kCTFontDisplayNameAttribute")).lower())
+        self._release(fonts)
+        self._release(collection)
+        return names - {""}
+
+    def _call(self, function: Any, file: Path) -> bool:
+        path = str(file).encode()
+        url = self._cf.CFURLCreateFromFileSystemRepresentation(None, path, len(path), False)
+        try:
+            return bool(function(url, self._SESSION, None))
+        finally:
+            self._release(url)
+
+    def _attribute(self, font: int, name: str) -> int | None:
+        key = self._ctypes.c_void_p.in_dll(self._ct, name)
+        value: int | None = self._ct.CTFontDescriptorCopyAttribute(font, key)
+        return value
+
+    def _text(self, string: int | None) -> str:
+        """A string of Core Foundation, which is released."""
+        if not string:
+            return ""
+        out = self._ctypes.create_string_buffer(4096)
+        found = self._cf.CFStringGetCString(string, out, len(out), self._UTF8)
+        self._release(string)
+        return out.value.decode() if found else ""
+
+    def _release(self, value: int | None) -> None:
+        if value:
+            self._cf.CFRelease(value)
+
+
 def this_system() -> System | None:
     """The system the app runs on, or ``None`` where fonts can't be activated yet."""
-    return Windows() if sys.platform == "win32" else None
+    if sys.platform == "win32":
+        return Windows()
+    return MacOS() if sys.platform == "darwin" else None
+
+
+def _hold(file: Path) -> IO[bytes]:
+    """
+    Open this file and hold it until it is closed; ``OSError`` when another run of the app holds
+    it. Windows doesn't delete an open file; elsewhere it has a lock.
+    """
+    held = file.open("wb")
+    if sys.platform != "win32":
+        import fcntl  # noqa: PLC0415
+
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            held.close()
+            raise
+    return held
 
 
 class Source(NamedTuple):
@@ -246,7 +367,8 @@ class ActiveFonts:
                 if folder == self._folder:
                     continue
                 try:
-                    (folder / RUNNING).unlink(missing_ok=True)
+                    _hold(folder / RUNNING).close()
+                    (folder / RUNNING).unlink()
                 except OSError:
                     continue  # Another window of the app is open, with fonts of its own.
                 for copy in folder.glob("*"):
@@ -392,10 +514,10 @@ class ActiveFonts:
             if self._give_batch(batch):
                 self._advance(len(batch))
             elif len(batch) == 1:
-                failed.append((batch[0].source.path, "Windows refuses this font"))
+                failed.append((batch[0].source.path, f"{self.system.name} refuses this font"))
                 self._advance(1)
             else:
-                # Windows refuses a collection for one of its fonts: the halves tell which.
+                # The system refuses a collection for one of its fonts: the halves tell which.
                 half = len(batch) // 2
                 waiting[:0] = [batch[:half], batch[half:]]
         return failed
@@ -406,7 +528,7 @@ class ActiveFonts:
         if self._folder is None:
             self._copies.mkdir(parents=True, exist_ok=True)
             self._folder = Path(tempfile.mkdtemp(dir=self._copies))
-            self._running = (self._folder / RUNNING).open("wb")
+            self._running = _hold(self._folder / RUNNING)
         # Each copy has a name of its own: an app can still have the last one open.
         self._count += 1
         suffix = ".ttc" if len(batch) > 1 else batch[0].source.path.suffix.lower()
