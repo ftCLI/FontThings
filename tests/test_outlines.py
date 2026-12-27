@@ -2,6 +2,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.operations import OperationError
@@ -180,3 +181,56 @@ def test_the_character_ranges_are_named(fonts_folder: Path) -> None:
     )
     again = outlines.check_font(path, params, ids)
     assert [again[i]["status"] for i in ids] == ["ok", "ok"]
+
+
+def _scaled(path: Path) -> None:
+    """Three composite glyphs: scaled, one that places it, and one that is only flipped."""
+    font = TTFont(path)
+    glyf = font["glyf"]
+    for name, base, transform in (
+        ("test.scaled", "o", (0.7, 0, 0, 0.7, 10, 0)),
+        ("test.placed", "test.scaled", (1, 0, 0, 1, 25, 5)),
+        ("test.flipped", "o", (-1, 0, 0, -1, 600, 500)),
+    ):
+        pen = TTGlyphPen(dict.fromkeys(font.getGlyphOrder()))
+        pen.addComponent(base, transform)
+        glyf[name] = pen.glyph()
+        glyf[name].recalcBounds(glyf)
+        font["hmtx"][name] = (600, glyf[name].xMin)
+    font.save(path)
+
+
+def test_round_coordinates_of_truetype(fonts_folder: Path) -> None:
+    path = fonts_folder / "IBMPlexSans-Bold.ttf"
+    params = outlines.bind_params({})
+    op_id = "otf.round-coordinates"
+    # The points of a TrueType font are whole, but where a component is scaled.
+    assert outlines.check_font(path, params, [op_id])[op_id]["status"] == "ok"
+    _scaled(path)
+    assert outlines.check_font(path, params, [op_id])[op_id]["items"] == ["test.scaled"]
+
+    before = TTFont(path)
+    exact = before["glyf"]["test.scaled"].getCoordinates(before["glyf"])
+    result = outlines.apply_commands(path, [op_id], params, SaveOptions(overwrite=True))
+    assert result["status"] == "saved"
+    after = TTFont(path)
+    glyf = after["glyf"]
+    glyph = glyf["test.scaled"]
+    assert not glyph.isComposite()
+    assert glyph.endPtsOfContours == list(exact[1])
+    assert all(
+        abs(a - b) <= 0.5
+        for new, old in zip(glyph.coordinates, exact[0], strict=True)
+        for a, b in zip(new, old, strict=True)
+    )
+    assert after["hmtx"]["test.scaled"] == (600, glyph.xMin)
+    # Whole once the glyph it places is; whole from the start.
+    assert glyf["test.placed"].isComposite()
+    assert glyf["test.flipped"].isComposite()
+    assert outlines.check_font(path, params, [op_id])[op_id]["status"] == "ok"
+
+
+def test_round_coordinates_is_for_static_fonts(variable_folder: Path) -> None:
+    op_id = "otf.round-coordinates"
+    report = outlines.check_font(variable_folder / "TestVF.ttf", outlines.bind_params({}), [op_id])
+    assert report[op_id]["reason"] == "static fonts only"

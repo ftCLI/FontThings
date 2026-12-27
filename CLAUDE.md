@@ -750,6 +750,11 @@ copies in memory.
   Writes that can be taken back). Copies (default `<folder>/outlines`)
   are no step. The dialog warns when Contours commands meet hinted fonts and when
   edits wait for Write.
+- Round coordinates is one command for both kinds of outlines (`rounding.py`): the one of ftcli for
+  PostScript fonts and, made here, the one for TrueType. There the points are whole already, except in
+  a glyph with a component that is scaled or rotated: only a glyph with points between two units
+  becomes a simple one. Not: rounding the implied points at half units, which would change nearly
+  half the glyphs of a font to no use.
 
 ## The Features tool
 

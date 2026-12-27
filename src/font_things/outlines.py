@@ -1,7 +1,8 @@
 """
 The Outlines and glyphs tool: the commands of foundrytools-cli that change the outlines, the glyphs
 and the character map (``ftcli font``, ``cmap``, ``otf check-outlines``/``round-coordinates``,
-``ttf decompose``/``scale-upm``), from the operations catalog.
+``ttf decompose``/``scale-upm``), from the operations catalog. Round coordinates also takes the
+TrueType fonts (:mod:`font_things.rounding`), which ``ftcli`` does not.
 
 As in Fix, a check runs every command on a copy of each font in memory and keeps what it would
 change: the glyphs (drawn before and after on request), the names, the mappings. Applying runs the
@@ -22,7 +23,7 @@ from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, get_operation
 from foundrytools_cli.lib.utils.unicode import OS_2_UNICODE_RANGES
 
-from font_things import jobs
+from font_things import jobs, rounding
 from font_things.converter import UPM_STEPS
 from font_things.fix import _paragraphs, _param_json, _scope, _summary
 from font_things.saving import save_font
@@ -64,6 +65,8 @@ COMMANDS: tuple[Command, ...] = (
     Command("ttf.scale-upm", "Units per em", "Scale units per em", "font"),
 )
 _BY_ID = {c.id: c for c in COMMANDS}
+#: The commands that do more here than on the command line, in the place of the catalog's.
+_OWN = {rounding.ROUND: rounding.operation()}
 
 #: How the page names a parameter, when its name alone does not say it.
 LABELS = {
@@ -146,14 +149,14 @@ def command(op_id: str) -> Command:
 
 
 def operation(op_id: str) -> Operation:
-    return get_operation(command(op_id).id)
+    return _OWN.get(op_id) or get_operation(command(op_id).id)
 
 
 def catalog() -> list[Json]:
     """What the page shows about each command."""
     out = []
     for c in COMMANDS:
-        op = get_operation(c.id)
+        op = operation(c.id)
         params = []
         for p in op.params:
             if (c.id, p.name) in HIDDEN:
@@ -193,7 +196,7 @@ def bind_params(params: Params) -> Params:
         raise OperationError(f"Unknown command(s): {', '.join(sorted(unknown))}")
     bound: Params = {}
     for c in COMMANDS:
-        op = get_operation(c.id)
+        op = operation(c.id)
         values = DEFAULTS.get(c.id, {}) | params.get(c.id, {})
         # A command that needs a value it does not have yet (no names to remove) is bound with
         # what it has: the check says what is missing.
@@ -320,7 +323,7 @@ def check_font(path: Path, params: Params, op_ids: list[str] | None = None) -> d
     for c in COMMANDS:
         if op_ids is not None and c.id not in op_ids:
             continue
-        op = get_operation(c.id)
+        op = operation(c.id)
         font = Font(TTFont(BytesIO(data), lazy=False))
         try:
             reason = op.not_applicable_reason(font)
@@ -414,7 +417,7 @@ def apply_commands(
         changed = False
         for op_id in op_ids:
             c = command(op_id)
-            op = get_operation(c.id)
+            op = operation(c.id)
             if op.not_applicable_reason(font) is not None or _missing(op, params[op_id]):
                 continue
             jobs.step(f"{c.title}…")
