@@ -5,12 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v5
-      - run: bash probe/mac.sh
   windows:
     runs-on: windows-latest
     timeout-minutes: 8

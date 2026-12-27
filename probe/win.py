@@ -1,22 +1,17 @@
-import subprocess, sys, time, shutil, tempfile, importlib.util
+import ctypes, shutil, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-spec = importlib.util.spec_from_file_location("active_fonts", "src/font_things/active_fonts.py")
-m = importlib.util.module_from_spec(spec); sys.modules["active_fonts"] = m; spec.loader.exec_module(m)
-def see(t):
-    print(t, flush=True); subprocess.run(["powershell", "-NoProfile", "-File", "probe/seen.ps1"])
-    sys.stdout.flush()
-d = Path(tempfile.mkdtemp())
-for n in ("IBMPlexSans-Bold.ttf", "SourceSans3-Regular.otf"): shutil.copy("tests/fixtures/fonts/" + n, d)
-src = sorted(d.iterdir())
-a = m.ActiveFonts(m.this_system())
-print("installed:", len(a.system.installed()), sorted(a.system.installed())[:4])
-see("before")
-print("failed:", a.activate((p, "x", "y") for p in src)); see("active")
-src[0].write_bytes(src[0].read_bytes() + b"\0\0\0\0"); print("source written, refreshed:", a.refresh(lambda p: None))
-folder = a._folder; b = m.ActiveFonts(a.system); b.clean(); print("second run cleans mine:", not folder.exists())
-see("after refresh")
-a.close(); print("copies left:", folder.exists()); see("closed")
-big = Path(tempfile.mkdtemp())
-many = [Path(shutil.copy(src[i % 2], big / f"{i}{src[i % 2].suffix}")) for i in range(200)]
-t = time.perf_counter(); a.activate((p, "x", "y") for p in many); t1 = time.perf_counter(); a.close(); t2 = time.perf_counter()
-print(f"200 fonts: activate {t1 - t:.2f} s, close {t2 - t1:.2f} s")
+g = ctypes.WinDLL("gdi32")
+S = [Path("tests/fixtures/fonts") / n for n in ("IBMPlexSans-Bold.ttf", "SourceSans3-Regular.otf")]
+def timed(name, f):
+    t = time.perf_counter(); f(); print(f"{name}: {time.perf_counter() - t:.2f} s", flush=True)
+def go(n, workers, rep=0):
+    d = Path(tempfile.mkdtemp()); fs = [d / f"{i}{S[i % 2].suffix}" for i in range(n)]
+    print(f"--- {n} fonts, {workers} threads")
+    timed("copy", lambda: [shutil.copyfile(S[i % 2], f) for i, f in enumerate(fs)])
+    add = lambda f: g.AddFontResourceW(str(f)); rem = lambda f: g.RemoveFontResourceW(str(f))
+    with ThreadPoolExecutor(workers) as p:
+        timed("add", lambda: print(sum(map(bool, p.map(add, fs)))))
+        timed("remove", lambda: print(sum(map(bool, p.map(rem, fs)))))
+    timed("delete", lambda: shutil.rmtree(d, ignore_errors=True)); print("left", d.exists())
+go(20, 1); go(100, 1); go(100, 8)
