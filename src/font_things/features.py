@@ -1,5 +1,5 @@
 """
-The Features tool: ``ftcli gsub copy-feature`` on the fonts of the folder, the names of the
+The Feature tags tool: ``ftcli gsub copy-feature`` on the fonts of the folder, the names of the
 stylistic sets and of the character variants, and the features some languages are without.
 
 A copy gives the lookups of one or more substitution features a new tag, for the applications that

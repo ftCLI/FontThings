@@ -53,7 +53,7 @@ function finds(g: GlyphEntry, text: string) {
  * The glyphs of a font, to look at: the grid draws only those in sight, the panel (or the whole
  * page) draws the one chosen with its points. Nothing here changes the font.
  */
-export function GlyphsPage({ folder }: { folder: Folder }) {
+export function GlyphsPage({ folder, focus }: { folder: Folder; /** The glyph to show at first, named by another page. */ focus?: string }) {
   const fontView = useFontView()
   const fonts = folder.fonts
   const font = fonts.find((f) => f.id === fontView.focusId) ?? fonts[0] ?? null
@@ -95,8 +95,8 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
         if (!live) return
         setRead({ font: fontId, list: l })
         // The same glyph as in the font before, when this one has it.
-        setGid((now) => {
-          const name = now === null ? null : nameRef.current
+        setGid(() => {
+          const name = nameRef.current
           const same = name ? l.glyphs.findIndex((g) => g[0] === name) : -1
           return same >= 0 ? same : Math.max(0, l.glyphs.findIndex((g) => g[1].includes(65)))
         })
@@ -107,7 +107,7 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
       live = false
     }
   }, [fontId])
-  const nameRef = useRef<string | null>(null)
+  const nameRef = useRef<string | null>(focus ?? null)
   if (list && gid !== null) nameRef.current = list.glyphs[gid]?.[0] ?? null
 
   // A filter that reads the whole font: once per font, when it is chosen.
@@ -361,7 +361,7 @@ export function GlyphsPage({ folder }: { folder: Folder }) {
 }
 
 /** The font shown, chosen among those of the folder, by family. */
-function FontPicker(props: { fonts: FontFile[]; font: FontFile; onPick: (id: number) => void }) {
+export function FontPicker(props: { fonts: FontFile[]; font: FontFile; onPick: (id: number) => void }) {
   const families = [...new Set(props.fonts.map((f) => f.family))]
   return (
     <Select className="w-64 min-w-32 shrink" value={props.font.id} onChange={(e) => props.onPick(Number(e.target.value))} aria-label="Font" title={props.font.file}>
@@ -381,7 +381,7 @@ function FontPicker(props: { fonts: FontFile[]; font: FontFile; onPick: (id: num
 }
 
 /** The axes of a variable font: a slider and a number for each, and the named instances. */
-function Axes(props: { list: GlyphList; location: Record<string, number>; onLocation: (at: Record<string, number>) => void }) {
+export function Axes(props: { list: GlyphList; location: Record<string, number>; onLocation: (at: Record<string, number>) => void }) {
   const { list, location } = props
   const at = (tag: string, fallback: number) => location[tag] ?? fallback
   const instance = list.instances.findIndex((i) => list.axes.every((a) => i.at[a.tag] === at(a.tag, a.default)))

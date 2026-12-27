@@ -61,7 +61,7 @@ export type PageFrame = {
  * some languages are without. A fourth one compares the fonts of a family and changes nothing. The table shows what the command of the page does to each font
  * before it runs; each one is a step of Undo.
  */
-export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; page: FeaturesPage; onPage: (page: string) => void }) {
+export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; page: FeaturesPage; onPage: (page: string) => void; /** Before the filters: what another page puts there. */ mode?: ReactNode }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<FeaturesState | null>(null)
   // Kept here, and not in the pages, so that what is chosen in one stays while another is open.
@@ -133,6 +133,7 @@ export function FeaturesTool(props: { folder: Folder; onChanged: () => void; onS
   const frame = (page: PageFrame) => (
     <div className="relative flex h-full min-h-0 flex-col">
       <div data-region="toolbar" className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+        {props.mode}
         <FontFilters fonts={folder.fonts} group />
         <div className="flex-1" />
         {/* Compare only shows: nothing there to take back, and no options. */}

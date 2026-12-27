@@ -7,6 +7,17 @@ export const message = (e: unknown) => (e instanceof Error ? e.message : String(
 /** The features in words; the stylistic sets and the character variants are counted by nameOf. */
 const NAMES: Record<string, string> = {
   aalt: "Access all alternates",
+  afrc: "Alternative fractions",
+  fina: "Terminal forms",
+  half: "Half forms",
+  init: "Initial forms",
+  isol: "Isolated forms",
+  medi: "Medial forms",
+  mgrk: "Mathematical Greek",
+  nalt: "Alternate annotation forms",
+  ornm: "Ornaments",
+  rclt: "Required contextual alternates",
+  rlig: "Required ligatures",
   c2sc: "Small caps from capitals",
   calt: "Contextual alternates",
   case: "Case-sensitive forms",
@@ -27,6 +38,7 @@ const NAMES: Record<string, string> = {
   rvrn: "Required variation alternates",
   salt: "Stylistic alternates",
   sinf: "Scientific inferiors",
+  size: "Optical size",
   smcp: "Small caps",
   subs: "Subscript",
   sups: "Superscript",
@@ -44,7 +56,10 @@ export const canHaveName = (tag: string) => isSet(tag) || /^cv(0[1-9]|[1-9]\d)$/
 /** The features of GPOS, which are not in the list of those to copy. */
 const POSITIONS: Record<string, string> = { abvm: "Marks above", blwm: "Marks below", cpsp: "Capital spacing", curs: "Cursive positioning", kern: "Kerning", mark: "Accents on letters", mkmk: "Accents on accents" }
 /** "Small caps (smcp)" */
-export const inWords = (tag: string) => `${POSITIONS[tag] ?? nameOf(tag)} (${tag})`
+export const inWords = (tag: string) => `${titleOf(tag)} (${tag})`
+
+/** "Small caps" */
+export const titleOf = (tag: string) => POSITIONS[tag] ?? nameOf(tag)
 
 const LANGUAGES = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" })
 const SCRIPTS = new Intl.DisplayNames(["en"], { type: "script", fallback: "none" })

@@ -28,6 +28,7 @@ from font_things import (
     cff_names,
     converter,
     feature_compare,
+    feature_view,
     features,
     files,
     glyphs,
@@ -924,6 +925,26 @@ class Api:
         with self._glyph_lock:
             return self._glyph_font(font_id).filter(kind)
 
+    def feature_view(self, font_id: int) -> Json:
+        """The features of a font and the languages it knows."""
+        with self._glyph_lock:
+            return feature_view.listing(self._glyph_font(font_id))
+
+    def feature_examples(
+        self, font_id: int, tags: list[str], location: dict[str, float], most: int
+    ) -> list[Json]:
+        """Some texts each feature changes, without and with it."""
+        with self._glyph_lock:
+            f = self._glyph_font(font_id)
+            return [feature_view.examples(f, tag, location, most) for tag in tags]
+
+    def feature_text(
+        self, font_id: int, text: str, on: list[str], language: str, location: dict[str, float]
+    ) -> Json:
+        """A text with some features on, and which of them change it."""
+        with self._glyph_lock:
+            return feature_view.text(self._glyph_font(font_id), text, on, language, location)
+
     def outlines_glyph(self, font_id: int, op_id: str, glyph: str) -> Json:
         """A glyph of a font before and after a command, drawn on a copy in memory."""
         with self._lock:
@@ -1248,7 +1269,7 @@ class Api:
                     raise RuntimeError("Wait for the running check to finish.")
             fonts = [(i, ws.fonts[i]) for i in sorted(set(font_ids)) if 0 <= i < len(ws.fonts)]
             folder = ws.folder
-            what = f"Features: {what}"
+            what = f"Feature tags: {what}"
 
             def work(item: tuple[int, FontFile]) -> Json:
                 font_id, entry = item

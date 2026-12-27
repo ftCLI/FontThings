@@ -11,8 +11,8 @@ ftcli: what a user wants to change says where to go.
 
 | Section | Tools and their pages |
 | --- | --- |
-| Overview | Fonts (Values, Glyphs), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Features, Hinting (soon) |
+| Overview | Fonts (Values, Glyphs, Features), Check |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting (soon) |
 | Export | Converter, Instancer (soon), Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -33,7 +33,8 @@ ftcli: what a user wants to change says where to go.
   context) are never typed: they are only shown, in Fonts.
 - Not: a page named after a command or a table of the font when a topic
   says it (a tool Tables, of all that had no place); the same value edited in two tools; two pages with one name
-  (Fonts › Glyphs shows them, Glyph set changes which there are).
+  (Fonts › Glyphs shows them, Glyph set changes which there are; Fonts ›
+  Features shows them, Feature tags changes them).
 
 ## UI follows GitHub Primer
 
@@ -354,7 +355,7 @@ hand. Each proposal lists the components it reuses.
   of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
   shortcut is added there. A key is shown in a `Kbd`.
 - `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes of the
-  pages of the values, Compare of Features), with the fonts of each line.
+  pages of the values, Compare families of Fonts), with the fonts of each line.
 - `PendingProvider`, `PendingUndoRedo` and `PendingFooter` (`pending.tsx`):
   the shared Write and Undo (see One Write).
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
@@ -367,7 +368,7 @@ hand. Each proposal lists the components it reuses.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
-  fonts (Check, Outlines, Glyph set, Features and the shared Write): the
+  fonts (Check, Outlines, Glyph set, Feature tags and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
   command on the right. A tool never builds a write dialog by hand, nor
@@ -580,6 +581,29 @@ Fonts › Glyphs (`fonts/GlyphsPage.tsx`, `glyphs.py`, the `glyphs_*` methods of
   Coordinates are off until chosen there: over a whole glyph they are noise.
 - It shows the font files: edits that wait for Write are not in it.
 
+## The features of a font
+
+Fonts › Features (`fonts/FontFeatures.tsx`, `feature_view.py`, `feature_compare.py`, the `feature_*`
+methods of `api.py`): what the features do, to look at. Nothing is changed there: Feature tags does it.
+
+- **One font** (`FeaturesPage`): a row per feature, of GSUB and of GPOS, by what it is for (`GROUPS`), those
+  an application applies by itself first. A row shows what the feature changes in this font, before
+  and after, and in how many cases; the panel all of them (up to 160), a click opens the glyph in Glyphs.
+  Kerning shows the pairs with their units, the strongest pairs of letters first.
+- What it changes is tried with HarfBuzz (`_changed`, kept with the font): characters, ligatures and contexts
+  as in Feature tags; for GPOS the letters in pairs and with their marks, only the most common ones, so
+  its count is not of every pair, and the panel says so.
+- A text typed shows what each feature does to it, in the place of the examples: only then the rows have a
+  check box, to have several on, and there is a language to choose. A feature HarfBuzz applies by
+  itself is never asked for (`_asked`): it would go on every letter, and an Arabic word would be all initial forms.
+  The text is one run: a text in two directions (Arabic and Latin together) reads in the first one.
+- The bar of the axes and the choice of the font are those of Glyphs (`Axes`, `FontPicker`).
+- **Compare families** (`ComparePage`): how the fonts of a family differ. A feature some styles are without, one
+  that leaves some characters as they are (only those the font has), a set with another name. What tells
+  the upright fonts from the italic ones is apart and grey (`slope`): often it is on purpose. A family is
+  always compared whole, whatever the filter shows. The fonts are read when it is opened, some at each
+  call (`left`), never with the folder.
+
 ## Check
 
 What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
@@ -700,7 +724,7 @@ languages, Typst for the PDF), which FontThings depends on.
 ## Drawings can be enlarged
 
 A drawing in a side panel (`GlyphsOf` of Outlines and Glyph set,
-`MetricsPreview` of Line height, `Preview` of Features) shows itself large in a Dialog: a double
+`MetricsPreview` of Line height, `Preview` of Feature tags) shows itself large in a Dialog: a double
 click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
 and Next, and the Left and Right arrows, go through what the panel can
 show (the glyphs changed; the fonts of the table), and the panel follows.
@@ -760,11 +784,11 @@ copies in memory.
   becomes a simple one. Not: rounding the implied points at half units, which would change nearly
   half the glyphs of a font to no use.
 
-## The Features tool
+## The Feature tags tool
 
-Four pages (`tools/features`, `features.py`, the `features_*` methods of `api.py`). Copy, Set names
+Three pages (`tools/features`, `features.py`, the `features_*` methods of `api.py`). Copy, Set names
 and Languages are each a command with its table, panel, write dialog and step of Undo (`frame` of
-`FeaturesTool`); Compare only shows (no `command`). What is chosen in one stays while another is open.
+`FeaturesTool`, which draws Compare families of Fonts too, without a `command`). What is chosen in one stays while another is open.
 
 - The features of each font are read with the folder (`features.read`).
 - **Copy** (`ftcli gsub copy-feature`): substitution features under another tag, for the apps that
@@ -787,11 +811,6 @@ and Languages are each a command with its table, panel, write dialog and step of
 - **Languages**: those a font names (LangSys) without some features of their script (GSUB and GPOS), which
   a text in that language loses. None is chosen by itself: some fonts do it on purpose. The
   ligatures of Turkish and of the languages written like it are never missing (`_DOTLESS`).
-- **Compare** (`feature_compare.py`): how the fonts of a family differ. A feature some styles are without, one
-  that leaves some characters as they are (only those the font has), a set with another name. What tells
-  the upright fonts from the italic ones is apart and grey (`slope`): often it is on purpose. A family is
-  always compared whole, whatever the filter shows. The fonts are read when the page is opened, some at each
-  call (`left`), never with the folder.
 - The preview (`preview.tsx`) draws what the features change in the font clicked: the characters,
   ligatures and contexts their lookups take, each shaped with HarfBuzz and kept only if its glyphs
   change (`features.preview`), also in the languages with forms of their own; in Languages, what
@@ -802,7 +821,7 @@ and Languages are each a command with its table, panel, write dialog and step of
 
 A tool that writes over the fonts keeps their bytes, so that the write is
 one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check, Outlines, Glyph set,
-Features and the Converter.
+Feature tags and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
   takes back the last write, whichever made it, and the tooltip names it
@@ -850,7 +869,7 @@ others, and each font is opened and saved once.
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
   its part here and never has a Write of its own. Check,
-  Outlines, Glyph set and Features run commands at once: their Apply is not a part.
+  Outlines, Glyph set and Feature tags run commands at once: their Apply is not a part.
 
 ## Work that waits
 

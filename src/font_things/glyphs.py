@@ -126,6 +126,15 @@ class GlyphFont:
         self.order = self.font.getGlyphOrder()
         self.gid = {name: i for i, name in enumerate(self.order)}
         self.upm = self.font["head"].unitsPerEm
+        #: What Fonts › Features found that each feature changes.
+        self.kept: dict[str, Any] = {}
+
+    def has(self, character: str) -> bool:
+        return ord(character) in self.characters
+
+    @cached_property
+    def characters(self) -> set[int]:
+        return {code for codes in self.codes.values() for code in codes}
 
     @cached_property
     def hb_face(self) -> Any:

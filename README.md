@@ -5,7 +5,7 @@ FontThings is a desktop app for [ftCLI](https://github.com/ftCLI/FoundryTools-CL
 | Section | Tools |
 | --- | --- |
 | Overview | Fonts, Check |
-| Edit | Names and style, Metrics, Outlines, Glyph set, Features, Hinting |
+| Edit | Names and style, Metrics, Outlines, Glyph set, Feature tags, Hinting |
 | Export | Converter, Instancer, Specimen |
 | Files | Rename and organize, Recipes |
 
