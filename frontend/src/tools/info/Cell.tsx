@@ -29,6 +29,10 @@ export function EditMark(props: { choice?: boolean }) {
   )
 }
 
+/** The tooltip of a value that Build names changes, now and after; null when it doesn't. */
+export const builtText = (row: InfoRow, column: InfoColumn): string | null =>
+  row.built && column.key in row.built ? `${show(column, row.values[column.key] ?? null)} → ${show(column, row.built[column.key])}\nFrom Build names, waits for Write` : null
+
 /** A value of a font: now, or now → after when an edit changes it; click to edit it. */
 export function Cell(props: {
   column: InfoColumn
@@ -51,6 +55,7 @@ export function Cell(props: {
   const now = row.values[column.key] ?? null
   const after = row.after ? (row.after[column.key] ?? null) : now
   const changed = row.after !== null && after !== now
+  const built = changed && builtText(row, column)
   const mono = column.kind === "text" || numeric(column)
   // A name is too long for "old → new": the new one alone (the old one in the tooltip), or the
   // old one struck when it is deleted.
@@ -76,7 +81,9 @@ export function Cell(props: {
   const table = column.key.split(".")[0]
   const hasTable = Object.entries(row.values).some(([k, v]) => v !== null && k.split(".")[0] === table)
   const editable = column.editable && (now !== null || ((column.kind === "string" || column.deletable) && hasTable)) && !props.disabled
-  const title = !column.editable
+  const title = built
+    ? built
+    : !column.editable
     ? column.note !== undefined
       ? column.note
       : column.recalc
@@ -92,7 +99,7 @@ export function Cell(props: {
       <div
         data-key={column.key}
         className={props.className}
-        title={[changed && `${show(column, now)} → ${show(column, after)}, waits for Write`, title].filter(Boolean).join("\n") || undefined}
+        title={[changed && !built && `${show(column, now)} → ${show(column, after)}, waits for Write`, title].filter(Boolean).join("\n") || undefined}
       >
         <span className="relative flex items-center">
           <Checkbox
@@ -149,7 +156,7 @@ export function Cell(props: {
       data-key={column.key}
       className={cn(props.className, "group outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}
       // A name may not fit: the whole of it.
-      title={column.kind === "string" ? (changed ? `${show(column, now)} → ${show(column, after)}` : show(column, now)) : column.help}
+      title={built ? built : column.kind === "string" ? (changed ? `${show(column, now)} → ${show(column, after)}` : show(column, now)) : column.help}
       onClick={props.onStartEdit}
     >
       {content}

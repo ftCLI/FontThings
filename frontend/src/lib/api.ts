@@ -315,6 +315,8 @@ export type InfoRow = {
   names?: Record<string, InfoName>
   /** Writing changes the font, in any table. */
   modified: boolean
+  /** The values that the names waiting in Build names change, as they are after them and after the edits. */
+  built?: Record<string, InfoValue>
   /** The values with an edit of their own (set by hand or recalculated): they can be taken back one by one. */
   own?: string[]
 }

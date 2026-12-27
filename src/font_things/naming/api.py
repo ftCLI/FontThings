@@ -48,6 +48,7 @@ from font_things.naming.state import (
     preview_lines,
     similar_rows,
 )
+from font_things.naming.values import FontValues
 from font_things.workspace import FONT_SUFFIXES
 
 Json = dict[str, Any]
@@ -190,6 +191,15 @@ class Step:
     options: NamingOptions
     #: Its place among the changes of all the pages (0: not given yet).
     at: int = 0
+
+
+@dataclass(frozen=True)
+class Waiting:
+    """What the names built would put into a font: its values after them, its row, the options."""
+
+    after: FontValues
+    row: FontRow
+    options: NamingOptions
 
 
 class NamingApi:
@@ -817,6 +827,21 @@ class NamingApi:
                 }
                 for row in state.rows
                 if row.selected and (names := self._names.names(state, row)).changed
+            }
+
+    def waiting(self) -> dict[Path, Waiting]:
+        """
+        What waits for Write in the rows it would change, by the file of their font: nothing
+        until something was changed here, as the names the rules would give are only proposed.
+        """
+        if not self.steps()[0]:
+            return {}
+        rows = self.rows_to_write()
+        with self._lock:
+            return {
+                file: Waiting(after, row, options)
+                for file, (row, options) in rows.items()
+                if (after := self._names.after(self._require(), row)) is not None
             }
 
     def collisions(self) -> list[str]:
