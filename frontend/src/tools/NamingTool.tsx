@@ -14,6 +14,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table"
 import { AlertIcon, ArrowRightIcon, HistoryIcon, SidebarCollapseIcon, SyncIcon, TriangleDownIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { Rows, type RowItem, type RowsHandle } from "@/components/rows"
 import { compareGroups, FontFilters, groupName, GroupTitle, useFontView } from "@/components/font-view"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { type FontFile, type Folder } from "@/lib/api"
@@ -347,6 +348,7 @@ export function NamingTool(props: {
   }
   const ranged = useRef(false)
   const list = useRef<HTMLDivElement>(null)
+  const rowsShown = useRef<RowsHandle>(null)
   // The rows have an id: the table says which one the keys are on (aria-activedescendant).
   const uid = useId()
   const rowId = (id: number) => `${uid}font${id}`
@@ -384,7 +386,7 @@ export function NamingTool(props: {
       setSelected(new Set(between(anchor.current, next)))
     }
     setFocusId(next)
-    list.current?.querySelector(`[data-font="${next}"]`)?.scrollIntoView({ block: "nearest" })
+    rowsShown.current?.show(next)
   }
   /** The keys of the table, as in Fonts: arrows, Home and End move (Shift checks a range), Space checks, Enter opens Details. */
   const onListKey = (e: React.KeyboardEvent<HTMLElement>) => {
@@ -468,7 +470,7 @@ export function NamingTool(props: {
     setSelected(new Set(ids))
     setFocusId(ids[0])
     // After the rows are drawn again.
-    setTimeout(() => list.current?.querySelector(`[data-font="${ids[0]}"]`)?.scrollIntoView({ block: "center" }), 50)
+    setTimeout(() => rowsShown.current?.show(ids[0], "center"), 50)
   }
   const skipped = snap.rows.filter((r) => !r.checked).length
   const selSkipped = selectedRows.length > 0 && selectedRows.every((r) => !r.checked)
@@ -487,58 +489,64 @@ export function NamingTool(props: {
       : undefined
   }
 
-  const body: React.ReactNode[] = []
-  let current: string | null = null
+  // The rows of the table: the fonts, each group after the row with its name.
+  const items: (RowItem & { of: FontRow; group?: FontRow[] })[] = []
+  let group: FontRow[] = []
   for (const r of visible) {
-    if (groupBy !== "none" && groupOf(r) !== current) {
-      const key = groupOf(r)
-      current = key
-      const group = visible.filter((x) => groupOf(x) === key)
-      const name = groupName(key, groupBy, root)
-      body.push(
-        <div
-          key={`g-${key}`}
-          role="row"
-          // As the row of a group in the other tables (GitHub Projects): grey, the name in semibold.
-          className={cn(grid, "group/family h-9 border-b bg-muted")}
-          style={template}
-        >
-          <div role="gridcell" className="grid place-items-center">
-            <Checkbox
-              checked={triSel(group)}
-              onCheckedChange={() =>
-                toggleSel(
-                  group.map((x) => x.id),
-                  triSel(group) !== true,
-                )
-              }
-              aria-label={`Select ${name}`}
-            />
-          </div>
-          <div role="rowheader" aria-colspan={columnIds.length + 1} className="col-span-full col-start-2 flex min-w-0 items-center gap-2 pr-3">
-            <GroupTitle name={name} by={groupBy} />
-            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-              {group.length} font{group.length === 1 ? "" : "s"}
-            </span>
-            {groupBy === "family" && (
-              <button
-                className="shrink-0 text-xs text-accent-text opacity-0 outline-none group-hover/family:opacity-100 hover:underline focus-visible:underline focus-visible:opacity-100"
-                onClick={() => setFamilyIds(group.map((x) => x.id))}
-              >
-                Rename…
-              </button>
-            )}
-          </div>
-        </div>,
-      )
+    if (groupBy !== "none" && (!group.length || groupOf(group[0]) !== groupOf(r))) {
+      group = []
+      items.push({ key: `g-${r.id}`, of: r, group })
     }
+    group.push(r)
+    items.push({ key: String(r.id), font: r.id, of: r })
+  }
+  const groupRow = (group: FontRow[], index: number) => {
+    const name = groupName(groupOf(group[0]), groupBy, root)
+    return (
+      <div
+        role="row"
+        aria-rowindex={index + 2}
+        // As the row of a group in the other tables (GitHub Projects): grey, the name in semibold.
+        className={cn(grid, "group/family h-9 border-b bg-muted")}
+        style={template}
+      >
+        <div role="gridcell" className="grid place-items-center">
+          <Checkbox
+            checked={triSel(group)}
+            onCheckedChange={() =>
+              toggleSel(
+                group.map((x) => x.id),
+                triSel(group) !== true,
+              )
+            }
+            aria-label={`Select ${name}`}
+          />
+        </div>
+        <div role="rowheader" aria-colspan={columnIds.length + 1} className="col-span-full col-start-2 flex min-w-0 items-center gap-2 pr-3">
+          <GroupTitle name={name} by={groupBy} />
+          <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            {group.length} font{group.length === 1 ? "" : "s"}
+          </span>
+          {groupBy === "family" && (
+            <button
+              className="shrink-0 text-xs text-accent-text opacity-0 outline-none group-hover/family:opacity-100 hover:underline focus-visible:underline focus-visible:opacity-100"
+              onClick={() => setFamilyIds(group.map((x) => x.id))}
+            >
+              Rename…
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+  const fontRow = (r: FontRow, index: number) => {
     const isSel = selected.has(r.id)
     const shown = r.id === shownId
-    body.push(
+    return (
       <div
-        key={r.id}
         id={rowId(r.id)}
         role="row"
+        aria-rowindex={index + 2}
         aria-selected={isSel}
         data-font={r.id}
         // Shift+click checks a range: no text selected with it.
@@ -605,7 +613,7 @@ export function NamingTool(props: {
           />
         ))}
         <NameCell row={r} />
-      </div>,
+      </div>
     )
   }
 
@@ -807,6 +815,7 @@ export function NamingTool(props: {
                   role="grid"
                   aria-label="Fonts"
                   aria-multiselectable="true"
+                  aria-rowcount={items.length + 1}
                   aria-activedescendant={shownId !== null && visible.some((r) => r.id === shownId) ? rowId(shownId) : undefined}
                 >
                   <div role="presentation" className="min-w-fit">
@@ -844,7 +853,7 @@ export function NamingTool(props: {
                         ))
                       )}
                     </div>
-                    {body}
+                    <Rows items={items} row={(item, index) => (item.group ? groupRow(item.group, index) : fontRow(item.of, index))} current={shownId} handle={rowsShown} />
                     {!visible.length && (
                       <div role="row">
                       <div role="gridcell" aria-colspan={columnIds.length + 2} className="p-10 text-center text-muted-foreground">

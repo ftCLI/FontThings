@@ -328,11 +328,16 @@ hand. Each proposal lists the components it reuses.
   file). The last column (`end`) takes the room the others leave.
   The pages of the values (`FontsTool`) and Build names keep a table of their own
   for now.
+- `Rows` (`rows.tsx`): the rows of every table of fonts, also of `FontsTool` and `NamingTool`. Over 100 rows only those in
+  sight and around it are in the page, with the font the keys are on and a row being typed in: every row is 36 px high, and a row
+  is brought in sight with `show` of its handle, never found in the page. What a font needs when it is shown is asked for
+  that font alone, once the keys stop on it (`info_state` with `alone`). A page is tried with 800 fonts too. Not: a request
+  about every font for each font shown (an arrow held down kept the other tools waiting for half a minute).
 - A table of fonts is a grid for a screen reader (`role="grid"`, with
   `row`, `columnheader`, `rowheader` on the file and `gridcell`): the rows
   say if they are selected (`aria-selected`) and the table which one the
   keys are on (`aria-activedescendant`); every child of a row is a cell,
-  one per column (`aria-colspan` where it takes several). FontTable does
+  one per column (`aria-colspan` where it takes several). The grid says how many rows it has (`aria-rowcount`) and each which one it is (`aria-rowindex`). FontTable does
   it; `FontsTool` and `NamingTool` do the same in their tables.
 - `FontViewProvider`, `useFontView`, `FontFilters` and `useFontGroups`
   (`font-view.tsx`): what the tools share about the fonts of the open

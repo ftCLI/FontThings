@@ -306,3 +306,13 @@ def test_a_button_with_only_an_icon_has_a_name() -> None:
                 if only_icon and "aria-label" not in tag:
                     found.append(f"{path.relative_to(SOURCES).as_posix()} line {line}")
     assert not found, f"add an aria-label: {found}"
+
+
+def test_the_tables_draw_the_rows_in_sight() -> None:
+    """The rows of a table of fonts are ``Rows``: one out of sight is not in the page."""
+    for name in ("components/font-table.tsx", "tools/FontsTool.tsx", "tools/NamingTool.tsx"):
+        text = (SOURCES / name).read_text(encoding="utf-8")
+        assert "<Rows" in text, name
+        assert not re.search(r"data-font=[^\n]*scrollIntoView", text), (
+            f"{name}: use RowsHandle.show"
+        )

@@ -2492,14 +2492,15 @@ class Api:
 
     # Font values -------------------------------------------------------------------------------
 
-    def info_state(self, tab: str = "OS/2", focus: int | None = None) -> Json:
+    def info_state(self, tab: str = "OS/2", focus: int | None = None, alone: bool = False) -> Json:
         """
         The values of a table (a tab) for every font, now and after the edits waiting to be
         written, and the running job. The values are read from the files the first time, and
         again when a file changed.
 
         In the name tab, a row has no values but its main names (``names``, by name ID) and the
-        number of records its edits change, and ``records`` are those of the font ``focus``.
+        number of records its edits change, and ``records`` are those of the font ``focus``. With
+        ``alone`` only that font is read and is in ``rows``: the panel asks for it at each font.
 
         ``built`` has the values that what waits in Line height and Build names changes, as they
         are after it and after the edits: the page shows what the font will have, wherever it was
@@ -2512,7 +2513,7 @@ class Api:
         waits = {i: w for i, all_of in all_waits.items() if (w := all_of.of(tab))}
         with self._lock:
             ws = self._require()
-            fonts = list(enumerate(ws.fonts))
+            fonts = [(i, f) for i, f in enumerate(ws.fonts) if not alone or i == focus]
             edits = copy.deepcopy(self._info_edits)
             now, after = dict(self._info_now), dict(self._info_after)
             kept = dict(self._info_built)
