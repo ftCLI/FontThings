@@ -1,0 +1,19 @@
+name: Probe font activation (temporary)
+on:
+  push:
+    branches: [claude/project-thread-sdx20q]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash probe/mac.sh
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: python probe/win.py
