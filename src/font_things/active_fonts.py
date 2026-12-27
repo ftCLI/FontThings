@@ -9,6 +9,9 @@ file changes, a new copy takes the place of the old one.
 Each file given, and each taken back, costs Windows from 0.04 to 0.4 s, whatever is in it: so the
 fonts go many at a time, in collections (TTC) made for this. One collection has the outlines of one
 kind: Windows refuses those with both.
+
+A font is active in one file at a time: the TTF of a font whose OTF is active takes its place
+(:attr:`Source.font`), as an app would show one of the two, and not say which.
 """
 
 import contextlib
@@ -21,7 +24,7 @@ import threading
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any, Protocol
+from typing import IO, Any, NamedTuple, Protocol
 
 from fontTools.ttLib import TTCollection, TTFont, TTLibError
 
@@ -103,23 +106,48 @@ def this_system() -> System | None:
     return Windows() if sys.platform == "win32" else None
 
 
+class Source(NamedTuple):
+    """The file of a font."""
+
+    path: Path
+    family: str
+    style: str
+    #: As the tables show it: TTF, OTF, "TTF VF".
+    format: str
+
+    @property
+    def variable(self) -> bool:
+        return self.format.endswith("VF")
+
+    @property
+    def font(self) -> tuple[str, str, bool]:
+        """
+        Which font it is, in whatever file: the family and the style. A variable font is never
+        the same as a static one: it has the other styles too.
+        """
+        return self.family.lower(), self.style.lower(), self.variable
+
+
 @dataclass
 class Active:
-    path: Path
+    source: Source
     #: The copy it is in, with others.
     copy: Path
     #: Time and size of the file when it was copied.
     stamp: tuple[int, int]
-    family: str
-    style: str
+
+    @property
+    def path(self) -> Path:
+        return self.source.path
 
     def json(self) -> Json:
         return {
             "path": str(self.path),
             "file": self.path.name,
             "folder": str(self.path.parent),
-            "family": self.family,
-            "style": self.style,
+            "family": self.source.family,
+            "style": self.source.style,
+            "format": self.source.format,
         }
 
 
@@ -127,11 +155,9 @@ class Active:
 class _Read:
     """A font to give, as its file was read."""
 
-    path: Path
+    source: Source
     content: bytes
     stamp: tuple[int, int]
-    family: str
-    style: str
 
     @property
     def postscript(self) -> bool:
@@ -152,6 +178,26 @@ def _collection(fonts: list[bytes]) -> bytes:
     out = io.BytesIO()
     collection.save(out, shareTables=False)
     return out.getvalue()
+
+
+def doubles(sources: Iterable[Source]) -> list[list[Source]]:
+    """The fonts that are in more than one of these files, with their files."""
+    files: dict[tuple[str, str, bool], list[Source]] = {}
+    for s in sources:
+        files.setdefault(s.font, []).append(s)
+    return [f for f in files.values() if len(f) > 1]
+
+
+def one_each(sources: list[Source], form: str, folder: str) -> list[Source]:
+    """
+    One file for each font: of those it is in, the one of this format and, among these, of this
+    folder; else the first.
+    """
+    left_out: set[Path] = set()
+    for files in doubles(sources):
+        best = min(files, key=lambda s: (s.format != form, str(s.path.parent) != folder))
+        left_out |= {s.path for s in files if s is not best}
+    return [s for s in sources if s.path not in left_out]
 
 
 def _batches(fonts: list[_Read]) -> list[list[_Read]]:
@@ -209,13 +255,33 @@ class ActiveFonts:
             if left:
                 self.system.tell()
 
-    def activate(self, fonts: Iterable[tuple[Path, str, str]]) -> list[tuple[Path, str]]:
-        """Activate these files (path, family, style); returns those that can't be, with why."""
+    def activate(self, fonts: Iterable[Source]) -> tuple[list[tuple[Path, str]], list[Source]]:
+        """
+        Activate these files, one for each font. Returns those that can't be, with why, and the
+        files that were active and gave their place to these.
+        """
         with self._lock, self._working("Activating"):
-            new = [f for f in fonts if f[0] not in self.fonts]
+            new = [f for f in fonts if f.path not in self.fonts]
             failed = self._give(new, len(new))
-            self._tell(len(failed) < len(new))
-            return failed
+            refused = {path for path, _ in failed}
+            given = {f.font for f in new if f.path not in refused}
+            paths = {f.path for f in new}
+            # The files they take the place of go after: a font refused leaves the one it had.
+            old = [
+                a.source
+                for a in self.fonts.values()
+                if a.source.font in given and a.path not in paths
+            ]
+            self._replace({s.path for s in old}, [])
+            self._tell(bool(given))
+            return failed, old
+
+    def variable_and_static(self, families: set[str]) -> list[str]:
+        """Which of these families are active both in a variable font and in static ones."""
+        kinds: dict[str, set[bool]] = {}
+        for font in list(self.fonts.values()):
+            kinds.setdefault(font.source.family, set()).add(font.source.variable)
+        return sorted(f for f in families if len(kinds.get(f, ())) > 1)
 
     def deactivate(self, paths: Iterable[Path]) -> int:
         """Take these fonts back from the other apps; returns how many were active."""
@@ -225,22 +291,22 @@ class ActiveFonts:
             self._tell(bool(gone))
             return len(gone)
 
-    def refresh(self, names: Callable[[Path], tuple[str, str] | None]) -> list[Path]:
+    def refresh(self, names: Callable[[Path], Source | None]) -> list[Path]:
         """
         Give the apps the fonts as their files are now: a file written since is copied again, one
-        that is no longer there is deactivated. ``names`` gives the family and the style of a
-        file, if it is known. Returns the files whose fonts changed.
+        that is no longer there is deactivated. ``names`` gives a file as it is now, if it is
+        known. Returns the files whose fonts changed.
         """
         if not self.fonts:
             return []
         with self._lock, self._working("Updating"):
             changed: list[Path] = []
-            again: list[tuple[Path, str, str]] = []
+            again: list[Source] = []
             for path, font in self.fonts.items():
                 try:
                     if _stamp(path) == font.stamp:
                         continue
-                    again.append((path, *(names(path) or (font.family, font.style))))
+                    again.append(names(path) or font.source)
                 except OSError:
                     pass
                 changed.append(path)
@@ -254,7 +320,7 @@ class ActiveFonts:
             new = dict(moves)
             followed: dict[Path, Active] = {}
             for path, font in self.fonts.items():
-                font.path = new.get(path, path)
+                font.source = font.source._replace(path=new.get(path, path))
                 followed[font.path] = font
             self.fonts = followed
 
@@ -283,16 +349,17 @@ class ActiveFonts:
         if self.progress is not None:
             self.progress = {**self.progress, "done": self.progress["done"] + fonts}
 
-    def _replace(self, gone: set[Path], new: list[tuple[Path, str, str]]) -> None:
+    def _replace(self, gone: set[Path], new: list[Source]) -> None:
         """
         Take back the fonts ``gone`` and give the ``new`` ones. A copy goes whole: the fonts that
         were in it and stay are given again first, so that no app misses them.
         """
         old = {self.fonts[p].copy for p in gone}
         going = [f for f in self.fonts.values() if f.copy in old]
-        stay = [(f.path, f.family, f.style) for f in going if f.path not in gone]
+        stay = [f.source for f in going if f.path not in gone]
         if self.progress is not None:
-            self.progress = {**self.progress, "total": len(going) + len(stay) + len(new)}
+            more = len(going) + len(stay) + len(new)
+            self.progress = {**self.progress, "total": self.progress["total"] + more}
         for font in going:
             del self.fonts[font.path]
         if stay or new:
@@ -304,22 +371,20 @@ class ActiveFonts:
                 copy.unlink()
             self._advance(sum(1 for f in going if f.copy == copy))
 
-    def _give(
-        self, fonts: list[tuple[Path, str, str]], total: int | None = None
-    ) -> list[tuple[Path, str]]:
+    def _give(self, fonts: list[Source], total: int | None = None) -> list[tuple[Path, str]]:
         """Copy these files in as few as possible and give the copies to the system."""
         if self.system is None or self._closed:
-            return [(path, "fonts can't be activated now") for path, _, _ in fonts]
+            return [(path, "fonts can't be activated now") for path, *_ in fonts]
         if total is not None and self.progress is not None:
             self.progress = {**self.progress, "total": total}
         failed: list[tuple[Path, str]] = []
         read: list[_Read] = []
-        for path, family, style in fonts:
+        for source in fonts:
             try:
-                stamp = _stamp(path)
-                read.append(_Read(path, path.read_bytes(), stamp, family, style))
+                stamp = _stamp(source.path)
+                read.append(_Read(source, source.path.read_bytes(), stamp))
             except OSError as e:
-                failed.append((path, str(e)))
+                failed.append((source.path, str(e)))
                 self._advance(1)
         waiting = _batches(read)
         while waiting:
@@ -327,7 +392,7 @@ class ActiveFonts:
             if self._give_batch(batch):
                 self._advance(len(batch))
             elif len(batch) == 1:
-                failed.append((batch[0].path, "Windows refuses this font"))
+                failed.append((batch[0].source.path, "Windows refuses this font"))
                 self._advance(1)
             else:
                 # Windows refuses a collection for one of its fonts: the halves tell which.
@@ -343,7 +408,7 @@ class ActiveFonts:
             self._running = (self._folder / RUNNING).open("wb")
         # Each copy has a name of its own: an app can still have the last one open.
         self._count += 1
-        suffix = ".ttc" if len(batch) > 1 else batch[0].path.suffix.lower()
+        suffix = ".ttc" if len(batch) > 1 else batch[0].source.path.suffix.lower()
         copy = self._folder / f"{self._count}{suffix}"
         try:
             content = (
@@ -358,7 +423,7 @@ class ActiveFonts:
                 copy.unlink()
             return False
         for f in batch:
-            self.fonts[f.path] = Active(f.path, copy, f.stamp, f.family, f.style)
+            self.fonts[f.source.path] = Active(f.source, copy, f.stamp)
         return True
 
     def _tell(self, changed: bool) -> None:

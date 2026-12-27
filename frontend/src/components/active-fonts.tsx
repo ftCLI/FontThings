@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { BroadcastIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
+import { Radio } from "@/components/ui/radio"
+import { ChoiceField, FormField } from "@/components/form-field"
 import { Counter } from "@/components/ui/badge"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ProgressBar } from "@/components/progress"
 import type { ReportMessage } from "@/components/report-bar"
-import { api, type ActiveFont, type ActiveProgress, type ActiveState, type Snapshot } from "@/lib/api"
+import { api, type ActiveDoubles, type ActiveFont, type ActiveProgress, type ActiveState, type Snapshot } from "@/lib/api"
 
 type ActiveFonts = {
   fonts: ActiveFont[]
@@ -14,7 +16,7 @@ type ActiveFonts = {
   /** Fonts are being activated or deactivated: how far it is, once it takes a moment. */
   running: boolean
   progress: ActiveProgress | null
-  /** Activate or deactivate fonts of the open folder; says how it went. */
+  /** Activate or deactivate fonts of the open folder; says how it went. Asks which file, for the fonts that are in several. */
   set: (ids: number[], on: boolean) => Promise<ReportMessage | null>
   /** Deactivate these files, of any folder; without them, every font. */
   drop: (paths?: string[]) => Promise<void>
@@ -49,13 +51,78 @@ export function ActiveFontsProvider({ snap, children }: { snap: Snapshot | null;
       setRunning(false)
     }
   }, [])
-  const set = useCallback((ids: number[], on: boolean) => run(() => api.activeSet(ids, on)), [run])
+  const [asking, setAsking] = useState<Asking | null>(null)
+  const set = useCallback(
+    async (ids: number[], on: boolean) => {
+      let doubles: ActiveDoubles | null = null
+      const report = await run(async () => {
+        const s = await api.activeSet(ids, on)
+        doubles = s.doubles
+        return s
+      })
+      if (!doubles) return report
+      const prefer = await new Promise<Prefer | null>((answer) => setAsking({ doubles: doubles!, answer }))
+      setAsking(null)
+      return prefer && run(() => api.activeSet(ids, on, prefer))
+    },
+    [run],
+  )
   const drop = useCallback(async (paths?: string[]) => void (await run(() => api.activeDrop(paths))), [run])
   const value = useMemo(() => {
     const fonts = state?.fonts ?? []
     return { fonts, ids: new Set(fonts.flatMap((f) => (f.id === null ? [] : [f.id]))), running, progress, set, drop }
   }, [state, running, progress, set, drop])
-  return <Context.Provider value={value}>{children}</Context.Provider>
+  return (
+    <Context.Provider value={value}>
+      {children}
+      {asking && <DoublesDialog {...asking} />}
+    </Context.Provider>
+  )
+}
+
+type Prefer = { format: string; folder: string }
+type Asking = { doubles: ActiveDoubles; answer: (prefer: Prefer | null) => void }
+
+/** Which file of the fonts that are in several: the format and, where one is in more folders, the folder. */
+function DoublesDialog({ doubles, answer }: Asking) {
+  const [format, setFormat] = useState(doubles.formats[0].value)
+  const folders = doubles.folders[format] ?? []
+  const [picked, setPicked] = useState("")
+  const folder = folders.some((f) => f.value === picked) ? picked : (folders[0]?.value ?? "")
+  const choices = (name: string, items: { value: string; count: number }[], current: string, onPick: (value: string) => void) => (
+    <FormField as="div" label={name}>
+      <div className="mt-1 grid gap-2" role="radiogroup" aria-label={name}>
+        {items.map((i) => (
+          <ChoiceField
+            key={i.value}
+            control={<Radio className="mt-0.5" name={`active-${name}`} checked={current === i.value} onChange={() => onPick(i.value)} />}
+            label={<span className="break-all">{i.value}</span>}
+            help={doubles.count > 1 ? `${i.count} of the ${doubles.count} fonts` : undefined}
+          />
+        ))}
+      </div>
+    </FormField>
+  )
+  return (
+    <Dialog open onOpenChange={(o) => !o && answer(null)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{doubles.count === 1 ? "A font is in several files" : `${doubles.count} fonts are in several files`}</DialogTitle>
+          <DialogDescription>Only one file of a font can be active: choose which. A font that doesn't have it uses its other file.</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="grid gap-4">
+          {doubles.formats.length > 1 && choices("Format", doubles.formats, format, setFormat)}
+          {folders.length > 1 && choices(doubles.formats.length > 1 ? `Folder of the ${format} files` : "Folder", folders, folder, setPicked)}
+        </DialogBody>
+        <DialogFooter>
+          <Button onClick={() => answer(null)}>Cancel</Button>
+          <Button variant="primary" onClick={() => answer({ format, folder })}>
+            Activate
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 /** How far an activation is: its words go in a narrow window, the bar stays. */

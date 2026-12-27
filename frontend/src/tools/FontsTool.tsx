@@ -564,7 +564,7 @@ function ValuesPage(props: PageProps) {
   /** Give fonts to the other apps, or take them back: the bar says how it went. */
   const activate = (ids: number[], on: boolean) => {
     setReport(null)
-    active.set(ids, on).then((r) => setReport(r), fail)
+    active.set(ids, on).then((r) => r && setReport(r), fail)
   }
   /** Activate, Deactivate, or both when only some of the fonts are active. */
   const activation = (ids: number[]) => [

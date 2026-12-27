@@ -576,6 +576,26 @@ Fonts › Glyphs (`fonts/GlyphsPage.tsx`, `glyphs.py`, the `glyphs_*` methods of
   large glyph when that takes their place, also with the panel closed.
 - It shows the font files: edits that wait for Write are not in it.
 
+## Active fonts
+
+Activate and Deactivate (row menu and selection of Fonts › Values): the other apps can use the fonts
+without installing them, until FontThings is closed (`active_fonts.py`, `components/active-fonts.tsx`,
+the `active_*` methods of `api.py`). Only on Windows for now, and not for WOFF and WOFF2.
+
+- Copies are activated, never the files of the folder: Windows keeps an active file open, and the tools
+  couldn't write it. A font written, renamed or read again is given anew (`_active_refresh`): a tool
+  that writes fonts calls `_fix_fonts_changed`, or the other apps keep the old ones.
+- Windows takes nearly the same time for each file, whatever is in it (up to 0.4 s): the fonts go up to
+  50 at a time in a temporary TTC, TrueType apart from PostScript (it refuses a mixed one). Not: a
+  call for each font.
+- A font (family and style) is active in one file: activated from another one, this takes its place and the
+  bar says so. Selected in several files, a dialog asks which format and which folder. A variable font
+  and the static ones of its family can be active together: only a warning.
+- They are of the window, not of the folder: closing it keeps them. While some are active the header has
+  "Active N", with the list by folder and "Deactivate all".
+- They are deactivated when the window is already gone, so that nobody waits (`_active_close`). What a run
+  that ended badly left is taken back at the next start (`clean`).
+
 ## Check
 
 What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
