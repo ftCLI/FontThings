@@ -64,7 +64,7 @@ and copy its sizes, colors and states. Don't invent new styles.
     medium (32 px, 14 px text), `sm` = small (28 px, 12 px), `lg` = large.
   - `.segmented` in `index.css` = SegmentedControl.
   - ToggleSwitch = ToggleSwitch (small, label on the left): for an
-    option that is on or off and applies at once (Only changed). A Button `selected` stays for toggles that open a
+    option that is on or off and applies at once (Only changed, the same words in every table). A Button `selected` stays for toggles that open a
     panel (Details).
   - Checkbox = Checkbox, Radio = Radio (never the system's radio),
     Input = TextInput, Select = Select (never a bare `<select>`).
@@ -79,8 +79,11 @@ and copy its sizes, colors and states. Don't invent new styles.
     A confirmation puts its text in DialogMessage, in the body.
   - Banner = Banner (`info`, `success`, `warning`, `critical`: the muted
     fill, the border and the icon of the variant): what to know before
-    going on, in a dialog over the fields it is about. No hand-made boxes
-    in a dialog.
+    going on, in a dialog over the fields it is about, in a panel, or as wide as
+    the page over a table (`flush`: the buttons on the right). One in a page:
+    what else there is to say goes in the same one. "Nothing checked yet" is
+    `info`; `warning` is for what can go wrong. No hand-made boxes
+    (`test_a_notice_is_a_banner`).
   - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
     text, `variant="danger"` for what deletes (red only when
     highlighted). An item that can be on is a `DropdownMenuChoice` (or
@@ -116,7 +119,8 @@ and copy its sizes, colors and states. Don't invent new styles.
   12 px semibold in sentence case, never uppercase.
 - Focus: a 2 px solid outline in `ring`: inside buttons and text
   inputs, outside checkboxes and radios. After `outline-none` it needs
-  `focus-visible:outline-solid` too, or nothing is drawn.
+  `focus-visible:outline-solid` too, or nothing is drawn. A plain button has it from
+  `index.css`. Never a ring.
 - Current items (tab, sidebar item, toggle) keep their width when their
   weight changes: a hidden semibold copy (`data-text` + `::after`).
 - Icons: GitHub's Octicons (`@primer/octicons-react`, `XxxIcon`), 16 px;
@@ -193,7 +197,8 @@ check goes in `tests/test_ui_rules.py`.
 - The ✕ that clears the selection is next to "N selected", so it stays in
   sight when a panel leaves little room for the commands.
 - The command of a tool (Write, Apply, Convert, Export) is at the right
-  of its footer.
+  of its footer. It is the only green button of the page (Primer: one primary
+  button); Check, in the toolbar, is a default one.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
 - What a click shows, a second click in the same place hides, and the
@@ -365,6 +370,8 @@ hand. Each proposal lists the components it reuses.
   opened in the browser of the system (`open_link`, only the addresses
   of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
   shortcut is added there. A key is shown in a `Kbd`.
+- `PanelHeader` (`panel-header.tsx`): the top of every side panel: the title (the file of the font shown,
+  where the panel is of a font), a line in 12 px under it and the X that closes the panel.
 - `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes of the
   pages of the values, Compare families of Fonts), with the fonts of each line.
 - `PendingProvider`, `PendingUndoRedo` and `PendingFooter` (`pending.tsx`):
@@ -372,7 +379,7 @@ hand. Each proposal lists the components it reuses.
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
   with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
   typing in a field or under a dialog). A tool gives what each takes back
-  and `onTravel`; `narrow` is the width under which only the icons stay.
+  and `onTravel`.
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
   `ProgressBar` (`progress.tsx`) = Primer's ProgressBar: the bar itself.
@@ -453,7 +460,7 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   "Style name" are IDs 1 and 2, "OT family name" and "OT style name" are
   IDs 16 and 17, "WWS family name" and "WWS style name" are IDs 21 and 22. Family and Style alone are the full ones of the font
   (Light Italic: IDs 21/22, or 16/17, or 1/2), as in the columns of every
-  tool. "RIBBI style" is the command of the menus that sets the style name
+  tool. The ID goes after the label: "Family name (ID 1)". "RIBBI style" is the command of the menus that sets the style name
   and its flags.
 - The Regular, Bold and Italic flags and the style name (ID 2) are one
   value, in the table and in the panel: the RIBBI style (`RIBBI`, worked
@@ -481,7 +488,8 @@ wait until Write; the backend is `info.py` and the `info_*` methods of
   a family, the panel), never a "✓" typed; changed, it has the blue dot of
   a changed font next to it. In words it is "On" or "Off".
 - The row of a family sums up each column: the value its fonts share, or
-  "N values"; a value set there goes to all the fonts of the family.
+  "N values" (muted: values that differ are no problem of their own); a value set there goes to all
+  the fonts of the family.
 - In the panel, what is edited with a click shows it (EditMark: a pencil
   under the pointer, the arrow of a menu) and what is only shown is grey.
   A changed value has its own "take back" button when the edit is its
@@ -738,8 +746,7 @@ languages, Typst for the PDF), which FontThings depends on.
   &sections=&theme=`), without building it again.
 - It shows the font files: edits that wait for Write are not in it.
 - The panel of the options closes with its X and with Options in the
-  toolbar, as the panel of Check (`panel-open`, remembered);
-  under 1440 px the buttons of the toolbar keep only their icon.
+  toolbar, as the panel of Check (`panel-open`, remembered).
 - Export is at the right of the footer, as the commands of the other
   tools. It saves the web page, the PDF or both in
   `<folder>/<family>/` (by default `specimen` in the open folder, as the
@@ -788,7 +795,7 @@ copies in memory.
   grey when not). A click on a label, or on a command in the panel, turns
   the column into what that command changes in each font (how many glyphs
   and which, or why nothing); the fonts it leaves alone are grey. The ✕
-  of the title, or Esc, shows every command again. "Only changing" hides
+  of the title, or Esc, shows every command again. "Only changed" hides
   the fonts no command changes.
 - Check and Apply go to the selected fonts, or with none selected to those
   shown (the filter field, the Format menu, "Group by" of `FontFilters`).

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
-import { PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { PencilIcon, UndoIcon } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
 import { FormField } from "@/components/form-field"
 import { noFontShown, type Missing } from "@/components/write-dialog"
 import { Banner } from "@/components/ui/banner"
@@ -127,20 +128,10 @@ export function NamesPage(props: FeaturesPageProps & { fonts: FontFile[]; edits:
     panel: (
       <aside ref={panel} className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Set names">
         <PanelResizer width={width} onResize={setWidth} />
-        <div className="flex shrink-0 items-start gap-2 border-b px-4 pt-3 pb-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold" title={family}>
-              Set names of {family}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Apps such as InDesign show them in the place of "Stylistic set 1". In {mine.length === 1 ? `the font ${where}` : `the ${mine.length} fonts ${where}`} of the family.
-              {families.length > 1 && " Click a font of another family for its names."}
-            </p>
-          </div>
-          <Button variant="invisible" size="sm" className="px-1.5 text-muted-foreground" aria-label="Close" title="Close the panel" onClick={() => showPanel(false)}>
-            <XIcon />
-          </Button>
-        </div>
+        <PanelHeader title={`Set names of ${family}`} tooltip={family} onClose={() => showPanel(false)}>
+          Apps such as InDesign show them in the place of "Stylistic set 1". In {mine.length === 1 ? `the font ${where}` : `the ${mine.length} fonts ${where}`} of the family.
+          {families.length > 1 && " Click a font of another family for its names."}
+        </PanelHeader>
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto p-4">
           {!tags.length && <p className="text-muted-foreground">The {mine.length === 1 ? "font has" : "fonts of this family have"} no stylistic sets nor character variants.</p>}
           {tags.map((tag) => {

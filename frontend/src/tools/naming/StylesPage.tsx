@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button"
 
 type Kind = { kind: MappingKind; title: string; description: string; first: string }
 export const WORD_KINDS: Kind[] = [
-  { kind: "weights", title: "Weights", description: "The words of each usWeightClass (1–1000).", first: "Class" },
-  { kind: "widths", title: "Widths", description: "The words of each usWidthClass (1–9).", first: "Class" },
+  { kind: "weights", title: "Weights", description: "The words of each weight class (1 to 1000).", first: "Class" },
+  { kind: "widths", title: "Widths", description: "The words of each width class (1 to 9).", first: "Class" },
   { kind: "slopes", title: "Slopes", description: "The words of italic and oblique fonts.", first: "" },
   { kind: "optical", title: "Optical sizes", description: "From the smallest to the largest.", first: "" },
 ]
@@ -168,7 +168,7 @@ function MappingTable(
                   {users.length ? (
                     <span title={users.map((u) => u.file).join("\n")}>{users.length}</span>
                   ) : (
-                    <span className="text-muted-foreground/50">—</span>
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </td>
                 <td className="truncate pl-6 text-muted-foreground">

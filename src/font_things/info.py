@@ -476,7 +476,7 @@ POST_GROUPS = (
             ),
             Column(
                 "post.fixed-pitch",
-                "Fixed pitch",
+                "Monospaced",
                 "isFixedPitch",
                 "flag",
                 lambda f: bool(f.t_post.fixed_pitch),

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertIcon, ArrowRightIcon, FileMovedIcon, SidebarCollapseIcon } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
+import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField, FormField } from "@/components/form-field"
@@ -216,10 +218,9 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
         </Button>
       </Toolbar>
       {blocked && (
-        <div className="flex items-center gap-2 border-b border-attention-border bg-attention-muted px-4 py-2">
-          <AlertIcon className="shrink-0 text-attention" />
-          <span className="flex-1">{blocked}.</span>
-        </div>
+        <Banner flush variant="warning">
+          {blocked}.
+        </Banner>
       )}
 
       <div className="flex min-h-0 flex-1">
@@ -304,6 +305,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
             busy={busy}
             onOption={(name, value) => call(() => api.filesSetOption(name, value))}
             onReset={() => call(api.filesReset)}
+            onClose={() => showPanel(false)}
           />
         )}
       </div>
@@ -321,7 +323,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
         <span className="min-w-0 truncate text-muted-foreground">
           {nothingOn
             ? whyNot
-            : `${plural(chosen.length, "font")} ${selectedIds.length ? "selected" : "shown"} ${mode === "names" ? `change ${changeText}` : "get the dates of the font"}`}
+            : `${plural(chosen.length, "font")} ${selectedIds.length ? "selected" : "shown"} ${mode === "names" ? `change ${changeText}` : `${chosen.length === 1 ? "gets" : "get"} the dates written in ${chosen.length === 1 ? "it" : "them"}`}`}
           {taken > 0 && ` · ${plural(taken, "font")} not moved: the name is taken`}
         </span>
         <div className="flex-1" />
@@ -387,7 +389,7 @@ function outcome(report: FilesReport): { text: string; error: boolean; undo: boo
 }
 
 /** The font clicked and the options. */
-function FilesPanel(props: { state: FilesState; mode: Mode; font: FontFile | null; busy: boolean; onOption: (name: keyof FilesOptions, value: unknown) => void; onReset: () => void }) {
+function FilesPanel(props: { state: FilesState; mode: Mode; font: FontFile | null; busy: boolean; onOption: (name: keyof FilesOptions, value: unknown) => void; onReset: () => void; onClose: () => void }) {
   const { state, mode, font } = props
   const [width, setWidth] = usePanelWidth("fontthings.files.panel")
   const o = state.options
@@ -395,17 +397,14 @@ function FilesPanel(props: { state: FilesState; mode: Mode; font: FontFile | nul
   const d = font ? state.dates[String(font.id)] : undefined
   const source = state.sources.find((s) => s.id === o.source)
   return (
-    <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Options">
+    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Options">
       <PanelResizer width={width} onResize={setWidth} />
-      <div className="h-full overflow-y-auto px-5 py-4">
+      <PanelHeader title={font ? font.file.split("/").pop() : "Options"} tooltip={font?.file} onClose={props.onClose}>
+        {font ? `${font.format} · ${font.family} ${font.style}` : "Click a font to see it."}
+      </PanelHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {font && (
           <section className="mb-4 border-b pb-4">
-            <h2 className="truncate text-base font-semibold select-text" title={font.file}>
-              {font.file.split("/").pop()}
-            </h2>
-            <p className="mt-1 text-muted-foreground">
-              {font.format} · {font.family} {font.style}
-            </p>
             {mode === "names" ? (
               !p || p.status === "same" || (!o.rename && !o.folders) ? (
                 <p className="mt-2 text-muted-foreground">Already named and placed this way.</p>

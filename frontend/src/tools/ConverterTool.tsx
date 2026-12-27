@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertIcon, ArrowRightIcon, ArrowSwitchIcon, CheckCircleIcon, DashIcon, SidebarCollapseIcon, XCircleIcon } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -355,6 +356,7 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
           onOption={(id, name, value) => call(() => api.convertSetOption(id, name, value))}
           onReset={(id) => call(() => api.convertResetOptions(id))}
           onError={setError}
+          onClose={() => showPanel(false)}
         />}
       </div>
 
@@ -449,6 +451,7 @@ function ConverterPanel(props: {
   onOption: (id: string, name: string, value: unknown) => void
   onReset: (id: string) => void
   onError: (message: string) => void
+  onClose: () => void
 }) {
   const { state, font, plan, output } = props
   const [width, setWidth] = usePanelWidth("fontthings.converter.panel")
@@ -465,17 +468,14 @@ function ConverterPanel(props: {
   // Several commands are steps, each on the files of the one before.
   const commands = (state.commands[target.id] ?? [target.command]).map((command) => [command, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" "))
   return (
-    <aside className="relative max-w-[50%] shrink-0 border-l" style={{ width }} aria-label="Conversion">
+    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Conversion">
       <PanelResizer width={width} onResize={setWidth} />
-      <div className="h-full overflow-y-auto px-5 py-4">
+      <PanelHeader title={font ? font.file : "Conversion"} tooltip={font?.file} onClose={props.onClose}>
+        {font ? `${font.format} · ${font.family} ${font.style}` : "Click a font to see it."}
+      </PanelHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {font && (
           <section className="mb-4 border-b pb-4">
-            <h2 className="truncate text-base font-semibold select-text" title={font.file}>
-              {font.file}
-            </h2>
-            <p className="mt-1 text-muted-foreground">
-              {font.format} · {font.family} {font.style}
-            </p>
             {plan?.status === "ok" ? (
               <>
                 {plan.out_files.map((f) => (

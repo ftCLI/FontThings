@@ -237,7 +237,7 @@ function NameIds({ snap, set }: Part) {
           return (
             <tr key={id} className={cn("h-9 border-b", !written && "text-muted-foreground")}>
               <td>
-                {NAME_ID_LABELS[id] ?? "Name"} <span className="text-xs text-muted-foreground tabular-nums">({id})</span>
+                {NAME_ID_LABELS[id] ?? "Name"} <span className="text-xs text-muted-foreground tabular-nums">(ID {id})</span>
               </td>
               <td className="text-center">
                 <Checkbox
