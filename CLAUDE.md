@@ -795,6 +795,9 @@ A drawing in a side panel (`GlyphsOf` of Outlines and Glyph set,
 click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
 and Next, and the Left and Right arrows, go through what the panel can
 show (the glyphs changed; the fonts of the table), and the panel follows.
+It is a `StepsDialog` (`steps-dialog.tsx`): a tool gives the drawing and its steps, never the buttons. The keyboard starts on
+Next, not in a text field (there the arrows move the cursor). Not: a button that has the keyboard and gets `disabled` at the last step (nothing
+has the keyboard then): there it is `aria-disabled`.
 
 ## Outlines and Glyph set
 

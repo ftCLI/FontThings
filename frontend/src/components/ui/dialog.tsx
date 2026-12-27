@@ -11,7 +11,9 @@ const FIRST_CONTROL = ":is(input, select, textarea, button, [tabindex]):not([dat
  * Primer's Dialog: a grey see-through backdrop, 12 px corners, the floating-small shadow (its 1 px
  * ring is the border). Inside: DialogHeader (title, subtitle, X), DialogBody, DialogFooter.
  */
-function DialogContent({ className, children, onOpenAutoFocus, ...props }: React.ComponentProps<typeof DialogPrimitive.Content>) {
+function DialogContent({ className, children, onOpenAutoFocus, onCloseAutoFocus, ...props }: React.ComponentProps<typeof DialogPrimitive.Content>) {
+  // Radix gives the keyboard back only to its own trigger, which our dialogs don't have.
+  const opener = React.useRef<HTMLElement | null>(null)
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop" />
@@ -23,6 +25,7 @@ function DialogContent({ className, children, onOpenAutoFocus, ...props }: React
         )}
         // The first control after the header gets the focus, as before the X was there.
         onOpenAutoFocus={(e) => {
+          opener.current = document.activeElement as HTMLElement | null
           onOpenAutoFocus?.(e)
           if (e.defaultPrevented) return
           const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(FIRST_CONTROL)
@@ -31,6 +34,12 @@ function DialogContent({ className, children, onOpenAutoFocus, ...props }: React
             first.focus()
             if (first instanceof HTMLInputElement) first.select()
           }
+        }}
+        onCloseAutoFocus={(e) => {
+          onCloseAutoFocus?.(e)
+          if (e.defaultPrevented || !opener.current?.isConnected || opener.current === document.body) return
+          e.preventDefault()
+          opener.current.focus()
         }}
         {...props}
       >

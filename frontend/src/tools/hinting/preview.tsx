@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, ScreenFullIcon } from "@primer/octicons-react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { ScreenFullIcon } from "@primer/octicons-react"
 import { FormField } from "@/components/form-field"
+import { StepsDialog } from "@/components/steps-dialog"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { api, type FontFile, type HintingCommand, type HintingPixels, type HintingZones, type PixelImage } from "@/lib/api"
@@ -85,6 +85,8 @@ function PixelsPreview(props: PreviewProps) {
   })
   // How wide the panel is: the pixels are as large as they can be, by whole numbers.
   const [width, setWidth] = useState(0)
+  // The drawing of the next font waits in a box as high as this one: nothing under it moves.
+  const tall = useRef(166)
   const box = useCallback((el: HTMLElement | null) => {
     if (!el) return
     const observer = new ResizeObserver(() => setWidth(el.clientWidth))
@@ -96,6 +98,7 @@ function PixelsPreview(props: PreviewProps) {
   const now = data?.now[at]
   const after = data?.after[at]
   const zoom = now ? Math.max(1, Math.min(4, Math.floor((width - 18) / now.w))) : 1
+  const saying = (when: string, size: number) => `${sample.text.trim() || "The first characters"}, ${when}, at ${size} px`
   const same = Boolean(now && after && now.src === after.src)
   const field = <Input className="min-w-0 flex-1" value={sample.text} maxLength={60} onChange={(e) => onSample({ ...sample, text: e.target.value })} aria-label="Text of the preview" />
   const notOwn = data && !data.own && <p className="text-xs text-muted-foreground">{sample.text.trim() ? "The font has none of these characters: its first ones are drawn." : "Type a text: meanwhile the first characters of the font are drawn."}</p>
@@ -105,16 +108,16 @@ function PixelsPreview(props: PreviewProps) {
       {drawn?.error ? (
         <Banner variant="critical">{drawn.error}</Banner>
       ) : !now || !after ? (
-        <Waiting className="h-40" />
+        <Waiting height={tall.current} />
       ) : (
-        <>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2" ref={(el) => void (el && (tall.current = el.offsetHeight))}>
           <Figure title={`Now · ${data!.sizes[at]} px`} onEnlarge={() => setLarge(true)}>
-            <Bitmap image={now} zoom={zoom} />
+            <Bitmap image={now} zoom={zoom} alt={saying("now", data!.sizes[at])} />
           </Figure>
           <Figure title={`After · ${data!.sizes[at]} px`} onEnlarge={() => setLarge(true)}>
-            <Bitmap image={after} zoom={zoom} />
+            <Bitmap image={after} zoom={zoom} alt={saying("after", data!.sizes[at])} />
           </Figure>
-        </>
+        </div>
       )}
       <div className="flex gap-2">
         {field}
@@ -145,8 +148,8 @@ function PixelsPreview(props: PreviewProps) {
               <span key={`s${s}`} className="text-right text-xs text-muted-foreground tabular-nums">
                 {s} px
               </span>,
-              <Bitmap key={`n${s}`} image={data.now[i]} zoom={2} />,
-              <Bitmap key={`a${s}`} image={data.after[i]} zoom={2} />,
+              <Bitmap key={`n${s}`} image={data.now[i]} zoom={2} alt={saying("now", s)} />,
+              <Bitmap key={`a${s}`} image={data.after[i]} zoom={2} alt={saying("after", s)} />,
             ])}
           </div>
         )}
@@ -179,7 +182,7 @@ function ZonesPreview(props: PreviewProps) {
       )}
       <LargeDialog {...props} open={large} onOpenChange={setLarge}>
         {drawn?.error ? <Banner variant="critical">{drawn.error}</Banner> : !data ? <Waiting className="h-96" /> : drawing}
-        <p className="text-xs text-muted-foreground">The hints bring the heights of a zone to the same pixel. Those that change are in color.</p>
+        <p className="text-xs text-muted-foreground">The hints bring the heights of a zone to the same pixel. {data && changedZones(data)}</p>
       </LargeDialog>
     </section>
   )
@@ -196,7 +199,19 @@ const Title = (props: { font: FontFile; onEnlarge: () => void }) => (
   </div>
 )
 
-const Waiting = ({ className }: { className: string }) => <div className={cn("grid place-items-center rounded-md border bg-background text-muted-foreground", className)}>Drawing…</div>
+/** Most drawings come before a second: only then it says that it is drawing. */
+function Waiting({ className, height }: { className?: string; height?: number }) {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), 1000)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <div role="status" className={cn("grid place-items-center rounded-md border bg-background text-muted-foreground", className)} style={{ height }}>
+      {late && "Drawing…"}
+    </div>
+  )
+}
 
 const Figure = (props: { title: string; onEnlarge: () => void; children: ReactNode }) => (
   <figure className="min-w-0 cursor-zoom-in rounded-md border bg-background" onDoubleClick={props.onEnlarge} title="Double click to enlarge">
@@ -206,53 +221,30 @@ const Figure = (props: { title: string; onEnlarge: () => void; children: ReactNo
 )
 
 /** The pixels of a text, each as a square of `zoom`. */
-const Bitmap = ({ image, zoom }: { image: PixelImage; zoom: number }) => (
+const Bitmap = ({ image, zoom, alt }: { image: PixelImage; zoom: number; alt: string }) => (
   <div className="min-w-0 overflow-hidden">
-    <img src={image.src} alt="" className="max-w-none dark:invert" style={{ width: image.w * zoom, height: image.h * zoom, imageRendering: "pixelated" }} />
+    <img src={image.src} alt={alt} className="max-w-none dark:invert" style={{ width: image.w * zoom, height: image.h * zoom, imageRendering: "pixelated" }} />
   </div>
 )
 
-/** The preview in the middle of the window. The arrows go to the font before and after, of those the command changes. */
-function LargeDialog(props: PreviewProps & { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
-  const { font, fonts } = props
-  const at = fonts.findIndex((f) => f.id === font.id)
-  const go = (by: number) => {
-    const next = at < 0 ? undefined : fonts[at + by]
-    if (next) props.onFont(next.id)
-  }
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent
-        className="sm:max-w-none"
-        style={{ width: "min(calc(100vw - 2rem), 64rem)" }}
-        onKeyDown={(e) => {
-          if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.target instanceof HTMLInputElement) return
-          e.preventDefault()
-          go(e.key === "ArrowLeft" ? -1 : 1)
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{font.file}</DialogTitle>
-          <DialogDescription>{props.command.title}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid grid-cols-[minmax(0,1fr)] gap-4">{props.children}</DialogBody>
-        <DialogFooter className="items-center">
-          <span className="flex-1 text-xs text-muted-foreground">
-            Font {at + 1} of {fonts.length} it changes
-          </span>
-          <Button disabled={at <= 0} title="The font before (Left arrow)" onClick={() => go(-1)}>
-            <ChevronLeftIcon /> Previous
-          </Button>
-          <Button disabled={at < 0 || at >= fonts.length - 1} title="The font after (Right arrow)" onClick={() => go(1)}>
-            Next <ChevronRightIcon />
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
+/** The preview in the middle of the window, for the fonts the command does something to. */
+const LargeDialog = (props: PreviewProps & { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) => (
+  <StepsDialog open={props.open} onOpenChange={props.onOpenChange} title={props.font.file} description={props.command.title} width="64rem" noun="font" of="to change" steps={props.fonts.map((f) => f.id)} current={props.font.id} onStep={props.onFont}>
+    {props.children}
+  </StepsDialog>
+)
 
 const sameZone = (r: HintingZones["rows"][number]) => r.now?.join() === r.after?.join()
+
+const zoneText = (z: number[] | null) => (z ? `${z[0]} to ${z[1]}` : "none")
+const zoneName = (r: HintingZones["rows"][number]) => ZONE_LABEL[r.name] ?? (r.after ? "Other zone, kept" : "Other zone, removed")
+
+/** What the colors of the drawing say, in words. */
+function changedZones(d: HintingZones) {
+  const changed = d.rows.filter((r) => !sameZone(r))
+  if (!changed.length) return "No zone changes."
+  return `${changed.some((r) => r.after) ? "Changed, in color" : "Changed"}: ${changed.map((r) => (r.after ? `${zoneName(r)} (${zoneText(r.now)} → ${zoneText(r.after)})` : `${zoneName(r)} (${zoneText(r.now)})`)).join(", ")}.`
+}
 
 /** The zones over some letters: those that change in attention, the others in grey. */
 function ZonesDrawing({ d }: { d: HintingZones }) {
@@ -263,7 +255,7 @@ function ZonesDrawing({ d }: { d: HintingZones }) {
   return (
     <svg viewBox={`0 ${-top} ${width} ${top - bottom}`} className="block max-h-[calc(100dvh-20rem)] w-full" aria-hidden>
       {drawn.map((r) => (
-        <rect key={r.zone.join()} x={0} width={width} y={-r.zone[1]} height={Math.max(r.zone[1] - r.zone[0], d.upm / 250)} className={r.same ? "fill-neutral-muted" : "fill-attention-emphasis"} />
+        <rect key={r.zone.join()} x={0} width={width} y={-r.zone[1]} height={Math.max(r.zone[1] - r.zone[0], d.upm / 250)} className={r.same ? "fill-border-emphasis" : "fill-attention-emphasis"} />
       ))}
       <g transform="scale(1,-1)">
         {d.letters.map((l) => (
@@ -276,15 +268,14 @@ function ZonesDrawing({ d }: { d: HintingZones }) {
 
 /** The values of the zones and of the stems, now and after. */
 function ZonesValues({ d }: { d: HintingZones }) {
-  const text = (z: number[] | null) => (z ? `${z[0]} to ${z[1]}` : "none")
   const lines = [
     ...d.rows.map((r, i) => ({
       key: `zone${i}`,
-      name: ZONE_LABEL[r.name] ?? (r.after ? "Other zone, kept" : "Other zone, removed"),
+      name: zoneName(r),
       title: r.name === "" ? "Not measured (BlueValues, OtherBlues)" : "BlueValues, OtherBlues",
       other: r.name === "",
-      now: text(r.now),
-      after: text(r.after),
+      now: zoneText(r.now),
+      after: zoneText(r.after),
       same: sameZone(r),
     })),
     ...d.stems.map((s) => ({ key: s.field, name: s.name, title: s.field, other: false, now: String(s.now ?? "none"), after: String(s.after), same: s.now === s.after })),

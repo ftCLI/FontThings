@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, ChevronLeftIcon, ChevronRightIcon, PencilIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, PencilIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { FontCell, FontTable, useFontTable } from "@/components/font-table"
+import { StepsDialog } from "@/components/steps-dialog"
 import { UndoRedo } from "@/components/undo-redo"
 import { OperationsPanel } from "@/components/operations-panel"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
@@ -11,7 +12,6 @@ import { Button } from "@/components/ui/button"
 import { JobBar } from "@/components/job-bar"
 import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { Banner } from "@/components/ui/banner"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { Toolbar } from "@/components/toolbar"
 import { api, type FontFile, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesReport, type OutlinesResult, type OutlinesState } from "@/lib/api"
@@ -644,54 +644,31 @@ function GlyphDialog(props: {
   drawing: GlyphDrawings | "loading" | string | null
 }) {
   const { glyphs, drawing } = props
-  const at = glyphs.indexOf(props.glyph)
-  const go = (by: number) => {
-    const next = glyphs[at + by]
-    if (next !== undefined) props.onGlyph(next)
-  }
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      {/* Two squares side by side: as wide as twice the height the window leaves them. */}
-      <DialogContent
-        className="sm:max-w-none"
-        style={{ width: "min(calc(100vw - 2rem), 72rem, calc((100dvh - 14rem) * 2))" }}
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
-          e.preventDefault()
-          go(e.key === "ArrowLeft" ? -1 : 1)
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle className="font-mono">{props.glyph}</DialogTitle>
-          <DialogDescription>
-            {props.command.title} in {props.font.file}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          {drawing === "loading" || drawing === null ? (
-            <div className="grid aspect-[2/1] place-items-center text-muted-foreground">Drawing…</div>
-          ) : typeof drawing === "string" ? (
-            <Banner variant="critical">{drawing}</Banner>
-          ) : (
-            <div className="grid grid-cols-2 gap-4">
-              <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} />
-              <GlyphView title="After" d={drawing.after} other={drawing.before} upm={drawing.upm} after />
-            </div>
-          )}
-        </DialogBody>
-        <DialogFooter className="items-center">
-          <span className="flex-1 text-xs text-muted-foreground">
-            Glyph {at + 1} of {glyphs.length} changed
-          </span>
-          <Button disabled={at <= 0} title="The glyph before (Left arrow)" onClick={() => go(-1)}>
-            <ChevronLeftIcon /> Previous
-          </Button>
-          <Button disabled={at >= glyphs.length - 1} title="The glyph after (Right arrow)" onClick={() => go(1)}>
-            Next <ChevronRightIcon />
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <StepsDialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title={<span className="font-mono">{props.glyph}</span>}
+      description={`${props.command.title} in ${props.font.file}`}
+      // Two squares side by side: as wide as twice the height the window leaves them.
+      width="72rem, calc((100dvh - 14rem) * 2)"
+      noun="glyph"
+      of="changed"
+      steps={glyphs}
+      current={props.glyph}
+      onStep={props.onGlyph}
+    >
+      {drawing === "loading" || drawing === null ? (
+        <div className="grid aspect-[2/1] place-items-center text-muted-foreground">Drawing…</div>
+      ) : typeof drawing === "string" ? (
+        <Banner variant="critical">{drawing}</Banner>
+      ) : (
+        <div className="grid grid-cols-2 gap-4">
+          <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} />
+          <GlyphView title="After" d={drawing.after} other={drawing.before} upm={drawing.upm} after />
+        </div>
+      )}
+    </StepsDialog>
   )
 }
 

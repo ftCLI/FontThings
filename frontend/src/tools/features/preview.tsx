@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, ScreenFullIcon } from "@primer/octicons-react"
+import { ScreenFullIcon } from "@primer/octicons-react"
 import { FormField } from "@/components/form-field"
+import { StepsDialog } from "@/components/steps-dialog"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import type { FeaturesPreview, FontFile } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -86,44 +86,12 @@ function SampleField(props: PreviewProps & { drawn: FeaturesPreview | null }) {
 /** The preview as large as the window lets it be. The arrows go to the font before and after, in the order of the table. */
 function PreviewDialog(props: PreviewProps & { open: boolean; onOpenChange: (open: boolean) => void; drawn: FeaturesPreview | null }) {
   const { font, fonts, drawn } = props
-  const at = fonts.findIndex((f) => f.id === font.id)
-  const go = (by: number) => {
-    const next = at < 0 ? undefined : fonts[at + by]
-    if (next) props.onFont(next.id)
-  }
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent
-        className="sm:max-w-none"
-        style={{ width: "min(calc(100vw - 2rem), 60rem)" }}
-        onKeyDown={(e) => {
-          if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.target instanceof HTMLInputElement) return
-          e.preventDefault()
-          go(e.key === "ArrowLeft" ? -1 : 1)
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{font.file}</DialogTitle>
-          <DialogDescription>{props.title}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid grid-cols-[minmax(0,1fr)] gap-4">
-          <SampleField {...props} drawn={drawn} />
-          <Drawn {...props} drawn={drawn} large />
-          {drawn?.more && <p className="text-xs text-muted-foreground">Only the first lines are shown: type a text to see others.</p>}
-        </DialogBody>
-        <DialogFooter className="items-center">
-          <span className="flex-1 text-xs text-muted-foreground">
-            Font {at + 1} of {fonts.length} shown
-          </span>
-          <Button disabled={at <= 0} title="The font before (Left arrow)" onClick={() => go(-1)}>
-            <ChevronLeftIcon /> Previous
-          </Button>
-          <Button disabled={at < 0 || at >= fonts.length - 1} title="The font after (Right arrow)" onClick={() => go(1)}>
-            Next <ChevronRightIcon />
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <StepsDialog open={props.open} onOpenChange={props.onOpenChange} title={font.file} description={props.title} width="60rem" noun="font" of="shown" steps={fonts.map((f) => f.id)} current={font.id} onStep={props.onFont}>
+      <SampleField {...props} drawn={drawn} />
+      <Drawn {...props} drawn={drawn} large />
+      {drawn?.more && <p className="text-xs text-muted-foreground">Only the first lines are shown: type a text to see others.</p>}
+    </StepsDialog>
   )
 }
 
