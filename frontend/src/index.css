@@ -237,6 +237,8 @@
   html, body, #root { @apply h-full; }
   body { @apply bg-background text-foreground font-sans text-sm antialiased select-none overflow-hidden; }
   button { @apply cursor-default; }
+  /* Primer's focus, for what has no outline of its own: 2 px, solid, inside. */
+  :where(button, a, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 }
 
 /* Primer's SegmentedControl: a grey track; the item that is on is a white "knob" with a border,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { DeviceDesktopIcon, FileDirectoryIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
+import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -199,12 +200,17 @@ export default function App() {
           <Sidebar current={tool} badges={{ check: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={(id) => go({ tool: id })} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
           <main className="flex min-w-0 flex-1 flex-col">
             {error && (
-              <div className="flex items-center gap-2 border-b border-danger-border bg-danger-muted px-4 py-2 text-destructive">
-                <span className="flex-1 select-text">{error}</span>
-                <Button variant="invisible" onClick={() => setError(null)} aria-label="Dismiss">
-                  <XIcon />
-                </Button>
-              </div>
+              <Banner
+                flush
+                variant="critical"
+                actions={
+                  <Button variant="invisible" size="sm" className="px-1.5" onClick={() => setError(null)} aria-label="Close" title="Close">
+                    <XIcon />
+                  </Button>
+                }
+              >
+                {error}
+              </Banner>
             )}
             {folder.errors.length > 0 && (
               <details className="mx-4 mt-3 rounded-md border border-danger-border px-3 py-1.5 text-xs text-destructive">
@@ -384,7 +390,7 @@ function StartScreen(props: {
             disabled={props.busy}
             onClick={() => props.onOpen(false, t.id)}
             title={`Open a folder and start with ${t.title}`}
-            className="rounded-md border px-3.5 py-3 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-md border px-3.5 py-3 text-left outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
           >
             <div className="flex items-center gap-2 font-medium">
               <t.icon className="size-4 shrink-0" />

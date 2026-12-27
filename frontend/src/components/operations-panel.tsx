@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { ChevronDownIcon, ChevronRightIcon, SearchIcon, XIcon } from "@primer/octicons-react"
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
 import { Badge, Counter } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceField } from "@/components/form-field"
 import { Input } from "@/components/ui/input"
@@ -113,15 +113,9 @@ export function OperationsPanel<O extends PanelOperation>(props: {
     // No more than half of the window, whatever the width asked for.
     <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label={props.title}>
       <PanelResizer width={width} onResize={setWidth} />
-      <div className="flex shrink-0 items-start gap-2 border-b px-4 pt-3 pb-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">{props.title}</h2>
-          <p className="text-xs text-muted-foreground">{props.subtitle}</p>
-        </div>
-        <Button variant="invisible" size="sm" className="px-1.5 text-muted-foreground" aria-label="Close" title="Close the panel" onClick={props.onClose}>
-          <XIcon />
-        </Button>
-      </div>
+      <PanelHeader title={props.title} onClose={props.onClose}>
+        {props.subtitle}
+      </PanelHeader>
       <div className="shrink-0 border-b px-4 py-3">
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

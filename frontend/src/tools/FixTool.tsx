@@ -215,18 +215,29 @@ export function FixTool(props: {
     return null
   })()
   const checkButton = running ? null : !state.results ? (
-    <Button variant="primary" onClick={() => (folder.fonts.length ? check() : setNoFonts(true))}>
+    <Button onClick={() => (folder.fonts.length ? check() : setNoFonts(true))}>
       <ChecklistIcon /> Check {folder.fonts.length ? plural(folder.fonts.length, "font") : "the fonts"}
     </Button>
   ) : unchecked ? (
-    <Button variant="primary" onClick={() => check()}>
+    <Button onClick={() => check()}>
       <SyncIcon /> Check {plural(unchecked, "font")} not checked
     </Button>
   ) : (
-    <Button variant={state.stale ? "primary" : "default"} onClick={() => check()} title="Run every fix again on copies of the fonts in memory">
+    <Button onClick={() => check()} title="Run every fix again on copies of the fonts in memory">
       <SyncIcon /> <span className="fit-2:hidden">Check again</span>
     </Button>
   )
+
+  /** What the check has still to say, over the table. */
+  const toCheck = running
+    ? null
+    : !state.results
+      ? "Only the values were compared so far. Check looks at the glyphs and the tables too, on copies of the fonts in memory: nothing is written until you fix."
+      : state.stale
+        ? "Some options changed after the last check: check again to see their effect."
+        : unchecked > 0
+          ? `${plural(unchecked, "font is", "fonts are")} not checked: left out of the last check, or written by another tool after it.`
+          : null
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">
@@ -262,20 +273,11 @@ export function FixTool(props: {
           onStop={() => call(api.fixCancel)}
         />
       )}
-      {(state.stale || unchecked > 0 || !state.results) && !running && (
-        <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
-          {!state.results
-            ? "Only the values were compared so far. Check looks at the glyphs and the tables too, on copies of the fonts in memory: nothing is written until you fix."
-            : state.stale
-              ? "Some options changed after the last check: check again to see their effect."
-              : `${plural(unchecked, "font is", "fonts are")} not checked: left out of the last check, or written by another tool after it.`}
-        </div>
-      )}
-
-      {state.waiting > 0 && (
-        <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
-          Edits wait for Write in {plural(state.waiting, "font")}. The problems are those of the files, without these edits.
-        </div>
+      {(state.waiting > 0 || toCheck) && (
+        <Banner flush variant={state.waiting > 0 || state.stale ? "warning" : "info"}>
+          {toCheck && <p>{toCheck}</p>}
+          {state.waiting > 0 && <p>Edits wait for Write in {plural(state.waiting, "font")}. The problems are those of the files, without these edits.</p>}
+        </Banner>
       )}
 
       <div className="flex min-h-0 flex-1">

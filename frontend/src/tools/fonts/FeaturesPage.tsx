@@ -192,7 +192,7 @@ export function FeaturesPage(props: { folder: Folder; onGo: (to: { tool: ToolId;
                   </Button>
                 )}
                 <ToggleSwitch checked={only} onCheckedChange={setOnly}>
-                  Only changing
+                  Only changed
                 </ToggleSwitch>
                 {now.view.languages.length > 0 && (
                   <Select className="w-48 min-w-24 shrink" value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language of the text">

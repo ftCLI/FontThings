@@ -18,7 +18,10 @@ export function useFit<T extends HTMLElement>(): RefObject<T | null> {
     if (!el) return
     const levels: number[] = []
     el.dataset.fit = ""
-    while (el.scrollWidth > el.clientWidth && levels.length < LEVELS) {
+    // scrollWidth leaves out what is only over the padding of the bar: the end of the last control says it.
+    const room = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight) + 0.5
+    const tight = () => el.scrollWidth > el.clientWidth || [...el.children].some((c) => c.getBoundingClientRect().right > room)
+    while (tight() && levels.length < LEVELS) {
       levels.push(levels.length + 1)
       el.dataset.fit = levels.join(" ")
     }

@@ -184,16 +184,16 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
             localStorage.setItem("fontthings.outlines.only", v ? "1" : "0")
           }}
         >
-          Only changing
+          Only changed
         </ToggleSwitch>
         <div className="flex-1" />
         <UndoRedo undo={state.undo} redo={state.redo} disabled={running && state.job?.kind === "apply"} onTravel={(back) => void travel(back)} />
         {running ? null : !toCheck.length ? (
-          <Button variant="primary" title="Check the box of the commands to check: only those run, on the fonts selected or shown" onClick={() => check()}>
+          <Button title="Check the box of the commands to check: only those run, on the fonts selected or shown" onClick={() => check()}>
             <ChecklistIcon /> Check
           </Button>
         ) : checkFonts.length ? (
-          <Button variant="primary" title={`${!single ? "The commands chosen run" : focused ? "The command opened runs" : "All the commands run, each by itself,"} on copies of the fonts ${where} in memory: nothing is written until you apply`} onClick={() => check()}>
+          <Button title={`${!single ? "The commands chosen run" : focused ? "The command opened runs" : "All the commands run, each by itself,"} on copies of the fonts ${where} in memory: nothing is written until you apply`} onClick={() => check()}>
             <ChecklistIcon /> Check {plural(checkCommands.length, "command")}
             <span className="fit-2:hidden">on {plural(checkFonts.length, "font")}</span>
           </Button>
@@ -220,11 +220,11 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
         />
       )}
       {!anyChecked && !running && (
-        <div className="shrink-0 border-b border-attention-border bg-attention-muted px-4 py-2">
+        <Banner flush>
           {single
             ? "Nothing checked yet. Check tries the command opened, or all of them with none opened (it takes longer), on copies of the fonts in memory. They are applied one at a time: open one to see what it changes."
             : "Nothing checked yet. Check the box of the commands to try, then Check: they run on copies of the fonts in memory, and nothing is written until you apply."}
-        </div>
+        </Banner>
       )}
 
       <div className="flex min-h-0 flex-1">
@@ -377,7 +377,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
         <span className="flex min-w-0 items-center gap-1">
           <span className="truncate text-muted-foreground">
             {single ? (focused?.title ?? "No command open") : `${plural(applied.length, "command")} chosen`}
-            {applied.length > 0 && ` · ${plural(changingFonts, "font")} ${where} will change${uncheckedFonts.length ? ` · ${uncheckedFonts.length} not checked` : ""}`}
+            {applied.length > 0 && ` · ${[changingFonts || !uncheckedFonts.length ? `${plural(changingFonts, "font")} ${where} will change` : "", uncheckedFonts.length ? `${plural(uncheckedFonts.length, "font")} not checked` : ""].filter(Boolean).join(" · ")}`}
           </span>
           {!single && applied.length > 0 && (
             <Button variant="invisible" size="sm" className="shrink-0 px-1.5 text-muted-foreground" aria-label="Clear the commands chosen" title="Clear the commands chosen" disabled={running} onClick={() => setChosen(new Set())}>
@@ -590,7 +590,7 @@ function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; resu
         (drawing === "loading" || drawing === null ? (
           <div className="grid h-40 place-items-center rounded-md border bg-background text-muted-foreground">Drawing…</div>
         ) : typeof drawing === "string" ? (
-          <div className="rounded-md border border-danger-border bg-danger-muted px-3 py-2 text-destructive">{drawing}</div>
+          <Banner variant="critical">{drawing}</Banner>
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} onEnlarge={() => setLarge(true)} />
@@ -671,7 +671,7 @@ function GlyphDialog(props: {
           {drawing === "loading" || drawing === null ? (
             <div className="grid aspect-[2/1] place-items-center text-muted-foreground">Drawing…</div>
           ) : typeof drawing === "string" ? (
-            <div className="rounded-md border border-danger-border bg-danger-muted px-3 py-2 text-destructive">{drawing}</div>
+            <Banner variant="critical">{drawing}</Banner>
           ) : (
             <div className="grid grid-cols-2 gap-4">
               <GlyphView title="Now" d={drawing.before} other={drawing.after} upm={drawing.upm} />

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
-import { AlertIcon, ChevronRightIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, ChevronRightIcon } from "@primer/octicons-react"
 import { api, type DetailLine, type Details, type Snapshot } from "@/tools/naming/api"
 import { Lines } from "@/tools/naming/OptionsPage"
-import { Button } from "@/components/ui/button"
+import { PanelHeader } from "@/components/panel-header"
 import { Checkbox } from "@/components/ui/checkbox"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 
@@ -42,25 +42,15 @@ export function DetailsPanel(props: { snap: Snapshot; rowId: number | null; onCl
     // No more than half of the window, whatever the width asked for.
     <aside className="relative flex max-w-[50%] shrink-0 flex-col border-y border-l" style={{ width }} aria-label="Font details">
       <PanelResizer width={width} onResize={setWidth} />
-      <div className="flex items-start gap-2 border-b px-4 py-2.5">
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold" title={row?.file}>
-            {row?.file ?? "Details"}
-          </h2>
-          <div className="truncate text-xs text-muted-foreground">
-            {row
-              ? [...(details?.summary?.map(([k, v]) => (k === "Glyphs" ? `${v} glyphs` : v)) ?? []), row.family].join(" · ")
-              : "Click a font to see its names and flags."}
-          </div>
-        </div>
-        <Button variant="invisible" size="icon" className="-mr-2 size-7" onClick={props.onClose} aria-label="Close the details">
-          <XIcon />
-        </Button>
-      </div>
+      <PanelHeader title={row?.file ?? "Details"} tooltip={row?.file} onClose={props.onClose}>
+        {row
+          ? [...(details?.summary?.map(([k, v]) => (k === "Glyphs" ? `${v} glyphs` : v)) ?? []), row.family].join(" · ")
+          : "Click a font to see its names and flags."}
+      </PanelHeader>
       {row && (
         <div className="flex items-center gap-4 border-b px-4 py-2 text-xs">
           <label className="flex items-center gap-1.5">
-            <Checkbox checked={onlyChanges} onCheckedChange={(v) => setOnlyChanges(v === true)} /> Only what changes
+            <Checkbox checked={onlyChanges} onCheckedChange={(v) => setOnlyChanges(v === true)} /> Only changed
             <span className="text-muted-foreground tabular-nums">{changes}</span>
           </label>
           {otherPlatforms > 0 && (

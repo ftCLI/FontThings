@@ -935,7 +935,7 @@ export function NamingTool(props: {
         {snap.collisions.length ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center text-destructive outline-none hover:underline">
+              <button className="flex items-center rounded-sm text-destructive outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
                 <AlertIcon className="mr-1.5 size-4" />
                 {snap.collisions.length} name collision{snap.collisions.length === 1 ? "" : "s"}<span className="fit-2:hidden">: nothing can be written</span>
               </button>
@@ -953,9 +953,9 @@ export function NamingTool(props: {
         ) : snap.similar.length ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-1.5 text-attention outline-none hover:underline">
+              <button className="flex items-center gap-1.5 rounded-sm text-attention outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
                 <AlertIcon className="size-4" />
-                Same name in Word<span className="fit-2:hidden">for {similarIds.length} fonts</span>
+                Same name in Word<span className="fit-2:hidden"> for {similarIds.length} fonts</span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="max-w-xl">

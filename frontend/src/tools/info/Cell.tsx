@@ -119,7 +119,7 @@ export function Cell(props: {
         <DropdownMenuTrigger asChild>
           <button
             data-key={column.key}
-            className={cn(props.className, "gap-1 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
+            className={cn(props.className, "gap-1 outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}
             title={changed ? `${show(column, now)} → ${show(column, after)}` : undefined}
           >
             {content}
@@ -147,7 +147,7 @@ export function Cell(props: {
   return (
     <button
       data-key={column.key}
-      className={cn(props.className, "group outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring")}
+      className={cn(props.className, "group outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring")}
       // A name may not fit: the whole of it.
       title={column.kind === "string" ? (changed ? `${show(column, now)} → ${show(column, after)}` : show(column, now)) : column.help}
       onClick={props.onStartEdit}

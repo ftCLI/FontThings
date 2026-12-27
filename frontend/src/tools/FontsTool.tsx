@@ -28,6 +28,8 @@ import {
   InfoIcon,
   UnfoldIcon,
 } from "@primer/octicons-react"
+import { PanelHeader } from "@/components/panel-header"
+import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Counter } from "@/components/ui/badge"
@@ -1012,7 +1014,7 @@ function ValuesPage(props: PageProps) {
         </Button>
         {hidden > 0 && (
           <button
-            className="mr-2 rounded-md text-xs whitespace-nowrap text-attention outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="mr-2 rounded-md text-xs whitespace-nowrap text-attention outline-none hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
             title={`${plural(hidden, "selected font is", "selected fonts are")} hidden by the filter, and the commands change ${hidden === 1 ? "it" : "them"} too: click to show every font`}
             onClick={clearFilters}
           >
@@ -1258,7 +1260,7 @@ function ValuesPage(props: PageProps) {
                         {problems.has(f.id) && (
                           // What looks wrong in the font: the panel says it in full, with the fixes.
                           <button
-                            className="grid shrink-0 place-items-center rounded-sm text-attention outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="grid shrink-0 place-items-center rounded-sm text-attention outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
                             aria-label={plural(problems.get(f.id)!.length, "problem")}
                             title={[`${plural(problems.get(f.id)!.length, "problem")}:`, ...problems.get(f.id)!.map((p) => `• ${p.text}`)].join("\n")}
                             onClick={() => {
@@ -1591,8 +1593,8 @@ function GroupRow(props: {
         const editable = c.editable && !single(c.key) && !chosen && props.by === "family"
         const title = mixed ? distinct.map((v) => `${show(c, v)} (${all.filter((x) => x === v).length})`).join(", ") : editable ? "Click to set it in all the fonts of the family" : c.editable && chosen ? CHOSEN_NOTE : undefined
         const text = (
-          // A style or a full name differs from font to font by its nature: no mark for that.
-          <span className={cn("truncate", numeric(c) && "font-mono text-xs", mixed ? (single(c.key) || props.by === "folder" ? "text-muted-foreground" : "font-semibold text-attention") : changed ? "font-semibold text-primary" : "text-muted-foreground")}>
+          // Values that differ are no problem of their own: no mark for that.
+          <span className={cn("truncate", numeric(c) && "font-mono text-xs", !mixed && changed ? "font-semibold text-primary" : "text-muted-foreground")}>
             {mixed ? `${distinct.length} values` : show(c, distinct[0])}
           </span>
         )
@@ -1617,7 +1619,7 @@ function GroupRow(props: {
           return (
             <div key={c.key} role="gridcell" className="h-full min-w-0">
               <SpreadValue choices={c.choices} value={mixed ? undefined : distinct[0]} onChoose={(v) => props.onEdit(ids, c.key, v)}>
-                <button className={cn("flex h-full w-full min-w-0 items-center gap-1 px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title}>
+                <button className={cn("flex h-full w-full min-w-0 items-center gap-1 px-3 outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", align)} title={title}>
                   {text}
                   <EditMark choice />
                 </button>
@@ -1640,7 +1642,7 @@ function GroupRow(props: {
           )
         return (
           <div key={c.key} role="gridcell" className="h-full min-w-0">
-            <button className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", align)} title={title} onClick={() => setEditing(c.key)}>
+            <button className={cn("flex h-full w-full min-w-0 items-center px-3 outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", align)} title={title} onClick={() => setEditing(c.key)}>
               {text}
             </button>
           </div>
@@ -2048,7 +2050,7 @@ function FontPanel(props: {
   const asColumn = (key: string) => (
     <button
       className={cn(
-        "absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-background opacity-0 outline-none group-hover/value:opacity-100 hover:bg-button-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring",
+        "absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-background opacity-0 outline-none group-hover/value:opacity-100 hover:bg-button-hover hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
         props.columns.includes(key) && "bg-pressed text-foreground hover:bg-pressed",
         props.added.includes(key) && "opacity-100",
       )}
@@ -2066,7 +2068,7 @@ function FontPanel(props: {
   const aboutMark = (key: string) =>
     ABOUT[key] && (
       <button
-        className={cn("relative grid size-6 shrink-0 place-items-center rounded-md outline-none hover:bg-button-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", about.has(key) && "bg-pressed text-foreground")}
+        className={cn("relative grid size-6 shrink-0 place-items-center rounded-md outline-none hover:bg-button-hover hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", about.has(key) && "bg-pressed text-foreground")}
         aria-expanded={about.has(key)}
         aria-label={`What ${props.labelOf(key)} is`}
         title={about.has(key) ? "Hide the explanation" : "What it is"}
@@ -2088,7 +2090,7 @@ function FontPanel(props: {
     if (!own.length) return null
     return (
       <button
-        className="-mr-2 -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="-mr-2 -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
         title={others > 0 ? `Take this change back in ${own.length === targets.length ? `the ${targets.length} fonts` : plural(own.length, "font")}` : `Back to ${show(data.columns.get(key)!, row.values[key] ?? null)}`}
         aria-label={`Take back the change of ${props.labelOf(key)}`}
         onClick={() => props.onResetValue(own, key)}
@@ -2116,33 +2118,18 @@ function FontPanel(props: {
   return (
     <aside {...frame} aria-label="Font details">
       <PanelResizer width={props.width} onResize={props.onResize} />
-      <div className="flex shrink-0 items-start gap-2 border-b px-4 py-3">
-        <div className="min-w-0 flex-1">
-          {others > 0 ? (
-            <>
-              <h2 className="truncate font-semibold">{targets.length} selected fonts</h2>
-              <p className="text-xs text-muted-foreground">
-                Values that differ show their range{canEdit && `; an edit goes to all ${targets.length}`}.{" "}
-                <button className="text-accent-text hover:underline" onClick={props.onOnlyThis}>
-                  Show only {font.file}
-                </button>
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="truncate font-semibold" title={font.file}>
-                {font.file}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                {font.family} {font.style} · {font.format}
-              </p>
-            </>
-          )}
-        </div>
-        <button className="-mr-1 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={props.onClose} aria-label="Close">
-          <XIcon />
-        </button>
-      </div>
+      <PanelHeader title={others > 0 ? `${targets.length} selected fonts` : font.file} tooltip={others > 0 ? undefined : font.file} onClose={props.onClose}>
+        {others > 0 ? (
+          <>
+            Values that differ show their range{canEdit && `; an edit goes to all ${targets.length}`}.{" "}
+            <button className="text-accent-text hover:underline" onClick={props.onOnlyThis}>
+              Show only {font.file}
+            </button>
+          </>
+        ) : (
+          `${font.family} ${font.style} · ${font.format}`
+        )}
+      </PanelHeader>
       <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2">
       <div className="relative min-w-0 flex-1">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -2177,33 +2164,32 @@ function FontPanel(props: {
         </Button>
       </div>
       {notes.length > 0 && (
-        <div className={cn("mx-4 mt-3 rounded-md border px-3 py-2 text-xs", nameRow?.error || row?.error ? "border-danger-border bg-danger-muted" : "border-attention-border bg-attention-muted")}>
+        <Banner variant={nameRow?.error || row?.error ? "critical" : "warning"} className="mx-4 mt-3 shrink-0">
           {notes.map((n) => (
-            <p key={n} className="select-text break-words">
+            <p key={n} className="break-words">
               {n}
             </p>
           ))}
-        </div>
+        </Banner>
       )}
       {found.length > 0 && (
-        <div className="mx-4 mt-3 shrink-0 rounded-md border border-attention-border bg-attention-muted px-3 py-1 text-xs" role="group" aria-label="Problems">
-          {found.map(({ problem, ids }) => (
-            <div key={problem.id} className="flex items-start gap-2 py-1">
-              <AlertIcon className="mt-px shrink-0 text-attention" />
-              <div className="min-w-0 flex-1">
+        <Banner variant="warning" label="Problems" className="mx-4 mt-3 shrink-0">
+          <div className="grid gap-2">
+            {found.map(({ problem, ids }) => (
+              <div key={problem.id}>
                 <p className="break-words select-text" title={targets.length > 1 ? ids.map((id) => fileOf(id)).join("\n") : undefined}>
                   {targets.length > 1 ? `${ids.length} of ${targets.length} fonts: ${problem.title}` : problem.text}
                 </p>
                 {page.mode === "view" ? (
                   // Check looks at the files: what an edit that waits did wrong is put right where it was made.
                   <button
-                    className="rounded-sm text-accent-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    className="rounded-sm text-accent-text outline-none hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
                     onClick={() => props.onGo(ids.some((id) => data.rows.get(id)?.modified) ? typedIn(problem.keys[0], ids.every(props.variable)) : { tool: "check" })}
                   >
                     {ids.some((id) => data.rows.get(id)?.modified) ? `Edit in ${typedIn(problem.keys[0], ids.every(props.variable)).title}` : "See it in Check"}
                   </button>
                 ) : problem.fixes.length > 0 && (
-                  <div className="mt-1.5 mb-1 flex flex-wrap gap-2">
+                  <div className="mt-1.5 flex flex-wrap gap-2">
                     {problem.fixes.map((f) => (
                       <Button key={f.id} size="sm" onClick={() => props.onFix(ids, f)}>
                         {f.label}
@@ -2212,9 +2198,9 @@ function FontPanel(props: {
                   </div>
                 )}
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        </Banner>
       )}
       <div ref={sections} className="min-h-0 flex-1 overflow-y-auto">
         {nothing && (
@@ -2267,7 +2253,7 @@ function FontPanel(props: {
                   const can = canEdit && others === 0 && r.set !== null && r.status !== "deleted"
                   const text = r.after ?? r.string ?? ""
                   const look = cn("break-words", r.status === "deleted" && "text-muted-foreground line-through", (r.status === "changed" || r.status === "added") && "font-semibold text-accent-text")
-                  const press = "-mx-1 flex w-[calc(100%+0.5rem)] items-start gap-2 rounded-sm px-1 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring"
+                  const press = "-mx-1 flex w-[calc(100%+0.5rem)] items-start gap-2 rounded-sm px-1 text-left outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
                   const title = r.status === "changed" ? `${r.string} → ${r.after}` : undefined
                   return (
                     <div key={r.key} className="group flex items-start gap-2 border-b px-2 py-1.5 last:border-b-0">
@@ -2378,7 +2364,7 @@ function FontPanel(props: {
                             // A choice (the embedding) opens its menu: what is chosen goes to all the fonts.
                             <SpreadValue choices={c.editable && !locked && c.kind === "choice" ? c.choices : null} value={mixed(f.key) ? undefined : (afterOf(row, f.key) as InfoValue)} onChoose={(v) => props.onEdit(targets, f.key, v)}>
                               <button
-                                className={cn("group flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", c.editable && !locked && "hover:bg-button-hover")}
+                                className={cn("group flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", c.editable && !locked && "hover:bg-button-hover")}
                                 disabled={!c.editable || locked}
                                 title={changesTitle(f.key) || spread(f.key).join(", ")}
                                 onClick={c.kind === "choice" ? undefined : () => setEditing(f.key)}
@@ -2518,7 +2504,7 @@ function BeforeAfter(props: { column: InfoColumn; row: InfoRow }) {
 function TakeBack(props: { title: string; disabled?: boolean; onClick: () => void }) {
   return (
     <button
-      className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring disabled:opacity-50"
       title={props.title}
       aria-label={props.title}
       disabled={props.disabled}
@@ -2600,7 +2586,7 @@ function ChangesPanel(props: {
               <div key={c.id} className="border-b">
                 <div className="flex min-h-12 items-center gap-1 px-2">
                   <button
-                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
                     aria-expanded={open.has(c.id)}
                     onClick={() => toggle(c.id)}
                   >
@@ -2761,7 +2747,7 @@ function NameLine(props: {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                className={cn("group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-button-hover focus-visible:ring-2 focus-visible:ring-ring", r.status && "font-semibold text-accent-text")}
+                className={cn("group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring", r.status && "font-semibold text-accent-text")}
                 title={r.status === "changed" ? `${r.string} → ${r.after}` : value}
               >
                 <span className="truncate">{value || show({ kind: "string" } as InfoColumn, null)}</span>
@@ -2804,7 +2790,7 @@ function NameLine(props: {
       ) : (
         <button
           className={cn(
-            "group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
             can ? "hover:bg-button-hover" : "cursor-default text-muted-foreground",
             r.status && "font-semibold text-accent-text",
           )}

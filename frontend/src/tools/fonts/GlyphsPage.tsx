@@ -315,7 +315,7 @@ export function GlyphsPage({ folder, focus }: { folder: Folder; /** The glyph to
         ) : order.length === 0 ? (
           <p className="flex-1 px-4 py-6 text-muted-foreground">
             {!text && !block && current.none ? current.none : "No glyph matches the filters."}{" "}
-            <button className="rounded-sm text-accent-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={clear}>
+            <button className="rounded-sm text-accent-text outline-none hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring" onClick={clear}>
               Show all the glyphs
             </button>
           </p>
@@ -722,7 +722,7 @@ function GlyphPanel(props: {
           <Block title="Used in" count={g.used_by.length}>
             <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 py-1">
               {g.used_by.slice(0, 60).map(([id, name]) => (
-                <button key={id} className="rounded-sm text-accent-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={() => props.onGlyph(id)}>
+                <button key={id} className="rounded-sm text-accent-text outline-none hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring" onClick={() => props.onGlyph(id)}>
                   {name}
                 </button>
               ))}
