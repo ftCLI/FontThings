@@ -229,7 +229,7 @@ class Api:
         self._specimen_exporting = False
         #: The fonts the other apps can use, of any folder: closing the folder keeps them.
         self._active = active_fonts.ActiveFonts(active_fonts.this_system())
-        self._active.clean()
+        threading.Thread(target=self._active.clean, daemon=True).start()
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -433,58 +433,66 @@ class Api:
         with self._lock:
             return self._active_state()
 
+    def active_progress(self) -> Json | None:
+        """How far the activation that runs is (``title``, ``done``, ``total``); takes no lock."""
+        return self._active.progress
+
     def active_set(self, font_ids: list[int], on: bool) -> Json:
         """
         Activate or deactivate fonts of the open folder: the state, with how it went in
-        ``report``.
+        ``report``. The other calls go on meanwhile, :meth:`active_progress` tells how far it is.
         """
         with self._lock:
             ws = self._require()
             fonts = [ws.fonts[i] for i in font_ids]
-            if not on:
-                n = self._active_drop([f.path for f in fonts])
-                return self._active_state(f"{_count(n)} deactivated", False)
-            if self._active.system is None:
-                return self._active_state("Fonts can be activated only on Windows for now", True)
-            usable = [f for f in fonts if not f.flavor and f.path not in self._active.fonts]
-            web = sum(1 for f in fonts if f.flavor)
-            installed = self._active.system.installed()
-            start = time.monotonic()
-            failed = self._active.activate((f.path, f.family, f.style) for f in usable)
-            n = len(usable) - len(failed)
+        system = self._active.system
+        if not on:
+            return self._active_done(self._active_drop([f.path for f in fonts]), False)
+        if system is None:
+            return self._active_done("Fonts can be activated only on Windows for now", True)
+        usable = [f for f in fonts if not f.flavor and f.path not in self._active.fonts]
+        web = sum(1 for f in fonts if f.flavor)
+        installed = system.installed()
+        start = time.monotonic()
+        failed = self._active.activate((f.path, f.family, f.style) for f in usable)
+        n = len(usable) - len(failed)
+        with self._lock:
             self._add_log("info", f"Activated {_count(n)} in {time.monotonic() - start:.2f} s")
             for path, why in failed:
                 self._add_log("error", f"{path.name}: not activated: {why}")
-            parts = [f"{_count(n)} activated: the other apps can use {'it' if n == 1 else 'them'}"]
-            if n == 0:
-                parts = ["No font activated"]
-            if web:
-                parts.append(f"{web} web font{'s' if web != 1 else ''} left out (only TTF and OTF)")
-            twice = sum(1 for f in usable if _full_names(f) & installed)
-            if twice:
-                parts.append(f"{twice} also installed: apps may show the installed version")
-            if failed:
-                parts.append(f"{len(failed)} refused by Windows")
-            return self._active_state(" · ".join(parts), bool(failed) or n == 0)
+        parts = [f"{_count(n)} activated: the other apps can use {'it' if n == 1 else 'them'}"]
+        if n == 0:
+            parts = ["No font activated"]
+        if web:
+            parts.append(f"{web} web font{'s' if web != 1 else ''} left out (only TTF and OTF)")
+        twice = sum(1 for f in usable if _full_names(f) & installed)
+        if twice:
+            parts.append(f"{twice} also installed: apps may show the installed version")
+        if failed:
+            parts.append(f"{len(failed)} refused by Windows")
+        return self._active_done(" · ".join(parts), bool(failed) or n == 0)
 
     def active_drop(self, paths: list[str] | None = None) -> Json:
         """Deactivate these files, of any folder; ``None``: every font."""
-        with self._lock:
-            self._active_drop(self._active.fonts if paths is None else map(Path, paths))
-            return self._active_state()
+        gone = list(self._active.fonts) if paths is None else [Path(p) for p in paths]
+        return self._active_done(self._active_drop(gone), False)
 
-    def _active_drop(self, paths: Iterable[Path]) -> int:
+    def _active_drop(self, paths: list[Path]) -> str:
         start = time.monotonic()
         n = self._active.deactivate(paths)
-        if n:
+        with self._lock:
             self._add_log("info", f"Deactivated {_count(n)} in {time.monotonic() - start:.2f} s")
-        return n
+        return f"{_count(n)} deactivated"
+
+    def _active_done(self, text: str, error: bool) -> Json:
+        with self._lock:
+            return self._active_state(text, error)
 
     def _active_state(self, text: str | None = None, error: bool = False) -> Json:
         ids = {f.path: i for i, f in enumerate(self._workspace.fonts)} if self._workspace else {}
         return {
             "supported": self._active.system is not None,
-            "fonts": [{**f.json(), "id": ids.get(p)} for p, f in self._active.fonts.items()],
+            "fonts": [{**f.json(), "id": ids.get(p)} for p, f in list(self._active.fonts.items())],
             "report": None if text is None else {"text": text, "error": error},
         }
 
@@ -498,8 +506,7 @@ class Api:
 
     def _active_close(self) -> None:
         """The window is closed: the other apps lose the fonts."""
-        with self._lock:
-            self._active.close()
+        self._active.close()
 
     # Fonts -----------------------------------------------------------------------------------
 

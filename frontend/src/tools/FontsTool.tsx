@@ -563,6 +563,7 @@ function ValuesPage(props: PageProps) {
   const active = useActiveFonts()
   /** Give fonts to the other apps, or take them back: the bar says how it went. */
   const activate = (ids: number[], on: boolean) => {
+    setReport(null)
     active.set(ids, on).then((r) => setReport(r), fail)
   }
   /** Activate, Deactivate, or both when only some of the fonts are active. */
@@ -1017,7 +1018,7 @@ function ValuesPage(props: PageProps) {
         {groups.slice(0, fit).map(([title, items]) => drop(title, items))}
         {!editable &&
           activation(selectedIds).map((a) => (
-            <Button key={a.title} variant="invisible" className="shrink-0" title={a.hint} onClick={a.run}>
+            <Button key={a.title} variant="invisible" className="shrink-0" disabled={active.running} title={a.hint} onClick={a.run}>
               {a.title}
             </Button>
           ))}
@@ -1351,7 +1352,7 @@ function ValuesPage(props: PageProps) {
                     )}
                     {!editable &&
                       activation(targets(f.id)).map((a) => (
-                        <ContextMenuItem key={a.title} title={a.hint} onSelect={a.run}>
+                        <ContextMenuItem key={a.title} disabled={active.running} title={a.hint} onSelect={a.run}>
                           {a.title}
                         </ContextMenuItem>
                       ))}

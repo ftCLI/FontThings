@@ -567,10 +567,13 @@ export const isBrowserMode = inBrowser
 
 /** A font the other apps can use now: `id` where it is a font of the open folder. */
 export type ActiveFont = { path: string; file: string; folder: string; family: string; style: string; id: number | null }
+/** An activation that runs: how many fonts are done. */
+export type ActiveProgress = { title: string; done: number; total: number }
 export type ActiveState = { supported: boolean; fonts: ActiveFont[]; report: { text: string; error: boolean } | null }
 
 export const api = {
   activeState: () => call<ActiveState>("active_state"),
+  activeProgress: () => call<ActiveProgress | null>("active_progress"),
   activeSet: (ids: number[], on: boolean) => call<ActiveState>("active_set", ids, on),
   /** Deactivate these files, of any folder; without them, every font. */
   activeDrop: (paths?: string[]) => call<ActiveState>("active_drop", paths ?? null),

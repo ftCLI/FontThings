@@ -2,6 +2,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from fontTools.ttLib import TTCollection, TTFont
 
 from font_things import active_fonts
 from font_things.active_fonts import ActiveFonts, names_of_entry
@@ -15,11 +16,19 @@ class Fake:
         self.loaded: dict[Path, bytes] = {}
         self.told = 0
         self.refused: set[bytes] = set()
+        self.calls = 0
         self.names: set[str] = set()
+
+    def mixed(self, file: Path) -> bool:
+        """As Windows: no collection with both kinds of outlines."""
+        if file.suffix != ".ttc":
+            return False
+        return len({f.sfntVersion for f in TTCollection(file).fonts}) > 1
 
     def add(self, file: Path) -> bool:
         content = file.read_bytes()
-        if content in self.refused:
+        self.calls += 1
+        if any(r in content for r in self.refused) or self.mixed(file):
             return False
         self.loaded[file] = content
         return True
@@ -98,7 +107,7 @@ def test_a_font_renamed_stays_active_and_one_deleted_does_not(api: Api, system: 
 def test_what_cannot_be_activated_is_said(api: Api, system: Fake) -> None:
     assert api._workspace is not None
     ws = api._workspace
-    system.refused = {ws.fonts[0].path.read_bytes()}
+    system.refused = {ws.fonts[0].path.read_bytes()[-400:]}
     system.names = {f"{ws.fonts[1].family} {ws.fonts[1].style}".lower()}
     report = api.active_set([0, 1], True)["report"]
     assert "1 font activated" in report["text"]
@@ -127,3 +136,79 @@ def test_names_of_the_registry() -> None:
 def test_only_windows_for_now(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(active_fonts.sys, "platform", "darwin")
     assert active_fonts.this_system() is None
+
+
+def _many(folder: Path, n: int) -> list[tuple[Path, str, str]]:
+    folder.mkdir()
+    source = Path(__file__).parent / "fixtures" / "fonts" / "SourceSans3-Regular.otf"
+    fonts = []
+    for i in range(n):
+        path = folder / f"{i}.otf"
+        font = TTFont(source, recalcTimestamp=False)
+        font["head"].fontRevision = float(i + 1)
+        font.save(path)
+        fonts.append((path, "Many", str(i)))
+    return fonts
+
+
+def _given(system: Fake) -> list[int]:
+    """The fonts the system has now, by the number in them."""
+    numbers = []
+    for file in system.loaded:
+        fonts = TTCollection(file).fonts if file.suffix == ".ttc" else [TTFont(file)]
+        numbers += [int(f["head"].fontRevision) - 1 for f in fonts]
+    return sorted(numbers)
+
+
+def test_many_fonts_go_in_one_call(
+    system: Fake, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(active_fonts, "MOST_FONTS", 4)
+    fonts = _many(tmp_path / "many", 6)
+    active = ActiveFonts(system, tmp_path / "copies")
+    assert active.activate(fonts) == []
+    assert system.calls == 2
+    assert _given(system) == list(range(6))
+    # One is taken back: those that were with it stay.
+    assert active.deactivate([fonts[1][0]]) == 1
+    assert _given(system) == [0, 2, 3, 4, 5]
+    assert len(active.fonts) == 5
+    # One is written: the others are as they were.
+    font = TTFont(fonts[2][0])
+    font["head"].fontRevision = 101.0
+    font.save(fonts[2][0])
+    assert active.refresh(lambda p: None) == [fonts[2][0]]
+    assert _given(system) == [0, 3, 4, 5, 100]
+    active.close()
+    assert not system.loaded
+    assert active.progress is None
+
+
+def test_a_refused_font_does_not_keep_the_others_out(system: Fake, tmp_path: Path) -> None:
+    fonts = _many(tmp_path / "many", 5)
+    bad = TTFont(fonts[3][0])
+    bad["name"].setName("REFUSED", 5, 1, 0, 0)
+    bad.save(fonts[3][0])
+    system.refused = {b"REFUSED"}
+    active = ActiveFonts(system, tmp_path / "copies")
+    assert [p for p, _ in active.activate(fonts)] == [fonts[3][0]]
+    assert _given(system) == [0, 1, 2, 4]
+
+
+def test_the_progress_reaches_the_end(system: Fake, tmp_path: Path) -> None:
+    active = ActiveFonts(system, tmp_path / "copies")
+    seen: list[tuple[str, int, int]] = []
+    advance = active._advance
+
+    def record(fonts: int) -> None:
+        advance(fonts)
+        p = active.progress
+        assert p is not None
+        seen.append((p["title"], p["done"], p["total"]))
+
+    active._advance = record  # type: ignore[method-assign]
+    fonts = _many(tmp_path / "many", 3)
+    active.activate(fonts)
+    assert seen[-1] == ("Activating", 3, 3)
+    active.deactivate([fonts[0][0]])
+    assert seen[-1] == ("Deactivating", 5, 5)
