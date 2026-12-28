@@ -12,12 +12,12 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from fontTools.ttLib import TTLibError
+from fontTools.ttLib import TTFont, TTLibError
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.files import folder_timestamps
@@ -50,6 +50,9 @@ from font_things import (
 from font_things.details import font_details
 from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_catalog
 from font_things.info import FontEdits
+from font_things.instancer import edits as vf_edits
+from font_things.instancer import files as vf_files
+from font_things.instancer import names as vf_names
 from font_things.jobs import Job
 from font_things.naming.api import NamingApi
 from font_things.naming.reads import FontReads
@@ -231,6 +234,12 @@ class Api:
         self._metrics_redo: list[_MetricsStep] = []
         # The number of the last change, whatever page it was made in: the order of Undo.
         self._steps = 0
+        # Names and style › Axes and instances: the axes and named instances of the variable
+        # fonts, read with the folder, and the changes that wait, by family.
+        self._vf_read: dict[Path, tuple[Stamp, vf_names.VariableFont]] = {}
+        self._vf_edits: dict[str, vf_edits.FamilyEdits] = {}
+        self._vf_undo: list[_VariableStep] = []
+        self._vf_redo: list[_VariableStep] = []
         self._metrics_measured: dict[Path, tuple[Stamp, metrics.Measured]] = {}
         self._metrics_plans: dict[tuple[Any, ...], Json] = {}
         self._metrics_job: Job | None = None
@@ -274,6 +283,7 @@ class Api:
         names = FontReads(scan.folder, _stamp)
         read_features: dict[Path, tuple[Stamp, Json]] = {}
         read_hinting: dict[Path, tuple[Stamp, Json]] = {}
+        read_variable: dict[Path, tuple[Stamp, vf_names.VariableFont]] = {}
 
         def values(font_id: int, path: Path, font: Font) -> None:
             # Fonts, the checks and Naming need them: the file is not opened again for each.
@@ -283,6 +293,8 @@ class Api:
             names.read(path, font)
             read_features[path] = (stamp, features.read(font.ttfont))
             read_hinting[path] = (stamp, hinting.read(font.ttfont))
+            if "fvar" in font.ttfont:
+                read_variable[path] = (stamp, vf_names.read(font.ttfont))
 
         self._scan = scan
         try:
@@ -299,6 +311,8 @@ class Api:
             self._naming_reads = names
             self._features_read = read_features
             self._hinting_read = read_hinting
+            self._vf_read = read_variable
+            self._vf_edits = self._vf_from_file(workspace.folder)
             where = " and subfolders" if recursive else ""
             self._add_log("info", f"Opened {workspace.folder}{where}: {_fonts(workspace)}")
             for error in workspace.errors:
@@ -388,6 +402,8 @@ class Api:
         if self._metrics_undo and self._workspace is not None:
             # A line height chosen and not written is lost too.
             waiting_fonts |= set(self._pending_line(self._workspace))
+        if self._vf_undo and self._workspace is not None:
+            waiting_fonts |= set(self._vf_waiting(self._workspace))
         return {"fonts": len(waiting_fonts), "writing": writing}
 
     # Window ----------------------------------------------------------------------------------
@@ -850,6 +866,9 @@ class Api:
         self._hinting_report = None
         self._hinting_read = {}
         self._hinting_tried = {}
+        self._vf_read = {}
+        self._vf_edits = {}
+        self._vf_undo, self._vf_redo = [], []
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
@@ -945,6 +964,17 @@ class Api:
                 self._metrics_redo = []
             if step.extra.names is not None and self._naming is not None:
                 self._naming.put_steps(step.extra.names if back else [])
+            if step.extra.instances is not None:
+                if back:
+                    self._vf_undo = list(step.extra.instances[0])
+                    self._vf_edits = copy.deepcopy(step.extra.instances[1])
+                    renamed = [(new, old) for old, new in step.extra.vf_renamed]
+                    if renamed:
+                        self._vf_save_file(ws.folder, {old for _, old in renamed}, renamed)
+                else:
+                    self._vf_undo = []
+                    self._vf_written(ws, set(paths))
+                self._vf_redo = []
         # The names wait again in Naming (its project keeps them), with the steps of the
         # changes made before the write; made again, the write ends them as it did.
         naming = self._naming if isinstance(step.extra, _NamingWrite) else None
@@ -985,6 +1015,7 @@ class Api:
             self._features_read.pop(path, None)
             self._hinting_read.pop(path, None)
             self._compare_read.pop(path, None)
+            self._vf_read.pop(path, None)
         self._fix_fonts_changed(changed)
         if self._naming is not None:
             self._naming.fonts_changed()
@@ -3410,6 +3441,8 @@ class Api:
             self._info_redo.clear()
         if stack != "line":
             self._metrics_redo.clear()
+        if stack != "instances":
+            self._vf_redo.clear()
         if stack != "names" and self._naming is not None:
             self._naming.put_steps(self._naming.steps()[0])
         return self._steps
@@ -3424,6 +3457,11 @@ class Api:
             found.append(("info", what.get("at", 0), {**what, "name": column and column.name}))
         if self._naming is not None and (names := self._naming.steps()[0 if back else 1]):
             found.append(("names", names[-1].at, {"kind": "names", "title": names[-1].title}))
+        vf_steps = self._vf_undo if back else self._vf_redo
+        if vf_steps:
+            found.append(
+                ("instances", vf_steps[-1][1], {"kind": "instances", "title": vf_steps[-1][0]})
+            )
         metrics_steps = self._metrics_undo if back else self._metrics_redo
         if metrics_steps:
             title, at, _, _ = metrics_steps[-1]
@@ -3469,6 +3507,162 @@ class Api:
             for i, plan in plans.items()
         }
 
+    # Axes and instances ------------------------------------------------------------------------
+
+    def _vf_from_file(self, folder: Path) -> dict[str, vf_edits.FamilyEdits]:
+        """The changes of ``axis_names.json`` (the lock is held): they start each family."""
+        try:
+            read = vf_files.read_axis_names(folder)
+        except vf_files.FileProblem as e:
+            self._add_log("warning", str(e))
+            return {}
+        for problem in read.problems:
+            self._add_log("warning", problem)
+        return {
+            family: vf_edits.FamilyEdits(axes=copy.deepcopy(group.axes))
+            for group in read.groups
+            for family in group.families
+        }
+
+    def _vf_fonts(self, ws: Workspace) -> list[tuple[int, vf_names.VariableFont]]:
+        """The variable fonts of the folder, read again when their file changed (lock held)."""
+        found: list[tuple[int, vf_names.VariableFont]] = []
+        writing = self._info_job is not None and not self._info_job.finished
+        for i, entry in enumerate(ws.fonts):
+            if not entry.variable:
+                continue
+            kept = self._vf_read.get(entry.path)
+            if not writing:
+                stamp = _stamp(entry.path)
+                if kept is None or kept[0] != stamp:
+                    try:
+                        with TTFont(entry.path, lazy=True) as font:
+                            kept = (stamp, vf_names.read(font))
+                    except (TTLibError, OSError, AssertionError, KeyError):
+                        continue
+                    self._vf_read[entry.path] = kept
+            if kept is not None:
+                found.append((i, kept[1]))
+        return found
+
+    def _vf_waiting(self, ws: Workspace) -> dict[int, list[str]]:
+        """The variable fonts a write would change, with what it changes (lock held)."""
+        found: dict[int, list[str]] = {}
+        for i, vf in self._vf_fonts(ws):
+            edits = self._vf_edits.get(vf.family)
+            if edits is not None and (said := vf_edits.changes(vf, edits)):
+                found[i] = said
+        return found
+
+    def _vf_edits_of(self, ws: Workspace, font_id: int) -> vf_edits.FamilyEdits | None:
+        family = next((vf.family for i, vf in self._vf_fonts(ws) if i == font_id), None)
+        edits = self._vf_edits.get(family) if family is not None else None
+        return copy.deepcopy(edits) if edits is not None else None
+
+    def _vf_written(self, ws: Workspace, font_ids: set[int]) -> list[tuple[str, str]]:
+        """
+        A write put the changes into these fonts (lock held): of their families only what no
+        table keeps stays (the roles, the classes), in ``axis_names.json`` too. A family the write
+        changed takes its new name there. The families renamed, (old, new).
+        """
+        renamed: list[tuple[str, str]] = []
+        families: set[str] = set()
+        for i, vf in self._vf_fonts(ws):
+            if i not in font_ids:
+                continue
+            families.add(vf.family)
+            try:
+                with TTFont(ws.fonts[i].path, lazy=True) as font:
+                    now = vf_names.read(font).family
+            except (TTLibError, OSError, AssertionError, KeyError):
+                continue
+            if now != vf.family and (vf.family, now) not in renamed:
+                renamed.append((vf.family, now))
+        for family in families:
+            if family in self._vf_edits:
+                self._vf_edits[family] = vf_edits.kept_in_file(self._vf_edits[family])
+        for old, new in renamed:
+            if old in self._vf_edits and new not in self._vf_edits:
+                self._vf_edits[new] = self._vf_edits.pop(old)
+        self._vf_save_file(ws.folder, families, renamed)
+        return renamed
+
+    def _vf_save_file(
+        self, folder: Path, families: set[str], renamed: list[tuple[str, str]]
+    ) -> None:
+        """``axis_names.json`` with the roles and the classes of the families written."""
+        try:
+            read = vf_files.read_axis_names(folder)
+        except vf_files.FileProblem as e:
+            self._add_log("warning", f"{e}: the roles and classes of the axes were not saved")
+            return
+        for old, new in renamed:
+            try:
+                vf_files.rename_family(read.groups, old, new)
+            except vf_files.FamilyConflict as e:
+                self._add_log("warning", str(e))
+            families.discard(old)
+            families.add(new)
+        changed = bool(renamed)
+        for family in families:
+            kept = self._vf_edits.get(family)
+            group = vf_files.group_of(read.groups, family)
+            axes = vf_edits.kept_in_file(kept).axes if kept is not None else {}
+            if group is None and axes:
+                read.groups.append(vf_files.AxisNamesGroup([family], axes))
+                changed = True
+            elif group is not None and group.axes != axes:
+                group.axes = axes
+                changed = True
+        if changed:
+            try:
+                vf_files.write_axis_names(folder, read)
+            except OSError as e:
+                self._add_log("error", f"{vf_files.AXIS_NAMES} not saved: {e}")
+
+    def variable_state(self) -> Json:
+        """The variable fonts of the folder by family: the axes, their names, the instances."""
+        with self._lock:
+            ws = self._require()
+            groups = vf_edits.families(self._vf_fonts(ws))
+            return {
+                "families": [
+                    vf_edits.family_json(fonts, self._vf_edits.get(family, vf_edits.FamilyEdits()))
+                    for family, fonts in groups.items()
+                ],
+            }
+
+    def variable_edit(self, family: str, change: Json) -> Json:
+        """
+        Change what waits for a family (one step of Undo): ``change`` has a ``kind``
+
+        * ``name`` (``tag``, ``value``, ``name``): the name of a value;
+        * ``elidable`` and ``removed`` (``tag``, ``value``, ``on``);
+        * ``class`` (``tag``, ``value``, ``cls``): of a custom weight or width axis;
+        * ``role`` (``tag``, ``role``) and ``move`` (``tag``, ``by``: -1 or 1, its word in the
+          names);
+        * ``add`` (``at``: a list of locations): new named instances;
+        * ``instance`` (``at``, ``fvar``: ``remove``, ``rename`` or None, which takes back an
+          instance added).
+        """
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            groups = vf_edits.families(self._vf_fonts(ws))
+            if family not in groups:
+                raise ValueError(f"No variable font of the family {family}.")
+            first = groups[family][0][1]
+            before = copy.deepcopy(self._vf_edits)
+            edits = self._vf_edits.setdefault(family, vf_edits.FamilyEdits())
+            title = _vf_change(first, edits, change)
+            if edits.empty():
+                del self._vf_edits[family]
+            if self._vf_edits != before:
+                self._vf_undo.append((f"{title} ({family})", self._step_made("instances"), before))
+                del self._vf_undo[:-UNDO_LIMIT]
+                self._vf_redo.clear()
+        return self.variable_state()
+
     def pending(self) -> Json:
         """
         What a write would do, by part: ``edits`` (the values changed by hand), ``names`` (the
@@ -3494,6 +3688,7 @@ class Api:
                 and (i in waits or not self._info_unchanged(i, ws.fonts[i].path))
             ]
             line = sorted(self._pending_line(ws))
+            variable = sorted(self._vf_waiting(ws))
             undo, redo = self._last_step(True), self._last_step(False)
             job = self._info_job
             return {
@@ -3504,6 +3699,7 @@ class Api:
                         "touched": bool(naming is not None and naming.steps()[0]),
                     },
                     "line": {"fonts": line, "touched": bool(self._metrics_undo)},
+                    "instances": {"fonts": variable, "touched": bool(self._vf_undo)},
                 },
                 "collisions": collisions,
                 "similar": similar,
@@ -3534,6 +3730,13 @@ class Api:
                 title, at, options, manual = source.pop()
                 target.append((title, at, *self._metrics_now()))
                 self._metrics_options, self._metrics_manual = options, manual
+            elif step[0] == "instances":
+                vf_source, vf_target = self._vf_undo, self._vf_redo
+                if not back:
+                    vf_source, vf_target = vf_target, vf_source
+                title, at, edits = vf_source.pop()
+                vf_target.append((title, at, copy.deepcopy(self._vf_edits)))
+                self._vf_edits = edits
         if step is not None and step[0] == "info":
             source_info = (self._info_undo, self._info_redo)
             self._info_travel("OS/2", *(source_info if back else source_info[::-1]), "Nothing.")
@@ -3552,6 +3755,7 @@ class Api:
         with self._lock:
             ws = self._require()
             line = self._pending_line(ws)
+            variable = self._vf_waiting(ws)
             for i, entry in enumerate(ws.fonts):
                 lines: list[Json] = []
 
@@ -3565,6 +3769,9 @@ class Api:
                             add("line", label, now[key], after[key])
                     if not line[i]["use_typo_metrics"]:
                         add("line", "Use typo metrics", False, True)
+                if i in variable:
+                    for change in variable[i]:
+                        add("instances", change, None, None)
                 row = rows.get(entry.path.resolve())
                 if row is not None:
                     if row["old"] != row["new"]:
@@ -3623,6 +3830,7 @@ class Api:
             self._check_convert_idle()
             self._check_metrics_idle()
             line = self._line_waiting(ws) if "line" in parts else {}
+            variable = self._vf_waiting(ws) if "instances" in parts else {}
             chosen = range(len(ws.fonts)) if font_ids is None else sorted(set(font_ids))
             items: list[tuple[int, FontFile, waiting.FontWork]] = []
             for i in chosen:
@@ -3632,6 +3840,8 @@ class Api:
                 if i in line:
                     work.line = line[i].work
                 work.names = rows.get(ws.fonts[i].path.resolve())
+                if i in variable:
+                    work.instances = self._vf_edits_of(ws, i)
                 if "edits" in parts and self._info_edits.get(i):
                     work.edits = copy.deepcopy(self._info_edits[i])
                 if work != waiting.FontWork():
@@ -3647,6 +3857,9 @@ class Api:
                 ),
                 names=naming.steps()[0] if naming is not None and "names" in parts else None,
                 line=list(self._metrics_undo) if "line" in parts else None,
+                instances=(list(self._vf_undo), copy.deepcopy(self._vf_edits))
+                if "instances" in parts
+                else None,
             )
 
             def do(item: tuple[int, FontFile, waiting.FontWork]) -> Json:
@@ -3716,6 +3929,11 @@ class Api:
                 self._metrics_undo, self._metrics_redo = [], []
             if before.names is not None and self._naming is not None:
                 self._naming.put_steps([])
+            if before.instances is not None:
+                self._vf_undo, self._vf_redo = [], []
+                before.vf_renamed = self._vf_written(
+                    ws, {r["id"] for r in saved + by_status["unchanged"]}
+                )
             before.info.after = self._info_by_path(ws)
             before.info.written = last
             self._writes_record(ws, "Write", saved, before)
@@ -4287,6 +4505,106 @@ class Api:
         del self._log[:-LOG_LIMIT]
 
 
+def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: Json) -> str:
+    """Make a change of :meth:`Api.variable_edit` in ``edits``; what it did, in words."""
+    kind = change.get("kind")
+    tag = str(change.get("tag", ""))
+    axis = vf.axis(tag) if tag else None
+    if kind in ("name", "elidable", "removed", "class", "role", "move") and axis is None:
+        raise ValueError(f"The fonts have no axis {tag}.")
+    if kind in ("name", "elidable", "removed", "class"):
+        assert axis is not None
+        value = float(change["value"])
+        axis_edit = edits.axes.setdefault(tag, vf_names.AxisEdit())
+        old = next((e for e in axis_edit.values if vf_names.same(e.value, value)), None)
+        new = old or vf_names.ValueEdit(value)
+        if kind == "name":
+            name = str(change.get("name") or "").strip()
+            if not name:
+                raise ValueError("A name can't be empty.")
+            stat = axis.named(value)
+            new = replace(new, name=None if stat is not None and stat.name == name else name)
+            new = replace(new, removed=False)
+            title = f"Name {axis.name} {value:g}: {name}"
+        elif kind == "elidable":
+            on = bool(change.get("on"))
+            stat = axis.named(value)
+            new = replace(new, elidable=None if stat is not None and stat.elidable == on else on)
+            title = f"{'Leave out' if on else 'Keep'} {axis.name} {value:g} in the names"
+        elif kind == "removed":
+            on = bool(change.get("on"))
+            new = replace(new, removed=on)
+            title = f"{'Remove' if on else 'Keep'} the name of {axis.name} {value:g}"
+        else:
+            cls = change.get("cls")
+            if cls is not None and not (isinstance(cls, int) and 1 <= cls <= 1000):
+                raise ValueError("A class is a whole number from 1 to 1000.")
+            new = replace(new, cls=cls)
+            title = f"Class of {axis.name} {value:g}: {cls}"
+        axis_edit.values = [e for e in axis_edit.values if e is not old]
+        keeps = new.removed or new.name or new.elidable is not None or new.cls or new.linked
+        if keeps:
+            axis_edit.values.append(new)
+        return title
+    if kind == "role":
+        assert axis is not None
+        role = change.get("role")
+        if role not in vf_names.ROLES:
+            raise ValueError(f"{role!r} is no role.")
+        axis_edit = edits.axes.setdefault(tag, vf_names.AxisEdit())
+        axis_edit.role = None if role == axis.role else role
+        return f"{axis.name} in the names as {role}"
+    if kind == "move":
+        assert axis is not None
+        merged = vf_names.with_edits(vf, edits.axes)
+        order = [a.tag for a in sorted(merged, key=vf_edits._rank)]
+        k = order.index(tag)
+        j = k + (1 if int(change.get("by", 1)) > 0 else -1)
+        if not 0 <= j < len(order):
+            raise ValueError("The word is already at that end.")
+        order[k], order[j] = order[j], order[k]
+        for n, t in enumerate(order):
+            stat_axis = vf.axis(t)
+            axis_edit = edits.axes.setdefault(t, vf_names.AxisEdit())
+            axis_edit.order = None if stat_axis is not None and stat_axis.order == n else n
+        return f"Move the word of {axis.name}"
+    if kind == "add":
+        added = 0
+        for raw in change.get("at", []):
+            at = vf.location({str(t): float(v) for t, v in dict(raw).items()})
+            for a in vf.axes:
+                if not a.minimum <= at[a.tag] <= a.maximum:
+                    raise ValueError(
+                        f"{a.name} {at[a.tag]:g} is out of {a.minimum:g}–{a.maximum:g}."
+                    )
+            has = any(vf_edits.same_location(vf.location(i.at), at) for i in vf.instances)
+            if has or edits.entry(at) is not None:
+                continue
+            edits.instances.append(vf_files.InstanceEntry(at=at, fvar="add"))
+            added += 1
+        if not added:
+            raise ValueError("The fonts already have these named instances.")
+        return f"Add {added} named instance{'s' if added > 1 else ''}"
+    if kind == "instance":
+        at = vf.location({str(t): float(v) for t, v in dict(change["at"]).items()})
+        fvar = change.get("fvar")
+        if fvar not in (None, "remove", "rename"):
+            raise ValueError(f"{fvar!r} is no change of a named instance.")
+        entry = edits.entry(at)
+        has = any(vf_edits.same_location(vf.location(i.at), at) for i in vf.instances)
+        if entry is not None:
+            edits.instances.remove(entry)
+        if fvar is not None and has:
+            edits.instances.append(vf_files.InstanceEntry(at=at, fvar=fvar))
+        where = ", ".join(f"{t} {v:g}" for t, v in at.items())
+        if fvar == "remove":
+            return f"Remove the named instance at {where}"
+        if fvar == "rename":
+            return f"Rename the named instance at {where} from the axis names"
+        return f"Take back the change of the named instance at {where}"
+    raise ValueError(f"{kind!r} is no change.")
+
+
 def _file_of(item: tuple[Any, ...]) -> str:
     """How the progress of a job names its item, ``(font_id, entry, ...)``: the font's file."""
     entry: FontFile | CollectionFile = item[1]
@@ -4311,6 +4629,10 @@ class _InfoWrite:
 _MetricsStep = tuple[str, int, metrics.Options, dict[str, dict[str, int | None]]]
 
 
+#: A change of Axes and instances: what it did, its number, the changes of every family before.
+_VariableStep = tuple[str, int, dict[str, vf_edits.FamilyEdits]]
+
+
 @dataclass
 class _PendingWrite:
     """What a write of the changes of all the pages keeps with its step of Undo."""
@@ -4319,6 +4641,10 @@ class _PendingWrite:
     #: The steps of Names and of the line height before it; ``None`` when they were not written.
     names: list[Any] | None
     line: list[_MetricsStep] | None
+    #: The steps and the changes of Axes and instances before it.
+    instances: "tuple[list[_VariableStep], dict[str, vf_edits.FamilyEdits]] | None" = None
+    #: The families the write renamed, (old, new): Undo gives the axis names their old name.
+    vf_renamed: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass

@@ -411,3 +411,116 @@ def test_a_family_renamed_by_fontthings(tmp_path: Path) -> None:
     with pytest.raises(files.FamilyConflict):
         files.rename_family(groups, "Exposure", "Inter")
     assert groups[0].families == ["Exposure", "Exposure VAR Italic"]
+
+
+# Axes and instances, a part of the shared Write
+
+
+def _api_with(tmp_path: Path) -> tuple[Any, Path]:
+    import time
+
+    from font_things.api import Api
+
+    folder = tmp_path / "vf"
+    folder.mkdir()
+    _vf("Acme", [("opsz", 14, 14, 32), ("wght", 100, 400, 900)], WGHT_OPSZ).save(
+        folder / "Acme[opsz,wght].ttf"
+    )
+    api = Api()
+    api.open(str(folder))
+
+    def write() -> dict[str, Any]:
+        api.pending_write(["instances"])
+        for _ in range(600):
+            job = api.pending()["job"]
+            if not (job and job["running"]):
+                return api.pending()
+            time.sleep(0.05)
+        raise AssertionError("Still running")
+
+    api.write = write
+    return api, folder / "Acme[opsz,wght].ttf"
+
+
+def test_named_instances_and_axis_names_wait_for_write(tmp_path: Path) -> None:
+    api, path = _api_with(tmp_path)
+    original = path.read_bytes()
+    family = api.variable_state()["families"][0]
+    assert family["family"] == "Acme" and family["instances"] == []
+    assert family["order"] == ["opsz", "wght"]
+
+    api.variable_edit("Acme", {"kind": "name", "tag": "opsz", "value": 32, "name": "Display"})
+    state = api.variable_edit("Acme", {"kind": "add", "at": [{"opsz": 32, "wght": 700}]})
+    added = state["families"][0]["instances"][0]
+    assert (added["change"], added["fresh_style"], added["fresh_postscript"]) == (
+        "add",
+        "Display Bold",
+        "Acme-DisplayBold",
+    )
+    api.variable_edit("Acme", {"kind": "role", "tag": "opsz", "role": "other"})
+    pending = api.pending()
+    assert pending["parts"]["instances"] == {"fonts": [0], "touched": True}
+    assert pending["undo"]["kind"] == "instances"
+    assert path.read_bytes() == original
+
+    review = api.pending_review()
+    assert "Named instance added: Display Bold" in [line["label"] for line in review[0]["lines"]]
+
+    after = api.write()
+    assert after["parts"]["instances"]["fonts"] == []
+    font = names.read(TTFont(path))
+    assert [(i.style, i.postscript) for i in font.instances] == [
+        ("Display Bold", "Acme-DisplayBold")
+    ]
+    assert font.axis("opsz").named(32).name == "Display"
+    # The role is in no table: it stays, in axis_names.json too.
+    saved = files.read_axis_names(path.parent)
+    assert saved.groups[0].axes["opsz"].role == "other"
+    assert api.variable_state()["families"][0]["axes"][0]["role"] == "other"
+
+    # Undo takes back the write, and the changes wait again.
+    api.pending_travel(True)
+    assert path.read_bytes() == original
+    assert api.pending()["parts"]["instances"]["fonts"] == [0]
+
+
+def test_a_named_instance_removed_or_renamed(tmp_path: Path) -> None:
+    api, path = _api_with(tmp_path)
+    api.variable_edit("Acme", {"kind": "add", "at": [{"wght": 900}, {"wght": 700}]})
+    api.write()
+    api.variable_edit("Acme", {"kind": "name", "tag": "wght", "value": 900, "name": "Heavy"})
+    api.variable_edit("Acme", {"kind": "instance", "at": {"wght": 900}, "fvar": "rename"})
+    api.variable_edit("Acme", {"kind": "instance", "at": {"wght": 700}, "fvar": "remove"})
+    with pytest.raises(ValueError, match="already have"):
+        api.variable_edit("Acme", {"kind": "add", "at": [{"wght": 900}]})
+    api.write()
+    assert [i.style for i in names.read(TTFont(path)).instances] == ["Heavy"]
+
+    # Each change is a step of Undo, in the order made.
+    api.variable_edit("Acme", {"kind": "move", "tag": "wght", "by": -1})
+    assert api.variable_state()["families"][0]["order"] == ["wght", "opsz"]
+    api.pending_travel(True)
+    assert api.variable_state()["families"][0]["order"] == ["opsz", "wght"]
+    api.pending_travel(False)
+    assert api.variable_state()["families"][0]["order"] == ["wght", "opsz"]
+
+
+def test_the_axis_names_follow_a_family_renamed_by_a_write(tmp_path: Path) -> None:
+    api, path = _api_with(tmp_path)
+    api.variable_edit("Acme", {"kind": "role", "tag": "opsz", "role": "other"})
+    api.info_command("name", [0], "name.set-name", {"name_id": 1, "name_string": "Acme Pro"})
+    api.pending_write(["instances", "edits"])
+    import time
+
+    for _ in range(600):
+        job = api.pending()["job"]
+        if not (job and job["running"]):
+            break
+        time.sleep(0.05)
+    saved = files.read_axis_names(path.parent)
+    assert [g.families for g in saved.groups] == [["Acme Pro"]]
+    assert api.variable_state()["families"][0]["family"] == "Acme Pro"
+    assert api.variable_state()["families"][0]["axes"][0]["role"] == "other"
+    # Undo of the write gives them their old name back.
+    api.pending_travel(True)
+    assert [g.families for g in files.read_axis_names(path.parent).groups] == [["Acme"]]

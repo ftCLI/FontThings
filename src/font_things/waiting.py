@@ -1,8 +1,9 @@
 """
 What waits for Write, whatever page it was made in: the values changed by hand (edits), the names
-built from the rules of the family, the line height of the families. One write puts what is chosen
-into each font and saves it once: the line height first, then the names built, then the edits, so
-that a value typed by hand wins over a built one.
+built from the rules of the family, the line height of the families, the axes and the named
+instances of the variable fonts. One write puts what is chosen into each font and saves it once:
+the line height first, then the names built, the axes and the named instances, then the edits,
+so that a value typed by hand wins over a built one.
 """
 
 from dataclasses import dataclass
@@ -14,11 +15,13 @@ from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.core.font import Font
 
 from font_things import info, jobs, metrics
+from font_things.instancer.edits import FamilyEdits
+from font_things.instancer.edits import apply as apply_variable
 from font_things.saving import save_font
 
 Json = dict[str, Any]
 #: The parts of a write, in the order they are written.
-PARTS = ("line", "names", "edits")
+PARTS = ("line", "names", "instances", "edits")
 
 
 @dataclass
@@ -29,6 +32,8 @@ class FontWork:
     line: tuple[Any, metrics.Options, dict[str, int | None]] | None = None
     #: The row of Names and the naming options.
     names: tuple[Any, Any] | None = None
+    #: The changes of the axes and the named instances of its family (a variable font).
+    instances: FamilyEdits | None = None
     edits: info.FontEdits | None = None
 
 
@@ -49,6 +54,9 @@ def write_font(path: Path, work: FontWork, options: SaveOptions, stamp: bool = F
             result = commit_row(font, *work.names)
             messages += result.warnings
             changed = changed or result.modified
+        if work.instances is not None:
+            jobs.step("Writing the axes and the named instances…")
+            changed = apply_variable(font.ttfont, work.instances, messages) or changed
         if work.edits is not None:
             jobs.step("Writing the values…")
             changed = info.run_edits(font, work.edits, messages) or changed
