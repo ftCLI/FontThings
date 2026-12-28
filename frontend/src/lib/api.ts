@@ -383,8 +383,39 @@ export type InfoState = {
   outcome?: { changed: number; total: number; /** Of the slope: fonts without an H to measure, and upright ones with Italic on. */ failed?: number; upright?: number } | null
 }
 /** What a write does, by part: the values changed by hand, the names built, the line height. */
-export type PendingPart = "edits" | "names" | "line"
+export type PendingPart = "edits" | "names" | "line" | "instances"
 /** A change of any page, or the last write over the fonts (`write`). */
+/** Names and style › Axes and instances: a value of an axis with its name, from STAT and the changes that wait. */
+export type VariableValue = { value: number; name: string; elidable: boolean; cls: number | null; linked: number | null; change: "" | "new" | "renamed" | "changed" | "removed"; was: string | null }
+export type VariableRole = "weight" | "width" | "optical" | "slope" | "other" | "none"
+export type VariableAxis = { tag: string; name: string; min: number; default: number; max: number; role: VariableRole; order: number | null; role_changed: boolean; values: VariableValue[] }
+export type VariableInstanceFont = { id: number; has: boolean; style: string | null; postscript: string | null; fresh_style: string; fresh_postscript: string }
+export type VariableInstance = {
+  key: string
+  at: Record<string, number>
+  /** ``fvar``: a named instance of the fonts; ``added``: one that waits for Write. */
+  origin: "fvar" | "added"
+  change: "" | "add" | "remove" | "rename"
+  style: string | null
+  postscript: string | null
+  /** The names the axis names give it. */
+  fresh_style: string
+  fresh_postscript: string
+  missing: { tag: string; value: number }[]
+  problems: string[]
+  fonts: VariableInstanceFont[]
+}
+export type VariableFamily = { family: string; fonts: number[]; axes: VariableAxis[]; order: string[]; instances: VariableInstance[]; waiting: number[] }
+export type VariableState = { families: VariableFamily[] }
+export type VariableChange =
+  | { kind: "name"; tag: string; value: number; name: string }
+  | { kind: "elidable" | "removed"; tag: string; value: number; on: boolean }
+  | { kind: "class"; tag: string; value: number; cls: number | null }
+  | { kind: "role"; tag: string; role: VariableRole }
+  | { kind: "move"; tag: string; by: -1 | 1 }
+  | { kind: "add"; at: Record<string, number>[] }
+  | { kind: "instance"; at: Record<string, number>; fvar: "remove" | "rename" | null }
+
 export type PendingStep = { kind: string; title?: string; key?: string; name?: string | null; fonts?: number; /** Of an edit taken back: what it was. */ change?: string }
 export type Pending = {
   /** The fonts a write changes, and whether something was changed there. */
@@ -732,6 +763,8 @@ export const api = {
   /** With `alone` only the font `focus` is in the rows. */
   infoState: (tab: string, focus: number | null = null, alone = false) => call<InfoState>("info_state", tab, focus, alone),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
+  variableState: () => call<VariableState>("variable_state"),
+  variableEdit: (family: string, change: VariableChange) => call<VariableState>("variable_edit", family, change),
   pending: () => call<Pending>("pending"),
   pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),
   pendingReview: () => call<PendingReview[]>("pending_review"),

@@ -224,7 +224,7 @@ Check reads the files. If some of your changes still wait for Write, a bar says 
 
 ## 8. Names and style
 
-This tool has four pages. Build names and Rules make the names from the style of each font; in All names and in Info and license you type the values yourself.
+This tool has five pages. Build names and Rules make the names from the style of each font; in All names and in Info and license you type the values yourself. Axes and instances names the axes and the named instances of the variable fonts.
 
 ### Build names
 
@@ -290,6 +290,35 @@ The names as they are in the font, to type them by hand. The table has the main 
 
 A value that waits for Write is shown with the old one: *700 → 500*. The button next to it takes it back.
 
+### Axes and instances
+
+<img src="images/axes-instances.png" alt="Axes and instances: the named instances of a family, one waiting for a name." width="800">
+
+*Axes and instances: the named instances of a family, one waiting for a name.*
+
+The named instances of the variable fonts, the styles an app lists for them (Thin, Regular, Bold...), and the names of the values of their axes, which the named instances are made from. The fonts of a family are together: Inter and Inter Italic have the same instances, and a change goes to both.
+
+**Named instances** lists those of each family, with their place on the axes and their PostScript name.
+
+- **Add a named instance…**, on the row of the family, asks where it goes on each axis. Its name is made from the axis names: *Display Bold* at optical size 32 and weight 700.
+- A value that has no name yet keeps it from being named: the row says **Name opsz 32…**, and a click asks for the name.
+- **Remove from the fonts**, in the menu of a row, takes a named instance out.
+- A named instance of the font keeps its name, even when the axis names would give another one: the row says so, and **Rename from the axis names** gives it the new one.
+
+<img src="images/axis-names.png" alt="Axis names: the words of the values of each axis." width="800">
+
+*Axis names: the words of the values of each axis.*
+
+**Axis names** has the axes of each family, with the words of their values.
+
+- Click a name to change it, or **Name a value…** for a new one.
+- **Left out** leaves the word out of the names: *Inter Bold*, not *Inter 14pt Bold*.
+- **In the names as** says what the axis is: a weight, a width, an optical size, a slope, another word, or none (a parametric axis, such as the grade).
+- **Word 1 of 2**, with its arrows, is the place of the word in the names.
+- **OS/2 class** is the weight or width class of the static fonts made at that value. It comes from the axis; for an axis of your own you type it.
+
+The names are read from the font (its STAT table). What you change waits for **Write** with the other pages. What no table of the font keeps, such as the role of an axis, is saved in `ftCLI_files`.
+
 ### Info and license
 
 <img src="images/info-license.png" alt="Info and license." width="800">
@@ -330,7 +359,7 @@ The x-height, the cap height, the average width, monospaced and the underline. C
 
 *The Write dialog.*
 
-- **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the edits by hand. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
+- **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the axes and named instances, the edits by hand. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
 - **Only the N selected fonts**, when some are selected: the others keep waiting.
 - **What changes** lists every change, font by font.
 - **Overwrite the fonts** or **Save copies in a folder**. The copies leave the fonts of the folder as they are.

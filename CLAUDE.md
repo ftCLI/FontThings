@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
+| Edit | Names and style (Build names, Rules, All names, Axes and instances, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
 | Export | Converter, Instancer (soon), Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -723,8 +723,8 @@ Export (new static files). Neither reads the styles mapping nor the options of N
 - The font comes first: the words of the values, their order (AxisOrdering) and the elidable ones
   come from STAT; usWeightClass from `wght`, usWidthClass from `wdth` (the table of the
   specification). `ftCLI_files/axis_names.json` only adds what STAT lacks or the user changed
-  (`with_edits`); `ftCLI_files/instances.json` keeps the instances to export and the changes to
-  fvar that wait (`add`, `remove`, `rename`). Both have `"version": 1`.
+  (`with_edits`); `ftCLI_files/instances.json` keeps the instances to export (the Instancer).
+  Both have `"version": 1`.
 - Nothing is guessed: a value without a name (`missing`) or a value of a custom weight or width
   axis without its class (`problems`) keeps the instance from being named, and is asked for where
   it is shown. Without STAT the order is width, optical size, other words, weight, slope.
@@ -735,6 +735,25 @@ Export (new static files). Neither reads the styles mapping nor the options of N
   with that name is a conflict, never a merge.
 - A named instance of fvar keeps its name until "Rename from the axis names" (`rename`); its words
   all go in the style (`instance_names`), whatever the super family of the static fonts.
+
+### Axes and instances
+
+The page of Names and style (`tools/naming/AxesPage.tsx`, `instancer/edits.py`, `variable_state`
+and `variable_edit` of `api.py`): what a variable font says of its axes and its named instances.
+
+- Always by family (`families`), as Line height: the fonts of a family (Inter and Inter Italic) have
+  the same axes and the same instances, and a change goes to all of them. The rows show the names
+  of the upright font; the panel those of each font.
+- Two views: Named instances (fvar: those of the font, those added, removed, renamed) and Axis names
+  (the values of STAT: name, Left out = elidable, the role of the axis and its place among the words,
+  the OS/2 class of a custom axis).
+- The changes wait in memory (`Api._vf_edits`, `FamilyEdits` per family) for the shared Write, as its
+  part `instances`; each is one step of its Undo. A write puts them in STAT (formats 1 and 3,
+  `_write_stat`: those of format 2 and 4 stay) and in fvar, then drops the names no table uses.
+  What no table keeps (the role, the class) stays in `axis_names.json` (`kept_in_file`).
+- An instance with a value without a name is not written: its row says "Name opsz 32…", the panel
+  says why, and the footer "a name is missing".
+- Not: a PostScript name shown for an instance not named yet (it was the one of another instance).
 
 ## The Rename and organize tool
 
@@ -983,8 +1002,8 @@ Names and style and Metrics share one Write and one Undo
 `waiting.py`): what is changed in one waits with what is changed in the
 others, and each font is opened and saved once.
 
-- A write has three parts, put into the font in this order: the line height,
-  the names built, the edits by hand. So a value typed by hand wins over one
+- A write has four parts, put into the font in this order: the line height,
+  the names built, the axes and the named instances, the edits by hand. So a value typed by hand wins over one
   that is built.
 - The dialog has a check box for each part that changes some fonts, with how
   many. A part where nothing was changed (`touched`: the names the Rules would
@@ -1002,7 +1021,7 @@ others, and each font is opened and saved once.
 ## Work that waits
 
 Edits that wait for Write live in memory (`Api._info_edits`, the line height
-of Metrics): closing the
+of Metrics, the axes and instances `Api._vf_edits`): closing the
 folder, opening another one or closing the window drops them. Each of the
 three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
 window, the closing event in `__main__.py` keeps it open and the page

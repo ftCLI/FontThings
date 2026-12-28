@@ -464,7 +464,9 @@ def test_named_instances_and_axis_names_wait_for_write(tmp_path: Path) -> None:
     assert path.read_bytes() == original
 
     review = api.pending_review()
-    assert "Named instance added: Display Bold" in [line["label"] for line in review[0]["lines"]]
+    lines = [(line["label"], line["old"], line["new"]) for line in review[0]["lines"]]
+    assert ("Named instance at opsz 32, wght 700", None, "Display Bold") in lines
+    assert ("opsz 32", None, "Display") in lines
 
     after = api.write()
     assert after["parts"]["instances"]["fonts"] == []

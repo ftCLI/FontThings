@@ -19,13 +19,14 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PARTS: { id: PendingPart; title: string; help: string; untouched: string; short: string }[] = [
   { id: "edits", title: "Values changed by hand", help: "The edits of Names and style, Metrics and Check.", untouched: "", short: "with edits" },
   { id: "names", title: "New names", help: "The names built with the rules of Names and style.", untouched: "You changed nothing in Build names: these are the names its rules would give.", short: "with new names" },
+  { id: "instances", title: "Axes and named instances", help: "The names of the axes and the named instances of the variable fonts, from Names and style.", untouched: "", short: "with new named instances" },
   { id: "line", title: "New line height", help: "The line height of the families, from Metrics.", untouched: "You changed nothing in Line height: these are the values its method would give.", short: "with a new line height" },
 ]
 
 /** A change that Undo takes back or Redo makes again, in words. */
 function stepText(s: PendingStep | null | undefined): string | null {
   if (!s) return null
-  if (s.kind === "write" || s.kind === "names" || s.kind === "line") return s.title ?? ""
+  if (s.kind === "write" || s.kind === "names" || s.kind === "line" || s.kind === "instances") return s.title ?? ""
   const label = topicLabel(s.key ?? "") ?? s.name ?? (s.change === "recalc" ? `Recalculate ${lower(plain(s.title ?? ""))}` : s.title) ?? "Value"
   const n = plural(s.fonts ?? 0, "font")
   if (s.kind === "set") return `${label} of ${n}`

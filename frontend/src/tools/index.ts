@@ -59,6 +59,7 @@ export const SECTIONS: Section[] = [
           { id: "names", title: "Build names" },
           { id: "rules", title: "Rules" },
           { id: "all", title: "All names" },
+          { id: "axes", title: "Axes and instances" },
           { id: "info", title: "Info and license" },
         ],
         commands: ["assistant", "name", "cff"],

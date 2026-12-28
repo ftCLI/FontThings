@@ -81,9 +81,12 @@ def _instance_now(vf: VariableFont, at: dict[str, float]) -> names.NamedInstance
     return next((i for i in vf.instances if same_location(_location(vf, i.at), loc)), None)
 
 
-def changes(vf: VariableFont, edits: FamilyEdits) -> list[str]:
-    """What a write would change in a font, in words; empty when nothing."""
-    out: list[str] = []
+Change = tuple[str, str | None, str | None]
+
+
+def changes(vf: VariableFont, edits: FamilyEdits) -> list[Change]:
+    """What a write would change in a font: (what, now, after); empty when nothing."""
+    out: list[Change] = []
     axes = names.with_edits(vf, edits.axes)
     for tag, edit in edits.axes.items():
         axis = vf.axis(tag)
@@ -95,30 +98,42 @@ def changes(vf: VariableFont, edits: FamilyEdits) -> list[str]:
             now = axis.named(e.value)
             what = f"{axis.name} {e.value:g}"
             if e.removed:
-                out.append(f"{what}: “{now.name if now else ''}” taken out of STAT")
+                out.append((what, now.name if now else None, "No name"))
             elif now is None:
-                out.append(f"{what} named “{e.name}”")
+                out.append((what, None, e.name))
             elif e.name is not None and e.name != now.name:
-                out.append(f"{what}: “{now.name}” → “{e.name}”")
+                out.append((what, now.name, e.name))
             else:
-                out.append(f"{what}: elidable or linked value changed")
+                out.append((f"{what} left out of the names", str(now.elidable), str(e.elidable)))
         if edit.order is not None and edit.order != axis.order:
-            out.append(f"{axis.name}: place of its word in the names")
+            out.append(
+                (f"Place of the word of {axis.name}", _place(axis.order), _place(edit.order))
+            )
     for entry in edits.instances:
         inst = _instance_now(vf, entry.at)
         composed = names.instance_names(vf, axes, entry.at)
+        where = ", ".join(f"{t} {v:g}" for t, v in vf.location(entry.at).items())
         if entry.fvar == "add" and inst is None and composed.complete:
-            out.append(f"Named instance added: {composed.style}")
+            out.append((f"Named instance at {where}", None, composed.style))
         elif entry.fvar == "remove" and inst is not None:
-            out.append(f"Named instance removed: {inst.style}")
+            out.append((f"Named instance at {where}", inst.style, "Removed"))
         elif (
             entry.fvar == "rename"
             and inst is not None
             and composed.complete
             and (inst.style, inst.postscript) != (composed.style, composed.postscript)
         ):
-            out.append(f"Named instance renamed: {inst.style} → {composed.style}")
+            out.append((f"Named instance at {where}", inst.style, composed.style))
     return out
+
+
+def _place(order: int | None) -> str | None:
+    return None if order is None else f"Word {order + 1}"
+
+
+def said(found: list[Change]) -> list[str]:
+    """The changes in words, for the log."""
+    return [f"{what}: {now or 'none'} → {after or 'none'}" for what, now, after in found]
 
 
 def _value_json(axis: Axis, base: Axis, edit: AxisEdit | None) -> list[Json]:
@@ -167,7 +182,11 @@ def _value_json(axis: Axis, base: Axis, edit: AxisEdit | None) -> list[Json]:
 
 
 def family_json(fonts: Sequence[tuple[int, VariableFont]], edits: FamilyEdits) -> Json:
-    """What the page shows of a family: its axes with their names, its named instances."""
+    """
+    What the page shows of a family: its axes with their names, its named instances (named as
+    in its upright font, the first; each font has its own names in ``fonts``).
+    """
+    fonts = sorted(fonts, key=lambda f: f[1].italic)
     first = fonts[0][1]
     axes = names.with_edits(first, edits.axes)
     axes_json = [
@@ -230,6 +249,8 @@ def family_json(fonts: Sequence[tuple[int, VariableFont]], edits: FamilyEdits) -
             add(i.at, "fvar")
     for e in edits.instances:
         add(e.at, "added")
+    tags = [a.tag for a in first.axes]
+    found.sort(key=lambda i: [i["at"][t] for t in tags])
     return {
         "family": first.family,
         "fonts": [i for i, _ in fonts],
@@ -325,8 +346,8 @@ def _write_stat(font: TTFont, vf: VariableFont, axes: Sequence[Axis]) -> None:
 def apply(font: TTFont, edits: FamilyEdits, messages: list[str]) -> bool:
     """Put the changes of a family into one of its variable fonts; whether it changed."""
     vf = names.read(font)
-    said = changes(vf, edits)
-    if not said:
+    found = changes(vf, edits)
+    if not found:
         return False
     axes = names.with_edits(vf, edits.axes)
     if _stat_changes(vf, edits):
@@ -362,7 +383,7 @@ def apply(font: TTFont, edits: FamilyEdits, messages: list[str]) -> bool:
             )
             fvar.instances.insert(at, instance)
     font["name"].removeUnusedNames(font)
-    messages.extend(said)
+    messages.extend(said(found))
     return True
 
 

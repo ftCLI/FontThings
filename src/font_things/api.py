@@ -3545,9 +3545,9 @@ class Api:
                 found.append((i, kept[1]))
         return found
 
-    def _vf_waiting(self, ws: Workspace) -> dict[int, list[str]]:
+    def _vf_waiting(self, ws: Workspace) -> dict[int, list[vf_edits.Change]]:
         """The variable fonts a write would change, with what it changes (lock held)."""
-        found: dict[int, list[str]] = {}
+        found: dict[int, list[vf_edits.Change]] = {}
         for i, vf in self._vf_fonts(ws):
             edits = self._vf_edits.get(vf.family)
             if edits is not None and (said := vf_edits.changes(vf, edits)):
@@ -3770,8 +3770,8 @@ class Api:
                     if not line[i]["use_typo_metrics"]:
                         add("line", "Use typo metrics", False, True)
                 if i in variable:
-                    for change in variable[i]:
-                        add("instances", change, None, None)
+                    for what, now, after in variable[i]:
+                        add("instances", what, now, after)
                 row = rows.get(entry.path.resolve())
                 if row is not None:
                     if row["old"] != row["new"]:
