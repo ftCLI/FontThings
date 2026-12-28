@@ -20,8 +20,10 @@ import { cn } from "@/lib/utils"
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 /** How an item of a command is counted: "3 glyphs", "1 mapping". */
-/** The ranges are named in words: not in the type of the glyph names. */
-const isRanges = (c: OutlinesCommand) => c.group === "Character ranges"
+/** The ranges and the sizes are said in words: not in the type of the glyph names. */
+const inWords = (c: OutlinesCommand) => ["Character ranges", "Subroutines"].includes(c.group)
+/** Nearly every PostScript font has subroutines, and none has to lose them: checked only when opened, and never "needed". */
+const onRequest = (id: string) => id === "otf.desubr"
 const unitOf = (c: OutlinesCommand, n: number) => (c.unit === "font" ? "" : plural(n, c.unit))
 
 /** The short name of a command in a cell of the table. */
@@ -125,7 +127,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
   /** One command at a time, with no boxes: the one opened. */
   const single = props.part === "outlines"
   const applied = commands.filter((c) => (single ? c === focused : chosenSet.has(c.id))).map((c) => c.id)
-  const toCheck = single && !focused ? commands.map((c) => c.id) : applied
+  const toCheck = single && !focused ? commands.map((c) => c.id).filter((id) => !onRequest(id)) : applied
 
   // Check and Apply go to the selected fonts, or with none selected to all those shown.
   const targetIds = useMemo(() => (selectedIds.length ? selectedIds : rows.map((f) => f.id)), [selectedIds, rows])
@@ -193,7 +195,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
             <ChecklistIcon /> Check
           </Button>
         ) : checkFonts.length ? (
-          <Button title={`${!single ? "The commands chosen run" : focused ? "The command opened runs" : "All the commands run, each by itself,"} on copies of the fonts ${where} in memory: nothing is written until you apply`} onClick={() => check()}>
+          <Button title={`${!single ? "The commands chosen run" : focused ? "The command opened runs" : "All the commands but Remove subroutines run, each by itself,"} on copies of the fonts ${where} in memory: nothing is written until you apply`} onClick={() => check()}>
             <ChecklistIcon /> Check {plural(checkCommands.length, "command")}
             <span className="fit-2:hidden">on {plural(checkFonts.length, "font")}</span>
           </Button>
@@ -320,7 +322,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
             widthKey="fontthings.outlines.panel"
             groups={[...new Set(commands.map((c) => c.group))].map((g) => ({ title: g, operations: commands.filter((c) => c.group === g) }))}
             words={(c) => c.cli}
-            status={(c) => ({ checked: targetIds.some((f) => resultOf(f, c.id)), needed: needed(c.id).length > 0 })}
+            status={(c) => (onRequest(c.id) ? { checked: false, needed: false } : { checked: targetIds.some((f) => resultOf(f, c.id)), needed: needed(c.id).length > 0 })}
             badge={(c) => {
               const results = targetIds.map((f) => resultOf(f, c.id))
               const checked = results.filter(Boolean).length
@@ -377,7 +379,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
         <span className="flex min-w-0 items-center gap-1">
           <span className="truncate text-muted-foreground">
             {single ? (focused?.title ?? "No command open") : `${plural(applied.length, "command")} chosen`}
-            {applied.length > 0 && ` · ${[changingFonts || !uncheckedFonts.length ? `${plural(changingFonts, "font")} ${where} will change` : "", uncheckedFonts.length ? `${plural(uncheckedFonts.length, "font")} not checked` : ""].filter(Boolean).join(" · ")}`}
+            {applied.length > 0 && ` · ${[changingFonts ? `${plural(changingFonts, "font")} ${where} will change` : uncheckedFonts.length ? "" : `nothing to change in the fonts ${where}`, uncheckedFonts.length ? `${plural(uncheckedFonts.length, "font")} not checked` : ""].filter(Boolean).join(" · ")}`}
           </span>
           {!single && applied.length > 0 && (
             <Button variant="invisible" size="sm" className="shrink-0 px-1.5 text-muted-foreground" aria-label="Clear the commands chosen" title="Clear the commands chosen" disabled={running} onClick={() => setChosen(new Set())}>
@@ -523,7 +525,7 @@ function CommandEffect({ command: c, result }: { command: OutlinesCommand; resul
     <span className="flex min-w-0 items-center gap-1.5" title={[...result.messages, n ? result.items.slice(0, 200).join(", ") : ""].filter(Boolean).join("\n")}>
       {error ? <XCircleIcon className="shrink-0 text-destructive" /> : <AlertIcon className="shrink-0 text-attention" />}
       {!error && unitOf(c, n) && <Counter className="shrink-0">{unitOf(c, n)}</Counter>}
-      <span className={cn("truncate", error ? "text-destructive" : n > 0 && !isRanges(c) && "font-mono text-xs")}>{text}</span>
+      <span className={cn("truncate", error ? "text-destructive" : n > 0 && !inWords(c) && "font-mono text-xs")}>{text}</span>
     </span>
   )
 }
@@ -565,11 +567,11 @@ function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; resu
   }, [glyph, fontId, c.id, paramsKey])
 
   if (!font) return null
-  if (!result) return <p className="text-xs text-muted-foreground">Not checked on {font.file}. Check its box and press Check to see what it changes.</p>
+  if (!result) return <p className="text-xs text-muted-foreground">Not checked on {font.file}. Press Check to see what it changes.</p>
   if (result.status !== "needed")
     return (
       <p className="text-xs text-muted-foreground">
-        {result.status === "error" ? <span className="text-destructive">{result.messages.join(" ")}</span> : `${font.file}: ${result.status === "ok" ? "nothing to change" : result.reason}.`} Click a font in the table to see what this
+        {result.status === "error" ? <span className="text-destructive">{result.messages.join(" ")}</span> : `${font.file}: ${result.status === "ok" ? (inWords(c) && result.messages[0]?.replace(/^./, (l) => l.toLowerCase())) || "nothing to change" : result.reason}.`} Click a font in the table to see what this
         command changes in it.
       </p>
     )
@@ -611,7 +613,7 @@ function GlyphsOf(props: { command: OutlinesCommand; font: FontFile | null; resu
                 {g}
               </button>
             ) : (
-              <span key={g} className={cn("rounded-md border bg-background px-1.5 py-0.5 text-xs select-text", !isRanges(c) && "font-mono")}>
+              <span key={g} className={cn("rounded-md border bg-background px-1.5 py-0.5 text-xs select-text", !inWords(c) && "font-mono")}>
                 {g}
               </span>
             ),

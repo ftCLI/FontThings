@@ -806,14 +806,14 @@ The `font`, `cmap` and outline commands of foundrytools-cli (`ttf decompose`,
 `font add-extremes`, `otf round-coordinates`, `font remove-glyphs`,
 `cmap rebuild`, `cmap drop-mac`, `font set-production-names`,
 `font sort-glyphs`, `os2 recalc-unicode-ranges`, `os2 recalc-codepage-ranges`,
-`ttf scale-upm`) from the operations catalog
+`ttf scale-upm`, `otf subr`, `otf desubr`) from the operations catalog
 (`outlines.py`, the `outlines_*` methods of `api.py`), as Check: the fonts in
 a `FontTable`, the commands in an `OperationsPanel` on the right (Contours,
-Glyphs, Character ranges, Units per em, in the order they are applied), each checked on
+Glyphs, Character ranges, Units per em, Subroutines, in the order they are applied), each checked on
 copies in memory.
 
-- `OutlinesTool` draws both: Outlines has the commands on the contours and
-  the units per em, Glyph set those on which glyphs there are, their names and
+- `OutlinesTool` draws both: Outlines has the commands on the contours,
+  the units per em and the subroutines, Glyph set those on which glyphs there are, their names and
   their characters (`part`), with the ranges declared for them. Those are
   commands and never a problem of Check: a good font declares ranges it
   covers only in part, and a recalculation takes them away. A check or an Apply goes for the commands shown.
@@ -858,6 +858,11 @@ copies in memory.
   a glyph with a component that is scaled or rotated: only a glyph with points between two units
   becomes a simple one. Not: rounding the implied points at half units, which would change nearly
   half the glyphs of a font to no use.
+- Add and Remove subroutines (`subroutines.py`) say in the table the size of the CFF table now and after: ftcli says of every
+  font that it changed it. Add leaves alone a font that would not get at least 1% smaller, and a WOFF2, which its own
+  compression makes smaller without subroutines (measured: 1 to 5%); Remove one that has none. Remove is no
+  problem of a font: Check with no command opened leaves it out, and it is never "needed". Never a variable font. They
+  are here and not in the Converter: an OTF stays an OTF. The option of the Converter is for the fonts it makes.
 
 ## The Hinting tool
 

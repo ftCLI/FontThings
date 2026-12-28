@@ -34,7 +34,7 @@ from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 from font_things import jobs, pixels
 from font_things.fix import _paragraphs, _param_json, _scope, _summary
-from font_things.outlines import _sfnt_bytes
+from font_things.outlines import _sfnt
 from font_things.saving import change_font
 
 Json = dict[str, Any]
@@ -458,7 +458,7 @@ def try_command(path: Path, command_id: str, values: Json, text: str) -> Tried:
     What a command makes of a font, enough of it to draw a text: only its glyphs are hinted with
     otfautohint, which takes seconds for a whole font.
     """
-    before = _sfnt_bytes(path)
+    before = _sfnt(path)[0]
     font = Font(TTFont(BytesIO(before), lazy=False))
     try:
         ids, own = pixels.glyphs_of(font.ttfont, text)
@@ -475,7 +475,7 @@ def try_command(path: Path, command_id: str, values: Json, text: str) -> Tried:
 
 def zones(path: Path, keep: bool) -> Json:
     """The zones and the stems of a PostScript font, now and measured, over some of its letters."""
-    font = Font(TTFont(BytesIO(_sfnt_bytes(path)), lazy=False))
+    font = Font(TTFont(BytesIO(_sfnt(path)[0]), lazy=False))
     try:
         found, now, values = _measured(font, keep)
         letters, width = _letters(font.ttfont)

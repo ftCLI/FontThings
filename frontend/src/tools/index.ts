@@ -76,7 +76,7 @@ export const SECTIONS: Section[] = [
         commands: ["fix vertical-metrics", "os2", "post"],
         ready: true,
       },
-      { id: "outlines", title: "Outlines", summary: "Contours and units per em", icon: PencilIcon, commands: ["font", "otf check-outlines", "otf round-coordinates", "ttf decompose", "ttf scale-upm"], ready: true },
+      { id: "outlines", title: "Outlines", summary: "Contours, units per em and subroutines", icon: PencilIcon, commands: ["font", "otf check-outlines", "otf round-coordinates", "otf subr", "otf desubr", "ttf decompose", "ttf scale-upm"], ready: true },
       {
         id: "glyphs",
         title: "Glyph set",

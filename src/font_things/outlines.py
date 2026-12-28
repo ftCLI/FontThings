@@ -1,8 +1,9 @@
 """
 The Outlines and glyphs tool: the commands of foundrytools-cli that change the outlines, the glyphs
 and the character map (``ftcli font``, ``cmap``, ``otf check-outlines``/``round-coordinates``,
-``ttf decompose``/``scale-upm``), from the operations catalog. Round coordinates also takes the
-TrueType fonts (:mod:`font_things.rounding`), which ``ftcli`` does not.
+``subr``/``desubr``, ``ttf decompose``/``scale-upm``), from the operations catalog. Round
+coordinates also takes the TrueType fonts (:mod:`font_things.rounding`), which ``ftcli`` does not;
+the commands on the subroutines tell the fonts they are of use to (:mod:`font_things.subroutines`).
 
 As in Fix, a check runs every command on a copy of each font in memory and keeps what it would
 change: the glyphs (drawn before and after on request), the names, the mappings. Applying runs one
@@ -24,7 +25,7 @@ from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.operations import Operation, OperationError, get_operation
 from foundrytools_cli.lib.utils.unicode import OS_2_UNICODE_RANGES
 
-from font_things import jobs, rounding
+from font_things import jobs, rounding, subroutines
 from font_things.converter import UPM_STEPS
 from font_things.fix import _paragraphs, _param_json, _scope, _summary
 from font_things.saving import save_font
@@ -47,9 +48,10 @@ class Command:
 
 #: The group of the commands on the ranges the font declares in OS/2.
 RANGES = "Character ranges"
+SUBROUTINES = "Subroutines"
 #: The groups whose commands are applied one at a time: on outlines that another command redrew
 #: first, one does not do what its check showed.
-ALONE = ("Contours", "Units per em")
+ALONE = ("Contours", "Units per em", SUBROUTINES)
 #: The commands, in the order of the list and of Apply.
 COMMANDS: tuple[Command, ...] = (
     Command("ttf.decompose", "Contours", "Decompose components", "glyph"),
@@ -67,10 +69,12 @@ COMMANDS: tuple[Command, ...] = (
     Command("os2.recalc-unicode-ranges", RANGES, "Unicode ranges", "range"),
     Command("os2.recalc-codepage-ranges", RANGES, "Code page ranges", "code page"),
     Command("ttf.scale-upm", "Units per em", "Scale units per em", "font"),
+    Command(subroutines.ADD, SUBROUTINES, "Add subroutines", "font"),
+    Command(subroutines.REMOVE, SUBROUTINES, "Remove subroutines", "font"),
 )
 _BY_ID = {c.id: c for c in COMMANDS}
 #: The commands that do more here than on the command line, in the place of the catalog's.
-_OWN = {rounding.ROUND: rounding.operation()}
+_OWN = {rounding.ROUND: rounding.operation(), **subroutines.operations()}
 
 #: How the page names a parameter, when its name alone does not say it.
 LABELS = {
@@ -211,17 +215,17 @@ def bind_params(params: Params) -> Params:
     return bound
 
 
-def _sfnt_bytes(path: Path) -> bytes:
-    """The font as plain sfnt data, decoded once for every command (WOFF2)."""
+def _sfnt(path: Path) -> tuple[bytes, str | None]:
+    """The font as plain sfnt data, decoded once for every command (WOFF2), and what it was."""
     data = path.read_bytes()
     font = TTFont(BytesIO(data), lazy=True)
     try:
         if font.flavor is None:
-            return data
-        font.flavor = None
+            return data, None
+        flavor, font.flavor = font.flavor, None
         buffer = BytesIO()
         font.save(buffer, reorderTables=False)
-        return buffer.getvalue()
+        return buffer.getvalue(), flavor
     finally:
         font.close()
 
@@ -314,7 +318,7 @@ def check_font(path: Path, params: Params, op_ids: list[str] | None = None) -> d
     a value to give) or ``error``.
     """
     try:
-        data = _sfnt_bytes(path)
+        data, flavor = _sfnt(path)
         before = TTFont(BytesIO(data), lazy=False)
         before_outlines = _outlines(before)
     except Exception as e:  # noqa: BLE001 - shown on every command of the font
@@ -330,7 +334,7 @@ def check_font(path: Path, params: Params, op_ids: list[str] | None = None) -> d
         op = operation(c.id)
         font = Font(TTFont(BytesIO(data), lazy=False))
         try:
-            reason = op.not_applicable_reason(font)
+            reason = op.not_applicable_reason(font) or subroutines.not_for(op.id, flavor)
             if reason is not None:
                 report[c.id] = {"status": "n/a", "reason": reason, "messages": [], "items": []}
                 continue
@@ -359,7 +363,7 @@ def check_font(path: Path, params: Params, op_ids: list[str] | None = None) -> d
 
 def run_on_copy(path: Path, op_id: str, values: dict[str, Any]) -> tuple[TTFont, TTFont]:
     """A font before and after a command, in memory (for the drawings of the glyphs)."""
-    data = _sfnt_bytes(path)
+    data, _ = _sfnt(path)
     before = TTFont(BytesIO(data), lazy=False)
     font = Font(TTFont(BytesIO(data), lazy=False))
     operation(op_id).run(font, **values)
@@ -422,7 +426,11 @@ def apply_commands(
         for op_id in op_ids:
             c = command(op_id)
             op = operation(c.id)
-            if op.not_applicable_reason(font) is not None or _missing(op, params[op_id]):
+            if (
+                op.not_applicable_reason(font) is not None
+                or subroutines.not_for(op.id, font.ttfont.flavor)
+                or _missing(op, params[op_id])
+            ):
                 continue
             jobs.step(f"{c.title}…")
             try:

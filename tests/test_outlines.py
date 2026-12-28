@@ -7,7 +7,7 @@ from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.batch import SaveOptions
 from foundrytools_cli.lib.operations import OperationError
 
-from font_things import outlines
+from font_things import outlines, subroutines
 from font_things.api import Api
 
 
@@ -263,3 +263,70 @@ def test_the_other_commands_are_checked_again_on_the_new_outlines(fonts_folder: 
     after = _wait(api)["results"][str(font_id)]
     assert set(after) == set(both)
     assert after["font.add-extremes"]["status"] == "ok"
+
+
+def _outlines_and_hints(path: Path) -> list[object]:
+    """What each glyph draws, and the operators and the masks of its hints."""
+    font = TTFont(path)
+    drawn = outlines._outlines(font)
+    font["CFF "].cff.desubroutinize()
+    strings = font["CFF "].cff.topDictIndex[0].CharStrings
+    charstrings = {name: strings[name] for name in font.getGlyphOrder()}
+    for charstring in charstrings.values():
+        charstring.decompile()
+    # The numbers are left out: the first one is a width, written from another start.
+    hints = {
+        n: [t for t in c.program if isinstance(t, (str, bytes))] for n, c in charstrings.items()
+    }
+    return [drawn, hints]
+
+
+def test_subroutines_removed_and_added(fonts_folder: Path) -> None:
+    path = fonts_folder / "SourceSans3-Regular.otf"
+    params = outlines.bind_params({})
+    drawn = _outlines_and_hints(path)
+    options = SaveOptions(overwrite=True)
+
+    def check() -> dict[str, dict[str, object]]:
+        return outlines.check_font(path, params, [subroutines.ADD, subroutines.REMOVE])
+
+    assert outlines.apply_commands(path, [subroutines.REMOVE], params, options)["status"] == "saved"
+    whole = path.stat().st_size
+    assert not subroutines.has_subroutines(TTFont(path))
+    assert _outlines_and_hints(path) == drawn
+    found = check()
+    assert found[subroutines.REMOVE]["status"] == "ok"
+    assert found[subroutines.REMOVE]["messages"] == ["It has no subroutines"]
+    assert found[subroutines.ADD]["status"] == "needed"
+    assert str(found[subroutines.ADD]["items"]).endswith("% smaller']")
+
+    assert outlines.apply_commands(path, [subroutines.ADD], params, options)["status"] == "saved"
+    assert path.stat().st_size < whole
+    assert _outlines_and_hints(path) == drawn
+    found = check()
+    # Added already: writing the font again would be of no use.
+    assert found[subroutines.ADD]["status"] == "ok"
+    assert found[subroutines.ADD]["messages"] == ["Subroutines would not make it smaller"]
+    assert found[subroutines.REMOVE]["status"] == "needed"
+    assert outlines.apply_commands(path, [subroutines.ADD], params, options)["status"] == (
+        "unchanged"
+    )
+
+
+def test_subroutines_are_not_for_every_font(fonts_folder: Path, variable_folder: Path) -> None:
+    params = outlines.bind_params({})
+    both = [subroutines.ADD, subroutines.REMOVE]
+    truetype = outlines.check_font(fonts_folder / "IBMPlexSans-Bold.ttf", params, both)
+    assert {r["reason"] for r in truetype.values()} == {"PostScript fonts only"}
+    assert all(outlines.operation(op).static_only for op in both)
+
+    # The compression of WOFF2 does better without them.
+    font = TTFont(fonts_folder / "SourceSans3-Regular.otf")
+    font["CFF "].cff.desubroutinize()
+    font.flavor = "woff2"
+    web = fonts_folder / "Web.woff2"
+    font.save(web)
+    found = outlines.check_font(web, params, both)
+    assert found[subroutines.ADD]["reason"] == "a WOFF2 is smaller without subroutines"
+    result = outlines.apply_commands(web, [subroutines.ADD], params, SaveOptions(overwrite=True))
+    assert result["status"] == "unchanged"
