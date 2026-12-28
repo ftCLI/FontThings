@@ -37,7 +37,7 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 | | **Check** | Find what is wrong in the fonts, and fix it. |
 | Edit | **Names and style** | Names, weight, width, italic, credits and license. |
 | | **Metrics** | Line height, heights of the letters, underline. |
-| | **Outlines** | Contours and units per em. |
+| | **Outlines** | Contours, units per em and subroutines. |
 | | **Glyph set** | Which glyphs there are, their names and their characters. |
 | | **Feature tags** | Small caps and stylistic sets for every app. |
 | | **Hinting** | Sharper letters at small sizes. |
@@ -344,7 +344,7 @@ A value typed by hand wins over the one that the rules would give.
 
 *Outlines: what Decompose components changes, now and after.*
 
-The commands on the contours, **one at a time**:
+The commands on the contours and on how the font keeps them, **one at a time**:
 
 | Command | What it does |
 | --- | --- |
@@ -355,6 +355,8 @@ The commands on the contours, **one at a time**:
 | **Add extremes** | Adds the points at the extremes of the curves. |
 | **Round coordinates** | Moves the points to whole units. |
 | **Scale units per em** | Changes the units per em, and all the measures with them. TrueType only. |
+| **Add subroutines** | Makes the font smaller: what several glyphs have in common is written once. PostScript only, no variable fonts and no WOFF2. |
+| **Remove subroutines** | Writes every glyph whole. Most fonts get larger. PostScript only, no variable fonts. |
 
 1. Open a command, and change its options if you need to.
 2. **Check** tries it on copies in memory. The table says how many glyphs it changes in each font.
@@ -362,6 +364,12 @@ The commands on the contours, **one at a time**:
 4. **Apply** writes the fonts. A dialog asks whether to write over them or to save copies.
 
 Most of these commands take away the hinting of the glyphs they change: the dialog says so, and Hinting (section 14) puts it back. After an Apply, what was checked before is checked again on the new outlines.
+
+**Subroutines.** Adding or removing them changes neither the outlines nor the hints, only the size. The table says the size of the outlines in each font, now and after, once it is checked. **Remove subroutines** is checked only when it is open. A font that would not get smaller is left alone. A WOFF2 is the other way round: its own compression often does better on a font without subroutines, so remove them before you convert.
+
+<img src="images/outlines-subroutines.png" alt="Add subroutines: the size of the outlines of each font, now and after." width="800">
+
+*Add subroutines: the size of the outlines of each font, now and after.*
 
 ## 12. Glyph set
 
