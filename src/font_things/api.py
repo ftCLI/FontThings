@@ -4510,10 +4510,9 @@ def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: J
     kind = change.get("kind")
     tag = str(change.get("tag", ""))
     axis = vf.axis(tag) if tag else None
-    if kind in ("name", "elidable", "removed", "class", "role", "move") and axis is None:
-        raise ValueError(f"The fonts have no axis {tag}.")
     if kind in ("name", "elidable", "removed", "class"):
-        assert axis is not None
+        if axis is None:
+            raise ValueError(f"The fonts have no axis {tag}.")
         value = float(change["value"])
         axis_edit = edits.axes.setdefault(tag, vf_names.AxisEdit())
         old = next((e for e in axis_edit.values if vf_names.same(e.value, value)), None)
@@ -4547,7 +4546,8 @@ def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: J
             axis_edit.values.append(new)
         return title
     if kind == "role":
-        assert axis is not None
+        if axis is None:
+            raise ValueError(f"The fonts have no axis {tag}.")
         role = change.get("role")
         if role not in vf_names.ROLES:
             raise ValueError(f"{role!r} is no role.")
@@ -4555,7 +4555,8 @@ def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: J
         axis_edit.role = None if role == axis.role else role
         return f"{axis.name} in the names as {role}"
     if kind == "move":
-        assert axis is not None
+        if axis is None:
+            raise ValueError(f"The fonts have no axis {tag}.")
         merged = vf_names.with_edits(vf, edits.axes)
         order = [a.tag for a in sorted(merged, key=vf_edits._rank)]
         k = order.index(tag)
