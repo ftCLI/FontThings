@@ -1,0 +1,413 @@
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fontTools.fontBuilder import FontBuilder
+from fontTools.otlLib.builder import buildStatTable
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont
+
+from font_things.instancer import files, names
+from font_things.instancer.names import AxisEdit, ValueEdit
+
+FIXTURES = Path(__file__).parent / "fixtures" / "fonts"
+
+
+def _vf(
+    family: str,
+    axes: list[tuple[str, float, float, float]],
+    stat: list[dict[str, Any]] | None = None,
+    italic: bool = False,
+) -> TTFont:
+    """A small TrueType variable font with the axes given and, when asked, a STAT table."""
+    fb = FontBuilder(1000, isTTF=True)
+    fb.setupGlyphOrder([".notdef"])
+    fb.setupCharacterMap({})
+    pen = TTGlyphPen(None)
+    fb.setupGlyf({".notdef": pen.glyph()})
+    fb.setupHorizontalMetrics({".notdef": (500, 0)})
+    fb.setupHorizontalHeader()
+    fb.setupNameTable({"familyName": family, "styleName": "Italic" if italic else "Regular"})
+    fb.setupOS2(fsSelection=0x01 if italic else 0x40)
+    fb.setupPost(italicAngle=-10 if italic else 0)
+    fb.setupFvar(
+        [(tag, lo, default, hi, tag) for tag, lo, default, hi in axes],
+        [],
+    )
+    if stat is not None:
+        buildStatTable(fb.font, stat)
+    return fb.font
+
+
+def _read(font: TTFont) -> names.VariableFont:
+    return names.read(font)
+
+
+WGHT_OPSZ = [
+    {
+        "tag": "opsz",
+        "name": "Optical size",
+        "values": [{"value": 14, "name": "Text", "flags": 2}],
+    },
+    {
+        "tag": "wght",
+        "name": "Weight",
+        "values": [
+            {"value": 400, "name": "Regular", "flags": 2, "linkedValue": 700},
+            {"value": 700, "name": "Bold"},
+            {"value": 900, "name": "Black"},
+        ],
+    },
+]
+
+
+@pytest.fixture
+def inter() -> names.VariableFont:
+    return _read(_vf("Acme", [("opsz", 14, 14, 32), ("wght", 100, 400, 900)], WGHT_OPSZ))
+
+
+def test_names_come_from_stat(inter: names.VariableFont) -> None:
+    bold = names.compose(inter, inter.axes, {"wght": 700})
+    assert (bold.family, bold.style, bold.family_id1, bold.style_id2) == (
+        "Acme",
+        "Bold",
+        "Acme",
+        "Bold",
+    )
+    assert bold.postscript == "Acme-Bold"
+    assert bold.weight_class == 700
+    assert bold.complete and bold.ribbi
+
+    regular = names.compose(inter, inter.axes, {})
+    assert (regular.style, regular.style_id2, regular.postscript) == (
+        "Regular",
+        "Regular",
+        "Acme-Regular",
+    )
+
+
+def test_a_weight_not_linked_goes_into_the_family_name(inter: names.VariableFont) -> None:
+    black = names.compose(inter, inter.axes, {"wght": 900})
+    assert (black.family_id1, black.style_id2) == ("Acme Black", "Regular")
+    assert (black.family, black.style) == ("Acme", "Black")
+    assert not black.ribbi
+
+
+def test_a_value_without_a_name_is_missing(inter: names.VariableFont) -> None:
+    display = names.compose(inter, inter.axes, {"opsz": 32, "wght": 700})
+    assert display.missing == (("opsz", 32.0),)
+    assert not display.complete
+
+
+def test_axis_names_add_what_stat_lacks(inter: names.VariableFont) -> None:
+    edits = {"opsz": AxisEdit(values=[ValueEdit(32, "Display")])}
+    axes = names.with_edits(inter, edits)
+    at = {"opsz": 32, "wght": 700}
+    super_family = names.compose(inter, axes, at)
+    assert super_family.style == "Display Bold"
+    assert (super_family.family_id1, super_family.style_id2) == ("Acme Display Bold", "Regular")
+
+    apart = names.compose(inter, axes, at, family_name="Acme Pro", super_family=False)
+    assert (apart.family, apart.style) == ("Acme Pro Display", "Bold")
+    assert apart.ribbi
+
+
+def test_named_instances_keep_every_word_in_the_style(inter: names.VariableFont) -> None:
+    axes = names.with_edits(inter, {"opsz": AxisEdit(values=[ValueEdit(32, "Display")])})
+    instance = names.instance_names(inter, axes, {"opsz": 32, "wght": 900})
+    assert (instance.family, instance.style, instance.postscript) == (
+        "Acme",
+        "Display Black",
+        "Acme-DisplayBlack",
+    )
+
+
+def test_the_order_of_stat_and_of_the_axis_names(inter: names.VariableFont) -> None:
+    edits = {
+        "opsz": AxisEdit(order=5, values=[ValueEdit(32, "Display")]),
+    }
+    axes = names.with_edits(inter, edits)
+    assert names.compose(inter, axes, {"opsz": 32, "wght": 900}).style == "Black Display"
+
+
+def test_a_name_of_stat_changed_or_removed(inter: names.VariableFont) -> None:
+    edits = {
+        "wght": AxisEdit(
+            values=[
+                ValueEdit(900, "Heavy"),
+                ValueEdit(400, elidable=False),
+                ValueEdit(700, removed=True),
+            ]
+        )
+    }
+    axes = names.with_edits(inter, edits)
+    assert names.compose(inter, axes, {"wght": 900}).style == "Heavy"
+    assert names.compose(inter, axes, {"wght": 400}).style == "Regular"
+    assert names.compose(inter, axes, {"wght": 400}).family_id1 == "Acme"
+    assert names.compose(inter, axes, {"wght": 700}).missing == (("wght", 700.0),)
+
+
+def test_an_italic_font_without_an_axis_of_slope(inter: names.VariableFont) -> None:
+    font = _read(
+        _vf("Acme", [("opsz", 14, 14, 32), ("wght", 100, 400, 900)], WGHT_OPSZ, italic=True)
+    )
+    assert font.italic
+    bold = names.compose(font, font.axes, {"wght": 700})
+    assert (bold.style, bold.style_id2, bold.postscript) == (
+        "Bold Italic",
+        "Bold Italic",
+        "Acme-BoldItalic",
+    )
+    black = names.compose(font, font.axes, {"wght": 900})
+    assert (black.family_id1, black.style_id2) == ("Acme Black", "Italic")
+    assert names.compose(font, font.axes, {}).style == "Italic"
+
+
+def test_an_axis_of_slope_says_if_the_instance_is_italic() -> None:
+    font = _read(
+        _vf(
+            "Acme",
+            [("wght", 400, 400, 700), ("slnt", -10, 0, 0)],
+            [
+                {
+                    "tag": "wght",
+                    "name": "Weight",
+                    "values": [
+                        {"value": 400, "name": "Regular", "flags": 2, "linkedValue": 700},
+                        {"value": 700, "name": "Bold"},
+                    ],
+                },
+                {
+                    "tag": "slnt",
+                    "name": "Slant",
+                    "values": [
+                        {"value": 0, "name": "Upright", "flags": 2},
+                        {"value": -10, "name": "Italic"},
+                    ],
+                },
+            ],
+        )
+    )
+    slanted = names.compose(font, font.axes, {"wght": 700, "slnt": -10})
+    assert (slanted.style, slanted.style_id2, slanted.italic) == (
+        "Bold Italic",
+        "Bold Italic",
+        True,
+    )
+    upright = names.compose(font, font.axes, {"wght": 700})
+    assert (upright.style, upright.italic) == ("Bold", False)
+
+
+def test_a_custom_weight_axis_needs_its_classes() -> None:
+    font = _read(_vf("Exposure", [("EXPO", -100, 0, 100)]))
+    assert font.axes[0].role == "other" and font.axes[0].order is None
+    edits = {
+        "EXPO": AxisEdit(
+            role="weight",
+            values=[
+                ValueEdit(0, "Regular", elidable=True, cls=400, linked=-50),
+                ValueEdit(-50, "Bold", cls=700),
+                ValueEdit(-100, "Black"),
+            ],
+        )
+    }
+    axes = names.with_edits(font, edits)
+    bold = names.compose(font, axes, {"EXPO": -50})
+    assert (bold.style_id2, bold.weight_class) == ("Bold", 700)
+    black = names.compose(font, axes, {"EXPO": -100})
+    assert black.weight_class is None
+    assert black.problems == ("EXPO -100 (Black) has no weight class",)
+
+
+def test_without_stat_the_words_go_width_optical_other_weight_slope() -> None:
+    font = _read(
+        _vf("Acme", [("wght", 100, 400, 900), ("SOFT", 0, 0, 100), ("wdth", 75, 100, 100)])
+    )
+    edits = {
+        "wght": AxisEdit(values=[ValueEdit(700, "Bold")]),
+        "SOFT": AxisEdit(values=[ValueEdit(100, "SuperSoft")]),
+        "wdth": AxisEdit(
+            values=[ValueEdit(75, "Condensed"), ValueEdit(100, "Normal", elidable=True)]
+        ),
+    }
+    axes = names.with_edits(font, edits)
+    at = {"wght": 700, "SOFT": 100, "wdth": 75}
+    composed = names.compose(font, axes, at)
+    assert composed.style == "Condensed SuperSoft Bold"
+    assert composed.width_class == 3
+    assert names.compose(font, axes, at, super_family=False).family == "Acme Condensed SuperSoft"
+
+
+def test_an_axis_out_of_the_names() -> None:
+    font = _read(_vf("Acme", [("wght", 100, 400, 900), ("GRAD", -50, 0, 50)]))
+    axes = names.with_edits(
+        font,
+        {
+            "GRAD": AxisEdit(role="none"),
+            "wght": AxisEdit(values=[ValueEdit(400, "Regular", elidable=True)]),
+        },
+    )
+    assert names.compose(font, axes, {"GRAD": 50}).complete
+
+
+def test_width_classes() -> None:
+    assert [names.width_class(p) for p in (50, 62.5, 75, 87.5, 100, 112.5, 125, 150, 200)] == list(
+        range(1, 10)
+    )
+    assert names.width_class(80) == 3
+
+
+def test_a_postscript_name_too_long_or_with_spaces() -> None:
+    assert names.postscript_problem("A" * 64) is not None
+    assert names.postscript_problem("Acme(Pro)-Bold") is not None
+    assert names.postscript_problem("Acme-Bold") is None
+
+
+def test_the_variable_fonts_of_the_fixtures() -> None:
+    font = names.read(TTFont(FIXTURES / "SourceSans3VF-Upright.otf"))
+    assert [i.style for i in font.instances][:3] == ["ExtraLight", "Light", "Regular"]
+    for instance in font.instances:
+        composed = names.instance_names(font, font.axes, instance.at)
+        assert composed.style == instance.style
+        assert composed.postscript == instance.postscript
+
+
+# The files
+
+
+def _write(folder: Path, name: str, data: object) -> None:
+    (folder / files.FOLDER).mkdir(exist_ok=True)
+    (folder / files.FOLDER / name).write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_no_files_no_groups(tmp_path: Path) -> None:
+    assert files.read_axis_names(tmp_path).groups == []
+    assert files.read_instances(tmp_path).groups == []
+
+
+def test_the_files_as_the_format_says(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        files.AXIS_NAMES,
+        {
+            "version": 1,
+            "groups": [
+                {
+                    "families": ["Exposure VAR", "Exposure VAR Italic"],
+                    "axes": {
+                        "EXPO": {
+                            "role": "weight",
+                            "order": 0,
+                            "values": [
+                                {"value": -50, "name": "Bold", "class": 700},
+                                {
+                                    "value": 0,
+                                    "name": "Regular",
+                                    "class": 400,
+                                    "elidable": True,
+                                    "linked": -50,
+                                },
+                            ],
+                        }
+                    },
+                },
+                {
+                    "families": ["Inter"],
+                    "axes": {"opsz": {"values": [{"value": 32, "name": "Display"}]}},
+                },
+            ],
+        },
+    )
+    _write(
+        tmp_path,
+        files.INSTANCES,
+        {
+            "version": 1,
+            "groups": [
+                {
+                    "families": ["Exposure VAR"],
+                    "family_name": "Exposure",
+                    "instances": [
+                        {"at": {"EXPO": -50}, "fvar": "add"},
+                        {"at": {"EXPO": 50}, "export": False},
+                    ],
+                }
+            ],
+            "options": {"overlaps": 1, "autohint": False},
+        },
+    )
+    axis_names = files.read_axis_names(tmp_path)
+    assert axis_names.problems == []
+    expo = files.group_of(axis_names.groups, "Exposure VAR Italic")
+    assert expo is not None
+    edit = expo.axes["EXPO"]
+    assert (edit.role, edit.order) == ("weight", 0)
+    assert edit.values[1] == ValueEdit(0, "Regular", elidable=True, cls=400, linked=-50)
+
+    instances = files.read_instances(tmp_path)
+    group = instances.groups[0]
+    assert (group.family_name, group.super_family) == ("Exposure", True)
+    assert [(i.at, i.export, i.fvar) for i in group.instances] == [
+        ({"EXPO": -50}, True, "add"),
+        ({"EXPO": 50}, False, None),
+    ]
+    assert instances.options == {"overlaps": 1, "autohint": False}
+
+    # Written again, they are read the same.
+    files.write_axis_names(tmp_path, axis_names)
+    files.write_instances(tmp_path, instances)
+    assert files.read_axis_names(tmp_path).groups == axis_names.groups
+    assert files.read_instances(tmp_path).groups == instances.groups
+    saved = json.loads((tmp_path / files.FOLDER / files.INSTANCES).read_text(encoding="utf-8"))
+    assert saved["groups"][0]["instances"][1] == {"at": {"EXPO": 50}, "export": False}
+
+
+def test_an_unknown_version_is_not_read(tmp_path: Path) -> None:
+    _write(tmp_path, files.AXIS_NAMES, {"version": 2, "groups": []})
+    with pytest.raises(files.FileProblem, match="version 2"):
+        files.read_axis_names(tmp_path)
+    (tmp_path / files.FOLDER / files.INSTANCES).write_text("{", encoding="utf-8")
+    with pytest.raises(files.FileProblem, match="can't be read"):
+        files.read_instances(tmp_path)
+
+
+def test_entries_that_cant_be_read_are_left_out(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        files.AXIS_NAMES,
+        {
+            "version": 1,
+            "groups": [
+                {"axes": {}},
+                {
+                    "families": ["Acme"],
+                    "axes": {
+                        "wght": {
+                            "role": "heaviness",
+                            "values": [{"value": "bold"}, {"value": 700, "name": "Bold"}],
+                        }
+                    },
+                },
+                {"families": ["Acme"], "axes": {}},
+            ],
+        },
+    )
+    read = files.read_axis_names(tmp_path)
+    assert [g.families for g in read.groups] == [["Acme"]]
+    assert read.groups[0].axes["wght"].values == [ValueEdit(700, "Bold")]
+    assert read.groups[0].axes["wght"].role is None
+    assert len(read.problems) == 4
+
+
+def test_a_family_renamed_by_fontthings(tmp_path: Path) -> None:
+    groups = [
+        files.AxisNamesGroup(["Exposure VAR", "Exposure VAR Italic"]),
+        files.AxisNamesGroup(["Inter"]),
+    ]
+    assert files.rename_family(groups, "Exposure VAR", "Exposure")
+    assert groups[0].families == ["Exposure", "Exposure VAR Italic"]
+    assert not files.rename_family(groups, "Unknown", "Other")
+    with pytest.raises(files.FamilyConflict):
+        files.rename_family(groups, "Exposure", "Inter")
+    assert groups[0].families == ["Exposure", "Exposure VAR Italic"]
