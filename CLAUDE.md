@@ -713,6 +713,29 @@ What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
   chosen; the choice stays until others are found.
 - Fix goes to the selected fonts, or to those shown, that have a problem chosen.
 
+## The names of the instances
+
+The names of the instances of variable fonts (`instancer/`, experimental, only in the app: no
+port to ftcli yet). They are for the page Names and style › Axes and instances (the named
+instances and the axis names of the variable fonts, a part of One Write) and for the Instancer of
+Export (new static files). Neither reads the styles mapping nor the options of Names.
+
+- The font comes first: the words of the values, their order (AxisOrdering) and the elidable ones
+  come from STAT; usWeightClass from `wght`, usWidthClass from `wdth` (the table of the
+  specification). `ftCLI_files/axis_names.json` only adds what STAT lacks or the user changed
+  (`with_edits`); `ftCLI_files/instances.json` keeps the instances to export and the changes to
+  fvar that wait (`add`, `remove`, `rename`). Both have `"version": 1`.
+- Nothing is guessed: a value without a name (`missing`) or a value of a custom weight or width
+  axis without its class (`problems`) keeps the instance from being named, and is asked for where
+  it is shown. Without STAT the order is width, optical size, other words, weight, slope.
+- RIBBI: name ID 1 and 2 are the family and the style only for Regular, Italic and a Bold that is
+  the `linked` value of the regular one; else the words go into ID 1.
+- The files find a group by the families of its fonts, never by their files: a family that
+  FontThings writes in a font takes its new name in them (`rename_family`), and another group
+  with that name is a conflict, never a merge.
+- A named instance of fvar keeps its name until "Rename from the axis names" (`rename`); its words
+  all go in the style (`instance_names`), whatever the super family of the static fonts.
+
 ## The Rename and organize tool
 
 `ftcli utils font-renamer`, `font-organizer` and `sync-timestamps` on the
