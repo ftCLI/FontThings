@@ -44,6 +44,13 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
+    title: "Axes and instances",
+    keys: [
+      ["Insert", "Add named instances from the one the keys are on"],
+      ["Delete", "Remove the named instance, or take back one added"],
+    ],
+  },
+  {
     title: "Outlines and Glyph set",
     keys: [["←, →", "In the large drawing: the previous or the next glyph"]],
   },

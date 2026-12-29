@@ -526,3 +526,34 @@ def test_the_axis_names_follow_a_family_renamed_by_a_write(tmp_path: Path) -> No
     # Undo of the write gives them their old name back.
     api.pending_travel(True)
     assert [g.families for g in files.read_axis_names(path.parent).groups] == [["Acme"]]
+
+
+def test_several_named_instances_at_once_with_a_name(tmp_path: Path) -> None:
+    api, path = _api_with(tmp_path)
+    at = [{"opsz": opsz, "wght": wght} for opsz in (14, 32) for wght in (400, 700)]
+    names_typed = [{"tag": "opsz", "value": 32, "name": "Display"}]
+    state = api.variable_edit("Acme", {"kind": "add", "at": at, "names": names_typed})
+    added = state["families"][0]["instances"]
+    assert len(added) == 4 and all(not i["missing"] for i in added)
+    # The names and the named instances are one step of Undo.
+    api.pending_travel(True)
+    family = api.variable_state()["families"][0]
+    assert family["instances"] == []
+    opsz = next(a for a in family["axes"] if a["tag"] == "opsz")
+    assert all(v["value"] != 32 or v["change"] == "removed" for v in opsz["values"])
+
+
+def test_an_added_named_instance_is_moved(tmp_path: Path) -> None:
+    api, _ = _api_with(tmp_path)
+    api.variable_edit("Acme", {"kind": "add", "at": [{"opsz": 14, "wght": 700}]})
+    state = api.variable_edit(
+        "Acme", {"kind": "place", "at": {"opsz": 14, "wght": 700}, "to": {"opsz": 14, "wght": 600}}
+    )
+    assert [i["at"]["wght"] for i in state["families"][0]["instances"]] == [600]
+    with pytest.raises(ValueError, match="out of"):
+        api.variable_edit(
+            "Acme",
+            {"kind": "place", "at": {"opsz": 14, "wght": 600}, "to": {"opsz": 14, "wght": 950}},
+        )
+    api.pending_travel(True)
+    assert [i["at"]["wght"] for i in api.variable_state()["families"][0]["instances"]] == [700]

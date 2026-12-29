@@ -413,8 +413,9 @@ export type VariableChange =
   | { kind: "class"; tag: string; value: number; cls: number | null }
   | { kind: "role"; tag: string; role: VariableRole }
   | { kind: "move"; tag: string; by: -1 | 1 }
-  | { kind: "add"; at: Record<string, number>[] }
+  | { kind: "add"; at: Record<string, number>[]; names?: { tag: string; value: number; name: string }[] }
   | { kind: "instance"; at: Record<string, number>; fvar: "remove" | "rename" | null }
+  | { kind: "place"; at: Record<string, number>; to: Record<string, number> }
 
 export type PendingStep = { kind: string; title?: string; key?: string; name?: string | null; fonts?: number; /** Of an edit taken back: what it was. */ change?: string }
 export type Pending = {

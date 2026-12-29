@@ -4570,6 +4570,9 @@ def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: J
             axis_edit.order = None if stat_axis is not None and stat_axis.order == n else n
         return f"Move the word of {axis.name}"
     if kind == "add":
+        # The names typed in the same dialog, for values that had none: one step with the instances.
+        for named in change.get("names", []):
+            _vf_change(vf, edits, {"kind": "name", **dict(named)})
         added = 0
         for raw in change.get("at", []):
             at = vf.location({str(t): float(v) for t, v in dict(raw).items()})
@@ -4586,6 +4589,22 @@ def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: J
         if not added:
             raise ValueError("The fonts already have these named instances.")
         return f"Add {added} named instance{'s' if added > 1 else ''}"
+    if kind == "place":
+        # An added named instance moved, in the table: one that waits, never one of the fonts.
+        at = vf.location({str(t): float(v) for t, v in dict(change["at"]).items()})
+        to = vf.location({str(t): float(v) for t, v in dict(change["to"]).items()})
+        entry = edits.entry(at)
+        if entry is None or entry.fvar != "add":
+            raise ValueError("Only a named instance added here can be moved.")
+        for a in vf.axes:
+            if not a.minimum <= to[a.tag] <= a.maximum:
+                raise ValueError(f"{a.name} {to[a.tag]:g} is out of {a.minimum:g}–{a.maximum:g}.")
+        other = edits.entry(to)
+        has = any(vf_edits.same_location(vf.location(i.at), to) for i in vf.instances)
+        if has or (other is not None and other is not entry):
+            raise ValueError("There is a named instance there already.")
+        entry.at = to
+        return "Move the named instance to " + ", ".join(f"{t} {v:g}" for t, v in to.items())
     if kind == "instance":
         at = vf.location({str(t): float(v) for t, v in dict(change["at"]).items()})
         fvar = change.get("fvar")

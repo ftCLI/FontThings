@@ -15,7 +15,7 @@ import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/comp
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { PanelHeader } from "@/components/panel-header"
 import { FontFilters, useFontView } from "@/components/font-view"
-import { FormField } from "@/components/form-field"
+import { ChoiceField, FormField } from "@/components/form-field"
 import { NumberField, limitsText } from "@/components/number-field"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
@@ -150,7 +150,7 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
               </button>
             </p>
           ) : tab === "instances" ? (
-            <InstancesTable families={families} focus={shown ? { family: shown.family.family, key: shown.instance.key } : null} onFocus={setFocus} onOpen={() => showPanel(true)} onEdit={run} onAdd={(family, start) => setAdding({ family, start })} onName={(family, tag, value) => {
+            <InstancesTable families={families} focus={shown ? { family: shown.family.family, key: shown.instance.key } : null} onFocus={setFocus} onOpen={() => showPanel(true)} onEdit={run} onSet={edit} onAdd={(family, start) => setAdding({ family, start })} onName={(family, tag, value) => {
               const axis = family.axes.find((a) => a.tag === tag)
               if (axis) setNaming({ family, axis, value })
             }} />
@@ -172,7 +172,7 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
         <PendingFooter part="instances" without="instances" />
       </footer>
 
-      {adding && <AddDialog family={adding.family} start={adding.start} onClose={() => setAdding(null)} onAdd={(at) => edit(adding.family.family, { kind: "add", at: [at] })} />}
+      {adding && <AddDialog family={adding.family} start={adding.start} onClose={() => setAdding(null)} onAdd={(at, names) => edit(adding.family.family, { kind: "add", at, names })} />}
       {naming && (
         <NameDialog
           naming={naming}
@@ -242,9 +242,13 @@ function InstancesTable(props: {
   onFocus: (f: { family: string; key: string }) => void
   onOpen: () => void
   onEdit: (family: string, change: VariableChange) => void
+  /** A change typed in a cell: why it was refused, or null. */
+  onSet: (family: string, change: VariableChange) => Promise<string | null>
   onAdd: (family: VariableFamily, start: Record<string, number> | null) => void
   onName: (family: VariableFamily, tag: string, value: number) => void
 }) {
+  // The cell typed in: "<family>/<key>:name" or "<family>/<key>:<tag>".
+  const [editing, setEditing] = useState<string | null>(null)
   const widths = useColumnWidths("fontthings.axes.instances.widths", INSTANCE_COLUMNS)
   const template = gridColumns([widths.width("name"), widths.width("location"), widths.width("ps"), { width: widths.width("change"), fill: true }, 48])
   const flat = props.families.flatMap((f) => f.instances.map((i) => ({ family: f.family, key: i.key })))
@@ -252,6 +256,11 @@ function InstancesTable(props: {
     const k = flat.findIndex((r) => r.family === props.focus?.family && r.key === props.focus?.key)
     const next = flat[Math.min(flat.length - 1, Math.max(0, k + by))]
     if (next) props.onFocus(next)
+  }
+  const focused = () => {
+    const f = props.families.find((x) => x.family === props.focus?.family)
+    const i = f?.instances.find((x) => x.key === props.focus?.key)
+    return f && i ? { f, i } : null
   }
   return (
     <div
@@ -261,10 +270,24 @@ function InstancesTable(props: {
       className="grid min-w-max outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
       style={{ gridTemplateColumns: template }}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        const now = focused()
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault()
           move(e.key === "ArrowDown" ? 1 : -1)
+        } else if (e.key === "Home" || e.key === "End") {
+          e.preventDefault()
+          move(e.key === "Home" ? -flat.length : flat.length)
         } else if (e.key === "Enter") props.onOpen()
+        else if (e.key === "Insert") {
+          e.preventDefault()
+          const f = now?.f ?? props.families[0]
+          if (f) props.onAdd(f, now?.i.at ?? null)
+        } else if (e.key === "Delete" && now) {
+          e.preventDefault()
+          const { f, i } = now
+          props.onEdit(f.family, { kind: "instance", at: i.at, fvar: i.origin === "added" || i.change === "remove" ? null : "remove" })
+        }
       }}
     >
       <div role="row" className={cn("sticky top-0 z-10 col-span-full grid grid-cols-subgrid", headerRowClass)}>
@@ -278,7 +301,7 @@ function InstancesTable(props: {
         <Fragment key={f.family}>
           <GroupRow family={f} count={`${plural(f.fonts.length, "font")} · ${plural(f.instances.filter((i) => i.change !== "remove").length, "named instance")}`}>
             <Button variant="invisible" size="sm" onClick={() => props.onAdd(f, null)}>
-              <PlusIcon /> <span className="fit-2:hidden">Add a named instance…</span>
+              <PlusIcon /> <span className="fit-2:hidden">Add named instances…</span>
             </Button>
             {(() => {
               const renamable = f.instances.filter((i) => i.origin === "fvar" && !i.change && i.style !== i.fresh_style && !i.missing.length)
@@ -301,12 +324,39 @@ function InstancesTable(props: {
                   <div role="row" aria-selected={current} className={cn("col-span-full grid h-9 grid-cols-subgrid items-center border-b hover:bg-accent", current && "bg-selection")} onClick={() => props.onFocus({ family: f.family, key: i.key })} onDoubleClick={props.onOpen}>
                     <div role="gridcell" className={cn("flex min-w-0 items-center gap-2 px-4", i.change === "remove" && "text-muted-foreground line-through")}>
                       {i.missing.length ? (
-                        <Button variant="invisible" size="sm" className="text-attention" onClick={(e) => {
-                          e.stopPropagation()
-                          props.onName(f, i.missing[0].tag, i.missing[0].value)
-                        }}>
-                          <AlertIcon /> Name {i.missing[0].tag} {num(i.missing[0].value)}…
-                        </Button>
+                        (() => {
+                          const m = i.missing[0]
+                          const axis = f.axes.find((a) => a.tag === m.tag)
+                          // A custom axis of weight or width needs the class too: the dialog asks for both.
+                          const needsClass = !!axis && (axis.role === "weight" || axis.role === "width") && axis.tag !== "wght" && axis.tag !== "wdth"
+                          const id = `${f.family}/${i.key}:name`
+                          if (editing === id)
+                            return (
+                              <EditBox
+                                column={column(id, `Name of ${m.tag} ${num(m.value)}`, "string", "STAT.AxisValue.ValueNameID")}
+                                value=""
+                                className="-mx-4 flex h-full w-[calc(100%+2rem)] min-w-0 items-center"
+                                hint={`The word of ${m.tag} ${num(m.value)}: it goes in the axis names, for every named instance`}
+                                check={(t) => (t.trim() ? null : "Type the word, or Esc")}
+                                onCancel={() => setEditing(null)}
+                                onSet={async (t) => {
+                                  const why = await props.onSet(f.family, { kind: "name", tag: m.tag, value: m.value, name: String(t ?? "") })
+                                  if (!why) setEditing(null)
+                                  return why
+                                }}
+                              />
+                            )
+                          return (
+                            <Button variant="invisible" size="sm" className="text-attention" title={`Name ${axis?.name ?? m.tag} ${num(m.value)}: the word goes in the axis names`} onClick={(e) => {
+                              e.stopPropagation()
+                              props.onFocus({ family: f.family, key: i.key })
+                              if (needsClass) props.onName(f, m.tag, m.value)
+                              else setEditing(id)
+                            }}>
+                              <AlertIcon /> Name {m.tag} {num(m.value)}…
+                            </Button>
+                          )
+                        })()
                       ) : (
                         <>
                           <span className="truncate" title={name}>
@@ -321,9 +371,58 @@ function InstancesTable(props: {
                         </>
                       )}
                     </div>
-                    <div role="gridcell" className="truncate px-4 text-muted-foreground tabular-nums">
-                      {location(i.at, f.axes)}
-                    </div>
+                    {i.origin === "added" ? (
+                      <div role="gridcell" className="flex min-w-0 items-center gap-1 px-3 tabular-nums">
+                        {f.axes.map((a, k) => {
+                          const id = `${f.family}/${i.key}:${a.tag}`
+                          const sep = k > 0 && <span className="text-muted-foreground">·</span>
+                          if (editing === id)
+                            return (
+                              <span key={a.tag} className="flex min-w-0 items-center gap-1">
+                                {sep}
+                                <span className="shrink-0">{a.tag}</span>
+                                <span className="h-8 w-28">
+                                  <EditBox
+                                    column={{ ...column(id, a.name, "int", `fvar.instance.coordinates.${a.tag}`), kind: "float", min: a.min, max: a.max }}
+                                    value={i.at[a.tag]}
+                                    className="flex h-full w-full min-w-0 items-center"
+                                    onCancel={() => setEditing(null)}
+                                    onSet={async (t) => {
+                                      const to = { ...i.at, [a.tag]: Number(t) }
+                                      if (Math.abs(to[a.tag] - i.at[a.tag]) < 1e-6) {
+                                        setEditing(null)
+                                        return null
+                                      }
+                                      const why = await props.onSet(f.family, { kind: "place", at: i.at, to })
+                                      if (!why) {
+                                        setEditing(null)
+                                        props.onFocus({ family: f.family, key: Object.keys(to).sort().map((t) => `${t}=${to[t]}`).join(";") })
+                                      }
+                                      return why
+                                    }}
+                                  />
+                                </span>
+                              </span>
+                            )
+                          return (
+                            <span key={a.tag} className="flex shrink-0 items-center gap-1">
+                              {sep}
+                              <button className="group flex items-center gap-1 rounded-md px-1 hover:bg-neutral-muted" title={`Click to change ${a.name}`} onClick={(e) => {
+                                e.stopPropagation()
+                                props.onFocus({ family: f.family, key: i.key })
+                                setEditing(id)
+                              }}>
+                                {a.tag} {num(i.at[a.tag])}
+                              </button>
+                            </span>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <div role="gridcell" className="truncate px-4 text-muted-foreground tabular-nums" title="A named instance of the fonts: to move it, add one where it goes and remove this">
+                        {location(i.at, f.axes)}
+                      </div>
+                    )}
                     <div role="gridcell" className="truncate px-4">
                       {i.missing.length ? <span className="text-muted-foreground">Waits for a name</span> : (ps ?? <span className="text-muted-foreground">None</span>)}
                     </div>
@@ -542,45 +641,168 @@ function DetailsPanel(props: { folder: Folder; family: VariableFamily; instance:
   )
 }
 
-function AddDialog(props: { family: VariableFamily; start: Record<string, number> | null; onClose: () => void; onAdd: (at: Record<string, number>) => Promise<string | null> }) {
-  const [at, setAt] = useState<Record<string, number | null>>(() => Object.fromEntries(props.family.axes.map((a) => [a.tag, props.start?.[a.tag] ?? a.default])))
+type AxisPick = { mode: "one" | "range" | "named"; value: number | null; from: number | null; to: number | null; step: number | null; named: number[] }
+const MODES: [AxisPick["mode"], string][] = [
+  ["one", "One value"],
+  ["range", "Range"],
+  ["named", "Named values"],
+]
+
+/** The values of a range, From and To included; none when To comes before From. */
+function rangeOf(from: number, to: number, step: number): number[] {
+  const out: number[] = []
+  for (let k = 0; from + k * step <= to + 1e-9 && out.length < 1000; k++) out.push(Math.round((from + k * step) * 100) / 100)
+  return out
+}
+
+/**
+ * Named instances, one or many: per axis one value, a range (from, to, step) or some of its named
+ * values, and every combination is a named instance. With one, a value without a name is named here.
+ */
+function AddDialog(props: {
+  family: VariableFamily
+  start: Record<string, number> | null
+  onClose: () => void
+  onAdd: (at: Record<string, number>[], names: { tag: string; value: number; name: string }[]) => Promise<string | null>
+}) {
+  const { family } = props
+  const [picks, setPicks] = useState<Record<string, AxisPick>>(() =>
+    Object.fromEntries(
+      family.axes.map((a) => [a.tag, { mode: "one", value: props.start?.[a.tag] ?? a.default, from: a.min, to: a.max, step: a.tag === "wght" ? 100 : Math.max(1, Math.round((a.max - a.min) / 4)), named: [] }]),
+    ),
+  )
+  const [newNames, setNewNames] = useState<Record<string, string>>({})
   const [wrong, setWrong] = useState<Set<string>>(new Set())
-  const [why, setWhy] = useState<string | null>(null)
+  const [tried, setTried] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
+  const namedOf = (a: VariableAxis) => a.values.filter((v) => v.change !== "removed")
+  const set = (tag: string, patch: Partial<AxisPick>) => setPicks((s) => ({ ...s, [tag]: { ...s[tag], ...patch } }))
+  const problem = (key: string, on: boolean) =>
+    setWrong((s) => {
+      const n = new Set(s)
+      if (on) n.add(key)
+      else n.delete(key)
+      return n
+    })
+  const valuesOf = (a: VariableAxis): number[] => {
+    const p = picks[a.tag]
+    if (p.mode === "one") return p.value === null ? [] : [p.value]
+    if (p.mode === "named") return [...p.named].sort((x, y) => x - y)
+    return p.from === null || p.to === null || !p.step ? [] : rangeOf(p.from, p.to, p.step)
+  }
+  const lists = family.axes.map(valuesOf)
+  const combos = lists.reduce<Record<string, number>[]>((acc, list, k) => acc.flatMap((c) => list.map((v) => ({ ...c, [family.axes[k].tag]: v }))), [{}])
+  const same = (x: Record<string, number>, y: Record<string, number>) => family.axes.every((a) => Math.abs((x[a.tag] ?? a.default) - (y[a.tag] ?? a.default)) < 1e-6)
+  const already = (c: Record<string, number>) => family.instances.some((i) => i.change !== "remove" && same(i.at, c))
+  const fresh = combos.filter((c) => !already(c))
+  const known = (a: VariableAxis, v: number) => namedOf(a).some((x) => Math.abs(x.value - v) < 1e-6)
+  const single = combos.length === 1 ? combos[0] : null
+  const without = single ? family.axes.filter((a) => a.role !== "none" && !known(a, single[a.tag])) : []
+  const unnamed = fresh.filter((c) => family.axes.some((a) => a.role !== "none" && !known(a, c[a.tag]))).length
+  const block = wrong.size
+    ? "A value is wrong: see under its field."
+    : !combos.length
+      ? "An axis has no value: choose at least one."
+      : !fresh.length
+        ? single
+          ? "The fonts have this named instance already."
+          : `The fonts have all ${combos.length} of these named instances already.`
+        : null
   const add = async () => {
-    if (wrong.size || Object.values(at).some((v) => v === null)) {
-      setWhy("Type a value for every axis, within its limits.")
-      return
-    }
-    const refused = await props.onAdd(at as Record<string, number>)
-    if (refused) setWhy(refused)
+    setTried(true)
+    if (block) return
+    const names = single ? without.filter((a) => newNames[a.tag]?.trim()).map((a) => ({ tag: a.tag, value: single[a.tag], name: newNames[a.tag].trim() })) : []
+    const why = await props.onAdd(fresh, names)
+    if (why) setRefused(why)
     else props.onClose()
   }
+  const label = fresh.length > 1 ? `Add ${plural(fresh.length, "named instance")}` : "Add"
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
-      <DialogContent className="max-w-120">
+      <DialogContent className="max-w-140">
         <DialogHeader>
-          <DialogTitle>Add a named instance</DialogTitle>
-          <DialogDescription>To the variable fonts of {props.family.family}, at the next Write</DialogDescription>
+          <DialogTitle>Add named instances</DialogTitle>
+          <DialogDescription>To the variable fonts of {family.family}, at the next Write</DialogDescription>
         </DialogHeader>
-        <DialogBody className="flex flex-col gap-4">
-          {why && <Banner variant="critical">{why}</Banner>}
-          {props.family.axes.map((a, k) => (
-            <FormField key={a.tag} label={a.name} limits={limitsText({ min: a.min, max: a.max })}>
-              <NumberField
-                limits={{ kind: "float", min: a.min, max: a.max }}
-                value={at[a.tag]}
-                autoFocus={k === 0}
-                onChange={(v) => setAt((s) => ({ ...s, [a.tag]: v }))}
-                onProblem={(p) => setWrong((s) => { const n = new Set(s); if (p) n.add(a.tag); else n.delete(a.tag); return n })}
-                onEnter={() => void add()}
-              />
-            </FormField>
-          ))}
+        <DialogBody className="flex flex-col gap-5">
+          {family.axes.map((a, k) => {
+            const p = picks[a.tag]
+            const lim = { kind: "float" as const, min: a.min, max: a.max }
+            const vals = valuesOf(a)
+            return (
+              <FormField key={a.tag} as="div" label={`${a.name} (${a.tag})`} limits={`${limitsText({ min: a.min, max: a.max })}, default ${num(a.default)}`}>
+                <div className="segmented mb-1 w-fit" role="radiogroup" aria-label={`Values of ${a.name}`}>
+                  {MODES.map(([m, l]) => (
+                    <button key={m} type="button" role="radio" aria-checked={p.mode === m} data-on={p.mode === m} onClick={() => set(a.tag, { mode: m, named: m === "named" && !p.named.length ? namedOf(a).map((v) => v.value) : p.named })}>
+                      <span>
+                        <span data-text={l}>{l}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {p.mode === "one" && (
+                  <NumberField limits={lim} value={p.value} aria-label={a.name} autoFocus={k === 0} onChange={(v) => set(a.tag, { value: v })} onProblem={(x) => problem(a.tag, x)} onEnter={() => void add()} />
+                )}
+                {p.mode === "range" && (
+                  <>
+                    <div className="grid grid-cols-3 gap-3">
+                      <FormField label="From">
+                        <NumberField limits={lim} value={p.from} onChange={(v) => set(a.tag, { from: v })} onProblem={(x) => problem(`${a.tag}.from`, x)} onEnter={() => void add()} />
+                      </FormField>
+                      <FormField label="To">
+                        <NumberField limits={lim} value={p.to} onChange={(v) => set(a.tag, { to: v })} onProblem={(x) => problem(`${a.tag}.to`, x)} onEnter={() => void add()} />
+                      </FormField>
+                      <FormField label="Step">
+                        <NumberField limits={{ kind: "float", min: 0.01, max: a.max - a.min }} value={p.step} onChange={(v) => set(a.tag, { step: v })} onProblem={(x) => problem(`${a.tag}.step`, x)} onEnter={() => void add()} />
+                      </FormField>
+                    </div>
+                    <span className="truncate text-xs text-muted-foreground" title={vals.map(num).join(", ")}>
+                      {vals.length ? `${plural(vals.length, "value")}: ${vals.map(num).join(", ")}` : "No value: To comes before From"}
+                    </span>
+                  </>
+                )}
+                {p.mode === "named" &&
+                  (namedOf(a).length ? (
+                    <div className="flex flex-wrap gap-x-4 gap-y-2">
+                      {namedOf(a).map((v) => (
+                        <ChoiceField
+                          key={v.value}
+                          control={<Checkbox className="mt-0.5" checked={p.named.includes(v.value)} onCheckedChange={(on) => set(a.tag, { named: on === true ? [...p.named, v.value] : p.named.filter((x) => x !== v.value) })} />}
+                          label={`${v.name} (${num(v.value)})`}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">No value of {a.name} has a name yet: name them in Axis names.</span>
+                  ))}
+              </FormField>
+            )
+          })}
+          {single && without.length > 0 && (
+            <Banner variant="warning" title={`${without.map((a) => `${a.tag} ${num(single[a.tag])}`).join(" and ")} ${without.length === 1 ? "has" : "have"} no name yet`}>
+              <span>Name {without.length === 1 ? "it" : "them"} here, or later in its row: the name goes in the axis names of {family.family}.</span>
+              <div className="mt-2 grid gap-3">
+                {without.map((a) => (
+                  <FormField key={a.tag} label={`Name of ${a.tag} ${num(single[a.tag])}`}>
+                    <Input value={newNames[a.tag] ?? ""} placeholder="Display, SemiBold, Condensed" onChange={(e) => setNewNames({ ...newNames, [a.tag]: e.target.value })} onKeyDown={(e) => e.key === "Enter" && void add()} />
+                  </FormField>
+                ))}
+              </div>
+            </Banner>
+          )}
+          {combos.length > 1 && (
+            <Banner variant={unnamed ? "warning" : "info"} title={`${plural(combos.length, "named instance")}${family.axes.length > 1 ? `: ${lists.map((l) => l.length).join(" × ")} values` : ""}`}>
+              Every combination of the values is a named instance.
+              {combos.length > fresh.length && ` The fonts have ${combos.length - fresh.length} of them already.`}
+              {unnamed > 0 && ` ${unnamed} ${unnamed === 1 ? "has" : "have"} a value without a name: name it in its row or in Axis names.`}
+            </Banner>
+          )}
+          {((tried && block) || refused) && <Banner variant="critical">{(tried && block) || refused}</Banner>}
         </DialogBody>
         <DialogFooter>
           <Button onClick={props.onClose}>Cancel</Button>
           <Button variant="primary" onClick={() => void add()}>
-            Add
+            {label}
           </Button>
         </DialogFooter>
       </DialogContent>
