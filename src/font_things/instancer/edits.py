@@ -181,12 +181,16 @@ def _value_json(axis: Axis, base: Axis, edit: AxisEdit | None) -> list[Json]:
     return sorted(out, key=lambda v: v["value"])
 
 
-def family_json(fonts: Sequence[tuple[int, VariableFont]], edits: FamilyEdits) -> Json:
+def family_json(
+    fonts: Sequence[tuple[int, VariableFont]], edits: FamilyEdits, key: str | None = None
+) -> Json:
     """
-    What the page shows of a family: its axes with their names, its named instances (named as
-    in its upright font, the first; each font has its own names in ``fonts``).
+    What the page shows of a group of families (``key``, its first): its axes with their names,
+    its named instances (named as in its upright font, the first; each font has its own names in
+    ``fonts``).
     """
-    fonts = sorted(fonts, key=lambda f: f[1].italic)
+    key = key if key is not None else fonts[0][1].family
+    fonts = upright_first(fonts, key)
     first = fonts[0][1]
     axes = names.with_edits(first, edits.axes)
     axes_json = [
@@ -252,7 +256,9 @@ def family_json(fonts: Sequence[tuple[int, VariableFont]], edits: FamilyEdits) -
     tags = [a.tag for a in first.axes]
     found.sort(key=lambda i: [i["at"][t] for t in tags])
     return {
-        "family": first.family,
+        "family": key,
+        "families": list(dict.fromkeys([key] + [vf.family for _, vf in fonts])),
+        "tags": list(tags_of(first)),
         "fonts": [i for i, _ in fonts],
         "axes": axes_json,
         "order": [a.tag for a in sorted(axes, key=_rank)],
@@ -397,9 +403,56 @@ def kept_in_file(edits: FamilyEdits) -> FamilyEdits:
     return kept
 
 
-def families(read: Iterable[tuple[int, VariableFont]]) -> dict[str, list[tuple[int, VariableFont]]]:
-    """The variable fonts by family, in the order of the folder."""
+#: The words that end the family of the italic fonts of a family that has its own for them.
+SLOPE_WORDS = ("Italic", "Oblique", "Slanted", "Slant")
+
+
+def tags_of(vf: VariableFont) -> tuple[str, ...]:
+    return tuple(sorted(a.tag for a in vf.axes))
+
+
+def group_keys(
+    read: Iterable[tuple[int, VariableFont]], chosen: Sequence[Sequence[str]] = ()
+) -> dict[str, str]:
+    """
+    The group of each family, by its first family. The groups chosen by hand come first; then a
+    family that is another one with a slope word at its end ("Exposure VAR Italic") and the same
+    axes is in the group of that one: their fonts take the same named instances.
+    """
+    tags: dict[str, tuple[str, ...]] = {}
+    for _, vf in read:
+        tags.setdefault(vf.family, tags_of(vf))
+    keys: dict[str, str] = {}
+    for family in tags:
+        group = next((g for g in chosen if family in g), None)
+        if group is not None:
+            keys[family] = group[0]
+            continue
+        keys[family] = family
+        for word in SLOPE_WORDS:
+            if not family.endswith(f" {word}"):
+                continue
+            base = family[: -len(word) - 1].rstrip()
+            if tags.get(base) == tags[family] and not any(base in g for g in chosen):
+                keys[family] = base
+                break
+    return keys
+
+
+def families(
+    read: Iterable[tuple[int, VariableFont]], chosen: Sequence[Sequence[str]] = ()
+) -> dict[str, list[tuple[int, VariableFont]]]:
+    """The variable fonts by group of families (:func:`group_keys`), in the order of the folder."""
+    fonts = list(read)
+    keys = group_keys(fonts, chosen)
     out: dict[str, list[tuple[int, VariableFont]]] = {}
-    for font_id, vf in read:
-        out.setdefault(vf.family, []).append((font_id, vf))
+    for font_id, vf in fonts:
+        out.setdefault(keys[vf.family], []).append((font_id, vf))
     return out
+
+
+def upright_first(
+    fonts: Sequence[tuple[int, VariableFont]], key: str
+) -> list[tuple[int, VariableFont]]:
+    """The fonts of a group with the upright one of its first family first."""
+    return sorted(fonts, key=lambda f: (f[1].italic, f[1].family != key))

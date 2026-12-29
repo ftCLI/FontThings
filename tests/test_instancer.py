@@ -8,6 +8,7 @@ from fontTools.otlLib.builder import buildStatTable
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
+from font_things.instancer import edits as vf_edits
 from font_things.instancer import files, names
 from font_things.instancer.names import AxisEdit, ValueEdit
 
@@ -557,3 +558,64 @@ def test_an_added_named_instance_is_moved(tmp_path: Path) -> None:
         )
     api.pending_travel(True)
     assert [i["at"]["wght"] for i in api.variable_state()["families"][0]["instances"]] == [700]
+
+
+def test_an_italic_family_of_its_own_is_in_the_group_of_the_upright() -> None:
+    axes = [("wght", 100, 400, 900)]
+    read = [
+        (0, _read(_vf("Expo Italic", axes, italic=True))),
+        (1, _read(_vf("Expo", axes))),
+        (2, _read(_vf("Other Italic", axes, italic=True))),
+        (3, _read(_vf("Expo Wide Oblique", [("wdth", 75, 100, 100)]))),
+    ]
+    groups = vf_edits.families(read)
+    assert list(groups) == ["Expo", "Other Italic", "Expo Wide Oblique"]
+    assert [i for i, _ in groups["Expo"]] == [0, 1]
+    assert vf_edits.family_json(groups["Expo"], vf_edits.FamilyEdits(), "Expo")["fonts"] == [1, 0]
+    # Kept apart by hand, they stay apart.
+    assert list(vf_edits.families(read, [["Expo"], ["Expo Italic"]]))[:2] == ["Expo Italic", "Expo"]
+
+
+def _two_families(tmp_path: Path) -> tuple[Any, Path]:
+    from font_things.api import Api
+
+    folder = tmp_path / "two"
+    folder.mkdir()
+    axes = [("opsz", 14, 14, 32), ("wght", 100, 400, 900)]
+    _vf("Acme", axes, WGHT_OPSZ).save(folder / "Acme.ttf")
+    _vf("Acme Text", axes, WGHT_OPSZ, italic=True).save(folder / "AcmeText.ttf")
+    api = Api()
+    api.open(str(folder))
+    return api, folder
+
+
+def test_families_are_joined_and_separated_by_hand(tmp_path: Path) -> None:
+    api, folder = _two_families(tmp_path)
+    assert [f["family"] for f in api.variable_state()["families"]] == ["Acme", "Acme Text"]
+    api.variable_edit("Acme Text", {"kind": "add", "at": [{"opsz": 14, "wght": 700}]})
+    state = api.variable_join("Acme", "Acme Text")
+    assert [(f["family"], f["families"]) for f in state["families"]] == [
+        ("Acme", ["Acme", "Acme Text"])
+    ]
+    assert [i["at"]["wght"] for i in state["families"][0]["instances"]] == [700]
+    saved = files.read_axis_names(folder).groups
+    assert [(g.families, g.chosen) for g in saved] == [(["Acme", "Acme Text"], True)]
+    # Kept when the folder is opened again.
+    api.open(str(folder))
+    assert [f["family"] for f in api.variable_state()["families"]] == ["Acme"]
+
+    api.variable_edit("Acme", {"kind": "add", "at": [{"opsz": 14, "wght": 700}]})
+    state = api.variable_separate("Acme")
+    assert [f["family"] for f in state["families"]] == ["Acme", "Acme Text"]
+    assert all(len(f["instances"]) == 1 for f in state["families"])
+    api.pending_travel(True)
+    assert [f["family"] for f in api.variable_state()["families"]] == ["Acme"]
+    assert len(files.read_axis_names(folder).groups) == 1
+
+
+def test_families_with_changes_of_their_own_are_not_joined(tmp_path: Path) -> None:
+    api, _ = _two_families(tmp_path)
+    api.variable_edit("Acme", {"kind": "add", "at": [{"opsz": 14, "wght": 700}]})
+    api.variable_edit("Acme Text", {"kind": "add", "at": [{"opsz": 14, "wght": 600}]})
+    with pytest.raises(ValueError, match="changes that wait"):
+        api.variable_join("Acme", "Acme Text")

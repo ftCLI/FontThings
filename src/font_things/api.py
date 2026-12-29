@@ -10,7 +10,7 @@ import copy
 import platform
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -238,6 +238,8 @@ class Api:
         # fonts, read with the folder, and the changes that wait, by family.
         self._vf_read: dict[Path, tuple[Stamp, vf_names.VariableFont]] = {}
         self._vf_edits: dict[str, vf_edits.FamilyEdits] = {}
+        # The groups of families joined or kept apart by hand (``chosen`` in axis_names.json).
+        self._vf_chosen: list[list[str]] = []
         self._vf_undo: list[_VariableStep] = []
         self._vf_redo: list[_VariableStep] = []
         self._metrics_measured: dict[Path, tuple[Stamp, metrics.Measured]] = {}
@@ -312,7 +314,7 @@ class Api:
             self._features_read = read_features
             self._hinting_read = read_hinting
             self._vf_read = read_variable
-            self._vf_edits = self._vf_from_file(workspace.folder)
+            self._vf_edits = self._vf_from_file(workspace)
             where = " and subfolders" if recursive else ""
             self._add_log("info", f"Opened {workspace.folder}{where}: {_fonts(workspace)}")
             for error in workspace.errors:
@@ -868,6 +870,7 @@ class Api:
         self._hinting_tried = {}
         self._vf_read = {}
         self._vf_edits = {}
+        self._vf_chosen = []
         self._vf_undo, self._vf_redo = [], []
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
@@ -970,7 +973,11 @@ class Api:
                     self._vf_edits = copy.deepcopy(step.extra.instances[1])
                     renamed = [(new, old) for old, new in step.extra.vf_renamed]
                     if renamed:
-                        self._vf_save_file(ws.folder, {old for _, old in renamed}, renamed)
+                        for old, new in renamed:
+                            self._vf_chosen = [
+                                [new if f == old else f for f in g] for g in self._vf_chosen
+                            ]
+                        self._vf_save_file(ws, {old for _, old in renamed}, renamed)
                 else:
                     self._vf_undo = []
                     self._vf_written(ws, set(paths))
@@ -3514,20 +3521,31 @@ class Api:
 
     # Axes and instances ------------------------------------------------------------------------
 
-    def _vf_from_file(self, folder: Path) -> dict[str, vf_edits.FamilyEdits]:
-        """The changes of ``axis_names.json`` (the lock is held): they start each family."""
+    def _vf_from_file(self, ws: Workspace) -> dict[str, vf_edits.FamilyEdits]:
+        """
+        The changes of ``axis_names.json`` (the lock is held): they start each group of
+        families, and its groups chosen by hand are kept.
+        """
         try:
-            read = vf_files.read_axis_names(folder)
+            read = vf_files.read_axis_names(ws.folder)
         except vf_files.FileProblem as e:
             self._add_log("warning", str(e))
             return {}
         for problem in read.problems:
             self._add_log("warning", problem)
-        return {
-            family: vf_edits.FamilyEdits(axes=copy.deepcopy(group.axes))
-            for group in read.groups
-            for family in group.families
-        }
+        self._vf_chosen = [list(g.families) for g in read.groups if g.chosen]
+        keys = self._vf_keys(ws)
+        out: dict[str, vf_edits.FamilyEdits] = {}
+        for group in read.groups:
+            for family in group.families:
+                key = keys.get(family, family)
+                if key not in out and group.axes:
+                    out[key] = vf_edits.FamilyEdits(axes=copy.deepcopy(group.axes))
+        return out
+
+    def _vf_keys(self, ws: Workspace) -> dict[str, str]:
+        """The group of each family of the variable fonts, by its first family (lock held)."""
+        return vf_edits.group_keys(self._vf_fonts(ws), self._vf_chosen)
 
     def _vf_fonts(self, ws: Workspace) -> list[tuple[int, vf_names.VariableFont]]:
         """The variable fonts of the folder, read again when their file changed (lock held)."""
@@ -3553,15 +3571,16 @@ class Api:
     def _vf_waiting(self, ws: Workspace) -> dict[int, list[vf_edits.Change]]:
         """The variable fonts a write would change, with what it changes (lock held)."""
         found: dict[int, list[vf_edits.Change]] = {}
+        keys = self._vf_keys(ws)
         for i, vf in self._vf_fonts(ws):
-            edits = self._vf_edits.get(vf.family)
+            edits = self._vf_edits.get(keys[vf.family])
             if edits is not None and (said := vf_edits.changes(vf, edits)):
                 found[i] = said
         return found
 
     def _vf_edits_of(self, ws: Workspace, font_id: int) -> vf_edits.FamilyEdits | None:
         family = next((vf.family for i, vf in self._vf_fonts(ws) if i == font_id), None)
-        edits = self._vf_edits.get(family) if family is not None else None
+        edits = self._vf_edits.get(self._vf_keys(ws)[family]) if family is not None else None
         return copy.deepcopy(edits) if edits is not None else None
 
     def _vf_written(self, ws: Workspace, font_ids: set[int]) -> list[tuple[str, str]]:
@@ -3572,10 +3591,11 @@ class Api:
         """
         renamed: list[tuple[str, str]] = []
         families: set[str] = set()
+        keys = self._vf_keys(ws)
         for i, vf in self._vf_fonts(ws):
             if i not in font_ids:
                 continue
-            families.add(vf.family)
+            families.add(keys[vf.family])
             try:
                 with TTFont(ws.fonts[i].path, lazy=True) as font:
                     now = vf_names.read(font).family
@@ -3589,13 +3609,22 @@ class Api:
         for old, new in renamed:
             if old in self._vf_edits and new not in self._vf_edits:
                 self._vf_edits[new] = self._vf_edits.pop(old)
-        self._vf_save_file(ws.folder, families, renamed)
+            self._vf_chosen = [[new if f == old else f for f in g] for g in self._vf_chosen]
+        self._vf_save_file(ws, families, renamed)
         return renamed
 
     def _vf_save_file(
-        self, folder: Path, families: set[str], renamed: list[tuple[str, str]]
+        self,
+        ws: Workspace,
+        families: set[str],
+        renamed: list[tuple[str, str]],
+        chosen: bool = False,
     ) -> None:
-        """``axis_names.json`` with the roles and the classes of the families written."""
+        """
+        ``axis_names.json`` with the roles and the classes of the groups written (``families``:
+        their first families), and the groups chosen by hand when they changed (``chosen``).
+        """
+        folder = ws.folder
         try:
             read = vf_files.read_axis_names(folder)
         except vf_files.FileProblem as e:
@@ -3608,15 +3637,24 @@ class Api:
                 self._add_log("warning", str(e))
             families.discard(old)
             families.add(new)
-        changed = bool(renamed)
+        changed = bool(renamed) or chosen
+        if chosen:
+            _vf_put_chosen(read.groups, self._vf_chosen)
+        keys = self._vf_keys(ws)
         for family in families:
             kept = self._vf_edits.get(family)
-            group = vf_files.group_of(read.groups, family)
             axes = vf_edits.kept_in_file(kept).axes if kept is not None else {}
+            members = [family] + [f for f, k in keys.items() if k == family and f != family]
+            group = next((g for f in members if (g := vf_files.group_of(read.groups, f))), None)
             if group is None and axes:
-                read.groups.append(vf_files.AxisNamesGroup([family], axes))
+                read.groups.append(vf_files.AxisNamesGroup(members, axes))
                 changed = True
-            elif group is not None and group.axes != axes:
+            elif group is not None and (group.axes != axes or set(members) - set(group.families)):
+                for other in read.groups:
+                    if other is not group:
+                        other.families = [f for f in other.families if f not in members]
+                read.groups = [g for g in read.groups if g.families]
+                group.families = list(dict.fromkeys(group.families + members))
                 group.axes = axes
                 changed = True
         if changed:
@@ -3629,10 +3667,12 @@ class Api:
         """The variable fonts of the folder by family: the axes, their names, the instances."""
         with self._lock:
             ws = self._require()
-            groups = vf_edits.families(self._vf_fonts(ws))
+            groups = vf_edits.families(self._vf_fonts(ws), self._vf_chosen)
             return {
                 "families": [
-                    vf_edits.family_json(fonts, self._vf_edits.get(family, vf_edits.FamilyEdits()))
+                    vf_edits.family_json(
+                        fonts, self._vf_edits.get(family, vf_edits.FamilyEdits()), family
+                    )
                     for family, fonts in groups.items()
                 ],
             }
@@ -3653,20 +3693,87 @@ class Api:
         with self._lock:
             ws = self._require()
             self._check_info_idle()
-            groups = vf_edits.families(self._vf_fonts(ws))
+            groups = vf_edits.families(self._vf_fonts(ws), self._vf_chosen)
             if family not in groups:
                 raise ValueError(f"No variable font of the family {family}.")
-            first = groups[family][0][1]
-            before = copy.deepcopy(self._vf_edits)
+            first = vf_edits.upright_first(groups[family], family)[0][1]
+            before = self._vf_now()
             edits = self._vf_edits.setdefault(family, vf_edits.FamilyEdits())
             title = _vf_change(first, edits, change)
             if edits.empty():
                 del self._vf_edits[family]
-            if self._vf_edits != before:
-                self._vf_undo.append((f"{title} ({family})", self._step_made("instances"), before))
-                del self._vf_undo[:-UNDO_LIMIT]
-                self._vf_redo.clear()
+            self._vf_step(f"{title} ({family})", before)
         return self.variable_state()
+
+    def variable_join(self, family: str, other: str) -> Json:
+        """
+        Puts the families of ``other`` in the group of ``family`` (one step of Undo, kept in
+        ``axis_names.json``): their fonts take the same named instances and axis names. The two
+        need the same axes, and the changes of only one of them can wait.
+        """
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            groups = vf_edits.families(self._vf_fonts(ws), self._vf_chosen)
+            if family not in groups or other not in groups or family == other:
+                raise ValueError(f"No other group of variable fonts named {other}.")
+            first, second = groups[family][0][1], groups[other][0][1]
+            if vf_edits.tags_of(first) != vf_edits.tags_of(second):
+                raise ValueError(
+                    f"{other} has other axes ({', '.join(vf_edits.tags_of(second))}):"
+                    " only fonts with the same axes can share their named instances."
+                )
+            mine, theirs = self._vf_edits.get(family), self._vf_edits.get(other)
+            if mine is not None and theirs is not None and mine != theirs:
+                raise ValueError(
+                    f"Both {family} and {other} have changes that wait: write them, or take back"
+                    " those of one, before joining them."
+                )
+            before = self._vf_now()
+            members = _vf_members(groups, family) + _vf_members(groups, other)
+            self._vf_chosen = [g for g in self._vf_chosen if not set(g) & set(members)]
+            self._vf_chosen.append(members)
+            joined = mine if mine is not None else theirs
+            self._vf_edits.pop(other, None)
+            if joined is not None:
+                self._vf_edits[family] = joined
+            self._vf_step(f"Join {other} with {family}", before)
+        return self.variable_state()
+
+    def variable_separate(self, family: str) -> Json:
+        """
+        Each family of a group in a group of its own (one step of Undo, kept in
+        ``axis_names.json``), with a copy of the changes that wait.
+        """
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            groups = vf_edits.families(self._vf_fonts(ws), self._vf_chosen)
+            members = _vf_members(groups, family) if family in groups else []
+            if len(members) < 2:
+                raise ValueError(f"{family} is a family alone.")
+            before = self._vf_now()
+            self._vf_chosen = [g for g in self._vf_chosen if not set(g) & set(members)]
+            self._vf_chosen += [[f] for f in members]
+            edits = self._vf_edits.get(family)
+            if edits is not None:
+                for f in members[1:]:
+                    self._vf_edits[f] = copy.deepcopy(edits)
+            self._vf_step(f"Separate {', '.join(members)}", before)
+        return self.variable_state()
+
+    def _vf_now(self) -> "_VariableState":
+        return copy.deepcopy(self._vf_edits), copy.deepcopy(self._vf_chosen)
+
+    def _vf_step(self, title: str, before: "_VariableState") -> None:
+        """A change of Axes and instances made (lock held): one step of Undo, if it changed."""
+        if self._vf_now() == before:
+            return
+        self._vf_undo.append((title, self._step_made("instances"), before))
+        del self._vf_undo[:-UNDO_LIMIT]
+        self._vf_redo.clear()
+        if self._vf_chosen != before[1] and self._workspace is not None:
+            self._vf_save_file(self._workspace, set(), [], chosen=True)
 
     def pending(self) -> Json:
         """
@@ -3722,7 +3829,7 @@ class Api:
         write over the fonts.
         """
         with self._lock:
-            self._require()
+            ws = self._require()
             self._check_info_idle()
             step = self._last_step(back)
             naming = self._naming
@@ -3739,9 +3846,12 @@ class Api:
                 vf_source, vf_target = self._vf_undo, self._vf_redo
                 if not back:
                     vf_source, vf_target = vf_target, vf_source
-                title, at, edits = vf_source.pop()
-                vf_target.append((title, at, copy.deepcopy(self._vf_edits)))
+                title, at, (edits, chosen) = vf_source.pop()
+                vf_target.append((title, at, self._vf_now()))
                 self._vf_edits = edits
+                if chosen != self._vf_chosen:
+                    self._vf_chosen = chosen
+                    self._vf_save_file(ws, set(), [], chosen=True)
         if step is not None and step[0] == "info":
             source_info = (self._info_undo, self._info_redo)
             self._info_travel("OS/2", *(source_info if back else source_info[::-1]), "Nothing.")
@@ -4654,8 +4764,37 @@ class _InfoWrite:
 _MetricsStep = tuple[str, int, metrics.Options, dict[str, dict[str, int | None]]]
 
 
-#: A change of Axes and instances: what it did, its number, the changes of every family before.
-_VariableStep = tuple[str, int, dict[str, vf_edits.FamilyEdits]]
+#: What waits in Axes and instances: the changes of every group, the groups chosen by hand.
+_VariableState = tuple[dict[str, vf_edits.FamilyEdits], list[list[str]]]
+#: A change of Axes and instances: what it did, its number, what waited before.
+_VariableStep = tuple[str, int, _VariableState]
+
+
+def _vf_members(groups: Mapping[str, Sequence[tuple[int, Any]]], key: str) -> list[str]:
+    """The families of a group, its first one first."""
+    return list(dict.fromkeys([key] + [vf.family for _, vf in groups[key]]))
+
+
+def _vf_put_chosen(groups: list[vf_files.AxisNamesGroup], chosen: list[list[str]]) -> None:
+    """
+    The groups of ``axis_names.json`` made as ``chosen`` says: the families of a group chosen
+    leave the others, with the axes of the group they were in; those no longer chosen stay with
+    their axes.
+    """
+    axes_of = {f: g.axes for g in groups for f in g.families}
+    inside = {f for g in chosen for f in g}
+    kept: list[vf_files.AxisNamesGroup] = []
+    for g in groups:
+        if g.chosen:
+            kept += [vf_files.AxisNamesGroup([f], g.axes) for f in g.families if f not in inside]
+            continue
+        g.families = [f for f in g.families if f not in inside]
+        if g.families:
+            kept.append(g)
+    for c in chosen:
+        axes = next((axes_of[f] for f in c if axes_of.get(f)), {})
+        kept.append(vf_files.AxisNamesGroup(list(c), copy.deepcopy(axes), chosen=True))
+    groups[:] = kept
 
 
 @dataclass

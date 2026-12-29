@@ -744,6 +744,11 @@ and `variable_edit` of `api.py`): what a variable font says of its axes and its 
 - Always by family (`families`), as Line height: the fonts of a family (Inter and Inter Italic) have
   the same axes and the same instances, and a change goes to all of them. The rows show the names
   of the upright font; the panel those of each font.
+- A group can hold several families (`group_keys`): an italic family of its own with the same axes
+  (Exposure VAR Italic, also Oblique, Slanted) is in the group of the upright one by itself; others
+  are joined by hand ("Join with…" in the menu of the group row, `variable_join`) and separated
+  (`variable_separate`). Those made by hand are kept in `axis_names.json` (`"chosen": true`) and are
+  steps of Undo; two groups that both have changes waiting are not joined.
 - Two views: Named instances (fvar: those of the font, those added, removed, renamed) and Axis names
   (the values of STAT: name, Left out = elidable, the role of the axis and its place among the words,
   the OS/2 class of a custom axis).

@@ -296,7 +296,9 @@ A value that waits for Write is shown with the old one: *700 → 500*. The butto
 
 *Axes and instances: the named instances of a family, one waiting for a name.*
 
-The named instances of the variable fonts, the styles an app lists for them (Thin, Regular, Bold...), and the names of the values of their axes, which the named instances are made from. The fonts of a family are together: Inter and Inter Italic have the same instances, and a change goes to both.
+The named instances of the variable fonts, the styles an app lists for them (Thin, Regular, Bold...), and the names of the values of their axes, which the named instances are made from. The fonts of a family are together: Inter and Inter Italic have the same instances, and a change goes to both. So is an italic family of its own with the same axes: *Exposure Italic* (or Oblique, Slanted) goes with *Exposure*, and the row of the group says *with Exposure Italic*.
+
+- **Join with…**, in the menu of the row of a group (right click, or **⋯**), puts another family with the same axes in it, when its name doesn't say it is the italic of this one. **Separate**, in the same menu, gives each family its own named instances again, starting from those of now. Both are kept in `ftCLI_files/axis_names.json`, and Undo takes them back.
 
 **Named instances** lists those of each family, with their place on the axes and their PostScript name.
 

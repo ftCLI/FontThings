@@ -405,7 +405,7 @@ export type VariableInstance = {
   problems: string[]
   fonts: VariableInstanceFont[]
 }
-export type VariableFamily = { family: string; fonts: number[]; axes: VariableAxis[]; order: string[]; instances: VariableInstance[]; waiting: number[] }
+export type VariableFamily = { family: string; /** The families of the group, its first one first. */ families: string[]; tags: string[]; fonts: number[]; axes: VariableAxis[]; order: string[]; instances: VariableInstance[]; waiting: number[] }
 export type VariableState = { families: VariableFamily[] }
 export type VariableChange =
   | { kind: "name"; tag: string; value: number; name: string }
@@ -767,6 +767,8 @@ export const api = {
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
   variableState: () => call<VariableState>("variable_state"),
   variableEdit: (family: string, change: VariableChange) => call<VariableState>("variable_edit", family, change),
+  variableJoin: (family: string, other: string) => call<VariableState>("variable_join", family, other),
+  variableSeparate: (family: string) => call<VariableState>("variable_separate", family),
   pending: () => call<Pending>("pending"),
   pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),
   pendingReview: () => call<PendingReview[]>("pending_review"),

@@ -92,6 +92,16 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
   const run = (family: string, change: VariableChange) => {
     void edit(family, change).then((why) => why && setError(why))
   }
+  const regroup = (made: Promise<VariableState>) => {
+    made.then(
+      (s) => {
+        setState(s)
+        setError(null)
+        readPending()
+      },
+      (e: unknown) => setError(message(e)),
+    )
+  }
 
   const families = useMemo(() => (state?.families ?? []).filter((f) => f.fonts.some((id) => folder.fonts[id] && view.matches(folder.fonts[id]))), [state, folder, view])
   const shown = useMemo(() => {
@@ -104,6 +114,7 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">{error ?? "Reading the variable fonts…"}</div>
   const all = state.families
+  const commands: GroupCommands = { all, join: (family, other) => regroup(api.variableJoin(family, other)), separate: (family) => regroup(api.variableSeparate(family)) }
   const changes = {
     added: all.flatMap((f) => f.instances).filter((i) => i.change === "add").length,
     removed: all.flatMap((f) => f.instances).filter((i) => i.change === "remove").length,
@@ -150,12 +161,12 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
               </button>
             </p>
           ) : tab === "instances" ? (
-            <InstancesTable families={families} focus={shown ? { family: shown.family.family, key: shown.instance.key } : null} onFocus={setFocus} onOpen={() => showPanel(true)} onEdit={run} onSet={edit} onAdd={(family, start) => setAdding({ family, start })} onName={(family, tag, value) => {
+            <InstancesTable families={families} commands={commands} focus={shown ? { family: shown.family.family, key: shown.instance.key } : null} onFocus={setFocus} onOpen={() => showPanel(true)} onEdit={run} onSet={edit} onAdd={(family, start) => setAdding({ family, start })} onName={(family, tag, value) => {
               const axis = family.axes.find((a) => a.tag === tag)
               if (axis) setNaming({ family, axis, value })
             }} />
           ) : (
-            <NamesTable families={families} onEdit={edit} onName={(family, axis) => setNaming({ family, axis, value: null })} />
+            <NamesTable families={families} commands={commands} onEdit={edit} onName={(family, axis) => setNaming({ family, axis, value: null })} />
           )}
         </div>
         {panelOpen && shown && <DetailsPanel folder={folder} family={shown.family} instance={shown.instance} onClose={() => showPanel(false)} onName={(tag, value) => {
@@ -221,16 +232,62 @@ function ChangeBadge({ change }: { change: VariableInstance["change"] | Variable
   return null
 }
 
-function GroupRow(props: { family: VariableFamily; count: string; children?: ReactNode }) {
+/** What a group of families does: join another one with the same axes, or separate its own. */
+type GroupCommands = { all: VariableFamily[]; join: (family: string, other: string) => void; separate: (family: string) => void }
+
+/** The words of the menu of a group: one list for its right-click menu and its "⋯". */
+function groupItems(f: VariableFamily, on: GroupCommands, Item: typeof DropdownMenuItem | typeof ContextMenuItem, Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator): ReactNode {
+  const others = on.all.filter((o) => o.family !== f.family && o.tags.join() === f.tags.join())
   return (
-    <div role="row" className="col-span-full flex h-9 items-center gap-2 border-b bg-muted px-4">
-      <span role="rowheader" className="truncate font-semibold" title={props.family.family}>
-        {props.family.family}
-      </span>
-      <span className="shrink-0 text-xs text-muted-foreground">{props.count}</span>
-      <div className="flex-1" />
-      {props.children}
-    </div>
+    <>
+      {others.length ? (
+        others.map((o) => (
+          <Item key={o.family} onSelect={() => on.join(f.family, o.family)} title={`The fonts of ${o.families.join(", ")} take the named instances and the axis names of ${f.family}`}>
+            Join with {o.families.join(", ")}
+          </Item>
+        ))
+      ) : (
+        <Item disabled title="Only families with the same axes can be joined">
+          No other family with the axes {f.tags.join(", ")}
+        </Item>
+      )}
+      {f.families.length > 1 && (
+        <>
+          <Separator />
+          <Item onSelect={() => on.separate(f.family)} title="Each family gets its own named instances and axis names, starting with those of now">
+            Separate {f.families.join(" and ")}
+          </Item>
+        </>
+      )}
+    </>
+  )
+}
+
+function GroupRow(props: { family: VariableFamily; count: string; commands: GroupCommands; children?: ReactNode }) {
+  const f = props.family
+  const also = f.families.slice(1)
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div role="row" className="col-span-full flex h-9 items-center gap-2 border-b bg-muted pr-2 pl-4">
+          <span role="rowheader" className="truncate font-semibold" title={f.families.join(", ")}>
+            {f.family}
+          </span>
+          <span className="shrink-0 text-xs text-muted-foreground">{also.length ? `with ${also.join(", ")} · ${props.count}` : props.count}</span>
+          <div className="flex-1" />
+          {props.children}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="invisible" size="sm" aria-label={`Commands of ${f.family}`} title="Join with another family, or separate the families of the group">
+                <KebabHorizontalIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{groupItems(f, props.commands, DropdownMenuItem, DropdownMenuSeparator)}</DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>{groupItems(f, props.commands, ContextMenuItem, ContextMenuSeparator)}</ContextMenuContent>
+    </ContextMenu>
   )
 }
 
@@ -243,6 +300,7 @@ function InstancesTable(props: {
   /** A change typed in a cell: why it was refused, or null. */
   onSet: (family: string, change: VariableChange) => Promise<string | null>
   onAdd: (family: VariableFamily, start: Record<string, number> | null) => void
+  commands: GroupCommands
   onName: (family: VariableFamily, tag: string, value: number) => void
 }) {
   // The cell typed in: "<family>/<key>:name" or "<family>/<key>:<tag>".
@@ -461,7 +519,7 @@ function InstancesTable(props: {
       </div>
       {props.families.map((f) => (
         <Fragment key={f.family}>
-          <GroupRow family={f} count={`${plural(f.fonts.length, "font")} · ${plural(f.instances.filter((i) => i.change !== "remove").length, "named instance")}`}>
+          <GroupRow family={f} commands={props.commands} count={`${plural(f.fonts.length, "font")} · ${plural(f.instances.filter((i) => i.change !== "remove").length, "named instance")}`}>
             {(() => {
               const renamable = f.instances.filter((i) => i.origin === "fvar" && !i.change && i.style !== i.fresh_style && !i.missing.length)
               return renamable.length > 0 ? (
@@ -590,7 +648,7 @@ function InstancesTable(props: {
   )
 }
 
-function NamesTable(props: { families: VariableFamily[]; onEdit: (family: string, change: VariableChange) => Promise<string | null>; onName: (family: VariableFamily, axis: VariableAxis) => void }) {
+function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands; onEdit: (family: string, change: VariableChange) => Promise<string | null>; onName: (family: VariableFamily, axis: VariableAxis) => void }) {
   const widths = useColumnWidths("fontthings.axes.names.widths", NAME_COLUMNS)
   const template = gridColumns([widths.width("value"), widths.width("name"), widths.width("elidable"), widths.width("cls"), { width: widths.width("change"), fill: true }])
   const [editing, setEditing] = useState<string | null>(null)
@@ -605,7 +663,7 @@ function NamesTable(props: { families: VariableFamily[]; onEdit: (family: string
       </div>
       {props.families.map((f) => (
         <Fragment key={f.family}>
-          <GroupRow family={f} count={`${plural(f.fonts.length, "font")} · ${plural(f.axes.length, "axis", "axes")}`} />
+          <GroupRow family={f} commands={props.commands} count={`${plural(f.fonts.length, "font")} · ${plural(f.axes.length, "axis", "axes")}`} />
           {f.axes.map((a) => {
             const k = f.order.indexOf(a.tag)
             const custom = (a.role === "weight" || a.role === "width") && a.tag !== "wght" && a.tag !== "wdth"
