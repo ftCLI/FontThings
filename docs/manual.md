@@ -300,13 +300,10 @@ The named instances of the variable fonts, the styles an app lists for them (Thi
 
 **Named instances** lists those of each family, with their place on the axes and their PostScript name.
 
-- **Add named instances…**, on the row of the family, asks where they go on each axis: **One value**, a **Range** (from, to and step) or some **Named values**. Every combination of the values is a named instance: weights 100 to 900 by 100 at optical sizes 14 and 32 are 18. Their names are made from the axis names: *Display Bold* at optical size 32 and weight 700. For one named instance, a value without a name can be named in the same dialog.
-- **Add named instances from this one…**, in the menu of a row, starts from its values.
-- **Add a named instance**, in the last row of a family, types one in the table: its value on each axis, then **Enter** or **Add**; **Esc** leaves it.
+- **Add a named instance**, in the last row of a family, types one in the table, starting from the one you were on: its value on each axis, then **Enter** or **Add**; **Esc** leaves it. **Insert** opens the same row.
+- **Several at once…**, in the same row, adds many: for each axis **One value**, a **Range** (from, to and step) or some **Named values**. Every combination of the values is a named instance: weights 100 to 900 by 100 at optical sizes 14 and 32 are 18. For one named instance, a value without a name can be named in the same dialog.
+- The names come from the axis names: *Display Bold* at optical size 32 and weight 700. A value that has no name yet is asked for once, in a row over the named instances of the family: **Name opsz 32…**, with how many wait for it. Until then those named instances say *Waits for opsz 32* and are not written.
 - The panel draws a text in each font at the place of the named instance, as the file has it. Type your own text in the field at its top.
-- A value that has no name yet keeps it from being named: the row says **Name opsz 32…**; click it and type the name, which goes in the axis names for every named instance.
-- The place of a named instance you added can be changed in its row: click a value of **Location** and type the new one.
-- In the table, **Insert** adds named instances from the one the keys are on, and **Delete** removes it (or takes back one you added).
 - **Remove from the fonts**, in the menu of a row, takes a named instance out.
 - A named instance of the font keeps its name, even when the axis names would give another one: the row says so, and **Rename from the axis names** gives it the new one.
 
@@ -592,7 +589,7 @@ Some limits:
 | Enter, Esc | In a field: set the value typed, or leave it as it was. |
 | Ctrl+F | In Build names: go to the filter. |
 | Ctrl+I | In Build names: show or hide the panel. |
-| Insert | In Axes and instances: add named instances from the one the keys are on. |
+| Insert | In Axes and instances: add a named instance, from the one the keys are on. |
 | Delete | In Axes and instances: remove the named instance, or take back one you added. |
 | ←, → | In the large drawing of Outlines and Glyph set: the previous or the next glyph. |
 

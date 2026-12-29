@@ -189,12 +189,10 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
 }
 
 /** The words of a menu of a named instance: one list for its right-click menu and its "⋯". */
-function instanceItems(i: VariableInstance, Item: typeof DropdownMenuItem | typeof ContextMenuItem, Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator, on: { edit: (fvar: "remove" | "rename" | null) => void; addFrom: () => void }): ReactNode {
+function instanceItems(i: VariableInstance, Item: typeof DropdownMenuItem | typeof ContextMenuItem, Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator, on: { edit: (fvar: "remove" | "rename" | null) => void }): ReactNode {
   const renamable = i.origin === "fvar" && i.style !== i.fresh_style && !i.missing.length
   return (
     <>
-      <Item onSelect={on.addFrom}>Add named instances from this one…</Item>
-      <Separator />
       {i.origin === "added" ? (
         <Item variant="danger" onSelect={() => on.edit(null)}>
           Take it back
@@ -252,23 +250,81 @@ function InstancesTable(props: {
   // The named instance typed in the last row of a family, until Add.
   const [draft, setDraft] = useState<{ family: string; at: Record<string, number | null>; why: string | null } | null>(null)
   const [draftWrong, setDraftWrong] = useState<Set<string>>(new Set())
+  // The values without a name, once for the family: each named instance that needs one waits for it.
+  const missingRow = (f: VariableFamily) => {
+    const found = new Map<string, { tag: string; value: number; count: number }>()
+    for (const i of f.instances)
+      for (const m of i.missing) {
+        const k = `${m.tag}=${m.value}`
+        found.set(k, { tag: m.tag, value: m.value, count: (found.get(k)?.count ?? 0) + 1 })
+      }
+    if (!found.size) return null
+    return (
+      <div role="row" className="col-span-full grid min-h-11 grid-cols-subgrid items-center border-b">
+        <div role="gridcell" aria-colspan={5} className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
+          <span className="flex items-center gap-1.5">
+            <span className="text-attention" role="img" aria-label="Warning">
+              <AlertIcon />
+            </span>
+            {found.size === 1 ? "A value has no name yet:" : `${found.size} values have no name yet:`}
+          </span>
+          {[...found.values()].map((m) => {
+            const axis = f.axes.find((a) => a.tag === m.tag)
+            // A custom axis of weight or width needs the class too: the dialog asks for both.
+            const needsClass = !!axis && (axis.role === "weight" || axis.role === "width") && axis.tag !== "wght" && axis.tag !== "wdth"
+            const id = `${f.family}/missing:${m.tag}=${m.value}`
+            const waits = plural(m.count, "named instance")
+            if (editing === id)
+              return (
+                <span key={id} className="flex items-center gap-2">
+                  <span className="shrink-0">{m.tag} {num(m.value)}</span>
+                  <span className="h-8 w-56">
+                    <EditBox
+                      column={column(id, `Name of ${m.tag} ${num(m.value)}`, "string", "STAT.AxisValue.ValueNameID")}
+                      value=""
+                      className="flex h-full w-full min-w-0 items-center"
+                      hint={`The word of ${axis?.name ?? m.tag} ${num(m.value)}, in the axis names: ${waits} wait for it`}
+                      check={(t) => (t.trim() ? null : "Type the word, or Esc")}
+                      onCancel={() => setEditing(null)}
+                      onSet={async (t) => {
+                        const why = await props.onSet(f.family, { kind: "name", tag: m.tag, value: m.value, name: String(t ?? "") })
+                        if (!why) setEditing(null)
+                        return why
+                      }}
+                    />
+                  </span>
+                </span>
+              )
+            return (
+              <Button key={id} size="sm" title={`Name ${axis?.name ?? m.tag} ${num(m.value)}: ${waits} wait for it`} onClick={() => (needsClass ? props.onName(f, m.tag, m.value) : setEditing(id))}>
+                Name {m.tag} {num(m.value)}… <Counter>{m.count}</Counter>
+              </Button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+  // Where a new named instance starts: at the one the keys are on, in its family.
+  const startOf = (f: VariableFamily) => {
+    const from = focused()
+    return from?.f.family === f.family ? from.i.at : null
+  }
+  const openDraft = (f: VariableFamily) => {
+    const start = startOf(f)
+    setDraft({ family: f.family, at: Object.fromEntries(f.axes.map((a) => [a.tag, start?.[a.tag] ?? a.default])), why: null })
+    setDraftWrong(new Set())
+  }
   const draftRow = (f: VariableFamily) => {
     if (draft?.family !== f.family)
       return (
         <div role="row" className="col-span-full grid h-9 grid-cols-subgrid items-center border-b">
           <div role="gridcell" aria-colspan={5} className="col-span-full flex items-center gap-2 px-2">
-            <Button
-              variant="invisible"
-              size="sm"
-              className="text-muted-foreground"
-              onClick={() => {
-                const from = focused()
-                const start = from?.f.family === f.family ? from.i.at : null
-                setDraft({ family: f.family, at: Object.fromEntries(f.axes.map((a) => [a.tag, start?.[a.tag] ?? a.default])), why: null })
-                setDraftWrong(new Set())
-              }}
-            >
+            <Button variant="invisible" size="sm" className="text-muted-foreground" onClick={() => openDraft(f)}>
               <PlusIcon /> Add a named instance
+            </Button>
+            <Button variant="invisible" size="sm" className="text-muted-foreground" title="Per axis one value, a range or the named values: every combination is a named instance" onClick={() => props.onAdd(f, startOf(f))}>
+              Several at once…
             </Button>
           </div>
         </div>
@@ -336,6 +392,18 @@ function InstancesTable(props: {
           <Button size="sm" onClick={() => void add()}>
             Add
           </Button>
+          <Button
+            variant="invisible"
+            size="sm"
+            title="Per axis one value, a range or the named values: every combination is a named instance"
+            onClick={() => {
+              const start = Object.fromEntries(f.axes.map((a) => [a.tag, at[a.tag] ?? a.default]))
+              setDraft(null)
+              props.onAdd(f, start)
+            }}
+          >
+            Several…
+          </Button>
           <Button variant="invisible" size="sm" aria-label="Cancel" title="Cancel (Esc)" onClick={() => setDraft(null)}>
             <XIcon />
           </Button>
@@ -376,7 +444,7 @@ function InstancesTable(props: {
         else if (e.key === "Insert") {
           e.preventDefault()
           const f = now?.f ?? props.families[0]
-          if (f) props.onAdd(f, now?.i.at ?? null)
+          if (f) openDraft(f)
         } else if (e.key === "Delete" && now) {
           e.preventDefault()
           const { f, i } = now
@@ -394,9 +462,6 @@ function InstancesTable(props: {
       {props.families.map((f) => (
         <Fragment key={f.family}>
           <GroupRow family={f} count={`${plural(f.fonts.length, "font")} · ${plural(f.instances.filter((i) => i.change !== "remove").length, "named instance")}`}>
-            <Button variant="invisible" size="sm" onClick={() => props.onAdd(f, null)}>
-              <PlusIcon /> <span className="fit-2:hidden">Add named instances…</span>
-            </Button>
             {(() => {
               const renamable = f.instances.filter((i) => i.origin === "fvar" && !i.change && i.style !== i.fresh_style && !i.missing.length)
               return renamable.length > 0 ? (
@@ -406,51 +471,25 @@ function InstancesTable(props: {
               ) : null
             })()}
           </GroupRow>
+          {missingRow(f)}
           {!f.instances.length && <p className="col-span-full border-b px-4 py-2 text-muted-foreground">The fonts have no named instances.</p>}
           {f.instances.map((i) => {
             const current = props.focus?.family === f.family && props.focus.key === i.key
             const name = i.origin === "added" ? i.fresh_style : (i.style ?? "")
             const ps = i.origin === "added" || i.change === "rename" ? i.fresh_postscript : i.postscript
-            const on = { edit: (fvar: "remove" | "rename" | null) => props.onEdit(f.family, { kind: "instance", at: i.at, fvar }), addFrom: () => props.onAdd(f, i.at) }
+            const on = { edit: (fvar: "remove" | "rename" | null) => props.onEdit(f.family, { kind: "instance", at: i.at, fvar }) }
             return (
               <ContextMenu key={i.key}>
                 <ContextMenuTrigger asChild>
                   <div role="row" aria-selected={current} className={cn("col-span-full grid h-9 grid-cols-subgrid items-center border-b hover:bg-accent", current && "bg-selection")} onClick={() => props.onFocus({ family: f.family, key: i.key })} onDoubleClick={props.onOpen}>
                     <div role="gridcell" className={cn("flex min-w-0 items-center gap-2 px-4", i.change === "remove" && "text-muted-foreground line-through")}>
                       {i.missing.length ? (
-                        (() => {
-                          const m = i.missing[0]
-                          const axis = f.axes.find((a) => a.tag === m.tag)
-                          // A custom axis of weight or width needs the class too: the dialog asks for both.
-                          const needsClass = !!axis && (axis.role === "weight" || axis.role === "width") && axis.tag !== "wght" && axis.tag !== "wdth"
-                          const id = `${f.family}/${i.key}:name`
-                          if (editing === id)
-                            return (
-                              <EditBox
-                                column={column(id, `Name of ${m.tag} ${num(m.value)}`, "string", "STAT.AxisValue.ValueNameID")}
-                                value=""
-                                className="-mx-4 flex h-full w-[calc(100%+2rem)] min-w-0 items-center"
-                                hint={`The word of ${m.tag} ${num(m.value)}: it goes in the axis names, for every named instance`}
-                                check={(t) => (t.trim() ? null : "Type the word, or Esc")}
-                                onCancel={() => setEditing(null)}
-                                onSet={async (t) => {
-                                  const why = await props.onSet(f.family, { kind: "name", tag: m.tag, value: m.value, name: String(t ?? "") })
-                                  if (!why) setEditing(null)
-                                  return why
-                                }}
-                              />
-                            )
-                          return (
-                            <Button variant="invisible" size="sm" className="text-attention" title={`Name ${axis?.name ?? m.tag} ${num(m.value)}: the word goes in the axis names`} onClick={(e) => {
-                              e.stopPropagation()
-                              props.onFocus({ family: f.family, key: i.key })
-                              if (needsClass) props.onName(f, m.tag, m.value)
-                              else setEditing(id)
-                            }}>
-                              <AlertIcon /> Name {m.tag} {num(m.value)}…
-                            </Button>
-                          )
-                        })()
+                        <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground" title="Name the value in the row over the named instances of the family">
+                          <span className="shrink-0 text-attention" role="img" aria-label="No name">
+                            <AlertIcon />
+                          </span>
+                          <span className="truncate">Waits for {i.missing.map((m) => `${m.tag} ${num(m.value)}`).join(" and ")}</span>
+                        </span>
                       ) : (
                         <>
                           <span className="truncate" title={name}>
@@ -518,7 +557,7 @@ function InstancesTable(props: {
                       </div>
                     )}
                     <div role="gridcell" className="truncate px-4">
-                      {i.missing.length ? <span className="text-muted-foreground">Waits for a name</span> : (ps ?? <span className="text-muted-foreground">None</span>)}
+                      {i.missing.length ? <span className="text-muted-foreground">—</span> : (ps ?? <span className="text-muted-foreground">None</span>)}
                     </div>
                     <div role="gridcell" className="flex items-center gap-2 px-4">
                       <ChangeBadge change={i.change} />

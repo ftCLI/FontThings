@@ -751,11 +751,13 @@ and `variable_edit` of `api.py`): what a variable font says of its axes and its 
   part `instances`; each is one step of its Undo. A write puts them in STAT (formats 1 and 3,
   `_write_stat`: those of format 2 and 4 stay) and in fvar, then drops the names no table uses.
   What no table keeps (the role, the class) stays in `axis_names.json` (`kept_in_file`).
-- An instance with a value without a name is not written: its row says "Name opsz 32…", the panel
-  says why, and the footer "a name is missing".
-- Named instances are added in the last row of a family (one, typed in place) or with "Add named instances…"
-  (per axis one value, a range or the named values: every combination, one step with the names typed there).
-  The name missing and the place of an added one are typed in the row (`place`).
+- An instance with a value without a name is not written. The value is asked for once, in a row under the
+  row of the family ("Name opsz 32…" with how many wait for it, `missingRow`); the instances say they wait for it.
+- Named instances are added in one place, the last row of a family: one typed in place (Insert opens it), or
+  "Several at once…" (per axis one value, a range or the named values: every combination, one step with the
+  names typed there). The place of an added one is typed in its row (`place`).
+- Not: four ways to add (a button of the group, the last row, the menu of a row, a key that opened a dialog);
+  the same missing name asked in every row that needs it.
 - The panel draws a text in each font at the place of the instance (`glyphs_line`, HarfBuzz, from the file).
 - Not: a PostScript name shown for an instance not named yet (it was the one of another instance).
 
