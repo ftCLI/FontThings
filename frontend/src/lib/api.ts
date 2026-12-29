@@ -696,6 +696,7 @@ export const api = {
   outlinesResetParams: () => call<OutlinesState>("outlines_reset_params"),
   outlinesCheck: (ops: string[], fontIds: number[], again = false) => call<OutlinesState>("outlines_check", ops, fontIds, again),
   glyphsList: (fontId: number) => call<GlyphList>("glyphs_list", fontId),
+  glyphsLine: (fontId: number, text: string, at: Record<string, number>) => call<{ glyphs: [d: string, x: number, y: number][]; width: number; upm: number }>("glyphs_line", fontId, text, at),
   glyphsPaths: (fontId: number, gids: number[], at: Record<string, number>) => call<Record<string, [d: string, width: number]>>("glyphs_paths", fontId, gids, at),
   glyphsGlyph: (fontId: number, gid: number, at: Record<string, number>) => call<GlyphData>("glyphs_glyph", fontId, gid, at),
   glyphsFilter: (fontId: number, kind: GlyphFilter) => call<number[]>("glyphs_filter", fontId, kind),

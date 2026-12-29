@@ -1,7 +1,7 @@
 // Names and style › Axes and instances: the named instances of the variable fonts (fvar) and the
 // names of the values of their axes (STAT), by family. What is changed waits for the shared Write.
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, KebabHorizontalIcon, PlusIcon, SidebarCollapseIcon, TriangleDownIcon } from "@primer/octicons-react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, KebabHorizontalIcon, PlusIcon, SidebarCollapseIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
@@ -249,6 +249,100 @@ function InstancesTable(props: {
 }) {
   // The cell typed in: "<family>/<key>:name" or "<family>/<key>:<tag>".
   const [editing, setEditing] = useState<string | null>(null)
+  // The named instance typed in the last row of a family, until Add.
+  const [draft, setDraft] = useState<{ family: string; at: Record<string, number | null>; why: string | null } | null>(null)
+  const [draftWrong, setDraftWrong] = useState<Set<string>>(new Set())
+  const draftRow = (f: VariableFamily) => {
+    if (draft?.family !== f.family)
+      return (
+        <div role="row" className="col-span-full grid h-9 grid-cols-subgrid items-center border-b">
+          <div role="gridcell" aria-colspan={5} className="col-span-full flex items-center gap-2 px-2">
+            <Button
+              variant="invisible"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => {
+                const from = focused()
+                const start = from?.f.family === f.family ? from.i.at : null
+                setDraft({ family: f.family, at: Object.fromEntries(f.axes.map((a) => [a.tag, start?.[a.tag] ?? a.default])), why: null })
+                setDraftWrong(new Set())
+              }}
+            >
+              <PlusIcon /> Add a named instance
+            </Button>
+          </div>
+        </div>
+      )
+    const at = draft.at
+    const whole = f.axes.every((a) => at[a.tag] !== null)
+    const taken = whole && !draftWrong.size ? f.instances.find((i) => i.change !== "remove" && f.axes.every((a) => Math.abs(i.at[a.tag] - (at[a.tag] as number)) < 1e-6)) : undefined
+    const add = async () => {
+      if (!whole || draftWrong.size) {
+        setDraft({ ...draft, why: "Type a value for every axis, within its limits." })
+        return
+      }
+      if (taken) return
+      const why = await props.onSet(f.family, { kind: "add", at: [at as Record<string, number>] })
+      if (why) setDraft({ ...draft, why })
+      else {
+        setDraft(null)
+        props.onFocus({ family: f.family, key: Object.keys(at).sort().map((t) => `${t}=${at[t]}`).join(";") })
+      }
+    }
+    const takenName = taken ? (taken.origin === "added" ? taken.fresh_style : (taken.style ?? taken.fresh_style)) : null
+    return (
+      <div
+        role="row"
+        aria-selected
+        className="relative col-span-full grid h-14 grid-cols-subgrid items-center border-b bg-selection before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation()
+            setDraft(null)
+          }
+        }}
+      >
+        <div role="gridcell" className={cn("min-w-0 truncate px-4", taken || draft.why ? "text-danger" : "text-muted-foreground")} title={draft.why ?? undefined}>
+          {taken ? `Already a named instance: ${takenName}` : (draft.why ?? "New named instance")}
+        </div>
+        <div role="gridcell" aria-colspan={2} className="col-span-2 flex min-w-0 items-center gap-3 px-3">
+          {f.axes.map((a, k) => (
+            <label key={a.tag} className="flex items-center gap-1.5 tabular-nums">
+              <span className="shrink-0" title={a.name}>
+                {a.tag}
+              </span>
+              <span className="w-28">
+                <NumberField
+                  limits={{ kind: "float", min: a.min, max: a.max }}
+                  value={at[a.tag]}
+                  aria-label={a.name}
+                  autoFocus={k === 0}
+                  onChange={(v) => setDraft((d) => (d ? { ...d, at: { ...d.at, [a.tag]: v }, why: null } : d))}
+                  onProblem={(x) =>
+                    setDraftWrong((w) => {
+                      const n = new Set(w)
+                      if (x) n.add(a.tag)
+                      else n.delete(a.tag)
+                      return n
+                    })
+                  }
+                  onEnter={() => void add()}
+                />
+              </span>
+            </label>
+          ))}
+        </div>
+        <div role="gridcell" aria-colspan={2} className="col-span-2 flex items-center justify-end gap-1 px-2">
+          <Button size="sm" onClick={() => void add()}>
+            Add
+          </Button>
+          <Button variant="invisible" size="sm" aria-label="Cancel" title="Cancel (Esc)" onClick={() => setDraft(null)}>
+            <XIcon />
+          </Button>
+        </div>
+      </div>
+    )
+  }
   const widths = useColumnWidths("fontthings.axes.instances.widths", INSTANCE_COLUMNS)
   const template = gridColumns([widths.width("name"), widths.width("location"), widths.width("ps"), { width: widths.width("change"), fill: true }, 48])
   const flat = props.families.flatMap((f) => f.instances.map((i) => ({ family: f.family, key: i.key })))
@@ -450,6 +544,7 @@ function InstancesTable(props: {
               </ContextMenu>
             )
           })}
+          {draftRow(f)}
         </Fragment>
       ))}
     </div>
@@ -594,8 +689,43 @@ function NamesTable(props: { families: VariableFamily[]; onEdit: (family: string
   )
 }
 
+const SAMPLE = "Hamburgefonstiv 0123"
+
+type Line = Awaited<ReturnType<typeof api.glyphsLine>>
+
+/** A line of text in a font at the place of a named instance, drawn by HarfBuzz from the file. */
+function Sample(props: { fontId: number; at: Record<string, number>; text: string }) {
+  const [line, setLine] = useState<Line | null>(null)
+  const asked = useRef(0)
+  const key = JSON.stringify([props.fontId, props.at, props.text])
+  useEffect(() => {
+    // Only the last one asked for is shown: a line asked before it may come back after it.
+    const n = ++asked.current
+    window.setTimeout(() => {
+      if (n !== asked.current) return
+      api.glyphsLine(props.fontId, props.text, props.at).then(
+        (l) => {
+          if (n === asked.current) setLine(l)
+        },
+        () => {
+          if (n === asked.current) setLine(null)
+        },
+      )
+    }, 150)
+  }, [key])
+  if (!line) return <div className="h-10" />
+  return (
+    <svg viewBox={`0 ${-line.upm * 0.95} ${Math.max(line.width, 1)} ${line.upm * 1.25}`} className="h-10 w-full fill-foreground" preserveAspectRatio="xMinYMid meet" role="img" aria-label={props.text}>
+      {line.glyphs.map(([d, x, y], n) => (
+        <path key={n} d={d} transform={`translate(${x} ${-y}) scale(1 -1)`} />
+      ))}
+    </svg>
+  )
+}
+
 function DetailsPanel(props: { folder: Folder; family: VariableFamily; instance: VariableInstance; onClose: () => void; onName: (tag: string, value: number) => void }) {
   const [width, setWidth] = usePanelWidth("fontthings.axes.panel")
+  const [text, setText] = useState(() => localStorage.getItem("fontthings.axes.sample") || SAMPLE)
   const i = props.instance
   return (
     <aside className="relative flex shrink-0 flex-col border-l" style={{ width }}>
@@ -603,6 +733,18 @@ function DetailsPanel(props: { folder: Folder; family: VariableFamily; instance:
       <PanelHeader title={i.missing.length ? "Named instance without a name" : i.change === "rename" || i.origin === "added" ? i.fresh_style : (i.style ?? i.fresh_style)} onClose={props.onClose}>
         <p className="text-xs text-muted-foreground">{location(i.at, props.family.axes)}</p>
       </PanelHeader>
+      <div className="border-b px-4 py-3">
+        <Input
+          value={text}
+          aria-label="Sample text"
+          title="The text drawn in each font, at the place of the named instance"
+          placeholder={SAMPLE}
+          onChange={(e) => {
+            setText(e.target.value)
+            localStorage.setItem("fontthings.axes.sample", e.target.value)
+          }}
+        />
+      </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {i.missing.length > 0 && (
           <Banner variant="warning" className="m-4">
@@ -628,6 +770,7 @@ function DetailsPanel(props: { folder: Folder; family: VariableFamily; instance:
               <p className="truncate font-semibold" title={props.folder.fonts[f.id]?.file}>
                 {props.folder.fonts[f.id]?.file}
               </p>
+              <Sample fontId={f.id} at={i.at} text={text || SAMPLE} />
               <p className="text-muted-foreground">{now}</p>
               {after && <p className="text-accent-text">→ {after}</p>}
             </div>

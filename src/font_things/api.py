@@ -1096,6 +1096,11 @@ class Api:
         with self._glyph_lock:
             return self._glyph_font(font_id).paths(gids, location)
 
+    def glyphs_line(self, font_id: int, text: str, location: dict[str, float]) -> Json:
+        """A line of text at a location of the axes (the sample of Axes and instances)."""
+        with self._glyph_lock:
+            return self._glyph_font(font_id).line(text, location)
+
     def glyphs_glyph(self, font_id: int, gid: int, location: dict[str, float]) -> Json:
         """A glyph with its points, components, anchors and hints."""
         with self._glyph_lock:

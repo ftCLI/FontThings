@@ -753,6 +753,10 @@ and `variable_edit` of `api.py`): what a variable font says of its axes and its 
   What no table keeps (the role, the class) stays in `axis_names.json` (`kept_in_file`).
 - An instance with a value without a name is not written: its row says "Name opsz 32…", the panel
   says why, and the footer "a name is missing".
+- Named instances are added in the last row of a family (one, typed in place) or with "Add named instances…"
+  (per axis one value, a range or the named values: every combination, one step with the names typed there).
+  The name missing and the place of an added one are typed in the row (`place`).
+- The panel draws a text in each font at the place of the instance (`glyphs_line`, HarfBuzz, from the file).
 - Not: a PostScript name shown for an instance not named yet (it was the one of another instance).
 
 ## The Rename and organize tool
