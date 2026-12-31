@@ -224,7 +224,7 @@ Check reads the files. If some of your changes still wait for Write, a bar says 
 
 ## 8. Names and style
 
-This tool has four pages. Build names and Rules make the names from the style of each font; in All names and in Info and license you type the values yourself.
+This tool has five pages. Build names and Rules make the names from the style of each font; in All names and in Info and license you type the values yourself. Axes and instances names the axes and the named instances of the variable fonts.
 
 ### Build names
 
@@ -290,6 +290,39 @@ The names as they are in the font, to type them by hand. The table has the main 
 
 A value that waits for Write is shown with the old one: *700 → 500*. The button next to it takes it back.
 
+### Axes and instances
+
+<img src="images/axes-instances.png" alt="Axes and instances: the named instances of a family, one waiting for a name." width="800">
+
+*Axes and instances: the named instances of a family, one waiting for a name.*
+
+The named instances of the variable fonts, the styles an app lists for them (Thin, Regular, Bold...), and the names of the values of their axes, which the named instances are made from. The fonts of a family are together: Inter and Inter Italic have the same instances, and a change goes to both. So is an italic family of its own with the same axes: *Exposure Italic* (or Oblique, Slanted) goes with *Exposure*, and the row of the group says *with Exposure Italic*.
+
+- **Join with…**, in the menu of the row of a group (right click, or **⋯**), puts another family with the same axes in it, when its name doesn't say it is the italic of this one. **Separate**, in the same menu, gives each family its own named instances again, starting from those of now. Both are kept in `ftCLI_files/axis_names.json`, and Undo takes them back.
+
+**Named instances** lists those of each family, with their place on the axes and their PostScript name.
+
+- **Add a named instance**, in the last row of a family, types one in the table, starting from the one you were on: its value on each axis, then **Enter** or **Add**; **Esc** leaves it. **Insert** opens the same row.
+- **Several at once…**, in the same row, adds many: for each axis **One value**, a **Range** (from, to and step) or some **Named values**. Every combination of the values is a named instance: weights 100 to 900 by 100 at optical sizes 14 and 32 are 18. For one named instance, a value without a name can be named in the same dialog; for several, **Use the numbers as names** calls them by their values (-100, -90…).
+- The names come from the axis names: *Display Bold* at optical size 32 and weight 700. A value that has no name yet is asked for once, in a row over the named instances of the family: **Name opsz 32…**, with how many wait for it. With more than three there is one button, **Name 20 values…**: a table with all of them, where **Enter** goes to the next and a column copied from a spreadsheet can be pasted. **Use the numbers** gives the empty ones their value as a name. Until then those named instances say *Waits for opsz 32* and are not written.
+- The panel draws a text in each font at the place of the named instance, as the file has it. Type your own text in the field at its top.
+- **Remove from the fonts**, in the menu of a row, takes a named instance out.
+- A named instance of the font keeps its name, even when the axis names would give another one: the row says so, and **Rename from the axis names** gives it the new one.
+
+<img src="images/axis-names.png" alt="Axis names: the words of the values of each axis." width="800">
+
+*Axis names: the words of the values of each axis.*
+
+**Axis names** has the axes of each family, with the words of their values.
+
+- Click a name to change it, or **Name a value…** for a new one. **Name 20 values…** has those that the named instances wait for, all together.
+- **Left out** leaves the word out of the names: *Inter Bold*, not *Inter 14pt Bold*.
+- **In the names as** says what the axis is: a weight, a width, an optical size, a slope, another word, or none (a parametric axis, such as the grade).
+- **Word 1 of 2**, with its arrows, is the place of the word in the names.
+- **OS/2 class** is the weight or width class of the static fonts made at that value. It comes from the axis; for an axis of your own you type it. The named instances don't need it.
+
+The names are read from the font (its STAT table). What you change waits for **Write** with the other pages. What no table of the font keeps, such as the role of an axis, is saved in `ftCLI_files`.
+
 ### Info and license
 
 <img src="images/info-license.png" alt="Info and license." width="800">
@@ -330,7 +363,7 @@ The x-height, the cap height, the average width, monospaced and the underline. C
 
 *The Write dialog.*
 
-- **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the edits by hand. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
+- **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the axes and named instances, the edits by hand. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
 - **Only the N selected fonts**, when some are selected: the others keep waiting.
 - **What changes** lists every change, font by font.
 - **Overwrite the fonts** or **Save copies in a folder**. The copies leave the fonts of the folder as they are.
@@ -558,6 +591,8 @@ Some limits:
 | Enter, Esc | In a field: set the value typed, or leave it as it was. |
 | Ctrl+F | In Build names: go to the filter. |
 | Ctrl+I | In Build names: show or hide the panel. |
+| Insert | In Axes and instances: add a named instance, from the one the keys are on. |
+| Delete | In Axes and instances: remove the named instance, or take back one you added. |
 | ←, → | In the large drawing of Outlines and Glyph set: the previous or the next glyph. |
 
 ## 20. Troubleshooting

@@ -322,3 +322,13 @@ def test_the_tables_draw_the_rows_in_sight() -> None:
         assert not re.search(r"data-font=[^\n]*scrollIntoView", text), (
             f"{name}: use RowsHandle.show"
         )
+
+
+def test_the_color_of_an_error_is_a_token() -> None:
+    """``text-danger`` is no token: the reason under a field was drawn in black."""
+    found = [
+        str(p.relative_to(TOOLS))
+        for p in TOOLS.parent.rglob("*.tsx")
+        if re.search(r"\btext-danger(?![-\w])", p.read_text(encoding="utf-8"))
+    ]
+    assert not found, f"use text-destructive: {found}"

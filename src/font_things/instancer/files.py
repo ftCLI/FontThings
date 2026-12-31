@@ -10,8 +10,9 @@ The two files of the instancer in ``ftCLI_files``, both with ``"version": 1``.
 
 A group is found by the families of its variable fonts (name ID 16, or 1), not by their files:
 the names stay after a Rename and in another folder with the same fonts. A family is in one
-group only. A file of an unknown version is not read (:class:`FileProblem`); an entry it can't
-read is left out and said (``problems``), and the rest is read.
+group only; a group ``"chosen": true`` was made by hand (families joined, or kept apart). A file
+of an unknown version is not read (:class:`FileProblem`); an entry it can't read is left out and
+said (``problems``), and the rest is read.
 """
 
 import json
@@ -44,6 +45,8 @@ class FamilyConflict(ValueError):
 class AxisNamesGroup:
     families: list[str]
     axes: dict[str, AxisEdit] = field(default_factory=dict)
+    #: The families were joined or kept apart by hand: the group stays also without axes.
+    chosen: bool = False
 
 
 @dataclass
@@ -198,7 +201,7 @@ def read_axis_names(folder: Path) -> AxisNamesFile:
     if data is None:
         return out
     for g in _groups(data, AXIS_NAMES, out.problems):
-        group = AxisNamesGroup(families=g["families"])
+        group = AxisNamesGroup(families=g["families"], chosen=g.get("chosen") is True)
         axes = g.get("axes", {})
         for tag, raw in (axes if isinstance(axes, dict) else {}).items():
             where = f"{AXIS_NAMES}: {tag} of {g['families'][0]}"
@@ -308,8 +311,10 @@ def write_axis_names(folder: Path, data: AxisNamesFile) -> Path:
                 axis["values"] = [_value_json(e) for e in sorted(edit.values, key=_by_value)]
             if axis:
                 axes[tag] = axis
-        if axes:
-            groups.append({"families": g.families, "axes": axes})
+        if axes or g.chosen:
+            groups.append(
+                {"families": g.families, **({"chosen": True} if g.chosen else {}), "axes": axes}
+            )
     return _write(folder, AXIS_NAMES, {"groups": groups})
 
 

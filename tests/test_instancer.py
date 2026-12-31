@@ -8,6 +8,7 @@ from fontTools.otlLib.builder import buildStatTable
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
+from font_things.instancer import edits as vf_edits
 from font_things.instancer import files, names
 from font_things.instancer.names import AxisEdit, ValueEdit
 
@@ -411,3 +412,234 @@ def test_a_family_renamed_by_fontthings(tmp_path: Path) -> None:
     with pytest.raises(files.FamilyConflict):
         files.rename_family(groups, "Exposure", "Inter")
     assert groups[0].families == ["Exposure", "Exposure VAR Italic"]
+
+
+# Axes and instances, a part of the shared Write
+
+
+def _api_with(tmp_path: Path) -> tuple[Any, Path]:
+    import time
+
+    from font_things.api import Api
+
+    folder = tmp_path / "vf"
+    folder.mkdir()
+    _vf("Acme", [("opsz", 14, 14, 32), ("wght", 100, 400, 900)], WGHT_OPSZ).save(
+        folder / "Acme[opsz,wght].ttf"
+    )
+    api = Api()
+    api.open(str(folder))
+
+    def write() -> dict[str, Any]:
+        api.pending_write(["instances"])
+        for _ in range(600):
+            job = api.pending()["job"]
+            if not (job and job["running"]):
+                return api.pending()
+            time.sleep(0.05)
+        raise AssertionError("Still running")
+
+    api.write = write
+    return api, folder / "Acme[opsz,wght].ttf"
+
+
+def test_named_instances_and_axis_names_wait_for_write(tmp_path: Path) -> None:
+    api, path = _api_with(tmp_path)
+    original = path.read_bytes()
+    family = api.variable_state()["families"][0]
+    assert family["family"] == "Acme" and family["instances"] == []
+    assert family["order"] == ["opsz", "wght"]
+
+    api.variable_edit("Acme", {"kind": "name", "tag": "opsz", "value": 32, "name": "Display"})
+    state = api.variable_edit("Acme", {"kind": "add", "at": [{"opsz": 32, "wght": 700}]})
+    added = state["families"][0]["instances"][0]
+    assert (added["change"], added["fresh_style"], added["fresh_postscript"]) == (
+        "add",
+        "Display Bold",
+        "Acme-DisplayBold",
+    )
+    api.variable_edit("Acme", {"kind": "role", "tag": "opsz", "role": "other"})
+    pending = api.pending()
+    assert pending["parts"]["instances"] == {"fonts": [0], "touched": True}
+    assert pending["undo"]["kind"] == "instances"
+    assert path.read_bytes() == original
+
+    review = api.pending_review()
+    lines = [(line["label"], line["old"], line["new"]) for line in review[0]["lines"]]
+    assert ("Named instance at opsz 32, wght 700", None, "Display Bold") in lines
+    assert ("opsz 32", None, "Display") in lines
+
+    after = api.write()
+    assert after["parts"]["instances"]["fonts"] == []
+    font = names.read(TTFont(path))
+    assert [(i.style, i.postscript) for i in font.instances] == [
+        ("Display Bold", "Acme-DisplayBold")
+    ]
+    assert font.axis("opsz").named(32).name == "Display"
+    # The role is in no table: it stays, in axis_names.json too.
+    saved = files.read_axis_names(path.parent)
+    assert saved.groups[0].axes["opsz"].role == "other"
+    assert api.variable_state()["families"][0]["axes"][0]["role"] == "other"
+
+    # Undo takes back the write, and the changes wait again.
+    api.pending_travel(True)
+    assert path.read_bytes() == original
+    assert api.pending()["parts"]["instances"]["fonts"] == [0]
+
+
+def test_a_named_instance_removed_or_renamed(tmp_path: Path) -> None:
+    api, path = _api_with(tmp_path)
+    api.variable_edit("Acme", {"kind": "add", "at": [{"wght": 900}, {"wght": 700}]})
+    api.write()
+    api.variable_edit("Acme", {"kind": "name", "tag": "wght", "value": 900, "name": "Heavy"})
+    api.variable_edit("Acme", {"kind": "instance", "at": {"wght": 900}, "fvar": "rename"})
+    api.variable_edit("Acme", {"kind": "instance", "at": {"wght": 700}, "fvar": "remove"})
+    with pytest.raises(ValueError, match="already have"):
+        api.variable_edit("Acme", {"kind": "add", "at": [{"wght": 900}]})
+    api.write()
+    assert [i.style for i in names.read(TTFont(path)).instances] == ["Heavy"]
+
+    # Each change is a step of Undo, in the order made.
+    api.variable_edit("Acme", {"kind": "move", "tag": "wght", "by": -1})
+    assert api.variable_state()["families"][0]["order"] == ["wght", "opsz"]
+    api.pending_travel(True)
+    assert api.variable_state()["families"][0]["order"] == ["opsz", "wght"]
+    api.pending_travel(False)
+    assert api.variable_state()["families"][0]["order"] == ["wght", "opsz"]
+
+
+def test_the_axis_names_follow_a_family_renamed_by_a_write(tmp_path: Path) -> None:
+    api, path = _api_with(tmp_path)
+    api.variable_edit("Acme", {"kind": "role", "tag": "opsz", "role": "other"})
+    api.info_command("name", [0], "name.set-name", {"name_id": 1, "name_string": "Acme Pro"})
+    api.pending_write(["instances", "edits"])
+    import time
+
+    for _ in range(600):
+        job = api.pending()["job"]
+        if not (job and job["running"]):
+            break
+        time.sleep(0.05)
+    saved = files.read_axis_names(path.parent)
+    assert [g.families for g in saved.groups] == [["Acme Pro"]]
+    assert api.variable_state()["families"][0]["family"] == "Acme Pro"
+    assert api.variable_state()["families"][0]["axes"][0]["role"] == "other"
+    # Undo of the write gives them their old name back.
+    api.pending_travel(True)
+    assert [g.families for g in files.read_axis_names(path.parent).groups] == [["Acme"]]
+
+
+def test_several_named_instances_at_once_with_a_name(tmp_path: Path) -> None:
+    api, path = _api_with(tmp_path)
+    at = [{"opsz": opsz, "wght": wght} for opsz in (14, 32) for wght in (400, 700)]
+    names_typed = [{"tag": "opsz", "value": 32, "name": "Display"}]
+    state = api.variable_edit("Acme", {"kind": "add", "at": at, "names": names_typed})
+    added = state["families"][0]["instances"]
+    assert len(added) == 4 and all(not i["missing"] for i in added)
+    # The names and the named instances are one step of Undo.
+    api.pending_travel(True)
+    family = api.variable_state()["families"][0]
+    assert family["instances"] == []
+    opsz = next(a for a in family["axes"] if a["tag"] == "opsz")
+    assert all(v["value"] != 32 or v["change"] == "removed" for v in opsz["values"])
+
+
+def test_an_added_named_instance_is_moved(tmp_path: Path) -> None:
+    api, _ = _api_with(tmp_path)
+    api.variable_edit("Acme", {"kind": "add", "at": [{"opsz": 14, "wght": 700}]})
+    state = api.variable_edit(
+        "Acme", {"kind": "place", "at": {"opsz": 14, "wght": 700}, "to": {"opsz": 14, "wght": 600}}
+    )
+    assert [i["at"]["wght"] for i in state["families"][0]["instances"]] == [600]
+    with pytest.raises(ValueError, match="out of"):
+        api.variable_edit(
+            "Acme",
+            {"kind": "place", "at": {"opsz": 14, "wght": 600}, "to": {"opsz": 14, "wght": 950}},
+        )
+    api.pending_travel(True)
+    assert [i["at"]["wght"] for i in api.variable_state()["families"][0]["instances"]] == [700]
+
+
+def test_an_italic_family_of_its_own_is_in_the_group_of_the_upright() -> None:
+    axes = [("wght", 100, 400, 900)]
+    read = [
+        (0, _read(_vf("Expo Italic", axes, italic=True))),
+        (1, _read(_vf("Expo", axes))),
+        (2, _read(_vf("Other Italic", axes, italic=True))),
+        (3, _read(_vf("Expo Wide Oblique", [("wdth", 75, 100, 100)]))),
+    ]
+    groups = vf_edits.families(read)
+    assert list(groups) == ["Expo", "Other Italic", "Expo Wide Oblique"]
+    assert [i for i, _ in groups["Expo"]] == [0, 1]
+    assert vf_edits.family_json(groups["Expo"], vf_edits.FamilyEdits(), "Expo")["fonts"] == [1, 0]
+    # Kept apart by hand, they stay apart.
+    assert list(vf_edits.families(read, [["Expo"], ["Expo Italic"]]))[:2] == ["Expo Italic", "Expo"]
+
+
+def _two_families(tmp_path: Path) -> tuple[Any, Path]:
+    from font_things.api import Api
+
+    folder = tmp_path / "two"
+    folder.mkdir()
+    axes = [("opsz", 14, 14, 32), ("wght", 100, 400, 900)]
+    _vf("Acme", axes, WGHT_OPSZ).save(folder / "Acme.ttf")
+    _vf("Acme Text", axes, WGHT_OPSZ, italic=True).save(folder / "AcmeText.ttf")
+    api = Api()
+    api.open(str(folder))
+    return api, folder
+
+
+def test_families_are_joined_and_separated_by_hand(tmp_path: Path) -> None:
+    api, folder = _two_families(tmp_path)
+    assert [f["family"] for f in api.variable_state()["families"]] == ["Acme", "Acme Text"]
+    api.variable_edit("Acme Text", {"kind": "add", "at": [{"opsz": 14, "wght": 700}]})
+    state = api.variable_join("Acme", "Acme Text")
+    assert [(f["family"], f["families"]) for f in state["families"]] == [
+        ("Acme", ["Acme", "Acme Text"])
+    ]
+    assert [i["at"]["wght"] for i in state["families"][0]["instances"]] == [700]
+    saved = files.read_axis_names(folder).groups
+    assert [(g.families, g.chosen) for g in saved] == [(["Acme", "Acme Text"], True)]
+    # Kept when the folder is opened again.
+    api.open(str(folder))
+    assert [f["family"] for f in api.variable_state()["families"]] == ["Acme"]
+
+    api.variable_edit("Acme", {"kind": "add", "at": [{"opsz": 14, "wght": 700}]})
+    state = api.variable_separate("Acme")
+    assert [f["family"] for f in state["families"]] == ["Acme", "Acme Text"]
+    assert all(len(f["instances"]) == 1 for f in state["families"])
+    api.pending_travel(True)
+    assert [f["family"] for f in api.variable_state()["families"]] == ["Acme"]
+    assert len(files.read_axis_names(folder).groups) == 1
+
+
+def test_families_with_changes_of_their_own_are_not_joined(tmp_path: Path) -> None:
+    api, _ = _two_families(tmp_path)
+    api.variable_edit("Acme", {"kind": "add", "at": [{"opsz": 14, "wght": 700}]})
+    api.variable_edit("Acme Text", {"kind": "add", "at": [{"opsz": 14, "wght": 600}]})
+    with pytest.raises(ValueError, match="changes that wait"):
+        api.variable_join("Acme", "Acme Text")
+
+
+def test_many_values_are_named_in_one_step_without_their_class(tmp_path: Path) -> None:
+    from font_things.api import Api
+
+    folder = tmp_path / "expo"
+    folder.mkdir()
+    _vf("Expo", [("EXPO", -100, 0, 100)]).save(folder / "Expo.ttf")
+    api = Api()
+    api.open(str(folder))
+    api.variable_edit("Expo", {"kind": "role", "tag": "EXPO", "role": "weight"})
+    api.variable_edit("Expo", {"kind": "add", "at": [{"EXPO": v} for v in (-100, -50, 50)]})
+    found = [{"tag": "EXPO", "value": v, "name": str(v)} for v in (-100, -50, 50)]
+    state = api.variable_edit("Expo", {"kind": "names", "names": found})
+    instances = state["families"][0]["instances"]
+    assert [i["fresh_style"] for i in instances] == ["-100", "-50", "50"]
+    # fvar has no class: a custom weight axis without them doesn't keep the instances from it.
+    assert not any(i["problems"] for i in instances)
+    with TTFont(folder / "Expo.ttf") as font:
+        vf = names.read(font)
+        waiting = vf_edits.changes(vf, api._vf_edits["Expo"])
+    assert len([w for w, _, _ in waiting if w.startswith("Named instance")]) == 3
+    api.pending_travel(True)
+    assert all(i["missing"] for i in api.variable_state()["families"][0]["instances"])

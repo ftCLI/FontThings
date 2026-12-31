@@ -32,6 +32,7 @@ import { FontsTool } from "@/tools/FontsTool"
 import { GlyphsPage } from "@/tools/fonts/GlyphsPage"
 import { FontFeatures } from "@/tools/fonts/FontFeatures"
 import type { InfoPageId } from "@/tools/info/pages"
+import { AxesPage } from "@/tools/naming/AxesPage"
 import { NamingTool } from "@/tools/NamingTool"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
@@ -236,6 +237,8 @@ export default function App() {
                 ) : tool === "names" ? (
                   page === "info" || page === "all" ? (
                     values(page)
+                  ) : page === "axes" ? (
+                    <AxesPage {...shared!} />
                   ) : (
                     <NamingTool {...shared!} page={page as "names" | "rules"} onPage={setPage} onAllNames={() => setPage("all")} />
                   )
