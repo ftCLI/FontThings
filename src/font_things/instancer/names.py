@@ -310,12 +310,14 @@ def compose(
     at: Mapping[str, float],
     family_name: str | None = None,
     super_family: bool = True,
+    classes: bool = True,
 ) -> Names:
     """
     The names of the instance of ``vf`` at ``at``, with the names of the values of ``axes``.
 
     ``family_name`` takes the place of the family of the font. Without ``super_family`` the words
     of width, optical size and the other axes go into the family ("Fraunces 72pt SuperSoft").
+    Without ``classes`` a custom axis whose value has no class yet is no problem.
     """
     parts: list[tuple[int, Role, str]] = []
     missing: list[tuple[str, float]] = []
@@ -346,7 +348,8 @@ def compose(
             rank = axis.order if axis.order is not None else 100 + FALLBACK_ORDER.index(axis.role)
             parts.append((rank, axis.role, named.name))
         for kind, cls in (("weight", weight_class), ("width", width_cls)):
-            if axis.role == kind and axis.tag not in ("wght", "wdth") and cls is None:
+            custom = axis.role == kind and axis.tag not in ("wght", "wdth")
+            if classes and custom and cls is None:
                 problems.append(f"{axis.name} {_num(value)} ({named.name}) has no {kind} class")
     if italic is None:
         italic = vf.italic
@@ -398,6 +401,6 @@ def compose(
 def instance_names(vf: VariableFont, axes: Sequence[Axis], at: Mapping[str, float]) -> Names:
     """
     The names of a named instance of fvar: one family, every word in the style ("Exposure-Bold"),
-    whatever the super family of the static fonts.
+    whatever the super family of the static fonts. fvar has no class: only a static font needs it.
     """
-    return compose(vf, axes, at, super_family=True)
+    return compose(vf, axes, at, super_family=True, classes=False)

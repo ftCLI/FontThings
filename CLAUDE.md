@@ -757,7 +757,10 @@ and `variable_edit` of `api.py`): what a variable font says of its axes and its 
   `_write_stat`: those of format 2 and 4 stay) and in fvar, then drops the names no table uses.
   What no table keeps (the role, the class) stays in `axis_names.json` (`kept_in_file`).
 - An instance with a value without a name is not written. The value is asked for once, in a row under the
-  row of the family ("Name opsz 32…" with how many wait for it, `missingRow`); the instances say they wait for it.
+  row of the family ("Name opsz 32…" with how many wait for it, `missingRow`); the instances say they wait for it. Over three (`FEW`) they are
+  named all together in a table (`NamesDialog`, kind `names`: one step): typed, pasted or with their numbers.
+  The class of a custom axis is never asked for a named instance: fvar has none, only a static font needs it.
+  Not: a button and a dialog for each of 20 values.
 - Named instances are added in one place, the last row of a family: one typed in place (Insert opens it), or
   "Several at once…" (per axis one value, a range or the named values: every combination, one step with the
   names typed there). The place of an added one is typed in its row (`place`).

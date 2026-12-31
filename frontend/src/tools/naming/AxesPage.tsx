@@ -20,7 +20,7 @@ import { NumberField, limitsText } from "@/components/number-field"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { Toolbar } from "@/components/toolbar"
-import { api, type Folder, type InfoColumn, type VariableAxis, type VariableChange, type VariableFamily, type VariableInstance, type VariableRole, type VariableState, type VariableValue } from "@/lib/api"
+import { api, type Folder, type InfoColumn, type ValueName, type VariableAxis, type VariableChange, type VariableFamily, type VariableInstance, type VariableRole, type VariableState, type VariableValue } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { EditBox, EditMark } from "@/tools/info/Cell"
 
@@ -43,12 +43,29 @@ const WIDTHS: [number, number][] = [[50, 1], [62.5, 2], [75, 3], [87.5, 4], [100
 const widthClass = (p: number) => WIDTHS.reduce((best, w) => (Math.abs(w[0] - p) < Math.abs(best[0] - p) ? w : best))[1]
 
 const INSTANCE_COLUMNS = { name: 180, location: 170, ps: 170, change: 96 }
-const NAME_COLUMNS = { value: 120, name: 220, elidable: 110, cls: 120, change: 120 }
+const NAME_COLUMNS = { value: 110, name: 200, elidable: 100, cls: 120, change: 110 }
 const column = (key: string, name: string, kind: "string" | "int", field: string): InfoColumn => ({ key, name, field, letter: "", kind, width: 0, editable: true, set_only: false, choices: [], min: kind === "int" ? 1 : null, max: kind === "int" ? 1000 : null, help: "", recalc: null, deletable: false })
 const location = (at: Record<string, number>, axes: VariableAxis[]) => axes.map((a) => `${a.tag} ${num(at[a.tag] ?? a.default)}`).join(" · ")
 
 /** A value to name, asked from a named instance without one or from the axis. */
 type Naming = { family: VariableFamily; axis: VariableAxis; value: number | null }
+
+/** A value without a name, with how many named instances wait for it. */
+type MissingValue = { tag: string; value: number; count: number }
+
+/** The values of a family without a name, by axis and value; of one axis with `tag`. */
+function missingOf(f: VariableFamily, tag?: string): MissingValue[] {
+  const found = new Map<string, MissingValue>()
+  for (const i of f.instances)
+    for (const m of i.missing) {
+      const k = `${m.tag}=${m.value}`
+      if (!tag || m.tag === tag) found.set(k, { tag: m.tag, value: m.value, count: (found.get(k)?.count ?? 0) + 1 })
+    }
+  const place = (t: string) => f.axes.findIndex((a) => a.tag === t)
+  return [...found.values()].sort((x, y) => place(x.tag) - place(y.tag) || x.value - y.value)
+}
+/** Over these, the values are named in a dialog, all together, and not in the row of the family. */
+const FEW = 3
 
 export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowLog: () => void }) {
   const { folder } = props
@@ -62,6 +79,7 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
   const [focus, setFocus] = useState<{ family: string; key: string } | null>(null)
   const [adding, setAdding] = useState<{ family: VariableFamily; start: Record<string, number> | null } | null>(null)
   const [naming, setNaming] = useState<Naming | null>(null)
+  const [namingAll, setNamingAll] = useState<{ family: VariableFamily; tag?: string } | null>(null)
   const go = (v: View) => {
     setTab(v)
     localStorage.setItem("fontthings.axes.view", v)
@@ -127,6 +145,8 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
     changes.removed && `${changes.removed} removed`,
     changes.names && `${plural(changes.names, "axis name")} changed`,
   ].filter(Boolean)
+  // Those that keep a named instance from being written: one of the fonts has its own name already.
+  const missingNames = all.reduce((n, f) => n + missingOf({ ...f, instances: f.instances.filter((i) => i.change === "add") }).length, 0)
   const waitingFonts = new Set(all.flatMap((f) => f.waiting)).size
 
   return (
@@ -161,29 +181,27 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
               </button>
             </p>
           ) : tab === "instances" ? (
-            <InstancesTable families={families} commands={commands} focus={shown ? { family: shown.family.family, key: shown.instance.key } : null} onFocus={setFocus} onOpen={() => showPanel(true)} onEdit={run} onSet={edit} onAdd={(family, start) => setAdding({ family, start })} onName={(family, tag, value) => {
-              const axis = family.axes.find((a) => a.tag === tag)
-              if (axis) setNaming({ family, axis, value })
-            }} />
+            <InstancesTable families={families} commands={commands} focus={shown ? { family: shown.family.family, key: shown.instance.key } : null} onFocus={setFocus} onOpen={() => showPanel(true)} onEdit={run} onSet={edit} onAdd={(family, start) => setAdding({ family, start })} onNameAll={(family) => setNamingAll({ family })} />
           ) : (
-            <NamesTable families={families} commands={commands} onEdit={edit} onName={(family, axis) => setNaming({ family, axis, value: null })} />
+            <NamesTable families={families} commands={commands} onEdit={edit} onName={(family, axis) => setNaming({ family, axis, value: null })} onNameAll={(family, axis) => setNamingAll({ family, tag: axis.tag })} />
           )}
         </div>
         {panelOpen && shown && <DetailsPanel folder={folder} family={shown.family} instance={shown.instance} onClose={() => showPanel(false)} onName={(tag, value) => {
           const axis = shown.family.axes.find((a) => a.tag === tag)
           if (axis) setNaming({ family: shown.family, axis, value })
-        }} />}
+        }} onNameAll={() => setNamingAll({ family: shown.family })} />}
       </div>
 
       <ReportBar report={error ? ({ text: error, error: true } as ReportMessage) : waiting.report} onClose={() => (error ? setError(null) : waiting.closeReport())} onUndo={waiting.undo ? () => waiting.travel(true) : undefined} onShowLog={props.onShowLog} />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="min-w-0 truncate text-muted-foreground">
-          {summary.length ? `${summary.join(", ")} · ${waitingFonts ? `${plural(waitingFonts, "variable font")} to change` : "a name is missing"}` : `${plural(all.length, "family", "families")} of variable fonts`}
+          {summary.length ? [summary.join(", "), waitingFonts && `${plural(waitingFonts, "variable font")} to change`, missingNames && (missingNames === 1 ? "a name is missing" : `${missingNames} names are missing`)].filter(Boolean).join(" · ") : `${plural(all.length, "family", "families")} of variable fonts`}
         </span>
         <PendingFooter part="instances" without="instances" />
       </footer>
 
       {adding && <AddDialog family={adding.family} start={adding.start} onClose={() => setAdding(null)} onAdd={(at, names) => edit(adding.family.family, { kind: "add", at, names })} />}
+      {namingAll && <NamesDialog family={namingAll.family} tag={namingAll.tag} onClose={() => setNamingAll(null)} onName={(names) => edit(namingAll.family.family, { kind: "names", names })} />}
       {naming && (
         <NameDialog
           naming={naming}
@@ -301,7 +319,8 @@ function InstancesTable(props: {
   onSet: (family: string, change: VariableChange) => Promise<string | null>
   onAdd: (family: VariableFamily, start: Record<string, number> | null) => void
   commands: GroupCommands
-  onName: (family: VariableFamily, tag: string, value: number) => void
+  /** The values without a name, all together. */
+  onNameAll: (family: VariableFamily) => void
 }) {
   // The cell typed in: "<family>/<key>:name" or "<family>/<key>:<tag>".
   const [editing, setEditing] = useState<string | null>(null)
@@ -310,26 +329,25 @@ function InstancesTable(props: {
   const [draftWrong, setDraftWrong] = useState<Set<string>>(new Set())
   // The values without a name, once for the family: each named instance that needs one waits for it.
   const missingRow = (f: VariableFamily) => {
-    const found = new Map<string, { tag: string; value: number; count: number }>()
-    for (const i of f.instances)
-      for (const m of i.missing) {
-        const k = `${m.tag}=${m.value}`
-        found.set(k, { tag: m.tag, value: m.value, count: (found.get(k)?.count ?? 0) + 1 })
-      }
-    if (!found.size) return null
+    const found = missingOf(f)
+    if (!found.length) return null
+    const many = found.length > FEW
     return (
       <div role="row" className="col-span-full grid min-h-11 grid-cols-subgrid items-center border-b">
-        <div role="gridcell" aria-colspan={5} className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
+        <div role="gridcell" aria-colspan={5} className="col-span-full flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
           <span className="flex items-center gap-1.5">
             <span className="text-attention" role="img" aria-label="Warning">
               <AlertIcon />
             </span>
-            {found.size === 1 ? "A value has no name yet:" : `${found.size} values have no name yet:`}
+            {found.length === 1 ? "A value has no name yet:" : many ? `${found.length} values have no name yet` : `${found.length} values have no name yet:`}
           </span>
-          {[...found.values()].map((m) => {
+          {many && (
+            <Button size="sm" title="Type their names in one table, or use the numbers" onClick={() => props.onNameAll(f)}>
+              Name {found.length} values…
+            </Button>
+          )}
+          {(many ? [] : found).map((m) => {
             const axis = f.axes.find((a) => a.tag === m.tag)
-            // A custom axis of weight or width needs the class too: the dialog asks for both.
-            const needsClass = !!axis && (axis.role === "weight" || axis.role === "width") && axis.tag !== "wght" && axis.tag !== "wdth"
             const id = `${f.family}/missing:${m.tag}=${m.value}`
             const waits = plural(m.count, "named instance")
             if (editing === id)
@@ -354,7 +372,7 @@ function InstancesTable(props: {
                 </span>
               )
             return (
-              <Button key={id} size="sm" title={`Name ${axis?.name ?? m.tag} ${num(m.value)}: ${waits} wait for it`} onClick={() => (needsClass ? props.onName(f, m.tag, m.value) : setEditing(id))}>
+              <Button key={id} size="sm" title={`Name ${axis?.name ?? m.tag} ${num(m.value)}: ${waits} wait for it`} onClick={() => setEditing(id)}>
                 Name {m.tag} {num(m.value)}… <Counter>{m.count}</Counter>
               </Button>
             )
@@ -416,7 +434,7 @@ function InstancesTable(props: {
           }
         }}
       >
-        <div role="gridcell" className={cn("min-w-0 truncate px-4", taken || draft.why ? "text-danger" : "text-muted-foreground")} title={draft.why ?? undefined}>
+        <div role="gridcell" className={cn("min-w-0 truncate px-4", taken || draft.why ? "text-destructive" : "text-muted-foreground")} title={draft.why ?? undefined}>
           {taken ? `Already a named instance: ${takenName}` : (draft.why ?? "New named instance")}
         </div>
         <div role="gridcell" aria-colspan={2} className="col-span-2 flex min-w-0 items-center gap-3 px-3">
@@ -546,7 +564,7 @@ function InstancesTable(props: {
                           <span className="shrink-0 text-attention" role="img" aria-label="No name">
                             <AlertIcon />
                           </span>
-                          <span className="truncate">Waits for {i.missing.map((m) => `${m.tag} ${num(m.value)}`).join(" and ")}</span>
+                          <span className="truncate">{f.axes.length === 1 ? "Waits for a name" : `Waits for ${i.missing.map((m) => `${m.tag} ${num(m.value)}`).join(" and ")}`}</span>
                         </span>
                       ) : (
                         <>
@@ -648,7 +666,7 @@ function InstancesTable(props: {
   )
 }
 
-function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands; onEdit: (family: string, change: VariableChange) => Promise<string | null>; onName: (family: VariableFamily, axis: VariableAxis) => void }) {
+function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands; onEdit: (family: string, change: VariableChange) => Promise<string | null>; onName: (family: VariableFamily, axis: VariableAxis) => void; onNameAll: (family: VariableFamily, axis: VariableAxis) => void }) {
   const widths = useColumnWidths("fontthings.axes.names.widths", NAME_COLUMNS)
   const template = gridColumns([widths.width("value"), widths.width("name"), widths.width("elidable"), widths.width("cls"), { width: widths.width("change"), fill: true }])
   const [editing, setEditing] = useState<string | null>(null)
@@ -666,6 +684,7 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
           <GroupRow family={f} commands={props.commands} count={`${plural(f.fonts.length, "font")} · ${plural(f.axes.length, "axis", "axes")}`} />
           {f.axes.map((a) => {
             const k = f.order.indexOf(a.tag)
+            const missing = missingOf(f, a.tag)
             const custom = (a.role === "weight" || a.role === "width") && a.tag !== "wght" && a.tag !== "wdth"
             return (
               <Fragment key={a.tag}>
@@ -708,7 +727,20 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
                     <PlusIcon /> Name a value…
                   </Button>
                 </div>
-                {!a.values.length && <p className="col-span-full border-b px-4 py-2 pl-8 text-muted-foreground">No value of {a.name} has a name.</p>}
+                {missing.length > 0 && (
+                  <div role="row" className="col-span-full flex min-h-11 items-center gap-3 border-b px-4 py-1.5">
+                    <span className="flex items-center gap-1.5">
+                      <span className="text-attention" role="img" aria-label="Warning">
+                        <AlertIcon />
+                      </span>
+                      {missing.length === 1 ? "A named instance waits for a name" : `The named instances wait for ${missing.length} names`}
+                    </span>
+                    <Button size="sm" title="The values without a name, in one table" onClick={() => props.onNameAll(f, a)}>
+                      Name {missing.length === 1 ? `${a.tag} ${num(missing[0].value)}` : `${missing.length} values`}…
+                    </Button>
+                  </div>
+                )}
+                {!a.values.length && !missing.length && <p className="col-span-full border-b px-4 py-2 pl-8 text-muted-foreground">No value of {a.name} has a name.</p>}
                 {a.values.map((v) => {
                   const id = `${f.family}:${a.tag}:${v.value}`
                   const removed = v.change === "removed"
@@ -820,7 +852,7 @@ function Sample(props: { fontId: number; at: Record<string, number>; text: strin
   )
 }
 
-function DetailsPanel(props: { folder: Folder; family: VariableFamily; instance: VariableInstance; onClose: () => void; onName: (tag: string, value: number) => void }) {
+function DetailsPanel(props: { folder: Folder; family: VariableFamily; instance: VariableInstance; onClose: () => void; onName: (tag: string, value: number) => void; onNameAll: () => void }) {
   const [width, setWidth] = usePanelWidth("fontthings.axes.panel")
   const [text, setText] = useState(() => localStorage.getItem("fontthings.axes.sample") || SAMPLE)
   const i = props.instance
@@ -848,9 +880,16 @@ function DetailsPanel(props: { folder: Folder; family: VariableFamily; instance:
             <p>
               {i.missing.map((m) => `${m.tag} ${num(m.value)}`).join(" and ")} {i.missing.length > 1 ? "have" : "has"} no name in the axis names: the named instance is written when {i.missing.length > 1 ? "they have one" : "it has one"}.
             </p>
-            <Button size="sm" className="mt-2" onClick={() => props.onName(i.missing[0].tag, i.missing[0].value)}>
-              Name {i.missing[0].tag} {num(i.missing[0].value)}…
-            </Button>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => props.onName(i.missing[0].tag, i.missing[0].value)}>
+                Name {i.missing[0].tag} {num(i.missing[0].value)}…
+              </Button>
+              {missingOf(props.family).length > FEW && (
+                <Button size="sm" onClick={props.onNameAll}>
+                  Name {missingOf(props.family).length} values…
+                </Button>
+              )}
+            </div>
           </Banner>
         )}
         {i.problems.length > 0 && (
@@ -903,7 +942,7 @@ function AddDialog(props: {
   family: VariableFamily
   start: Record<string, number> | null
   onClose: () => void
-  onAdd: (at: Record<string, number>[], names: { tag: string; value: number; name: string }[]) => Promise<string | null>
+  onAdd: (at: Record<string, number>[], names: ValueName[]) => Promise<string | null>
 }) {
   const { family } = props
   const [picks, setPicks] = useState<Record<string, AxisPick>>(() =>
@@ -912,6 +951,8 @@ function AddDialog(props: {
     ),
   )
   const [newNames, setNewNames] = useState<Record<string, string>>({})
+  // The values without a name take their number ("-100"), when several are added.
+  const [numbers, setNumbers] = useState(false)
   const [wrong, setWrong] = useState<Set<string>>(new Set())
   const [tried, setTried] = useState(false)
   const [refused, setRefused] = useState<string | null>(null)
@@ -939,6 +980,7 @@ function AddDialog(props: {
   const single = combos.length === 1 ? combos[0] : null
   const without = single ? family.axes.filter((a) => a.role !== "none" && !known(a, single[a.tag])) : []
   const unnamed = fresh.filter((c) => family.axes.some((a) => a.role !== "none" && !known(a, c[a.tag]))).length
+  const nameless: ValueName[] = family.axes.flatMap((a, k) => (a.role === "none" ? [] : lists[k].filter((v) => !known(a, v)).map((v) => ({ tag: a.tag, value: v, name: num(v) }))))
   const block = wrong.size
     ? "A value is wrong: see under its field."
     : !combos.length
@@ -951,7 +993,7 @@ function AddDialog(props: {
   const add = async () => {
     setTried(true)
     if (block) return
-    const names = single ? without.filter((a) => newNames[a.tag]?.trim()).map((a) => ({ tag: a.tag, value: single[a.tag], name: newNames[a.tag].trim() })) : []
+    const names = single ? without.filter((a) => newNames[a.tag]?.trim()).map((a) => ({ tag: a.tag, value: single[a.tag], name: newNames[a.tag].trim() })) : numbers ? nameless : []
     const why = await props.onAdd(fresh, names)
     if (why) setRefused(why)
     else props.onClose()
@@ -1031,10 +1073,18 @@ function AddDialog(props: {
             </Banner>
           )}
           {combos.length > 1 && (
-            <Banner variant={unnamed ? "warning" : "info"} title={`${plural(combos.length, "named instance")}${family.axes.length > 1 ? `: ${lists.map((l) => l.length).join(" × ")} values` : ""}`}>
+            <Banner variant={unnamed && !numbers ? "warning" : "info"} title={`${plural(combos.length, "named instance")}${family.axes.length > 1 ? `: ${lists.map((l) => l.length).join(" × ")} values` : ""}`}>
               Every combination of the values is a named instance.
               {combos.length > fresh.length && ` The fonts have ${combos.length - fresh.length} of them already.`}
-              {unnamed > 0 && ` ${unnamed} ${unnamed === 1 ? "has" : "have"} a value without a name: name it in its row or in Axis names.`}
+              {unnamed > 0 && !numbers && ` ${unnamed} ${unnamed === 1 ? "has" : "have"} a value without a name: you can name the values after adding them, in one table.`}
+              {nameless.length > 0 && (
+                <ChoiceField
+                  className="mt-2"
+                  control={<Checkbox className="mt-0.5" checked={numbers} onCheckedChange={(on) => setNumbers(on === true)} />}
+                  label={nameless.length === 1 ? "Use the number as its name" : `Use the numbers as names of the ${nameless.length} values without one`}
+                  help={`${nameless.slice(0, 4).map((n) => n.name).join(", ")}${nameless.length > 4 ? "…" : ""}`}
+                />
+              )}
             </Banner>
           )}
           {((tried && block) || refused) && <Banner variant="critical">{(tried && block) || refused}</Banner>}
@@ -1050,19 +1100,126 @@ function AddDialog(props: {
   )
 }
 
+/**
+ * The values without a name of a family (of one axis with `tag`), named in one table: Enter and the
+ * arrows change row, a column pasted from a spreadsheet fills the rows from the one it is pasted in.
+ */
+function NamesDialog(props: { family: VariableFamily; tag?: string; onClose: () => void; onName: (names: ValueName[]) => Promise<string | null> }) {
+  const [rows] = useState(() => missingOf(props.family, props.tag))
+  const [names, setNames] = useState<string[]>(() => rows.map(() => ""))
+  const [tried, setTried] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
+  const fields = useRef<(HTMLInputElement | null)[]>([])
+  const axisOf = (tag: string) => props.family.axes.find((a) => a.tag === tag)
+  const several = new Set(rows.map((r) => r.tag)).size > 1
+  const typed = names.filter((n) => n.trim()).length
+  // Two values of an axis with one name would give two named instances the same one.
+  const twin = (k: number): number | null => {
+    const name = names[k].trim()
+    if (!name) return null
+    const other = rows.findIndex((r, j) => j !== k && r.tag === rows[k].tag && names[j].trim() === name)
+    return other >= 0 ? rows[other].value : (axisOf(rows[k].tag)?.values.find((v) => v.change !== "removed" && v.name === name)?.value ?? null)
+  }
+  const go = (k: number) => {
+    fields.current[k]?.focus()
+    fields.current[k]?.select()
+  }
+  const save = async () => {
+    setTried(true)
+    const wrong = rows.findIndex((_, k) => twin(k) !== null)
+    if (!typed) return go(0)
+    if (wrong >= 0) return go(wrong)
+    const why = await props.onName(rows.map((r, k) => ({ tag: r.tag, value: r.value, name: names[k].trim() })).filter((n) => n.name))
+    if (why) setRefused(why)
+    else props.onClose()
+  }
+  const paste = (k: number, text: string) => {
+    const lines = text.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t")[0].trim())
+    setNames((all) => all.map((n, j) => (j >= k && j < k + lines.length ? lines[j - k] : n)))
+    go(Math.min(rows.length - 1, k + lines.length - 1))
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && props.onClose()}>
+      <DialogContent className="max-w-120">
+        <DialogHeader>
+          <DialogTitle>Name {plural(rows.length, "value")}</DialogTitle>
+          <DialogDescription>The words they give the names of {props.family.families.join(" and ")}, in STAT at the next Write</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-3">
+          <div className="flex items-start gap-3">
+            <p className="flex-1 text-xs text-muted-foreground">Enter goes to the next one. You can paste a column copied from a spreadsheet.</p>
+            <Button size="sm" title="The names still empty become the numbers of the values: -100, -90…" onClick={() => setNames((all) => all.map((n, k) => (n.trim() ? n : num(rows[k].value))))}>
+              Use the numbers
+            </Button>
+          </div>
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+            {rows.map((r, k) => {
+              const same = tried ? twin(k) : null
+              return (
+                <Fragment key={`${r.tag}=${r.value}`}>
+                  {several && rows[k - 1]?.tag !== r.tag && <span className="col-span-2 mt-1 text-xs font-semibold">{axisOf(r.tag)?.name ?? r.tag}</span>}
+                  <span className="text-right tabular-nums" title={`${plural(r.count, "named instance")} ${r.count === 1 ? "waits" : "wait"} for it`}>
+                    {r.tag} {num(r.value)}
+                  </span>
+                  <Input
+                    ref={(el) => {
+                      fields.current[k] = el
+                    }}
+                    value={names[k]}
+                    autoFocus={k === 0}
+                    aria-label={`Name of ${r.tag} ${num(r.value)}`}
+                    aria-invalid={same !== null}
+                    onChange={(e) => setNames((all) => all.map((n, j) => (j === k ? e.target.value : n)))}
+                    onPaste={(e) => {
+                      const text = e.clipboardData.getData("text")
+                      if (!/[\n\t]/.test(text)) return
+                      e.preventDefault()
+                      paste(k, text)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey || k === rows.length - 1)) void save()
+                      else if (e.key === "Enter" || e.key === "ArrowDown") go(Math.min(rows.length - 1, k + 1))
+                      else if (e.key === "ArrowUp") go(Math.max(0, k - 1))
+                      else return
+                      e.preventDefault()
+                    }}
+                  />
+                  {same !== null && <span className="col-start-2 text-xs text-destructive">{r.tag} {num(same)} has this name too.</span>}
+                </Fragment>
+              )
+            })}
+          </div>
+        </DialogBody>
+        {((tried && !typed) || refused) && (
+          <div className="px-4 pt-3">
+            <Banner variant="critical">{refused ?? "Type at least one name, or use the numbers."}</Banner>
+          </div>
+        )}
+        <DialogFooter>
+          <Button onClick={props.onClose}>Cancel</Button>
+          <Button variant="primary" onClick={() => void save()}>
+            {typed > 1 ? `Name ${typed} values` : "Name"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function NameDialog(props: { naming: Naming; onClose: () => void; onName: (value: number, name: string, cls: number | null) => Promise<string | null> }) {
   const { axis } = props.naming
-  const needsClass = (axis.role === "weight" || axis.role === "width") && axis.tag !== "wght" && axis.tag !== "wdth"
+  const hasClass = (axis.role === "weight" || axis.role === "width") && axis.tag !== "wght" && axis.tag !== "wdth"
   const [value, setValue] = useState<number | null>(props.naming.value)
   const [name, setName] = useState("")
   const [cls, setCls] = useState<number | null>(null)
+  const [wrong, setWrong] = useState(false)
   const [tried, setTried] = useState(false)
   const [why, setWhy] = useState<string | null>(null)
   const taken = value !== null && axis.values.some((v) => v.value === value && v.change !== "removed")
   const save = async () => {
     setTried(true)
-    if (value === null || !name.trim() || taken || (needsClass && cls === null)) return
-    const refused = await props.onName(value, name.trim(), needsClass ? cls : null)
+    if (value === null || !name.trim() || taken || wrong) return
+    const refused = await props.onName(value, name.trim(), hasClass ? cls : null)
     if (refused) setWhy(refused)
     else props.onClose()
   }
@@ -1075,15 +1232,15 @@ function NameDialog(props: { naming: Naming; onClose: () => void; onName: (value
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4">
           {why && <Banner variant="critical">{why}</Banner>}
-          <FormField label="Value" limits={limitsText({ min: axis.min, max: axis.max })} help={taken ? <span className="text-danger">{axis.name} {num(value!)} has a name already: rename it in its row.</span> : undefined}>
+          <FormField label="Value" limits={limitsText({ min: axis.min, max: axis.max })} help={taken ? <span className="text-destructive">{axis.name} {num(value!)} has a name already: rename it in its row.</span> : undefined}>
             <NumberField limits={{ kind: "float", min: axis.min, max: axis.max }} value={value} autoFocus={props.naming.value === null} onChange={setValue} />
           </FormField>
-          <FormField label="Name" help={tried && !name.trim() ? <span className="text-danger">Type the word of the value.</span> : "As it goes in the names: Display, SemiBold, Condensed"}>
+          <FormField label="Name" help={tried && !name.trim() ? <span className="text-destructive">Type the word of the value.</span> : "As it goes in the names: Display, SemiBold, Condensed"}>
             <Input value={name} autoFocus={props.naming.value !== null} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void save()} />
           </FormField>
-          {needsClass && (
-            <FormField label={axis.role === "weight" ? "Weight class" : "Width class"} limits={limitsText({ min: 1, max: axis.role === "weight" ? 1000 : 9 })} help={tried && cls === null ? <span className="text-danger">A custom axis of {axis.role} needs the class of each value.</span> : "usWeightClass or usWidthClass of the static fonts at this value"}>
-              <NumberField limits={{ kind: "int", min: 1, max: axis.role === "weight" ? 1000 : 9 }} value={cls} onChange={setCls} onEnter={() => void save()} />
+          {hasClass && (
+            <FormField label={axis.role === "weight" ? "Weight class" : "Width class"} limits={limitsText({ min: 1, max: axis.role === "weight" ? 1000 : 9 })} help="Only for the static fonts made at this value: it can be left empty">
+              <NumberField limits={{ kind: "int", min: 1, max: axis.role === "weight" ? 1000 : 9 }} value={cls} onChange={setCls} onProblem={setWrong} onEnter={() => void save()} />
             </FormField>
           )}
         </DialogBody>

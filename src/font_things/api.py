@@ -3682,6 +3682,7 @@ class Api:
         Change what waits for a family (one step of Undo): ``change`` has a ``kind``
 
         * ``name`` (``tag``, ``value``, ``name``): the name of a value;
+        * ``names`` (``names``: a list of ``tag``, ``value``, ``name``): of several, in one step;
         * ``elidable`` and ``removed`` (``tag``, ``value``, ``on``);
         * ``class`` (``tag``, ``value``, ``cls``): of a custom weight or width axis;
         * ``role`` (``tag``, ``role``) and ``move`` (``tag``, ``by``: -1 or 1, its word in the
@@ -4660,6 +4661,13 @@ def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: J
         if keeps:
             axis_edit.values.append(new)
         return title
+    if kind == "names":
+        # Several values at once, typed in one table: one step.
+        named = [dict(n) for n in change.get("names", [])]
+        if not named:
+            raise ValueError("No name was typed.")
+        titles = [_vf_change(vf, edits, {**n, "kind": "name"}) for n in named]
+        return titles[0] if len(titles) == 1 else f"Name {len(titles)} values"
     if kind == "role":
         if axis is None:
             raise ValueError(f"The fonts have no axis {tag}.")

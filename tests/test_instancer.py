@@ -619,3 +619,27 @@ def test_families_with_changes_of_their_own_are_not_joined(tmp_path: Path) -> No
     api.variable_edit("Acme Text", {"kind": "add", "at": [{"opsz": 14, "wght": 600}]})
     with pytest.raises(ValueError, match="changes that wait"):
         api.variable_join("Acme", "Acme Text")
+
+
+def test_many_values_are_named_in_one_step_without_their_class(tmp_path: Path) -> None:
+    from font_things.api import Api
+
+    folder = tmp_path / "expo"
+    folder.mkdir()
+    _vf("Expo", [("EXPO", -100, 0, 100)]).save(folder / "Expo.ttf")
+    api = Api()
+    api.open(str(folder))
+    api.variable_edit("Expo", {"kind": "role", "tag": "EXPO", "role": "weight"})
+    api.variable_edit("Expo", {"kind": "add", "at": [{"EXPO": v} for v in (-100, -50, 50)]})
+    found = [{"tag": "EXPO", "value": v, "name": str(v)} for v in (-100, -50, 50)]
+    state = api.variable_edit("Expo", {"kind": "names", "names": found})
+    instances = state["families"][0]["instances"]
+    assert [i["fresh_style"] for i in instances] == ["-100", "-50", "50"]
+    # fvar has no class: a custom weight axis without them doesn't keep the instances from it.
+    assert not any(i["problems"] for i in instances)
+    with TTFont(folder / "Expo.ttf") as font:
+        vf = names.read(font)
+        waiting = vf_edits.changes(vf, api._vf_edits["Expo"])
+    assert len([w for w, _, _ in waiting if w.startswith("Named instance")]) == 3
+    api.pending_travel(True)
+    assert all(i["missing"] for i in api.variable_state()["families"][0]["instances"])

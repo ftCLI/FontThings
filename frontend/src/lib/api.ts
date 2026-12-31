@@ -407,13 +407,15 @@ export type VariableInstance = {
 }
 export type VariableFamily = { family: string; /** The families of the group, its first one first. */ families: string[]; tags: string[]; fonts: number[]; axes: VariableAxis[]; order: string[]; instances: VariableInstance[]; waiting: number[] }
 export type VariableState = { families: VariableFamily[] }
+export type ValueName = { tag: string; value: number; name: string }
 export type VariableChange =
   | { kind: "name"; tag: string; value: number; name: string }
+  | { kind: "names"; names: ValueName[] }
   | { kind: "elidable" | "removed"; tag: string; value: number; on: boolean }
   | { kind: "class"; tag: string; value: number; cls: number | null }
   | { kind: "role"; tag: string; role: VariableRole }
   | { kind: "move"; tag: string; by: -1 | 1 }
-  | { kind: "add"; at: Record<string, number>[]; names?: { tag: string; value: number; name: string }[] }
+  | { kind: "add"; at: Record<string, number>[]; names?: ValueName[] }
   | { kind: "instance"; at: Record<string, number>; fvar: "remove" | "rename" | null }
   | { kind: "place"; at: Record<string, number>; to: Record<string, number> }
 
