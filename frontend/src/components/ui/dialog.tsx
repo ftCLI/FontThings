@@ -7,6 +7,9 @@ const Dialog = DialogPrimitive.Root
 const DialogClose = DialogPrimitive.Close
 const FIRST_CONTROL = ":is(input, select, textarea, button, [tabindex]):not([data-dialog-x], :disabled, [tabindex='-1'])"
 
+/** What had the keyboard when each open dialog was opened. */
+const OPENERS = new WeakMap<Element, HTMLElement>()
+
 /**
  * Primer's Dialog: a grey see-through backdrop, 12 px corners, the floating-small shadow (its 1 px
  * ring is the border). Inside: DialogHeader (title, subtitle, X), DialogBody, DialogFooter.
@@ -14,6 +17,8 @@ const FIRST_CONTROL = ":is(input, select, textarea, button, [tabindex]):not([dat
 function DialogContent({ className, children, onOpenAutoFocus, onCloseAutoFocus, ...props }: React.ComponentProps<typeof DialogPrimitive.Content>) {
   // Radix gives the keyboard back only to its own trigger, which our dialogs don't have.
   const opener = React.useRef<HTMLElement | null>(null)
+  // Opened by a button of a dialog that closes (Missing): the opener of that one gets it back.
+  const before = React.useRef<HTMLElement | null>(null)
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop" />
@@ -26,6 +31,9 @@ function DialogContent({ className, children, onOpenAutoFocus, onCloseAutoFocus,
         // The first control after the header gets the focus, as before the X was there.
         onOpenAutoFocus={(e) => {
           opener.current = document.activeElement as HTMLElement | null
+          const from = opener.current?.closest('[data-slot="dialog-content"]')
+          before.current = from ? (OPENERS.get(from) ?? null) : null
+          if (opener.current) OPENERS.set(e.currentTarget as Element, before.current ?? opener.current)
           onOpenAutoFocus?.(e)
           if (e.defaultPrevented) return
           const first = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(FIRST_CONTROL)
@@ -37,9 +45,14 @@ function DialogContent({ className, children, onOpenAutoFocus, onCloseAutoFocus,
         }}
         onCloseAutoFocus={(e) => {
           onCloseAutoFocus?.(e)
-          if (e.defaultPrevented || !opener.current?.isConnected || opener.current === document.body) return
+          if (e.defaultPrevented) return
+          // Another dialog has the keyboard already: this one was closed by what opened it.
+          const other = document.activeElement?.closest('[data-slot="dialog-content"]')
+          if (other && other !== e.currentTarget) return e.preventDefault()
+          const back = opener.current?.isConnected ? opener.current : before.current
+          if (!back?.isConnected || back === document.body) return
           e.preventDefault()
-          opener.current.focus()
+          back.focus()
         }}
         {...props}
       >

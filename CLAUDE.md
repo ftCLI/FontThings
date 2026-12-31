@@ -13,7 +13,7 @@ ftcli: what a user wants to change says where to go.
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
 | Edit | Names and style (Build names, Rules, All names, Axes and instances, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
-| Export | Converter, Instancer (soon), Specimen |
+| Export | Converter, Instancer, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
 - A value is changed in one tool only. Fonts shows them all and changes
@@ -731,6 +731,9 @@ Export (new static files). Neither reads the styles mapping nor the options of N
   it is shown. Without STAT the order is width, optical size, other words, weight, slope.
 - RIBBI: name ID 1 and 2 are the family and the style only for Regular, Italic and a Bold that is
   the `linked` value of the regular one; else the words go into ID 1.
+- The PostScript name is made from the others and corrected by itself (`postscript_name`): without what it can't have, accents as plain
+  letters, the minus kept (-100 and 100 are two names). A problem only when nothing is left of a name or it is over 63 characters.
+  Not: an error to put right by hand for a name nobody typed.
 - The files find a group by the families of its fonts, never by their files: a family that
   FontThings writes in a font takes its new name in them (`rename_family`), and another group
   with that name is a conflict, never a merge.
@@ -773,6 +776,23 @@ and `variable_edit` of `api.py`): what a variable font says of its axes and its 
   the same missing name asked in every row that needs it.
 - The panel draws a text in each font at the place of the instance (`glyphs_line`, HarfBuzz, from the file).
 - Not: a PostScript name shown for an instance not named yet (it was the one of another instance).
+
+### The Instancer
+
+Export › Instancer (`tools/InstancerTool.tsx`, `instancer/static.py`, the `instancer_*` methods of `api.py`):
+the static fonts of the instances, by family as Axes and instances. It only makes new files.
+
+- An instance of the list is `fvar` (of the fonts), `waiting` (added in Axes and instances) or `added` (only to
+  export). The check box is what is exported, not a selection. `instances.json` keeps only what is not as at first.
+- What it shares with Axes and instances is in `components/instances.tsx` (`AddRow`, `AddDialog`, `MissingRow`,
+  `NamesDialog`, `LocationFields`, `Sample`, `useRoom`), with the Converter in `new-files-output.tsx`.
+- Names and classes typed here are changes of Axes and instances (`variable_edit`): used at once, written by the
+  shared Write. The choices of the export are steps of the same Undo (`_vf_step`), but nothing that waits.
+- A named instance of the font whose values have no name keeps the name it has (`names_of`).
+- The class of a custom weight or width axis is asked for here (`waitedBy`), in the table of the names: a static font needs it.
+- An export uses the job of the Converter (`_convert_job`, kind `static`): one of the two at a time. The files replaced are a step of the writes.
+- No hinting here: the Hinting tool does it on the static fonts.
+- Not: a dialog opened from another one that loses the keyboard to the button of the first (`OPENERS` of `ui/dialog.tsx`).
 
 ## The Rename and organize tool
 

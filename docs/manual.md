@@ -19,11 +19,12 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 - [13. Feature tags](#13-feature-tags)
 - [14. Hinting](#14-hinting)
 - [15. Converter](#15-converter)
-- [16. Specimen](#16-specimen)
-- [17. Rename and organize](#17-rename-and-organize)
-- [18. Undo and Redo](#18-undo-and-redo)
-- [19. Keyboard shortcuts](#19-keyboard-shortcuts)
-- [20. Troubleshooting](#20-troubleshooting)
+- [16. Instancer](#16-instancer)
+- [17. Specimen](#17-specimen)
+- [18. Rename and organize](#18-rename-and-organize)
+- [19. Undo and Redo](#19-undo-and-redo)
+- [20. Keyboard shortcuts](#20-keyboard-shortcuts)
+- [21. Troubleshooting](#21-troubleshooting)
 
 ## 1. Key ideas
 
@@ -42,17 +43,18 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 | | **Feature tags** | Small caps and stylistic sets for every app. |
 | | **Hinting** | Sharper letters at small sizes. |
 | Export | **Converter** | OTF, TTF, web fonts. |
+| | **Instancer** | Static fonts from variable ones. |
 | | **Specimen** | A web page and a PDF of a family. |
 | Files | **Rename and organize** | File names, folders and dates. |
 
-**Instancer** and **Recipes** are marked *Soon*: they are not there yet.
+**Recipes** is marked *Soon*: it is not there yet.
 
 **Two ways of changing a font.** Each page follows one of them:
 
 - **Where you type values, they wait.** In Names and style and in Metrics nothing is written until you click **Write…**. One Write saves the changes of all these pages.
 - **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Hinting, Converter and Rename and organize show what they will do first, then do it on the files when you click their green button.
 
-**Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 18). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
+**Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 19). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
 
 ## 2. Installing and starting the app
 
@@ -510,7 +512,34 @@ The fonts you convert never change. Undo puts back only the files that were repl
 
 At the end of the panel, **Same as** has the command of `ftcli` that does the same thing, to use it in a script.
 
-## 16. Specimen
+## 16. Instancer
+
+<img src="images/instancer.png" alt="Instancer: the instances of a family, some to export." width="800">
+
+*Instancer: the instances of a family, some to export.*
+
+Makes static fonts from the variable fonts of the folder. The list has the instances of each family; a family with an upright and an italic variable font gets both from each instance (the **+1** after the file name).
+
+1. **Choose the instances.** Those of the fonts are all checked at first: uncheck what you don't need. The box of the family checks or unchecks all of them.
+2. **Add others**, if you want, in the last row of the family: **Add an instance** for one, **Several at once…** for a range of values or for every combination of the named ones. They are only for the export: the variable fonts stay as they are. To put one in the fonts too, choose **Add it to the variable fonts too** in its menu.
+3. **Export.** The button says how many static fonts are made. A long export has **Pause** and **Stop**.
+
+**The names** come from the axis names, as in *Axes and instances* (section 8), also those you have not written yet. When a value has no name, the row under the family asks for it; over three are named in one table. The names typed here go to the variable fonts at the next **Write**.
+
+A name can have characters that a PostScript name can't, such as brackets, **%** or accents: the PostScript name, and so the file, is written without them or with the plain letter. *[-100]* stays the style, and the file is `Exposure--100.ttf`; the panel says what was left out. An instance has to be renamed only when nothing is left of its name (all in Cyrillic, for example) or when the PostScript name has more than 63 characters: a red icon says why.
+
+**Weight and width class.** They are taken from the Weight and Width axes. An axis of the designer's own can be made a weight in *Axes and instances* › **Axis names**: then the table asks for the class of each value too. Type the first and the last, and **Fill between** works out the others.
+
+The panel on the right shows how the static fonts of an instance look, their names and their files, and the options:
+
+- **Family name**: another family for the static fonts, if you want one.
+- The words of width, optical size and the other axes go **in the style** (one family) or **in the family name** (a family for each).
+- **Overlapping contours**: keep them, as in the variable font, or remove them, which takes longer.
+- **Output**: the folder (`static`, in the open folder, at first), and what to do when a name is taken.
+
+What you choose is kept in `ftCLI_files/instances.json`, next to the fonts. Each choice is a step of Undo. After an export, Undo in the bar puts back the files that were replaced; the new files stay.
+
+## 17. Specimen
 
 <img src="images/specimen.png" alt="Specimen: the preview of the web page of a family." width="800">
 
@@ -533,7 +562,7 @@ When the fonts change after an export, a bar says that the specimen is older tha
 
 The specimen shows the font files: changes that wait for Write are not in it.
 
-## 17. Rename and organize
+## 18. Rename and organize
 
 <img src="images/rename.png" alt="Rename and organize: the new name and folder of each font." width="800">
 
@@ -545,7 +574,7 @@ The specimen shows the font files: changes that wait for Write are not in it.
 
 Nothing moves while some changes wait for Write: write them first, or take them back.
 
-## 18. Undo and Redo
+## 19. Undo and Redo
 
 **Undo** and **Redo** are in the toolbar of every tool that changes something. Their tooltips say what they take back.
 
@@ -560,7 +589,7 @@ Some limits:
 - a font that another program changed after the write can't be put back: the app says which one;
 - copies saved in a folder are not taken back: delete them if you don't need them.
 
-## 19. Keyboard shortcuts
+## 20. Keyboard shortcuts
 
 **?** shows this list in the app. On macOS, use Cmd in the place of Ctrl.
 
@@ -591,11 +620,12 @@ Some limits:
 | Enter, Esc | In a field: set the value typed, or leave it as it was. |
 | Ctrl+F | In Build names: go to the filter. |
 | Ctrl+I | In Build names: show or hide the panel. |
-| Insert | In Axes and instances: add a named instance, from the one the keys are on. |
-| Delete | In Axes and instances: remove the named instance, or take back one you added. |
+| Insert | In Axes and instances and in Instancer: add an instance, from the one the keys are on. |
+| Delete | In Axes and instances: remove the named instance, or take back one you added. In Instancer: remove one you added. |
+| Space | In Instancer: export the instance, or leave it out. |
 | ←, → | In the large drawing of Outlines and Glyph set: the previous or the next glyph. |
 
-## 20. Troubleshooting
+## 21. Troubleshooting
 
 **Some fonts are missing from the table.** A filter hides them: clear the filter field, **Format** and **Only changed**. Fonts in subfolders need **Open folder and subfolders…**. Variable fonts are not in Build names.
 

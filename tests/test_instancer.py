@@ -259,10 +259,23 @@ def test_width_classes() -> None:
     assert names.width_class(80) == 3
 
 
-def test_a_postscript_name_too_long_or_with_spaces() -> None:
-    assert names.postscript_problem("A" * 64) is not None
-    assert names.postscript_problem("Acme(Pro)-Bold") is not None
-    assert names.postscript_problem("Acme-Bold") is None
+def test_a_postscript_name_is_written_without_what_it_cannot_have() -> None:
+    assert names.postscript_name("Acme Pro", "Bold Italic") == ("AcmePro-BoldItalic", None)
+    assert names.postscript_name("Söhne (Pro)", "50% Bold") == ("SohnePro-50Bold", None)
+    # The minus stays, or -100 and 100 would be one name.
+    assert names.postscript_name("Expo", "[-100]") == ("Expo--100", None)
+    assert names.postscript_name("Expo", "[100] Italic") == ("Expo-100Italic", None)
+
+
+def test_a_postscript_name_too_long_or_empty() -> None:
+    for family, style, why in (
+        ("A" * 60, "Bold", "over 63"),
+        ("Acme", "Жирный", "axis values"),
+        ("Акме", "Bold", "family name"),
+        ("Acme", "[-]", "axis values"),
+    ):
+        problem = names.postscript_name(family, style)[1]
+        assert problem is not None and why in problem
 
 
 def test_the_variable_fonts_of_the_fixtures() -> None:

@@ -8,12 +8,16 @@ a value without a name, or a custom weight or width value without its class, is 
 (:attr:`Names.missing`, :attr:`Names.problems`) and the instance can't be named until it has one.
 """
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal, get_args
 
 from fontTools.ttLib import TTFont
+from foundrytools_cli.lib.utils.ps_names import (
+    MAX_POSTSCRIPT_NAME_LENGTH,
+    postscript_name_dropped,
+    to_ascii,
+)
 
 Role = Literal["weight", "width", "optical", "slope", "other", "none"]
 ROLES: tuple[Role, ...] = get_args(Role)
@@ -41,10 +45,6 @@ WIDTH_CLASSES: tuple[tuple[float, int], ...] = (
 )
 #: The four styles of a family linked by name ID 1 and 2.
 RIBBI = ("Regular", "Italic", "Bold", "Bold Italic")
-#: The longest PostScript name a font can have.
-MAX_POSTSCRIPT = 63
-#: What a PostScript name can't have: spaces, characters outside printable ASCII, brackets.
-_NOT_POSTSCRIPT = re.compile(r"[^\x21-\x7e]|[\[\](){}<>/%]")
 #: Two values closer than this are the same value (fvar keeps 16.16 fixed numbers).
 _SAME = 1e-4
 
@@ -294,14 +294,41 @@ def _is_italic(axis: Axis, value: float) -> bool:
     return not same(value, axis.default)
 
 
-def postscript_problem(name: str) -> str | None:
-    """Why a PostScript name can't be one, or None."""
-    if len(name) > MAX_POSTSCRIPT:
-        return f"The PostScript name {name} has {len(name)} characters, over {MAX_POSTSCRIPT}"
-    bad = sorted(set(_NOT_POSTSCRIPT.findall(name)))
-    if bad:
-        return f"The PostScript name {name} can't have {' '.join(bad)}"
-    return None
+def _postscript_part(text: str) -> str:
+    dropped = postscript_name_dropped(to_ascii(text))
+    return "".join(c for c in to_ascii(text) if not c.isspace() and c not in dropped)
+
+
+def postscript_name(family: str, style: str) -> tuple[str, str | None]:
+    """
+    The PostScript name of a family and a style, and why it can't be used, or None.
+
+    It is written without what it can't have (spaces, brackets, "%"...) and with plain letters
+    for those with accents: "Exposure [-100]" is Exposure--100. The minus stays: without it -100
+    and 100 would have the same name.
+    """
+    parts = _postscript_part(family), _postscript_part(style)
+    name = "-".join(parts)
+    for part, text, what in (
+        (parts[0], family, "family name"),
+        (parts[1], style, "names of the axis values"),
+    ):
+        if not any(c.isalnum() for c in part):
+            return name, (
+                f"“{text}” has no letter or number that a PostScript name can have: "
+                f"change the {what}"
+            )
+    if len(name) > MAX_POSTSCRIPT_NAME_LENGTH:
+        return name, (
+            f"The PostScript name {name} has {len(name)} characters, over "
+            f"{MAX_POSTSCRIPT_NAME_LENGTH}: shorten the family name or the name of an axis value"
+        )
+    return name, None
+
+
+def postscript_dropped(names: "Names") -> str:
+    """The characters of the names that the PostScript name doesn't have, each once."""
+    return postscript_name_dropped(to_ascii(names.full))
 
 
 def compose(
@@ -379,8 +406,7 @@ def compose(
     else:
         family_id1 = " ".join([family] + [w for r, w in words if not (italic and r == "slope")])
         style_id2 = RIBBI[italic]
-    postscript = f"{family.replace(' ', '')}-{style.replace(' ', '')}"
-    problem = postscript_problem(postscript)
+    postscript, problem = postscript_name(family, style)
     if problem:
         problems.append(problem)
     return Names(
