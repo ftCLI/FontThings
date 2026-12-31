@@ -526,6 +526,8 @@ Makes static fonts from the variable fonts of the folder. The list has the insta
 
 **The names** come from the axis names, as in *Axes and instances* (section 8), also those you have not written yet. When a value has no name, the row under the family asks for it; over three are named in one table. The names typed here go to the variable fonts at the next **Write**.
 
+A name can have characters that a PostScript name can't, such as brackets, **%** or accents: the PostScript name, and so the file, is written without them or with the plain letter. *[-100]* stays the style, and the file is `Exposure--100.ttf`; the panel says what was left out. An instance has to be renamed only when nothing is left of its name (all in Cyrillic, for example) or when the PostScript name has more than 63 characters: a red icon says why.
+
 **Weight and width class.** They are taken from the Weight and Width axes. An axis of the designer's own can be made a weight in *Axes and instances* › **Axis names**: then the table asks for the class of each value too. Type the first and the last, and **Fill between** works out the others.
 
 The panel on the right shows how the static fonts of an instance look, their names and their files, and the options:

@@ -800,6 +800,7 @@ function StaticFont(props: { folder: Folder; output: StaticOutput; at: At; named
           ))}
         </dl>
       )}
+      {props.named && o.dropped && <p className="mt-1 text-xs text-muted-foreground">The PostScript name and the file can't have {[...o.dropped].join(" ")}: they are written without.</p>}
       {o.clash && <p className="mt-1 text-destructive">Another static font has the same name.</p>}
     </div>
   )

@@ -731,6 +731,9 @@ Export (new static files). Neither reads the styles mapping nor the options of N
   it is shown. Without STAT the order is width, optical size, other words, weight, slope.
 - RIBBI: name ID 1 and 2 are the family and the style only for Regular, Italic and a Bold that is
   the `linked` value of the regular one; else the words go into ID 1.
+- The PostScript name is made from the others and corrected by itself (`postscript_name`): without what it can't have, accents as plain
+  letters, the minus kept (-100 and 100 are two names). A problem only when nothing is left of a name or it is over 63 characters.
+  Not: an error to put right by hand for a name nobody typed.
 - The files find a group by the families of its fonts, never by their files: a family that
   FontThings writes in a font takes its new name in them (`rename_family`), and another group
   with that name is a conflict, never a merge.

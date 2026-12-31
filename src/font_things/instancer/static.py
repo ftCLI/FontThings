@@ -18,6 +18,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import OverlapMode, instantiateVariableFont
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.output_files import output_file
+from foundrytools_cli.lib.utils.ps_names import to_ascii
 
 from font_things.instancer import names
 from font_things.instancer.edits import (
@@ -143,8 +144,8 @@ def names_of(
         words = style.split(" ")
     rest = " ".join(words[:-1] if slope else words)
     linked = rest in ("", "Regular", "Bold")
-    postscript = f"{family.replace(' ', '')}-{style.replace(' ', '')}"
-    problem = names.postscript_problem(postscript)
+    postscript, problem = names.postscript_name(family, style)
+    # The problem of the PostScript name was about the other style.
     kept = tuple(p for p in composed.problems if "PostScript name" not in p)
     return replace(
         composed,
@@ -275,6 +276,7 @@ def output_json(o: Output) -> Json:
         "style_id2": n.style_id2,
         "full": n.full,
         "postscript": n.postscript,
+        "dropped": names.postscript_dropped(n),
         "weight_class": n.weight_class,
         "width_class": n.width_class,
     }
@@ -350,5 +352,7 @@ def _name(font: Font, n: Names) -> None:
         cff = font.ttfont["CFF "].cff
         cff.fontNames[0] = n.postscript
         top = cff.topDictIndex[0]
-        top.FullName = n.full
-        top.FamilyName = n.family
+        # The strings of CFF are ASCII: a name that has no plain letters is the PostScript one.
+        full, family = to_ascii(n.full), to_ascii(n.family)
+        top.FullName = full if full.isascii() else n.postscript
+        top.FamilyName = family if family.isascii() else n.postscript.split("-")[0]

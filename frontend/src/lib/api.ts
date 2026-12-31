@@ -438,6 +438,8 @@ export type StaticOutput = {
   exists: boolean
   /** Another static font has the same name. */
   clash: boolean
+  /** The characters of the names that the PostScript name, and so the file, is written without. */
+  dropped: string
 }
 export type StaticInstance = {
   key: string

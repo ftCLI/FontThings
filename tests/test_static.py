@@ -190,3 +190,25 @@ def test_names_and_classes_are_typed_together(tmp_path: Path) -> None:
     names = [{"tag": "EXPO", "value": 100, "cls": 300}]
     api.variable_edit("Expo", {"kind": "names", "names": names})
     assert api.instancer_state()["groups"][0]["static"]["instances"][1]["problems"] == []
+
+
+def test_names_in_brackets_are_exported(tmp_path: Path) -> None:
+    _vf("Expo", [("EXPO", -100, 0, 100)], {}).save(tmp_path / "Expo.ttf")
+    api = Api()
+    api.open(str(tmp_path))
+    at = [{"EXPO": -100.0}, {"EXPO": 100.0}]
+    api.instancer_edit("Expo", {"kind": "add", "at": at})
+    names = [{"tag": "EXPO", "value": v, "name": f"[{v}]"} for v in (-100, 100)]
+    api.variable_edit("Expo", {"kind": "names", "names": names})
+    listed = api.instancer_state()["groups"][0]["static"]["instances"]
+    assert [i["problems"] for i in listed] == [[], []]
+    made = [i["outputs"][0] for i in listed]
+    assert [(o["style"], o["postscript"], o["dropped"], o["clash"]) for o in made] == [
+        ("[-100]", "Expo--100", "[]", False),
+        ("[100]", "Expo-100", "[]", False),
+    ]
+    api.instancer_run()
+    assert _wait(api)["report"]["failed"] == 0
+    font = TTFont(tmp_path / "static" / "Expo--100.ttf")
+    assert font["name"].getDebugName(6) == "Expo--100"
+    assert font["name"].getDebugName(17) == "[-100]"
