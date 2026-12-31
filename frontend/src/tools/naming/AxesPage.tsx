@@ -1,7 +1,7 @@
 // Names and style › Axes and instances: the named instances of the variable fonts (fvar) and the
 // names of the values of their axes (STAT), by family. What is changed waits for the shared Write.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, KebabHorizontalIcon, PlusIcon, SidebarCollapseIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, KebabHorizontalIcon, PlusIcon, SidebarCollapseIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
@@ -46,6 +46,22 @@ const INSTANCE_COLUMNS = { name: 180, location: 170, ps: 170, change: 96 }
 const NAME_COLUMNS = { value: 110, name: 200, elidable: 100, cls: 120, change: 110 }
 const column = (key: string, name: string, kind: "string" | "int", field: string): InfoColumn => ({ key, name, field, letter: "", kind, width: 0, editable: true, set_only: false, choices: [], min: kind === "int" ? 1 : null, max: kind === "int" ? 1000 : null, help: "", recalc: null, deletable: false })
 const location = (at: Record<string, number>, axes: VariableAxis[]) => axes.map((a) => `${a.tag} ${num(at[a.tag] ?? a.default)}`).join(" · ")
+
+/** The width a table has, measured on the box it scrolls in: with a panel open in a narrow window its columns give way, as nothing scrolls sideways there. */
+function useRoom() {
+  const table = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState(Infinity)
+  useLayoutEffect(() => {
+    const box = table.current!.parentElement!
+    const measure = () => setRoom(box.clientWidth)
+    measure()
+    const seen = new ResizeObserver(measure)
+    seen.observe(box)
+    return () => seen.disconnect()
+  }, [])
+  return [table, room] as const
+}
+const sum = (widths: Record<string, number>) => Object.values(widths).reduce((a, b) => a + b, 0)
 
 /** A value to name, asked from a named instance without one or from the axis. */
 type Naming = { family: VariableFamily; axis: VariableAxis; value: number | null }
@@ -153,10 +169,10 @@ export function AxesPage(props: { folder: Folder; onChanged: () => void; onShowL
     <div className="relative flex h-full min-h-0 flex-col">
       <Toolbar>
         <UnderlineNav aria-label="Views" className="-mb-px">
-          <UnderlineNavItem current={tab === "instances"} onClick={() => go("instances")} counter={changes.added + changes.removed + changes.renamed > 0 ? <Counter>{changes.added + changes.removed + changes.renamed}</Counter> : undefined}>
+          <UnderlineNavItem current={tab === "instances"} onClick={() => go("instances")} counter={<Counter>{families.reduce((n, f) => n + f.instances.filter((i) => i.change !== "remove").length, 0)}</Counter>}>
             Named instances
           </UnderlineNavItem>
-          <UnderlineNavItem current={tab === "names"} onClick={() => go("names")} counter={changes.names > 0 ? <Counter>{changes.names}</Counter> : undefined}>
+          <UnderlineNavItem current={tab === "names"} onClick={() => go("names")} counter={<Counter>{families.reduce((n, f) => n + f.axes.reduce((m, a) => m + a.values.filter((v) => v.change !== "removed").length, 0), 0)}</Counter>}>
             Axis names
           </UnderlineNavItem>
         </UnderlineNav>
@@ -287,11 +303,11 @@ function GroupRow(props: { family: VariableFamily; count: string; commands: Grou
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div role="row" className="col-span-full flex h-9 items-center gap-2 border-b bg-muted pr-2 pl-4">
-          <span role="rowheader" className="truncate font-semibold" title={f.families.join(", ")}>
+        <div role="row" className="col-span-full flex h-9 w-0 min-w-full items-center gap-2 border-b bg-muted pr-2 pl-4">
+          <span role="rowheader" className="max-w-[60%] shrink-0 truncate font-semibold" title={f.families.join(", ")}>
             {f.family}
           </span>
-          <span className="shrink-0 text-xs text-muted-foreground">{also.length ? `with ${also.join(", ")} · ${props.count}` : props.count}</span>
+          <span className="min-w-0 truncate text-xs text-muted-foreground">{also.length ? `with ${also.join(", ")} · ${props.count}` : props.count}</span>
           <div className="flex-1" />
           {props.children}
           <DropdownMenu>
@@ -334,7 +350,7 @@ function InstancesTable(props: {
     const many = found.length > FEW
     return (
       <div role="row" className="col-span-full grid min-h-11 grid-cols-subgrid items-center border-b">
-        <div role="gridcell" aria-colspan={5} className="col-span-full flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
+        <div role="gridcell" aria-colspan={columns} className="col-span-full flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
           <span className="flex items-center gap-1.5">
             <span className="text-attention" role="img" aria-label="Warning">
               <AlertIcon />
@@ -395,7 +411,7 @@ function InstancesTable(props: {
     if (draft?.family !== f.family)
       return (
         <div role="row" className="col-span-full grid h-9 grid-cols-subgrid items-center border-b">
-          <div role="gridcell" aria-colspan={5} className="col-span-full flex items-center gap-2 px-2">
+          <div role="gridcell" aria-colspan={columns} className="col-span-full flex items-center gap-2 px-2">
             <Button variant="invisible" size="sm" className="text-muted-foreground" onClick={() => openDraft(f)}>
               <PlusIcon /> Add a named instance
             </Button>
@@ -426,7 +442,7 @@ function InstancesTable(props: {
       <div
         role="row"
         aria-selected
-        className="relative col-span-full grid h-14 grid-cols-subgrid items-center border-b bg-selection before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
+        className="relative col-span-full flex min-h-14 w-0 min-w-full flex-wrap items-center gap-y-1 border-b bg-selection py-1.5 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary"
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.stopPropagation()
@@ -434,10 +450,10 @@ function InstancesTable(props: {
           }
         }}
       >
-        <div role="gridcell" className={cn("min-w-0 truncate px-4", taken || draft.why ? "text-destructive" : "text-muted-foreground")} title={draft.why ?? undefined}>
+        <div role="gridcell" className={cn("min-w-44 truncate px-4", taken || draft.why ? "text-destructive" : "text-muted-foreground")} title={draft.why ?? undefined}>
           {taken ? `Already a named instance: ${takenName}` : (draft.why ?? "New named instance")}
         </div>
-        <div role="gridcell" aria-colspan={2} className="col-span-2 flex min-w-0 items-center gap-3 px-3">
+        <div role="gridcell" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3">
           {f.axes.map((a, k) => (
             <label key={a.tag} className="flex items-center gap-1.5 tabular-nums">
               <span className="shrink-0" title={a.name}>
@@ -464,7 +480,7 @@ function InstancesTable(props: {
             </label>
           ))}
         </div>
-        <div role="gridcell" aria-colspan={2} className="col-span-2 flex items-center justify-end gap-1 px-2">
+        <div role="gridcell" aria-colspan={columns - 2} className="ml-auto flex items-center justify-end gap-1 px-2">
           <Button size="sm" onClick={() => void add()}>
             Add
           </Button>
@@ -488,7 +504,12 @@ function InstancesTable(props: {
     )
   }
   const widths = useColumnWidths("fontthings.axes.instances.widths", INSTANCE_COLUMNS)
-  const template = gridColumns([widths.width("name"), widths.width("location"), widths.width("ps"), { width: widths.width("change"), fill: true }, 48])
+  const [table, room] = useRoom()
+  // The PostScript name goes first: the panel, which leaves the table this little room, has it.
+  const showPs = room >= sum(INSTANCE_COLUMNS) + 48
+  const tight = room < sum(INSTANCE_COLUMNS) + 48 - INSTANCE_COLUMNS.ps
+  const template = tight ? "minmax(0,1fr) fit-content(55%) 40px" : gridColumns([widths.width("name"), widths.width("location"), ...(showPs ? [widths.width("ps")] : []), { width: widths.width("change"), fill: true }, 48])
+  const columns = tight ? 3 : showPs ? 5 : 4
   const flat = props.families.flatMap((f) => f.instances.map((i) => ({ family: f.family, key: i.key })))
   const move = (by: number) => {
     const k = flat.findIndex((r) => r.family === props.focus?.family && r.key === props.focus?.key)
@@ -502,10 +523,11 @@ function InstancesTable(props: {
   }
   return (
     <div
+      ref={table}
       role="grid"
       aria-label="Named instances"
       tabIndex={0}
-      className="grid min-w-max outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+      className={`grid ${tight ? "" : "min-w-max"} outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring`}
       style={{ gridTemplateColumns: template }}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
@@ -529,10 +551,10 @@ function InstancesTable(props: {
       }}
     >
       <div role="row" className={cn("sticky top-0 z-10 col-span-full grid grid-cols-subgrid", headerRowClass)}>
-        <HeaderCell resize={widths.resize("name")} title="The name of the instance in the variable fonts (fvar.subfamilyNameID)">Named instance</HeaderCell>
-        <HeaderCell resize={widths.resize("location")} title="The values of the axes">Location</HeaderCell>
-        <HeaderCell resize={widths.resize("ps")} title="fvar.postscriptNameID">PostScript name</HeaderCell>
-        <HeaderCell line="none">Change</HeaderCell>
+        <HeaderCell resize={tight ? undefined : widths.resize("name")} title="The name of the instance in the variable fonts (fvar.subfamilyNameID)">Named instance</HeaderCell>
+        <HeaderCell resize={tight ? undefined : widths.resize("location")} title="The values of the axes">Location</HeaderCell>
+        {showPs && <HeaderCell resize={widths.resize("ps")} title="fvar.postscriptNameID">PostScript name</HeaderCell>}
+        {!tight && <HeaderCell line="none">Change</HeaderCell>}
         <HeaderCell line="none" />
       </div>
       {props.families.map((f) => (
@@ -554,6 +576,17 @@ function InstancesTable(props: {
             const name = i.origin === "added" ? i.fresh_style : (i.style ?? "")
             const ps = i.origin === "added" || i.change === "rename" ? i.fresh_postscript : i.postscript
             const on = { edit: (fvar: "remove" | "rename" | null) => props.onEdit(f.family, { kind: "instance", at: i.at, fvar }) }
+            // In its column, or after the name when there is no room for it.
+            const state = (
+              <>
+                <ChangeBadge change={i.change} />
+                {i.problems.length > 0 && (
+                  <span className="shrink-0 text-attention" role="img" title={i.problems.join("\n")} aria-label={i.problems.join(". ")}>
+                    <AlertIcon />
+                  </span>
+                )}
+              </>
+            )
             return (
               <ContextMenu key={i.key}>
                 <ContextMenuTrigger asChild>
@@ -579,9 +612,10 @@ function InstancesTable(props: {
                           )}
                         </>
                       )}
+                      {tight && state}
                     </div>
                     {i.origin === "added" ? (
-                      <div role="gridcell" className="flex min-w-0 items-center gap-1 px-3 tabular-nums">
+                      <div role="gridcell" className={cn("flex min-w-0 items-center gap-1 px-3 tabular-nums", !editing?.startsWith(`${f.family}/${i.key}:`) && "overflow-hidden")} title={tight ? location(i.at, f.axes) : undefined}>
                         {f.axes.map((a, k) => {
                           const id = `${f.family}/${i.key}:${a.tag}`
                           const sep = k > 0 && <span className="text-muted-foreground">·</span>
@@ -632,17 +666,16 @@ function InstancesTable(props: {
                         {location(i.at, f.axes)}
                       </div>
                     )}
-                    <div role="gridcell" className="truncate px-4">
-                      {i.missing.length ? <span className="text-muted-foreground">—</span> : (ps ?? <span className="text-muted-foreground">None</span>)}
-                    </div>
-                    <div role="gridcell" className="flex items-center gap-2 px-4">
-                      <ChangeBadge change={i.change} />
-                      {i.problems.length > 0 && (
-                        <span className="text-attention" title={i.problems.join("\n")} aria-label={i.problems.join(". ")}>
-                          <AlertIcon />
-                        </span>
-                      )}
-                    </div>
+                    {showPs && (
+                      <div role="gridcell" className="truncate px-4">
+                        {i.missing.length ? <span className="text-muted-foreground">—</span> : (ps ?? <span className="text-muted-foreground">None</span>)}
+                      </div>
+                    )}
+                    {!tight && (
+                      <div role="gridcell" className="flex items-center gap-2 px-4">
+                        {state}
+                      </div>
+                    )}
                     <div role="gridcell" className="flex justify-center">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -666,18 +699,43 @@ function InstancesTable(props: {
   )
 }
 
+/** An axis whose OS/2 class no table says: it is typed. */
+const ownClass = (a: VariableAxis) => (a.role === "weight" || a.role === "width") && a.tag !== "wght" && a.tag !== "wdth"
+
+/** The axes opened and closed by hand in Axis names, by family and tag. */
+const OPEN_AXES = "fontthings.axes.open"
+function stored(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_AXES) ?? "{}") as Record<string, boolean>
+  } catch {
+    return {}
+  }
+}
+/** More axes than these start closed: one with values that wait or changed is open anyway. */
+const FEW_AXES = 2
+
 function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands; onEdit: (family: string, change: VariableChange) => Promise<string | null>; onName: (family: VariableFamily, axis: VariableAxis) => void; onNameAll: (family: VariableFamily, axis: VariableAxis) => void }) {
   const widths = useColumnWidths("fontthings.axes.names.widths", NAME_COLUMNS)
-  const template = gridColumns([widths.width("value"), widths.width("name"), widths.width("elidable"), widths.width("cls"), { width: widths.width("change"), fill: true }])
+  const [table, room] = useRoom()
+  const tight = room < sum(NAME_COLUMNS)
+  // The class is typed only for an axis of the font's own: without one its column can go.
+  const showClass = !tight || props.families.some((f) => f.axes.some(ownClass))
+  const template = tight ? `72px minmax(0,1fr) 84px${showClass ? " 104px" : ""}` : gridColumns([widths.width("value"), widths.width("name"), widths.width("elidable"), widths.width("cls"), { width: widths.width("change"), fill: true }])
+  const [open, setOpen] = useState<Record<string, boolean>>(() => stored())
+  const toggle = (id: string, on: boolean) => {
+    const next = { ...stored(), [id]: on }
+    localStorage.setItem(OPEN_AXES, JSON.stringify(next))
+    setOpen(next)
+  }
   const [editing, setEditing] = useState<string | null>(null)
   return (
-    <div role="grid" aria-label="Axis names" className="grid min-w-max" style={{ gridTemplateColumns: template }}>
+    <div ref={table} role="grid" aria-label="Axis names" className={cn("grid", !tight && "min-w-max")} style={{ gridTemplateColumns: template }}>
       <div role="row" className={cn("sticky top-0 z-10 col-span-full grid grid-cols-subgrid", headerRowClass)}>
-        <HeaderCell resize={widths.resize("value")} align="end" title="The value on the axis">Value</HeaderCell>
-        <HeaderCell resize={widths.resize("name")} title="The word of the value in the names (STAT.AxisValue.ValueNameID)">Name</HeaderCell>
-        <HeaderCell resize={widths.resize("elidable")} title="Left out of the names, as Regular (STAT.AxisValue.Flags)">Left out</HeaderCell>
-        <HeaderCell resize={widths.resize("cls")} align="end" title="usWeightClass or usWidthClass of the value (OS/2)">OS/2 class</HeaderCell>
-        <HeaderCell line="none">Change</HeaderCell>
+        <HeaderCell resize={tight ? undefined : widths.resize("value")} align="end" title="The value on the axis">Value</HeaderCell>
+        <HeaderCell resize={tight ? undefined : widths.resize("name")} title="The word of the value in the names (STAT.AxisValue.ValueNameID)">Name</HeaderCell>
+        <HeaderCell resize={tight ? undefined : widths.resize("elidable")} title="Left out of the names, as Regular (STAT.AxisValue.Flags)">Left out</HeaderCell>
+        {showClass && <HeaderCell resize={tight ? undefined : widths.resize("cls")} align="end" title="usWeightClass or usWidthClass of the value (OS/2)">OS/2 class</HeaderCell>}
+        {!tight && <HeaderCell line="none">Change</HeaderCell>}
       </div>
       {props.families.map((f) => (
         <Fragment key={f.family}>
@@ -685,15 +743,21 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
           {f.axes.map((a) => {
             const k = f.order.indexOf(a.tag)
             const missing = missingOf(f, a.tag)
-            const custom = (a.role === "weight" || a.role === "width") && a.tag !== "wght" && a.tag !== "wdth"
+            const custom = ownClass(a)
+            const place = `${f.family}:${a.tag}`
+            const opened = open[place] ?? (f.axes.length <= FEW_AXES || missing.length > 0 || a.values.some((v) => v.change))
             return (
               <Fragment key={a.tag}>
-                <div role="row" className="col-span-full flex h-9 items-center gap-2 border-b px-4">
-                  <span role="rowheader" className="font-semibold">
-                    {a.name}
+                <div role="row" className="col-span-full flex min-h-9 w-0 min-w-full flex-wrap items-center gap-x-2 border-b pr-4 pl-2">
+                  <span role="rowheader">
+                    <button className="flex items-center gap-1.5 rounded-md px-2 py-1 font-semibold outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring" aria-expanded={opened} title={opened ? "Hide its values" : "Show its values"} onClick={() => toggle(place, !opened)}>
+                      {opened ? <ChevronDownIcon className="shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="shrink-0 text-muted-foreground" />}
+                      {a.name}
+                    </button>
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {a.tag} {num(a.min)}–{num(a.max)}
+                    {!opened && ` · ${plural(a.values.filter((v) => v.change !== "removed").length, "name")}`}
                   </span>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -710,22 +774,24 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
                     </DropdownMenuContent>
                   </DropdownMenu>
                   {a.role !== "none" && (
-                    <>
-                      <span className="text-xs text-muted-foreground" title="The place of its word in the names (STAT.DesignAxisRecord.AxisOrdering)">
+                    <span className="flex items-center">
+                      <span className="mr-1 text-xs text-muted-foreground" title="The place of its word in the names (STAT.DesignAxisRecord.AxisOrdering)">
                         Word {k + 1} of {f.order.length}
                       </span>
-                      <Button variant="invisible" size="sm" aria-label={`Move the word of ${a.name} before`} title="Move its word before" disabled={k <= 0} onClick={() => void props.onEdit(f.family, { kind: "move", tag: a.tag, by: -1 })}>
+                      <Button variant="invisible" size="sm" className="px-1.5" aria-label={`Move the word of ${a.name} before`} title="Move its word before" disabled={k <= 0} onClick={() => void props.onEdit(f.family, { kind: "move", tag: a.tag, by: -1 })}>
                         <ArrowUpIcon />
                       </Button>
-                      <Button variant="invisible" size="sm" aria-label={`Move the word of ${a.name} after`} title="Move its word after" disabled={k >= f.order.length - 1} onClick={() => void props.onEdit(f.family, { kind: "move", tag: a.tag, by: 1 })}>
+                      <Button variant="invisible" size="sm" className="px-1.5" aria-label={`Move the word of ${a.name} after`} title="Move its word after" disabled={k >= f.order.length - 1} onClick={() => void props.onEdit(f.family, { kind: "move", tag: a.tag, by: 1 })}>
                         <ArrowDownIcon />
                       </Button>
-                    </>
+                    </span>
                   )}
                   <div className="flex-1" />
-                  <Button variant="invisible" size="sm" onClick={() => props.onName(f, a)}>
-                    <PlusIcon /> Name a value…
-                  </Button>
+                  {opened && (
+                    <Button variant="invisible" size="sm" onClick={() => props.onName(f, a)}>
+                      <PlusIcon /> Name a value…
+                    </Button>
+                  )}
                 </div>
                 {missing.length > 0 && (
                   <div role="row" className="col-span-full flex min-h-11 items-center gap-3 border-b px-4 py-1.5">
@@ -740,8 +806,8 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
                     </Button>
                   </div>
                 )}
-                {!a.values.length && !missing.length && <p className="col-span-full border-b px-4 py-2 pl-8 text-muted-foreground">No value of {a.name} has a name.</p>}
-                {a.values.map((v) => {
+                {opened && !a.values.length && !missing.length && <p className="col-span-full border-b px-4 py-2 pl-8 text-muted-foreground">No value of {a.name} has a name.</p>}
+                {(opened ? a.values : []).map((v) => {
                   const id = `${f.family}:${a.tag}:${v.value}`
                   const removed = v.change === "removed"
                   return (
@@ -762,6 +828,7 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
                               <button className="group flex h-full w-full min-w-0 items-center gap-2 px-4 text-left" disabled={removed} onClick={() => setEditing(`${id}:name`)}>
                                 <span className="truncate">{v.name}</span>
                                 {v.was && <span className="truncate text-xs text-muted-foreground">was {v.was}</span>}
+                                {tight && <ChangeBadge change={v.change} />}
                                 {!removed && <EditMark />}
                               </button>
                             )}
@@ -769,28 +836,32 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
                           <div role="gridcell" className="flex justify-center">
                             <Checkbox checked={v.elidable} disabled={removed} aria-label={`Leave ${v.name} out of the names`} onCheckedChange={(on) => void props.onEdit(f.family, { kind: "elidable", tag: a.tag, value: v.value, on: on === true })} />
                           </div>
-                          <div role="gridcell" className="flex h-full min-w-0 items-center justify-end">
-                            {a.role === "weight" && a.tag === "wght" ? (
-                              <span className="px-4 text-muted-foreground tabular-nums" title="The value of wght">{Math.min(1000, Math.max(1, Math.round(v.value)))}</span>
-                            ) : a.role === "width" && a.tag === "wdth" ? (
-                              <span className="px-4 text-muted-foreground tabular-nums" title="From the width in percent, as the OpenType specification pairs them">{widthClass(v.value)}</span>
-                            ) : !custom ? (
-                              <span className="px-4 text-muted-foreground">—</span>
-                            ) : editing === `${id}:cls` ? (
-                              <EditBox column={column(`${id}:cls`, "OS/2 class", "int", a.role === "weight" ? "OS/2.usWeightClass" : "OS/2.usWidthClass")} value={v.cls} className="flex h-full w-full min-w-0 items-center" onCancel={() => setEditing(null)} onSet={async (t) => {
-                                const why = await props.onEdit(f.family, { kind: "class", tag: a.tag, value: v.value, cls: t === null || t === "" ? null : Number(t) })
-                                if (!why) setEditing(null)
-                                return why
-                              }} />
-                            ) : (
-                              <button className={cn("group flex h-full w-full items-center justify-end gap-2 px-4 tabular-nums", v.cls === null && "text-attention")} onClick={() => setEditing(`${id}:cls`)} title={v.cls === null ? "Without its class the named instances of this value can't be named" : undefined}>
-                                {v.cls ?? "Set…"} <EditMark />
-                              </button>
-                            )}
-                          </div>
-                          <div role="gridcell" className="px-4">
-                            <ChangeBadge change={v.change} />
-                          </div>
+                          {showClass && (
+                            <div role="gridcell" className="flex h-full min-w-0 items-center justify-end">
+                              {a.role === "weight" && a.tag === "wght" ? (
+                                <span className="px-4 text-muted-foreground tabular-nums" title="The value of wght">{Math.min(1000, Math.max(1, Math.round(v.value)))}</span>
+                              ) : a.role === "width" && a.tag === "wdth" ? (
+                                <span className="px-4 text-muted-foreground tabular-nums" title="From the width in percent, as the OpenType specification pairs them">{widthClass(v.value)}</span>
+                              ) : !custom ? (
+                                <span className="px-4 text-muted-foreground">—</span>
+                              ) : editing === `${id}:cls` ? (
+                                <EditBox column={column(`${id}:cls`, "OS/2 class", "int", a.role === "weight" ? "OS/2.usWeightClass" : "OS/2.usWidthClass")} value={v.cls} className="flex h-full w-full min-w-0 items-center" onCancel={() => setEditing(null)} onSet={async (t) => {
+                                  const why = await props.onEdit(f.family, { kind: "class", tag: a.tag, value: v.value, cls: t === null || t === "" ? null : Number(t) })
+                                  if (!why) setEditing(null)
+                                  return why
+                                }} />
+                              ) : (
+                                <button className={cn("group flex h-full w-full items-center justify-end gap-2 px-4 tabular-nums", v.cls === null && "text-attention")} onClick={() => setEditing(`${id}:cls`)} title={v.cls === null ? "Without its class the named instances of this value can't be named" : undefined}>
+                                  {v.cls ?? "Set…"} <EditMark />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          {!tight && (
+                            <div role="gridcell" className="px-4">
+                              <ChangeBadge change={v.change} />
+                            </div>
+                          )}
                         </div>
                       </ContextMenuTrigger>
                       <ContextMenuContent>
@@ -857,7 +928,7 @@ function DetailsPanel(props: { folder: Folder; family: VariableFamily; instance:
   const [text, setText] = useState(() => localStorage.getItem("fontthings.axes.sample") || SAMPLE)
   const i = props.instance
   return (
-    <aside className="relative flex shrink-0 flex-col border-l" style={{ width }}>
+    <aside className="relative flex max-w-[50%] shrink-0 flex-col border-l" style={{ width }} aria-label="Details">
       <PanelResizer width={width} onResize={setWidth} />
       <PanelHeader title={i.missing.length ? "Named instance without a name" : i.change === "rename" || i.origin === "added" ? i.fresh_style : (i.style ?? i.fresh_style)} onClose={props.onClose}>
         <p className="text-xs text-muted-foreground">{location(i.at, props.family.axes)}</p>

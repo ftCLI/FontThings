@@ -313,7 +313,7 @@ The named instances of the variable fonts, the styles an app lists for them (Thi
 
 *Axis names: the words of the values of each axis.*
 
-**Axis names** has the axes of each family, with the words of their values.
+**Axis names** has the axes of each family, with the words of their values. A click on an axis shows or hides its values.
 
 - Click a name to change it, or **Name a value…** for a new one. **Name 20 values…** has those that the named instances wait for, all together.
 - **Left out** leaves the word out of the names: *Inter Bold*, not *Inter 14pt Bold*.
