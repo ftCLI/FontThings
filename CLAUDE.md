@@ -362,6 +362,7 @@ hand. Each proposal lists the components it reuses.
   doesn't fit gets smaller a level at a time, by the width measured: `fit-1:hidden` on what goes first (Undo,
   Redo, "Group by:"), `fit-2:hidden` on the text of the other buttons, `fit-3` for the filter field; at `fit-4`
   a toolbar takes two lines. No `max-[N px]` in the tools.
+  In the header the pages of a tool (`PageTabs`) go in "More" only after its buttons have given up their words.
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
   to its `FontTable` (Check, Outlines, Glyph set, Hinting): groups of one level (closed
   when nothing is needed), "Find a ..." (with more than five commands), the box of each command, the
@@ -752,6 +753,10 @@ and `variable_edit` of `api.py`): what a variable font says of its axes and its 
 - Two views: Named instances (fvar: those of the font, those added, removed, renamed) and Axis names
   (the values of STAT: name, Left out = elidable, the role of the axis and its place among the words,
   the OS/2 class of a custom axis).
+- The counter of a view is how many it lists; what waits is in the footer. An axis of Axis names opens and
+  closes: with over two, those with nothing changed nor missing start closed.
+- With little room (`useRoom`) the PostScript name goes first, as the panel has it, then the column Change,
+  whose label goes after the name. Not: a table that scrolls sideways at 900 px with the panel open.
 - The changes wait in memory (`Api._vf_edits`, `FamilyEdits` per family) for the shared Write, as its
   part `instances`; each is one step of its Undo. A write puts them in STAT (formats 1 and 3,
   `_write_stat`: those of format 2 and 4 stay) and in fvar, then drops the names no table uses.
