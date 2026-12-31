@@ -73,6 +73,11 @@ class Output:
         """The name of its file, without the extension."""
         return self.names.postscript
 
+    @property
+    def title(self) -> str:
+        """What it is called while it is made."""
+        return self.names.full
+
 
 def _entry(group: InstancesGroup, at: Location) -> InstanceEntry | None:
     return next((e for e in group.instances if same_location(e.at, at)), None)
@@ -128,9 +133,15 @@ def names_of(
     The names of the static font of ``vf`` at ``at``. A named instance of the font whose values
     have no name takes the name it has in the font.
     """
-    family = family_of(vf, key, group)
     axes = names.with_edits(vf, edits.axes)
-    composed = names.compose(vf, axes, at, family, group.super_family)
+    return named(vf, axes, at, family_of(vf, key, group), group.super_family)
+
+
+def named(
+    vf: VariableFont, axes: Sequence[names.Axis], at: Location, family: str, super_family: bool
+) -> Names:
+    """The names of ``vf`` at ``at`` in a family; those of :func:`names_of`."""
+    composed = names.compose(vf, axes, at, family, super_family)
     if not composed.missing:
         return composed
     now = next((i for i in vf.instances if same_location(vf.location(i.at), at)), None)
@@ -318,11 +329,12 @@ def make(data: bytes, output: Output, options: Mapping[str, Any], stamp: bool = 
     if "DSIG" in static:
         del static["DSIG"]
     font = Font(static)
-    _name(font, output.names)
+    set_names(font, output.names)
     return font
 
 
-def _name(font: Font, n: Names) -> None:
+def set_names(font: Font, n: Names) -> None:
+    """Its names, its classes and the flags of its style."""
     table = font.t_name
     table.remove_mac_names()
     table.remove_names(name_ids=_OWN_NAMES)

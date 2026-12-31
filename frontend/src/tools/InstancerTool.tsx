@@ -1,10 +1,10 @@
-// Export › Instancer: the static fonts of the instances of the variable fonts, by family. The names
+// Export › Instancer › Static fonts: those of the instances of the variable fonts, by family. The names
 // come from the axis names (Names and style › Axes and instances), also those that wait for Write.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AlertIcon, KebabHorizontalIcon, SidebarCollapseIcon, UploadIcon } from "@primer/octicons-react"
 import { AddDialog, AddRow, LocationFields, MissingRow, NamesDialog, SAMPLE, Sample, byPlace, keyOf, location, manyMissing, missingOf, num, sameAt, sum, useRoom, type At, type MissingValue } from "@/components/instances"
 import { FontFilters, useFontView } from "@/components/font-view"
-import { ChoiceField, FormField } from "@/components/form-field"
+import { ChoiceField } from "@/components/form-field"
 import { JobBar } from "@/components/job-bar"
 import { OutputFolder, TakenNames } from "@/components/new-files-output"
 import { PanelHeader } from "@/components/panel-header"
@@ -18,34 +18,19 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
-import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { Radio } from "@/components/ui/radio"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
-import { api, type ConvertReport, type Folder, type StaticChange, type StaticGroup, type StaticInstance, type StaticOutput, type StaticState, type ValueName, type VariableChange } from "@/lib/api"
-import { cn, joinPath } from "@/lib/utils"
+import { api, type Folder, type StaticChange, type StaticGroup, type StaticInstance, type StaticOutput, type StaticState, type ValueName, type VariableChange } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { FamilyName, ReplaceDialog, Section, baseName, outcome, useExportOutput, type Output } from "@/tools/instancer/common"
+import { VariablePage } from "@/tools/instancer/VariablePage"
 import type { ToolId } from "@/tools"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path
 const COLUMNS = { export: 48, name: 180, location: 170, becomes: 200 }
-
-/** Where the static fonts go: remembered. */
-type Output = { folder: string; overwrite: boolean; /** The folder is the one proposed: it follows the open folder. */ proposed: boolean }
-const OUTPUT_KEY = "fontthings.instancer.output"
-function readOutput(path: string): Output {
-  let kept: Partial<Output> = {}
-  try {
-    kept = JSON.parse(localStorage.getItem(OUTPUT_KEY) ?? "{}")
-  } catch {
-    // As at first.
-  }
-  const own = kept.proposed === false && Boolean(kept.folder?.trim())
-  return { overwrite: kept.overwrite ?? true, proposed: !own, folder: own ? kept.folder! : joinPath(path, "static") }
-}
 
 /** What the instances to export of a group wait for: the values without a name and, of a custom weight or width axis, those without a class. */
 function waitedBy(g: StaticGroup): MissingValue[] {
@@ -67,14 +52,20 @@ const nameOf = (g: StaticGroup, i: StaticInstance) => (i.outputs[0] ? (g.static.
 
 type Focus = { family: string; key: string }
 
-export function InstancerTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; onGo: (to: { tool: ToolId; page?: string }) => void }) {
+type InstancerProps = { folder: Folder; onChanged: () => void; onShowLog: () => void; onGo: (to: { tool: ToolId; page?: string }) => void }
+
+export function InstancerTool({ page, ...props }: InstancerProps & { page: "static" | "variable" }) {
+  return page === "variable" ? <VariablePage {...props} /> : <StaticPage {...props} />
+}
+
+function StaticPage(props: InstancerProps) {
   const { folder, onChanged, onShowLog } = props
   const view = useFontView()
   const { version, refresh: readPending } = usePending()
   const [state, setState] = useState<StaticState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<ReportMessage | null>(null)
-  const [output, setOutputState] = useState(() => readOutput(folder.path))
+  const [output, setOutput] = useExportOutput("fontthings.instancer.output", folder.path, "static")
   const [save, setSave] = useSaveChoices()
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("fontthings.instancer.panel-open") !== "0")
   const [focus, setFocus] = useState<Focus | null>(null)
@@ -87,12 +78,6 @@ export function InstancerTool(props: { folder: Folder; onChanged: () => void; on
     setPanelOpen(on)
     localStorage.setItem("fontthings.instancer.panel-open", on ? "1" : "0")
   }
-  const setOutput = (patch: Partial<Output>) =>
-    setOutputState((o) => {
-      const next = { ...o, ...patch }
-      localStorage.setItem(OUTPUT_KEY, JSON.stringify(next))
-      return next
-    })
   const outputDir = output.folder.trim() || null
 
   // Only the last one asked for is shown: the folder is typed a key at a time.
@@ -136,7 +121,7 @@ export function InstancerTool(props: { folder: Folder; onChanged: () => void; on
         const s = await api.instancerJob()
         setState((old) => (old ? { ...old, ...s } : old))
         if (s.job?.running) return
-        if (s.report) setReport(outcome(s.report))
+        if (s.report) setReport(outcome(s.report, "static font"))
         onChanged()
         void read()
         readPending()
@@ -330,38 +315,9 @@ export function InstancerTool(props: { folder: Folder; onChanged: () => void; on
         />
       )}
       <MissingDialog missing={why} onClose={() => setWhy(null)} />
-      <Dialog open={confirm} onOpenChange={(open) => !open && setConfirm(false)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Replace {plural(taken.length, "file")}?</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <DialogMessage>
-              {taken.length === 1 ? "A static font with this name is there already" : `${taken.length} static fonts with these names are there already`}: {taken.slice(0, 3).map((o) => baseName(o.path)).join(", ")}
-              {taken.length > 3 ? ` and ${taken.length - 3} more` : ""}. To keep them, choose “Add a number to the name” in Output.
-            </DialogMessage>
-          </DialogBody>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button>Cancel</Button>
-            </DialogClose>
-            <Button variant="danger" onClick={start}>
-              Replace and export
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ReplaceDialog open={confirm} what="static font" paths={taken.map((o) => o.path)} onClose={() => setConfirm(false)} onReplace={start} />
     </div>
   )
-}
-
-/** How an export went, for the bar over the footer. */
-function outcome(r: ConvertReport): ReportMessage {
-  const parts = [`${r.converted} of ${plural(r.total, "static font")} made`]
-  if (r.replaced) parts.push(`${plural(r.replaced, "file")} replaced`)
-  if (r.cancelled) parts.push("stopped")
-  if (r.failed) parts.push(`${r.failed} failed`)
-  return { text: parts.join(" · "), error: r.failed > 0, undo: r.replaced > 0 && !r.failed }
 }
 
 type MenuItem = typeof DropdownMenuItem | typeof ContextMenuItem
@@ -709,7 +665,7 @@ function OptionsPanel(props: {
         {i?.outputs.map((o) => <StaticFont key={o.id} folder={props.folder} output={o} at={i.at} named={!i.missing.length} />)}
 
         <Section title={`Names of ${g.family}`}>
-          <FamilyName key={`${g.family}/${g.static.family_name}`} group={g} disabled={running} onSet={(name) => props.onEdit({ kind: "family_name", name })} />
+          <FamilyName key={`${g.family}/${g.static.family_name}`} now={g.static.family_name} family={g.family} disabled={running} onSet={(name) => props.onEdit({ kind: "family_name", name })} />
           {others.length > 0 && (
             <div role="radiogroup" aria-label="Where the words go" className="grid gap-2.5">
               <span className="text-xs text-muted-foreground">The words of {others.map((a) => a.name).join(", ")} go</span>
@@ -732,40 +688,6 @@ function OptionsPanel(props: {
         </Section>
       </div>
     </aside>
-  )
-}
-
-function Section(props: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-2.5 border-b px-4 py-4 last:border-b-0">
-      <h3 className="text-xs font-semibold text-muted-foreground">{props.title}</h3>
-      {props.children}
-    </section>
-  )
-}
-
-/** The family of the static fonts: typed, or the one of the variable fonts when it is empty. */
-function FamilyName(props: { group: StaticGroup; disabled: boolean; onSet: (name: string) => Promise<string | null> }) {
-  const now = props.group.static.family_name
-  const [text, setText] = useState(now)
-  const [refused, setRefused] = useState<string | null>(null)
-  const commit = async () => {
-    if (text.trim() !== now) setRefused(await props.onSet(text.trim()))
-  }
-  return (
-    <FormField label="Family name" help={refused ? <span className="text-destructive">{refused}</span> : now ? "Empty it to take the family of the variable fonts." : "Empty: the family of the variable fonts."}>
-      <Input
-        value={text}
-        placeholder={props.group.family}
-        disabled={props.disabled}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => void commit()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") void commit()
-          else if (e.key === "Escape") setText(now)
-        }}
-      />
-    </FormField>
   )
 }
 
