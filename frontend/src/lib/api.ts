@@ -407,7 +407,8 @@ export type VariableInstance = {
 }
 export type VariableFamily = { family: string; /** The families of the group, its first one first. */ families: string[]; tags: string[]; fonts: number[]; axes: VariableAxis[]; order: string[]; instances: VariableInstance[]; waiting: number[] }
 export type VariableState = { families: VariableFamily[] }
-export type ValueName = { tag: string; value: number; name: string }
+/** A value with its name, the class of OS/2 of a custom axis, or both. */
+export type ValueName = { tag: string; value: number; name?: string; cls?: number }
 export type VariableChange =
   | { kind: "name"; tag: string; value: number; name: string }
   | { kind: "names"; names: ValueName[] }
@@ -418,6 +419,48 @@ export type VariableChange =
   | { kind: "add"; at: Record<string, number>[]; names?: ValueName[] }
   | { kind: "instance"; at: Record<string, number>; fvar: "remove" | "rename" | null }
   | { kind: "place"; at: Record<string, number>; to: Record<string, number> }
+
+/** A static font to make: its names and its file. */
+export type StaticOutput = {
+  /** The variable font it comes from. */
+  id: number
+  file: string
+  family: string
+  style: string
+  family_id1: string
+  style_id2: string
+  full: string
+  postscript: string
+  weight_class: number | null
+  width_class: number | null
+  path: string
+  /** A file with this name is there: it is replaced. */
+  exists: boolean
+  /** Another static font has the same name. */
+  clash: boolean
+}
+export type StaticInstance = {
+  key: string
+  at: Record<string, number>
+  /** ``fvar``: a named instance of the fonts; ``waiting``: one that waits for Write; ``added``: only exported. */
+  origin: "fvar" | "waiting" | "added"
+  export: boolean
+  missing: { tag: string; value: number }[]
+  problems: string[]
+  outputs: StaticOutput[]
+}
+export type StaticGroup = VariableFamily & { static: { family: string; family_name: string; super_family: boolean; instances: StaticInstance[] } }
+export type StaticJob = {
+  job: ConvertState["job"]
+  report: ConvertReport | null
+}
+export type StaticState = StaticJob & { groups: StaticGroup[]; options: { overlaps: "keep" | "remove" } }
+export type StaticChange =
+  | { kind: "export"; at: Record<string, number>[]; on: boolean }
+  | { kind: "add" | "remove"; at: Record<string, number>[] }
+  | { kind: "place"; at: Record<string, number>; to: Record<string, number> }
+  | { kind: "family_name"; name: string }
+  | { kind: "super_family"; on: boolean }
 
 export type PendingStep = { kind: string; title?: string; key?: string; name?: string | null; fonts?: number; /** Of an edit taken back: what it was. */ change?: string }
 export type Pending = {
@@ -771,6 +814,14 @@ export const api = {
   variableEdit: (family: string, change: VariableChange) => call<VariableState>("variable_edit", family, change),
   variableJoin: (family: string, other: string) => call<VariableState>("variable_join", family, other),
   variableSeparate: (family: string) => call<VariableState>("variable_separate", family),
+  /** The static fonts the Instancer makes, in `outputDir` (`static` in the open folder). */
+  instancerState: (outputDir: string | null, overwrite: boolean) => call<StaticState>("instancer_state", outputDir, overwrite),
+  instancerJob: () => call<StaticJob>("instancer_job"),
+  instancerEdit: (family: string, change: StaticChange) => call<null>("instancer_edit", family, change),
+  instancerSetOption: (name: string, value: string) => call<null>("instancer_set_option", name, value),
+  instancerRun: (outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean, families: string[] | null) =>
+    call<StaticJob>("instancer_run", outputDir, overwrite, reorderTables, stamp, families),
+  instancerTravel: (back: boolean) => call<StaticJob>("instancer_travel", back),
   pending: () => call<Pending>("pending"),
   pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),
   pendingReview: () => call<PendingReview[]>("pending_review"),

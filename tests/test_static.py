@@ -159,5 +159,34 @@ def test_an_added_instance_is_moved_and_removed(tmp_path: Path) -> None:
     api.instancer_edit("Acme", {"kind": "export", "at": [second], "on": False})
     listed = api.instancer_state()["groups"][0]["static"]["instances"]
     assert [i["export"] for i in listed] == [False]
-    api.instancer_edit("Acme", {"kind": "remove", "at": second})
+    api.instancer_edit("Acme", {"kind": "remove", "at": [second]})
     assert api.instancer_state()["groups"][0]["static"]["instances"] == []
+    # Each change is a step of Undo, with those of Axes and instances.
+    assert api.pending()["undo"]["title"] == "Remove an instance (Acme)"
+    api.pending_travel(True)
+    listed = api.instancer_state()["groups"][0]["static"]["instances"]
+    assert [(i["at"], i["export"]) for i in listed] == [(second, False)]
+    kept = json.loads((tmp_path / "ftCLI_files" / "instances.json").read_text())
+    assert kept["groups"][0]["instances"][0]["at"] == second
+    # Nothing of it waits for Write.
+    assert api.pending()["parts"]["instances"]["fonts"] == []
+
+
+def test_names_and_classes_are_typed_together(tmp_path: Path) -> None:
+    _vf("Expo", [("EXPO", -100, 0, 100)], {}).save(tmp_path / "Expo.ttf")
+    api = Api()
+    api.open(str(tmp_path))
+    api.variable_edit("Expo", {"kind": "role", "tag": "EXPO", "role": "weight"})
+    at = [{"EXPO": -100.0}, {"EXPO": 100.0}]
+    api.instancer_edit("Expo", {"kind": "add", "at": at})
+    names = [
+        {"tag": "EXPO", "value": -100, "name": "Dark", "cls": 900},
+        {"tag": "EXPO", "value": 100, "name": "Light"},
+    ]
+    api.variable_edit("Expo", {"kind": "names", "names": names})
+    dark, light = api.instancer_state()["groups"][0]["static"]["instances"]
+    assert (dark["outputs"][0]["weight_class"], dark["problems"]) == (900, [])
+    assert light["problems"] == ["EXPO 100 (Light) has no weight class"]
+    names = [{"tag": "EXPO", "value": 100, "cls": 300}]
+    api.variable_edit("Expo", {"kind": "names", "names": names})
+    assert api.instancer_state()["groups"][0]["static"]["instances"][1]["problems"] == []

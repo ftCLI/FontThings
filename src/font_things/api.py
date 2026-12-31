@@ -2532,8 +2532,9 @@ class Api:
         static: bool = False,
     ) -> None:
         """
-        The report of a conversion (or, with ``static``, of the export of static fonts), in the log too; then the new fonts that are in the open
-        folder are read and added to it, and a font written over is read again.
+        The report of a conversion (or, with ``static``, of the export of static fonts), in the
+        log too; then the new fonts that are in the open folder are read and added to it, and a
+        font written over is read again.
         """
         converted = [r for r in job.results if r["status"] == "converted"]
         failed = [r for r in job.results if r["status"] == "failed"]
@@ -3703,7 +3704,8 @@ class Api:
         Change what waits for a family (one step of Undo): ``change`` has a ``kind``
 
         * ``name`` (``tag``, ``value``, ``name``): the name of a value;
-        * ``names`` (``names``: a list of ``tag``, ``value``, ``name``): of several, in one step;
+        * ``names`` (``names``: a list of ``tag``, ``value`` and ``name``, ``cls`` or both): of
+          several, in one step;
         * ``elidable`` and ``removed`` (``tag``, ``value``, ``on``);
         * ``class`` (``tag``, ``value``, ``cls``): of a custom weight or width axis;
         * ``role`` (``tag``, ``role``) and ``move`` (``tag``, ``by``: -1 or 1, its word in the
@@ -3831,15 +3833,19 @@ class Api:
             return self._instancer_job()
 
     def instancer_edit(self, family: str, change: Json) -> None:
-        """Change what is exported of a group of families (see :func:`static.change`)."""
+        """
+        Change what is exported of a group of families (see :func:`static.change`): one step of
+        Undo, with those of Axes and instances.
+        """
         with self._lock:
             ws = self._require()
             self._check_convert_idle()
             groups = self._static_groups(ws)
             if family not in groups:
                 raise ValueError(f"No variable font of the family {family}.")
+            before = self._vf_now()
             fonts, edits, group = groups[family]
-            static_fonts.change(group, static_fonts.instances(fonts, edits, group), change)
+            title = static_fonts.change(group, static_fonts.instances(fonts, edits, group), change)
             if not any(g is group for g in self._static.groups):
                 self._static.groups.append(group)
             members = [vf.family for _, vf in fonts]
@@ -3849,6 +3855,7 @@ class Api:
                     other.families = [f for f in other.families if f not in members]
             self._static.groups = [g for g in self._static.groups if g.families]
             self._static_save(ws)
+            self._vf_step(f"{title} ({family})", before)
 
     def instancer_set_option(self, name: str, value: Any) -> None:
         """An option of the export (``overlaps``: ``keep`` or ``remove``)."""
@@ -3896,13 +3903,17 @@ class Api:
                 raise ValueError(
                     "; ".join(waits.names.problems) or "An instance has a value without a name."
                 )
-            stems = [static_fonts.stem_of(o.file).lower() for _, o in wanted]
-            twin = next((s for s in stems if stems.count(s) > 1), None)
+            paths = [
+                static_fonts.out_path(o.file, entry.outlines, out, overwrite) for entry, o in wanted
+            ]
+            names_made = [str(path).lower() for path in paths]
+            twin = next(
+                (p for p, n in zip(paths, names_made, strict=True) if names_made.count(n) > 1), None
+            )
             if twin is not None:
-                raise ValueError(f"Two static fonts would have the same name: {twin}")
+                raise ValueError(f"Two static fonts would have the same name: {twin.name}")
             taken = {f.path.resolve() for f in ws.fonts if f.variable}
-            for entry, o in wanted:
-                path = static_fonts.out_path(o.file, entry.outlines, out, overwrite)
+            for path in paths:
                 if path.resolve() in taken:
                     raise ValueError(
                         f"{path.name} is a variable font of the folder: choose another folder."
@@ -4015,10 +4026,17 @@ class Api:
         return self.variable_state()
 
     def _vf_now(self) -> "_VariableState":
-        return copy.deepcopy(self._vf_edits), copy.deepcopy(self._vf_chosen)
+        return (
+            copy.deepcopy(self._vf_edits),
+            copy.deepcopy(self._vf_chosen),
+            copy.deepcopy(self._static.groups),
+        )
 
     def _vf_step(self, title: str, before: "_VariableState") -> None:
-        """A change of Axes and instances made (lock held): one step of Undo, if it changed."""
+        """
+        A change of Axes and instances, or of what the Instancer exports, made (lock held): one
+        step of Undo, if it changed something.
+        """
         if self._vf_now() == before:
             return
         self._vf_undo.append((title, self._step_made("instances"), before))
@@ -4098,12 +4116,15 @@ class Api:
                 vf_source, vf_target = self._vf_undo, self._vf_redo
                 if not back:
                     vf_source, vf_target = vf_target, vf_source
-                title, at, (edits, chosen) = vf_source.pop()
+                title, at, (edits, chosen, exported) = vf_source.pop()
                 vf_target.append((title, at, self._vf_now()))
                 self._vf_edits = edits
                 if chosen != self._vf_chosen:
                     self._vf_chosen = chosen
                     self._vf_save_file(ws, set(), [], chosen=True)
+                if exported != self._static.groups:
+                    self._static.groups = exported
+                    self._static_save(ws)
         if step is not None and step[0] == "info":
             source_info = (self._info_undo, self._info_redo)
             self._info_travel("OS/2", *(source_info if back else source_info[::-1]), "Nothing.")
@@ -4917,8 +4938,18 @@ def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: J
         named = [dict(n) for n in change.get("names", [])]
         if not named:
             raise ValueError("No name was typed.")
-        titles = [_vf_change(vf, edits, {**n, "kind": "name"}) for n in named]
-        return titles[0] if len(titles) == 1 else f"Name {len(titles)} values"
+        titles = []
+        for typed in named:
+            if typed.get("name"):
+                titles.append(_vf_change(vf, edits, {**typed, "kind": "name"}))
+            if typed.get("cls") is not None:
+                title = _vf_change(vf, edits, {**typed, "kind": "class"})
+                if not typed.get("name"):
+                    titles.append(title)
+        if len(titles) == 1:
+            return titles[0]
+        what = "Name" if any(typed.get("name") for typed in named) else "Classes of"
+        return f"{what} {len(named)} values"
     if kind == "role":
         if axis is None:
             raise ValueError(f"The fonts have no axis {tag}.")
@@ -5023,8 +5054,11 @@ class _InfoWrite:
 _MetricsStep = tuple[str, int, metrics.Options, dict[str, dict[str, int | None]]]
 
 
-#: What waits in Axes and instances: the changes of every group, the groups chosen by hand.
-_VariableState = tuple[dict[str, vf_edits.FamilyEdits], list[list[str]]]
+#: What waits in Axes and instances: the changes of every group, the groups chosen by hand; and
+#: what the Instancer exports of each.
+_VariableState = tuple[
+    dict[str, vf_edits.FamilyEdits], list[list[str]], list[vf_files.InstancesGroup]
+]
 #: A change of Axes and instances: what it did, its number, what waited before.
 _VariableStep = tuple[str, int, _VariableState]
 

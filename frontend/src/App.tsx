@@ -19,6 +19,7 @@ import { HelpMenu } from "@/components/help"
 import { layerOpen, nextRegion } from "@/lib/keys"
 import { HELP_LINKS, SHORTCUTS } from "@/lib/shortcuts"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
+import { InstancerTool } from "@/tools/InstancerTool"
 import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
 import { MetricsTool } from "@/tools/MetricsTool"
@@ -254,6 +255,8 @@ export default function App() {
                   <FeaturesTool {...shared!} page={page as FeaturesPage} onPage={setPage} />
                 ) : tool === "converter" ? (
                   <ConverterTool {...shared!} />
+                ) : tool === "instancer" ? (
+                  <InstancerTool {...shared!} onGo={go} />
                 ) : tool === "specimen" ? (
                   <SpecimenTool folder={folder} onShowLog={showLog} />
                 ) : tool === "files" ? (

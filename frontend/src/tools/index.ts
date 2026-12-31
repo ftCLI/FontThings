@@ -106,7 +106,7 @@ export const SECTIONS: Section[] = [
     title: "Export",
     tools: [
       { id: "converter", title: "Converter", summary: "OTF, TTF, web and desktop", icon: ArrowSwitchIcon, commands: ["converter ttf2otf", "converter otf2ttf"], ready: true },
-      { id: "instancer", title: "Instancer", summary: "Static fonts from variable ones", icon: SlidersIcon, commands: ["converter vf2i"], ready: false },
+      { id: "instancer", title: "Instancer", summary: "Static fonts from variable ones", icon: SlidersIcon, commands: ["converter vf2i"], ready: true },
       { id: "specimen", title: "Specimen", summary: "A web page and a PDF of the family", icon: BrowserIcon, commands: ["utils build-specimen"], ready: true },
     ],
   },

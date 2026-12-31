@@ -174,13 +174,13 @@ def outputs(
     ]
 
 
-def change(group: InstancesGroup, listed: Iterable[Instance], what: Json) -> None:
+def change(group: InstancesGroup, listed: Iterable[Instance], what: Json) -> str:
     """
-    Changes what is exported of a group: ``kind``
+    Changes what is exported of a group and says what it did, in words: ``kind``
 
     * ``export`` (``at``: a list of locations, ``on``);
     * ``add`` (``at``: a list of locations): instances only exported;
-    * ``remove`` (``at``) and ``place`` (``at``, ``to``): of one added here;
+    * ``remove`` (``at``: a list of locations) and ``place`` (``at``, ``to``): of those added here;
     * ``family_name`` (``name``) and ``super_family`` (``on``).
     """
     kind = what["kind"]
@@ -199,29 +199,40 @@ def change(group: InstancesGroup, listed: Iterable[Instance], what: Json) -> Non
             # One added here has to be kept to be listed; one of the fonts only when it is left out.
             if added or not what["on"]:
                 group.instances.append(InstanceEntry(at, export=bool(what["on"])))
-    elif kind == "add":
+        return f"{'Export' if what['on'] else 'Leave out'} {_count(len(what['at']))}"
+    if kind == "add":
         for at in map(at_of, what["at"]):
             if any(same_location(i.at, at) for i in now):
                 drop(at)
                 continue
             drop(at)
             group.instances.append(InstanceEntry(at))
-    elif kind in ("remove", "place"):
-        at = at_of(what["at"])
-        if not any(i.origin == "added" and same_location(i.at, at) for i in now):
-            raise ValueError("Only an instance added here can be changed or removed.")
+        return f"Add {_count(len(what['at']))}"
+    if kind in ("remove", "place"):
+        places = list(map(at_of, what["at"] if kind == "remove" else [what["at"]]))
+        for at in places:
+            if not any(i.origin == "added" and same_location(i.at, at) for i in now):
+                raise ValueError("Only an instance added here can be changed or removed.")
         if kind == "place":
             to = at_of(what["to"])
             if any(same_location(i.at, to) for i in now):
                 raise ValueError("There is an instance with these values already.")
-            group.instances.append(InstanceEntry(to))
-        drop(at)
-    elif kind == "family_name":
+            kept = _entry(group, places[0])
+            group.instances.append(InstanceEntry(to, export=kept is None or kept.export))
+        for at in places:
+            drop(at)
+        return "Move an instance" if kind == "place" else f"Remove {_count(len(places))}"
+    if kind == "family_name":
         group.family_name = " ".join(str(what["name"] or "").split()) or None
-    elif kind == "super_family":
+        return f"Family name: {group.family_name or 'as the variable fonts'}"
+    if kind == "super_family":
         group.super_family = bool(what["on"])
-    else:
-        raise ValueError(f"Unknown change: {kind}")
+        return f"Widths and other words in the {'style' if group.super_family else 'family'}"
+    raise ValueError(f"Unknown change: {kind}")
+
+
+def _count(n: int) -> str:
+    return "an instance" if n == 1 else f"{n} instances"
 
 
 def group_json(

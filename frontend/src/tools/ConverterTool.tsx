@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { FontCell, FontTable, nextSort, useFontTable } from "@/components/font-table"
-import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
@@ -15,12 +14,13 @@ import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
+import { OutputFolder, TakenNames } from "@/components/new-files-output"
 import { UndoRedo } from "@/components/undo-redo"
 import { SaveChoicesFields, useSaveChoices } from "@/components/save-options"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { Toolbar } from "@/components/toolbar"
-import { api, isBrowserMode, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
+import { api, type ConvertOption, type ConvertPlan, type ConvertReport, type ConvertState, type CollectionFile, type FontFile, type Folder } from "@/lib/api"
 import { cn, joinPath } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -457,14 +457,6 @@ function ConverterPanel(props: {
   const [width, setWidth] = usePanelWidth("fontthings.converter.panel")
   const target = state.targets.find((t) => t.id === props.targetId)!
   const result = font ? state.report?.fonts.find((r) => r.id === font.id && state.report?.target === target.id) : undefined
-  const browse = async () => {
-    try {
-      const picked = await api.pickOutputFolder()
-      if (picked) props.setOutput({ folder: picked, elsewhere: true, proposed: false })
-    } catch (e) {
-      props.onError(message(e))
-    }
-  }
   // Several commands are steps, each on the files of the one before.
   const commands = (state.commands[target.id] ?? [target.command]).map((command) => [command, output.overwrite ? "" : "--no-overwrite", output.elsewhere && output.folder ? `-out "${output.folder}"` : "", props.save.stamp ? "-rts" : "", "FOLDER"].filter(Boolean).join(" "))
   return (
@@ -564,24 +556,9 @@ function ConverterPanel(props: {
               />
               In a folder (the subfolders are kept)
             </label>
-            <div className="ml-6.5 flex gap-2">
-              <Input className="min-w-0 font-mono text-xs" value={output.folder} placeholder="Folder" disabled={!output.elsewhere || props.running} onChange={(e) => props.setOutput({ folder: e.target.value, proposed: false })} />
-              {!isBrowserMode() && (
-                <Button disabled={props.running} onClick={browse}>
-                  Browse…
-                </Button>
-              )}
-            </div>
+            <OutputFolder className="ml-6.5" value={output.folder} disabled={!output.elsewhere || props.running} onChange={(folder) => props.setOutput({ folder, proposed: false })} onError={props.onError} />
             {output.elsewhere && !output.folder.trim() && <span className="ml-6.5 text-xs text-destructive">Choose a folder to convert into</span>}
-            <div className="mt-1 text-xs font-semibold text-muted-foreground">When a file with the same name is there</div>
-            <label className={cn("flex items-center gap-2.5", props.running && "text-muted-foreground")}>
-              <Radio name="converter-taken" checked={output.overwrite} disabled={props.running} onChange={() => props.setOutput({ overwrite: true })} />
-              Replace it
-            </label>
-            <label className={cn("flex items-center gap-2.5", props.running && "text-muted-foreground")}>
-              <Radio name="converter-taken" checked={!output.overwrite} disabled={props.running} onChange={() => props.setOutput({ overwrite: false })} />
-              Add a number to the name
-            </label>
+            <TakenNames name="converter-taken" overwrite={output.overwrite} disabled={props.running} onChange={(overwrite) => props.setOutput({ overwrite })} />
             <SaveChoicesFields className="mt-1 border-t pt-3" value={props.save} disabled={props.running} onChange={props.setSave} />
           </div>
         </section>
