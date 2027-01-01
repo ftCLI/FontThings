@@ -44,6 +44,7 @@ from font_things import (
     pixels,
     problems,
     specimen,
+    stems,
     value_fixes,
     waiting,
 )
@@ -240,6 +241,12 @@ class Api:
         # fonts, read with the folder, and the changes that wait, by family.
         self._vf_read: dict[Path, tuple[Stamp, vf_names.VariableFont]] = {}
         self._vf_edits: dict[str, vf_edits.FamilyEdits] = {}
+        # Zones and stems: what was measured of the last fonts shown, what was chosen, by font id.
+        self._stems_measured: dict[tuple[Any, ...], stems.Measured] = {}
+        self._stems_asked = 0
+        self._stems_edits: dict[int, stems.Work] = {}
+        self._stems_undo: list[_StemsStep] = []
+        self._stems_redo: list[_StemsStep] = []
         # The groups of families joined or kept apart by hand (``chosen`` in axis_names.json).
         self._vf_chosen: list[list[str]] = []
         self._vf_undo: list[_VariableStep] = []
@@ -415,6 +422,7 @@ class Api:
             waiting_fonts |= set(self._pending_line(self._workspace))
         if self._vf_undo and self._workspace is not None:
             waiting_fonts |= set(self._vf_waiting(self._workspace))
+        waiting_fonts |= set(self._stems_edits)
         return {"fonts": len(waiting_fonts), "writing": writing}
 
     # Window ----------------------------------------------------------------------------------
@@ -884,6 +892,9 @@ class Api:
         self._vf_edits = {}
         self._vf_chosen = []
         self._vf_undo, self._vf_redo = [], []
+        self._stems_measured = {}
+        self._stems_edits = {}
+        self._stems_undo, self._stems_redo = [], []
         self._static = vf_files.InstancesFile()
         self._static_locked = False
         self._export_reports = {}
@@ -911,7 +922,7 @@ class Api:
             "unchecked": sorted(self._fix_unchecked),
             "job": job.progress() if job is not None else None,
             "report": self._fix_report,
-            "waiting": sum(1 for e in self._info_edits.values() if e),
+            "waiting": self._edits_waiting(),
             "undo": self._writes.undo_title,
             "redo": self._writes.redo_title,
         }
@@ -995,6 +1006,8 @@ class Api:
                     self._vf_undo = []
                     self._vf_written(ws, set(paths), step.extra.vf_renamed)
                 self._vf_redo = []
+            if step.extra.stems is not None:
+                self._stems_write_travelled(ws, step.extra.stems, set(paths), back)
         # The names wait again in Naming (its project keeps them), with the steps of the
         # changes made before the write; made again, the write ends them as it did.
         naming = self._naming if isinstance(step.extra, _NamingWrite) else None
@@ -1036,6 +1049,7 @@ class Api:
             self._hinting_read.pop(path, None)
             self._compare_read.pop(path, None)
             self._vf_read.pop(path, None)
+        self._stems_fonts_changed(ws, changed)
         self._fix_fonts_changed(changed)
         if self._naming is not None:
             self._naming.fonts_changed()
@@ -1333,7 +1347,7 @@ class Api:
             "report": self._outlines_report,
             "undo": self._writes.undo_title,
             "redo": self._writes.redo_title,
-            "waiting": sum(1 for e in self._info_edits.values() if e),
+            "waiting": self._edits_waiting(),
         }
 
     # Features --------------------------------------------------------------------------------
@@ -1597,7 +1611,7 @@ class Api:
             "report": self._features_report,
             "undo": self._writes.undo_title,
             "redo": self._writes.redo_title,
-            "waiting": sum(1 for e in self._info_edits.values() if e),
+            "waiting": self._edits_waiting(),
         }
 
     # Hinting ---------------------------------------------------------------------------------
@@ -1725,6 +1739,142 @@ class Api:
                 self._hinting_job.cancel()
             return self._hinting_state()
 
+    # Zones and stems --------------------------------------------------------------------------
+
+    def stems_state(self, font_id: int, whole: bool = False) -> Json | None:
+        """
+        The stems and the heights measured on a static PostScript font (its letters and figures,
+        or its ``whole`` glyph set), the values it has, those foundrytools-cli would choose and
+        those chosen here; ``None`` when another font was asked for meanwhile.
+        """
+        with self._lock:
+            entry = self._require().fonts[font_id]
+            if entry.variable or entry.outlines != "PostScript":
+                raise ValueError("Zones and stems are of the static PostScript fonts.")
+            self._stems_asked += 1
+            asked = self._stems_asked
+        key = (entry.path, _stamp(entry.path), whole)
+        with self._hinting_lock:
+            if key not in self._stems_measured:
+                if asked != self._stems_asked:
+                    return None
+                measured = stems.measure(entry.path, whole)
+                while len(self._stems_measured) >= 6:
+                    self._stems_measured.pop(next(iter(self._stems_measured)))
+                self._stems_measured[key] = measured
+            measured = self._stems_measured[key]
+        with self._lock:
+            return {**measured.json(), **self._stems_chosen(font_id, measured)}
+
+    def stems_choose(self, font_id: int, choice: Json, whole: bool = False) -> Json:
+        """Choose the zones and the stems of a font: one step of Undo, that waits for Write."""
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            path = ws.fonts[font_id].path
+            measured = self._stems_measured.get((path, _stamp(path), whole))
+            if measured is None:
+                raise RuntimeError("The font has changed: it is measured again.")
+            chosen = stems.choice_of(choice)
+            before = dict(self._stems_edits)
+            old = before[font_id].choice if font_id in before else measured.now
+            if chosen == measured.now:
+                self._stems_edits.pop(font_id, None)
+            else:
+                self._stems_edits[font_id] = stems.work_of(measured, chosen)
+            if chosen != old or (font_id in before and chosen.hint != old.hint):
+                name = ws.fonts[font_id].file
+                title = f"{stems.step_title(old, chosen)} of {name}"
+                self._stems_undo.append((title, self._step_made("stems"), before))
+                del self._stems_undo[:-UNDO_LIMIT]
+                self._stems_redo.clear()
+            return self._stems_chosen(font_id, measured)
+
+    def stems_pixels(self, font_id: int, text: str, sizes: list[int]) -> Json | None:
+        """
+        A text pixel by pixel, now and with what was chosen, at each size; ``None`` when another
+        preview was asked for meanwhile, or nothing was chosen that can be written.
+        """
+        sizes = [size for size in sizes if size in pixels.SIZES]
+        with self._lock:
+            path = self._require().fonts[font_id].path
+            work = self._stems_edits.get(font_id)
+            if work is not None and any(p["stops"] for p in work.problems()):
+                return None
+            self._hinting_asked += 1
+            asked = self._hinting_asked
+        with self._hinting_lock:
+            if asked != self._hinting_asked:
+                return None
+            tried = stems.try_choice(path, work, text)
+        now = pixels.draw(tried.before, tried.glyphs, sizes)
+        after = now if work is None else pixels.draw(tried.after, tried.glyphs, sizes)
+        return {"own": tried.own, "messages": [], "now": now, "after": after}
+
+    def _stems_chosen(self, font_id: int, measured: stems.Measured) -> Json:
+        work = self._stems_edits.get(font_id)
+        shown = work or stems.work_of(measured, measured.now)
+        return {
+            "choice": shown.choice.json(),
+            "changed": work is not None,
+            "problems": shown.problems(),
+        }
+
+    def _stems_wrong(self, ws: Workspace, works: dict[int, stems.Work]) -> list[Json]:
+        """The fonts whose zones and stems can't be written, and why."""
+        return [
+            {"id": i, "text": f"{ws.fonts[i].file}: {p['text']}"}
+            for i, work in sorted(works.items())
+            if (p := next((p for p in work.problems() if p["stops"]), None))
+        ]
+
+    def _stems_by_path(self, ws: Workspace) -> dict[Path, stems.Work]:
+        return {ws.fonts[i].path: work for i, work in self._stems_edits.items()}
+
+    def _stems_fonts_changed(self, ws: Workspace, font_ids: Iterable[int]) -> None:
+        """These fonts were written: what was chosen for them waits over the values of now."""
+        for i in font_ids:
+            work = self._stems_edits.get(i)
+            if work is None:
+                continue
+            entry = ws.fonts[i]
+            if entry.variable or entry.outlines != "PostScript":
+                del self._stems_edits[i]
+                continue
+            now = stems.read_now(entry.path, work.fd_index)
+            if now == work.choice:
+                del self._stems_edits[i]
+            else:
+                self._stems_edits[i] = replace(work, now=now)
+
+    def _stems_write_travelled(
+        self,
+        ws: Workspace,
+        kept: "tuple[list[_StemsStep], dict[Path, stems.Work]]",
+        written: set[int],
+        back: bool,
+    ) -> None:
+        """A write was taken back: what it wrote waits again, under what was chosen since."""
+        steps, works = kept
+        by_path = {f.path: i for i, f in enumerate(ws.fonts)}
+        if back:
+            self._stems_undo = [] if self._stems_edits else list(steps)
+            was = {by_path[p]: w for p, w in works.items() if p in by_path}
+            self._stems_edits = {**was, **self._stems_edits}
+        else:
+            # Made again; what was chosen since the write was taken back waits over it.
+            for path, work in works.items():
+                i = by_path.get(path, -1)
+                now = self._stems_edits.get(i)
+                if i in written and now is not None and now.choice == work.choice:
+                    del self._stems_edits[i]
+            self._stems_undo = []
+        self._stems_redo = []
+
+    def _edits_waiting(self) -> int:
+        """How many fonts have values or zones and stems that wait for Write."""
+        return len({i for i, e in self._info_edits.items() if e} | set(self._stems_edits))
+
     def _hinting_writing(self) -> bool:
         return self._hinting_job is not None and not self._hinting_job.finished
 
@@ -1749,7 +1899,7 @@ class Api:
             "report": self._hinting_report,
             "undo": self._writes.undo_title,
             "redo": self._writes.redo_title,
-            "waiting": sum(1 for e in self._info_edits.values() if e),
+            "waiting": self._edits_waiting(),
         }
 
     # Rename and organize ---------------------------------------------------------------------
@@ -3491,6 +3641,8 @@ class Api:
             self._metrics_redo.clear()
         if stack != "instances":
             self._vf_redo.clear()
+        if stack != "stems":
+            self._stems_redo.clear()
         if stack != "names" and self._naming is not None:
             self._naming.put_steps(self._naming.steps()[0])
         return self._steps
@@ -3509,6 +3661,11 @@ class Api:
         if vf_steps:
             found.append(
                 ("instances", vf_steps[-1][1], {"kind": "instances", "title": vf_steps[-1][0]})
+            )
+        stems_steps = self._stems_undo if back else self._stems_redo
+        if stems_steps:
+            found.append(
+                ("stems", stems_steps[-1][1], {"kind": "stems", "title": stems_steps[-1][0]})
             )
         metrics_steps = self._metrics_undo if back else self._metrics_redo
         if metrics_steps:
@@ -4361,7 +4518,12 @@ class Api:
                     },
                     "line": {"fonts": line, "touched": bool(self._metrics_undo)},
                     "instances": {"fonts": variable, "touched": bool(self._vf_undo)},
+                    "stems": {
+                        "fonts": sorted(self._stems_edits),
+                        "touched": bool(self._stems_edits),
+                    },
                 },
+                "stems_wrong": self._stems_wrong(ws, self._stems_edits),
                 "collisions": collisions,
                 "similar": similar,
                 "measured": self._metrics_current(ws) is not None,
@@ -4404,6 +4566,13 @@ class Api:
                 if exported != self._static.groups:
                     self._static.groups = exported
                     self._static_save(ws)
+            elif step[0] == "stems":
+                stems_source, stems_target = self._stems_undo, self._stems_redo
+                if not back:
+                    stems_source, stems_target = stems_target, stems_source
+                title, at, chosen_stems = stems_source.pop()
+                stems_target.append((title, at, dict(self._stems_edits)))
+                self._stems_edits = chosen_stems
         if step is not None and step[0] == "info":
             source_info = (self._info_undo, self._info_redo)
             self._info_travel("OS/2", *(source_info if back else source_info[::-1]), "Nothing.")
@@ -4463,6 +4632,11 @@ class Api:
                     for c in commands:
                         if i in c["fonts"]:
                             add("edits", c["title"], None, None)
+                if (work := self._stems_edits.get(i)) is not None:
+                    for label, now, after in work.lines():
+                        add("stems", label, now, after)
+                    if work.choice.hint:
+                        add("stems", "Glyphs hinted again", None, None)
                 if lines:
                     found.append({"id": i, "file": entry.file, "lines": lines})
         return found
@@ -4511,10 +4685,15 @@ class Api:
                     work.instances = self._vf_edits_of(ws, i)
                 if "edits" in parts and self._info_edits.get(i):
                     work.edits = copy.deepcopy(self._info_edits[i])
+                if "stems" in parts:
+                    work.stems = self._stems_edits.get(i)
                 if work != waiting.FontWork():
                     items.append((i, ws.fonts[i], work))
             if not items:
                 raise ValueError("Nothing to write: no font changes.")
+            wrong = self._stems_wrong(ws, {i: w.stems for i, _, w in items if w.stems})
+            if wrong:
+                raise ValueError("Nothing was written: " + "; ".join(w["text"] for w in wrong))
             folder = ws.folder
             before = _PendingWrite(
                 info=_InfoWrite(
@@ -4525,6 +4704,9 @@ class Api:
                 names=naming.steps()[0] if naming is not None and "names" in parts else None,
                 line=list(self._metrics_undo) if "line" in parts else None,
                 instances=(list(self._vf_undo), self._vf_now()) if "instances" in parts else None,
+                stems=(list(self._stems_undo), self._stems_by_path(ws))
+                if "stems" in parts
+                else None,
             )
 
             def do(item: tuple[int, FontFile, waiting.FontWork]) -> Json:
@@ -4538,6 +4720,7 @@ class Api:
                     "id": font_id,
                     "file": entry.file,
                     "edits": work.edits is not None,
+                    "stems": work.stems is not None,
                     **waiting.write_font(entry.path, work, save, stamp),
                 }
                 if original is not None and result["status"] == "saved":
@@ -4589,7 +4772,11 @@ class Api:
                 if r["edits"]:
                     self._info_edits.pop(r["id"], None)
                     self._info_changed(r["id"])
+                if r["stems"]:
+                    self._stems_edits.pop(r["id"], None)
             self._info_undo, self._info_redo = [], []
+            if before.stems is not None:
+                self._stems_undo, self._stems_redo = [], []
             if before.line is not None:
                 self._metrics_undo, self._metrics_redo = [], []
             if before.names is not None and self._naming is not None:
@@ -5344,6 +5531,9 @@ _VariableState = tuple[
 #: A change of Variable fonts: what it did, its number, what waited before.
 _VariableStep = tuple[str, int, _VariableState]
 
+#: A step of Zones and stems: its words, its number and what was chosen before it.
+_StemsStep = tuple[str, int, dict[int, stems.Work]]
+
 
 def _vf_members(groups: Mapping[str, Sequence[tuple[int, Any]]], key: str) -> list[str]:
     """The families of a group, its first one first."""
@@ -5384,6 +5574,8 @@ class _PendingWrite:
     instances: "tuple[list[_VariableStep], _VariableState] | None" = None
     #: The families the write renamed, (old, new): Undo gives the axis names their old name.
     vf_renamed: list[tuple[str, str]] = field(default_factory=list)
+    #: The steps of Zones and stems and what was chosen before it, by file.
+    stems: "tuple[list[_StemsStep], dict[Path, stems.Work]] | None" = None
 
 
 @dataclass
