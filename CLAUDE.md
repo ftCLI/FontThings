@@ -1109,6 +1109,17 @@ stamp of its file: a file that changed since is read again.
   italics under it: 1280 × 760 at scale 2, light theme, the whole window (800 wide) or a dialog alone (480 to 560).
 - `tests/test_manual.py` checks its links, its images, the names of the tools and pages, and the keys.
 
+## Tests of the interface
+
+`ui_tests` opens the app in Chromium (Playwright), on copies of the fonts of the tests, and goes the ways that lose work
+when they break: open, edit, Write, Undo, close, Check, the Converter, an error of the page; the keys; every page at 900 px.
+How to run them is at the top of `ui_tests/conftest.py`; `uv run pytest` alone leaves them out. In CI only on Linux.
+
+- A new tool or page goes in `PAGES` of `test_window.py` (a test fails without it). A new kind of write gets a way there
+  and back: the files changed, then Undo and the same bytes as before.
+- A control is found by its role and its name, as a screen reader does, never by a class. No fixed waits for a result: `expect`.
+- Few and whole: what one function gives back is tested in `tests`, a rule of the code in `test_ui_rules.py`.
+
 ## Code
 
 - A tool that runs commands on the fonts changes and saves each with `change_font` of `saving.py`, in the job of
