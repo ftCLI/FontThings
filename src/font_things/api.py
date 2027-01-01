@@ -428,8 +428,11 @@ class Api:
         with self._lock:
             if self._quit_confirmed or self._quit_asked:
                 return True
-            unsaved = self._unsaved()
-            self._quit_asked = bool(unsaved["fonts"] or unsaved["writing"])
+            try:
+                unsaved = self._unsaved()
+                self._quit_asked = bool(unsaved["fonts"] or unsaved["writing"])
+            except Exception:  # noqa: BLE001 - it can't be told: the page asks all the same
+                self._quit_asked = True
             return not self._quit_asked
 
     def quit_asked(self) -> Json:

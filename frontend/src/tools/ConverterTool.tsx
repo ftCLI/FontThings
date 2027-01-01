@@ -10,6 +10,7 @@ import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
@@ -216,26 +217,16 @@ export function ConverterTool(props: { folder: Folder; onChanged: () => void; on
       {/* The conversion first; then, on the left as in Fonts and Naming, the filters. */}
       <Toolbar>
         <span className="shrink-0 text-muted-foreground fit-1:hidden">Convert to</span>
-        <div className="segmented" role="radiogroup" aria-label="Convert to">
-          {state.targets.map((t) => (
-            <button
-              key={t.id}
-              role="radio"
-              aria-checked={t.id === target.id}
-              data-on={t.id === target.id}
-              disabled={running}
-              title={t.summary}
-              onClick={() => {
-                setTargetId(t.id)
-                localStorage.setItem("fontthings.converter.target", t.id)
-              }}
-            >
-              <span>
-                <span data-text={t.title}>{t.title}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          aria-label="Convert to"
+          value={target.id}
+          segments={state.targets.map((t) => ({ value: t.id, label: t.title, title: t.summary }))}
+          disabled={running}
+          onChange={(id) => {
+            setTargetId(id)
+            localStorage.setItem("fontthings.converter.target", id)
+          }}
+        />
         <div className="mx-2 h-5 w-px shrink-0 bg-border fit-4:hidden" />
         <FontFilters fonts={rows} group />
         <ToggleSwitch
@@ -651,18 +642,14 @@ function OptionField(props: { option: ConvertOption; value: unknown; disabled: b
     const values: (number | string)[] = o.type === "choice" ? Object.keys(o.choices) : Array.from({ length: (o.max ?? 0) - (o.min ?? 0) + 1 }, (_, i) => (o.min ?? 0) + i)
     return (
       <FormField {...field} as="div">
-        <div className="segmented w-fit" role="radiogroup" aria-label={o.label}>
-          {values.map((v) => {
-            const label = o.type === "choice" ? o.choices[String(v)] : (o.labels[String(v)] ?? String(v))
-            return (
-              <button key={v} role="radio" aria-checked={props.value === v} data-on={props.value === v} disabled={props.disabled} onClick={() => props.value !== v && props.onChange(v)}>
-                <span>
-                  <span data-text={label}>{label}</span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
+        <SegmentedControl
+          className="w-fit"
+          aria-label={o.label}
+          value={props.value as number | string}
+          segments={values.map((v) => ({ value: v, label: o.type === "choice" ? o.choices[String(v)] : (o.labels[String(v)] ?? String(v)) }))}
+          disabled={props.disabled}
+          onChange={props.onChange}
+        />
       </FormField>
     )
   }

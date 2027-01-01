@@ -667,4 +667,6 @@ Some limits:
 
 **The app does not start on Windows.** Check that the Microsoft Edge WebView2 Runtime is installed. It is part of Windows 10 and 11, and can be installed from Microsoft's site.
 
+**The window says "Something went wrong in the window".** Click **Reload**: the folder stays open, and the changes that wait for Write are kept. **Copy the details** copies the text of the error, to put in a report.
+
 **Something else went wrong.** **Log**, at the bottom of the sidebar, has the details. You can report the problem in the [issues of the project](https://github.com/ftCLI/FontThings/issues).

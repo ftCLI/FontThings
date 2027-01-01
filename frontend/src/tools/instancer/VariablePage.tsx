@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { api, type AxisLimit, type Folder, type LimitedGroup, type LimitedOutput, type LimitedState, type StaticChange, type VariableAxis } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -471,15 +472,7 @@ function AxisField(props: { axis: VariableAxis; limit: AxisLimit | undefined; di
   )
   return (
     <FormField as="div" label={a.name === a.tag ? a.tag : `${a.name} (${a.tag})`} limits={`${num(a.min)} to ${num(a.max)}, default ${num(a.default)}`}>
-      <div className="segmented w-fit" role="radiogroup" aria-label={a.name}>
-        {MODES.map(([m, label]) => (
-          <button key={m} role="radio" aria-checked={mode === m} data-on={mode === m} disabled={disabled} onClick={() => pick(m)}>
-            <span>
-              <span data-text={label}>{label}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+      <SegmentedControl className="w-fit" aria-label={a.name} value={mode} segments={MODES.map(([value, label]) => ({ value, label }))} disabled={disabled} onChange={pick} />
       {mode === "range" && (
         <>
           <div className="mt-1 grid grid-cols-3 items-start gap-2">
