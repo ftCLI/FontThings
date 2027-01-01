@@ -60,6 +60,19 @@ class InstanceEntry:
     fvar: Fvar | None = None
 
 
+@dataclass(frozen=True)
+class Limit:
+    """What a limited variable font keeps of an axis: a range with its default, or one value."""
+
+    minimum: float
+    default: float
+    maximum: float
+
+    @property
+    def pinned(self) -> bool:
+        return self.minimum == self.maximum
+
+
 @dataclass
 class InstancesGroup:
     families: list[str]
@@ -68,6 +81,10 @@ class InstancesGroup:
     #: False: width, optical size and other words go into the family of the static fonts.
     super_family: bool = True
     instances: list[InstanceEntry] = field(default_factory=list)
+    #: The limited variable fonts: what they keep of the axes, by tag (the others stay whole).
+    limits: dict[str, Limit] = field(default_factory=dict)
+    #: Their family; None: the one of the variable fonts.
+    limited_name: str | None = None
 
 
 @dataclass
@@ -228,6 +245,28 @@ def read_axis_names(folder: Path) -> AxisNamesFile:
     return out
 
 
+def _limit(raw: object) -> Limit | None:
+    if not isinstance(raw, dict):
+        return None
+    if "at" in raw:
+        at = _number(raw["at"])
+        return None if at is None else Limit(at, at, at)
+    lo, default, hi = (_number(raw.get(k)) for k in ("min", "default", "max"))
+    if lo is None or default is None or hi is None or not lo <= default <= hi:
+        return None
+    return Limit(lo, default, hi)
+
+
+def _limit_json(limit: Limit) -> dict[str, Any]:
+    if limit.pinned:
+        return {"at": _num(limit.default)}
+    return {
+        "min": _num(limit.minimum),
+        "default": _num(limit.default),
+        "max": _num(limit.maximum),
+    }
+
+
 def read_instances(folder: Path) -> InstancesFile:
     """``ftCLI_files/instances.json`` of a folder of fonts; empty when there is none."""
     out = InstancesFile()
@@ -266,6 +305,19 @@ def read_instances(folder: Path) -> InstancesFile:
                     fvar=fvar,
                 )
             )
+        limited = g.get("limited")
+        if isinstance(limited, dict):
+            name = limited.get("family_name")
+            group.limited_name = name.strip() or None if isinstance(name, str) else None
+            limits = limited.get("limits", {})
+            for tag, raw in (limits if isinstance(limits, dict) else {}).items():
+                limit = _limit(raw)
+                if limit is None or len(tag) != 4:
+                    out.problems.append(
+                        f"{INSTANCES}: the limits of {tag} of {g['families'][0]} can't be read"
+                    )
+                else:
+                    group.limits[tag] = limit
         out.groups.append(group)
     return out
 
@@ -341,6 +393,13 @@ def write_instances(folder: Path, data: InstancesFile) -> Path:
             instances.append(entry)
         if instances:
             group["instances"] = instances
+        limited: dict[str, Any] = {}
+        if g.limited_name:
+            limited["family_name"] = g.limited_name
+        if g.limits:
+            limited["limits"] = {t: _limit_json(v) for t, v in sorted(g.limits.items())}
+        if limited:
+            group["limited"] = limited
         if len(group) > 1:
             groups.append(group)
     out: dict[str, Any] = {"groups": groups}

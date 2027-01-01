@@ -13,7 +13,7 @@ ftcli: what a user wants to change says where to go.
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
 | Edit | Names and style (Build names, Rules, All names, Axes and instances, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
-| Export | Converter, Instancer, Specimen |
+| Export | Converter, Instancer (Static fonts, Variable fonts), Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
 - A value is changed in one tool only. Fonts shows them all and changes
@@ -779,8 +779,10 @@ and `variable_edit` of `api.py`): what a variable font says of its axes and its 
 
 ### The Instancer
 
-Export › Instancer (`tools/InstancerTool.tsx`, `instancer/static.py`, the `instancer_*` methods of `api.py`):
-the static fonts of the instances, by family as Axes and instances. It only makes new files.
+Export › Instancer, two pages by family as Axes and instances. It only makes new files; what the pages share is in
+`tools/instancer/common.tsx` and `Api._export`.
+
+**Static fonts** (`tools/InstancerTool.tsx`, `instancer/static.py`, the `instancer_*` methods of `api.py`): one per instance.
 
 - An instance of the list is `fvar` (of the fonts), `waiting` (added in Axes and instances) or `added` (only to
   export). The check box is what is exported, not a selection. `instances.json` keeps only what is not as at first.
@@ -793,6 +795,17 @@ the static fonts of the instances, by family as Axes and instances. It only make
 - An export uses the job of the Converter (`_convert_job`, kind `static`): one of the two at a time. The files replaced are a step of the writes.
 - No hinting here: the Hinting tool does it on the static fonts.
 - Not: a dialog opened from another one that loses the keyboard to the button of the first (`OPENERS` of `ui/dialog.tsx`).
+
+**Variable fonts** (`tools/instancer/VariablePage.tsx`, `instancer/limited.py`, the `limited_*` methods of `api.py`): the
+fonts with less of their axes, each whole, a range or one value.
+
+- What is kept is of the family (`limits` of `instances.json`), a step of the same Undo. The command goes to the fonts selected, or shown,
+  that change; the others are grey.
+- The names are made again only when the default moves (`_default_names`): then its values need a name, asked for as in Static fonts.
+- What waits in Axes and instances (names, instances) is in the exported fonts, as in the static ones.
+- Every axis at one value is refused: it is a static font.
+- Not: a page called "Smaller variable fonts". A default moved inside an axis needs more masters, and the file can
+  grow (Source Sans 3 from 111 to 155 KB): the bar says the sizes, the panel warns.
 
 ## The Rename and organize tool
 

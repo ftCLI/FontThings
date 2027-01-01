@@ -294,7 +294,8 @@ def _is_italic(axis: Axis, value: float) -> bool:
     return not same(value, axis.default)
 
 
-def _postscript_part(text: str) -> str:
+def postscript_part(text: str) -> str:
+    """A family or a style as a PostScript name has it: without what it can't have."""
     dropped = postscript_name_dropped(to_ascii(text))
     return "".join(c for c in to_ascii(text) if not c.isspace() and c not in dropped)
 
@@ -307,7 +308,7 @@ def postscript_name(family: str, style: str) -> tuple[str, str | None]:
     for those with accents: "Exposure [-100]" is Exposure--100. The minus stays: without it -100
     and 100 would have the same name.
     """
-    parts = _postscript_part(family), _postscript_part(style)
+    parts = postscript_part(family), postscript_part(style)
     name = "-".join(parts)
     for part, text, what in (
         (parts[0], family, "family name"),

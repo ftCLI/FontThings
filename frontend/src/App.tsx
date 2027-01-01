@@ -256,7 +256,7 @@ export default function App() {
                 ) : tool === "converter" ? (
                   <ConverterTool {...shared!} />
                 ) : tool === "instancer" ? (
-                  <InstancerTool {...shared!} onGo={go} />
+                  <InstancerTool {...shared!} page={page as "static" | "variable"} onGo={go} />
                 ) : tool === "specimen" ? (
                   <SpecimenTool folder={folder} onShowLog={showLog} />
                 ) : tool === "files" ? (

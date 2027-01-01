@@ -276,7 +276,7 @@ def _rank(axis: Axis) -> tuple[int, int]:
 # Writing -------------------------------------------------------------------------------------
 
 
-def _name_id(font: TTFont, text: str) -> int:
+def name_id(font: TTFont, text: str) -> int:
     """The name ID of a text, one the font has (256 and over) or a new one, on its platforms."""
     table = font["name"]
     mac = any(r.platformID == 1 for r in table.names)
@@ -374,14 +374,14 @@ def apply(font: TTFont, edits: FamilyEdits, messages: list[str]) -> bool:
             del fvar.instances[index]
         elif entry.fvar == "rename" and index is not None and composed.complete:
             instance = fvar.instances[index]
-            instance.subfamilyNameID = _name_id(font, composed.style)
-            instance.postscriptNameID = _name_id(font, composed.postscript)
+            instance.subfamilyNameID = name_id(font, composed.style)
+            instance.postscriptNameID = name_id(font, composed.postscript)
         elif entry.fvar == "add" and index is None and composed.complete:
             instance = FvarInstance()
             instance.coordinates = loc
             instance.flags = 0
-            instance.subfamilyNameID = _name_id(font, composed.style)
-            instance.postscriptNameID = _name_id(font, composed.postscript)
+            instance.subfamilyNameID = name_id(font, composed.style)
+            instance.postscriptNameID = name_id(font, composed.postscript)
             point = [loc[t] for t in tags]
             at = next(
                 (k for k, i in enumerate(fvar.instances) if [where(i)[t] for t in tags] > point),

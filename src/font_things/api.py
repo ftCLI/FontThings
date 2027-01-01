@@ -52,6 +52,7 @@ from font_things.fix import Params, apply_fixes, bind_params, check_font, fix_ca
 from font_things.info import FontEdits
 from font_things.instancer import edits as vf_edits
 from font_things.instancer import files as vf_files
+from font_things.instancer import limited as limited_fonts
 from font_things.instancer import names as vf_names
 from font_things.instancer import static as static_fonts
 from font_things.jobs import Job
@@ -247,7 +248,8 @@ class Api:
         self._static = vf_files.InstancesFile()
         #: The file is of a version that can't be read: it is never written over.
         self._static_locked = False
-        self._static_report: Json | None = None
+        #: How the last export went, by kind: "static" and "limited".
+        self._export_reports: dict[str, Json] = {}
         self._metrics_measured: dict[Path, tuple[Stamp, metrics.Measured]] = {}
         self._metrics_plans: dict[tuple[Any, ...], Json] = {}
         self._metrics_job: Job | None = None
@@ -881,7 +883,7 @@ class Api:
         self._vf_undo, self._vf_redo = [], []
         self._static = vf_files.InstancesFile()
         self._static_locked = False
-        self._static_report = None
+        self._export_reports = {}
 
     def _fix_fonts_changed(self, font_ids: Iterable[int]) -> None:
         """Another tool wrote these fonts: their last check no longer holds."""
@@ -2529,13 +2531,13 @@ class Api:
         target_id: str,
         css: list[str] | None = None,
         before: dict[Path, bytes] | None = None,
-        static: bool = False,
     ) -> None:
         """
-        The report of a conversion (or, with ``static``, of the export of static fonts), in the
-        log too; then the new fonts that are in the open folder are read and added to it, and a
-        font written over is read again.
+        The report of a conversion, or of an export of the Instancer, in the log too; then the
+        new fonts that are in the open folder are read and added to it, and a font written over
+        is read again.
         """
+        exported = job.kind in ("static", "limited")
         converted = [r for r in job.results if r["status"] == "converted"]
         failed = [r for r in job.results if r["status"] == "failed"]
         with self._lock:
@@ -2551,14 +2553,14 @@ class Api:
                 "css_files": css or [],
                 "replaced": 0,
             }
-            if static:
-                self._static_report = report
+            if exported:
+                self._export_reports[job.kind] = report
             else:
                 self._convert_report = report
             for css_path in css or []:
                 self._add_log("info", f"CSS saved to {css_path}")
             stopped = " (stopped)" if job.cancelled else ""
-            what = ("Export", "exported") if static else ("Conversion", "converted")
+            what = ("Export", "exported") if exported else ("Conversion", "converted")
             summary = f"{what[0]} done{stopped}: {len(converted)} of {len(job.items)} {what[1]}"
             self._add_log("error" if failed else "info", summary)
             if self._workspace is not ws:
@@ -2568,7 +2570,7 @@ class Api:
             wrote = {Path(p) for r in converted for p in r["out_files"]} | set(map(Path, css or []))
             step = self._writes.record(
                 lambda n: (
-                    f"{'Instancer' if static else 'Converter'}: "
+                    f"{'Instancer' if exported else 'Converter'}: "
                     f"{n} file{'s' if n != 1 else ''} replaced"
                 ),
                 {p: data for p, data in (before or {}).items() if p in wrote},
@@ -3818,11 +3820,11 @@ class Api:
                 **self._instancer_job(),
             }
 
-    def _instancer_job(self) -> Json:
+    def _instancer_job(self, kind: str = "static") -> Json:
         job = self._convert_job
         return {
-            "job": job.progress() if job is not None and job.kind == "static" else None,
-            "report": self._static_report,
+            "job": job.progress() if job is not None and job.kind == kind else None,
+            "report": self._export_reports.get(kind),
             "undo": self._writes.undo_title,
             "redo": self._writes.redo_title,
         }
@@ -3834,8 +3836,8 @@ class Api:
 
     def instancer_edit(self, family: str, change: Json) -> None:
         """
-        Change what is exported of a group of families (see :func:`static.change`): one step of
-        Undo, with those of Axes and instances.
+        Change what is exported of a group of families (see :func:`static.change` and
+        :func:`limited.change`): one step of Undo, with those of Axes and instances.
         """
         with self._lock:
             ws = self._require()
@@ -3845,7 +3847,11 @@ class Api:
                 raise ValueError(f"No variable font of the family {family}.")
             before = self._vf_now()
             fonts, edits, group = groups[family]
-            title = static_fonts.change(group, static_fonts.instances(fonts, edits, group), change)
+            if change["kind"] in ("limit", "limited_name"):
+                title = limited_fonts.change(group, fonts[0][1], change)
+            else:
+                listed = static_fonts.instances(fonts, edits, group)
+                title = static_fonts.change(group, listed, change)
             if not any(g is group for g in self._static.groups):
                 self._static.groups.append(group)
             members = [vf.family for _, vf in fonts]
@@ -3903,64 +3909,150 @@ class Api:
                 raise ValueError(
                     "; ".join(waits.names.problems) or "An instance has a value without a name."
                 )
-            paths = [
-                static_fonts.out_path(o.file, entry.outlines, out, overwrite) for entry, o in wanted
-            ]
-            names_made = [str(path).lower() for path in paths]
-            twin = next(
-                (p for p, n in zip(paths, names_made, strict=True) if names_made.count(n) > 1), None
-            )
-            if twin is not None:
-                raise ValueError(f"Two static fonts would have the same name: {twin.name}")
-            taken = {f.path.resolve() for f in ws.fonts if f.variable}
-            for path in paths:
-                if path.resolve() in taken:
-                    raise ValueError(
-                        f"{path.name} is a variable font of the folder: choose another folder."
-                    )
-            # One variable font after the other: its file is read once.
-            wanted.sort(key=lambda w: w[1].font_id)
-            read: dict[Path, bytes] = {}
-            replaced: dict[Path, bytes] = {}
 
-            def work(item: tuple[FontFile, static_fonts.Output]) -> Json:
-                entry, output = item
-                result: Json = {"id": output.font_id, "file": output.file, "messages": []}
-                try:
-                    if entry.path not in read:
-                        read.clear()
-                        read[entry.path] = entry.path.read_bytes()
-                    font = static_fonts.make(read[entry.path], output, options, stamp)
-                    jobs.step("Saving…")
-                    path = static_fonts.out_path(output.file, entry.outlines, out, overwrite)
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    before = _bytes_of(path) if path.exists() else None
-                    font.save(path, reorder_tables=reorder_tables)
-                    if before is not None:
-                        replaced[path] = before
-                    result |= {"status": "converted", "out_files": [str(path)]}
-                except Exception as e:  # noqa: BLE001 - reported for the static font
-                    result |= {"status": "failed", "messages": [f"{e or type(e).__name__}"]}
-                with self._lock:
-                    if self._workspace is ws:
-                        if result["status"] == "converted":
-                            self._add_log("info", f"Exported {result['out_files'][0]}")
-                        else:
-                            self._add_log(
-                                "error", f"Not exported {output.file}: {result['messages'][0]}"
-                            )
-                return result
+            def make(data: bytes, output: static_fonts.Output) -> Font:
+                return static_fonts.make(data, output, options, stamp)
 
-            def done(job: Job) -> None:
-                read.clear()
-                self._converted(job, ws, "static", None, replaced, static=True)
-
-            self._static_report = None
-            self._add_log("info", f"Export {len(wanted)} static font(s) to {out}")
-            self._convert_job = Job(
-                "static", wanted, work, done, name=lambda w: w[1].names.full
-            ).start()
+            self._export(ws, "static", wanted, out, overwrite, reorder_tables, make)
             return self._instancer_job()
+
+    def _export[O: (static_fonts.Output, limited_fonts.Output)](
+        self,
+        ws: Workspace,
+        kind: Literal["static", "limited"],
+        wanted: list[tuple[FontFile, O]],
+        out: Path,
+        overwrite: bool,
+        reorder_tables: bool,
+        make: Callable[[bytes, O], Font],
+    ) -> None:
+        """
+        Make new fonts from the variable ones, one at a time, in a job (lock held): the static
+        fonts and the limited variable ones.
+        """
+        what = "static font" if kind == "static" else "variable font"
+        paths = [
+            static_fonts.out_path(o.file, entry.outlines, out, overwrite) for entry, o in wanted
+        ]
+        names_made = [str(path).lower() for path in paths]
+        twin = next(
+            (p for p, n in zip(paths, names_made, strict=True) if names_made.count(n) > 1), None
+        )
+        if twin is not None:
+            raise ValueError(f"Two {what}s would have the same name: {twin.name}")
+        # A limited font made before can be written over, but never one they are made from.
+        sources = ws.fonts if kind == "static" else [entry for entry, _ in wanted]
+        taken = {f.path.resolve() for f in sources if f.variable}
+        for path in paths:
+            if path.resolve() in taken:
+                raise ValueError(
+                    f"{path.name} is a variable font of the folder: choose another folder."
+                )
+        # One variable font after the other: its file is read once.
+        wanted.sort(key=lambda w: w[1].font_id)
+        read: dict[Path, bytes] = {}
+        replaced: dict[Path, bytes] = {}
+
+        def work(item: tuple[FontFile, O]) -> Json:
+            entry, output = item
+            result: Json = {"id": output.font_id, "file": output.file, "messages": []}
+            try:
+                if entry.path not in read:
+                    read.clear()
+                    read[entry.path] = entry.path.read_bytes()
+                font = make(read[entry.path], output)
+                jobs.step("Saving…")
+                path = static_fonts.out_path(output.file, entry.outlines, out, overwrite)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                before = _bytes_of(path) if path.exists() else None
+                font.save(path, reorder_tables=reorder_tables)
+                if before is not None:
+                    replaced[path] = before
+                result |= {
+                    "status": "converted",
+                    "out_files": [str(path)],
+                    "sizes": [len(read[entry.path]), path.stat().st_size],
+                }
+            except Exception as e:  # noqa: BLE001 - reported for the font
+                result |= {"status": "failed", "messages": [f"{e or type(e).__name__}"]}
+            with self._lock:
+                if self._workspace is ws:
+                    if result["status"] == "converted":
+                        self._add_log("info", f"Exported {result['out_files'][0]}")
+                    else:
+                        self._add_log(
+                            "error", f"Not exported {output.file}: {result['messages'][0]}"
+                        )
+            return result
+
+        def done(job: Job) -> None:
+            read.clear()
+            self._converted(job, ws, kind, None, replaced)
+
+        self._export_reports.pop(kind, None)
+        self._add_log("info", f"Export {len(wanted)} {what}(s) to {out}")
+        self._convert_job = Job(kind, wanted, work, done, name=lambda w: w[1].title).start()
+
+    def limited_state(self, output_dir: str | None = None, overwrite: bool = True) -> Json:
+        """
+        The groups of variable fonts of the folder with what the limited ones keep of their axes,
+        and what each font becomes in ``output_dir`` (``variable`` in the open folder).
+        """
+        with self._lock:
+            ws = self._require()
+            out = Path(output_dir).expanduser().resolve() if output_dir else ws.folder / "variable"
+            groups = []
+            for key, (fonts, edits, group) in self._static_groups(ws).items():
+                shown = limited_fonts.group_json(fonts, edits, group, key)
+                for o in shown["outputs"]:
+                    path = static_fonts.out_path(
+                        o["file"], ws.fonts[o["id"]].outlines, out, overwrite
+                    )
+                    o["path"], o["exists"] = str(path), path.exists()
+                groups.append({**vf_edits.family_json(fonts, edits, key), "limited": shown})
+            return {"groups": groups, **self._instancer_job("limited")}
+
+    def limited_job(self) -> Json:
+        """How far the export of the limited variable fonts is, and its report."""
+        with self._lock:
+            return self._instancer_job("limited")
+
+    def limited_run(
+        self,
+        font_ids: list[int],
+        output_dir: str | None = None,
+        overwrite: bool = True,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """
+        Make the limited variable fonts of ``font_ids``, those of which something changes, as new
+        files in ``output_dir``; the variable fonts are never changed.
+        """
+        with self._lock:
+            ws = self._require()
+            self._check_convert_idle()
+            if self._unsaved()["writing"]:
+                raise RuntimeError("Wait for the fonts to be written.")
+            out = Path(output_dir).expanduser().resolve() if output_dir else ws.folder / "variable"
+            wanted: list[tuple[FontFile, limited_fonts.Output]] = []
+            edits_of: dict[int, vf_edits.FamilyEdits] = {}
+            for key, (fonts, edits, group) in self._static_groups(ws).items():
+                for o in limited_fonts.outputs(fonts, edits, group, key):
+                    if o.font_id in font_ids and o.limits:
+                        wanted.append((ws.fonts[o.font_id], o))
+                        edits_of[o.font_id] = copy.deepcopy(edits)
+            if not wanted:
+                raise ValueError("Nothing changes in these fonts: limit an axis first.")
+            for _, o in wanted:
+                if o.missing or o.problems:
+                    raise ValueError("; ".join(o.problems) or "The new default has no name.")
+
+            def make(data: bytes, output: limited_fonts.Output) -> Font:
+                return limited_fonts.make(data, output, edits_of[output.font_id], stamp)
+
+            self._export(ws, "limited", wanted, out, overwrite, reorder_tables, make)
+            return self._instancer_job("limited")
 
     def instancer_travel(self, back: bool) -> Json:
         """Undo or Redo of the last write over the fonts: here, the files an export replaced."""

@@ -463,6 +463,31 @@ export type StaticChange =
   | { kind: "place"; at: Record<string, number>; to: Record<string, number> }
   | { kind: "family_name"; name: string }
   | { kind: "super_family"; on: boolean }
+  /** Of the variable fonts: what is kept of an axis (null: all of it), and their family. */
+  | { kind: "limit"; tag: string; limit: null | { at: number } | AxisLimit }
+  | { kind: "limited_name"; name: string }
+
+/** What a limited variable font keeps of an axis; one value when min and max are the same. */
+export type AxisLimit = { min: number; default: number; max: number }
+export type LimitedOutput = {
+  id: number
+  file: string
+  path: string
+  exists: boolean
+  /** Something changes of its axes: it can be exported. */
+  changed: boolean
+  family: string
+  /** The style of the new default, when it moves; null: the font keeps its names. */
+  style: string | null
+  /** The new default. */
+  at: Record<string, number>
+  axes: { tag: string; min: number; max: number; changed: boolean }[]
+  missing: { tag: string; value: number }[]
+  problems: string[]
+  instances: { style: string; kept: boolean }[]
+}
+export type LimitedGroup = VariableFamily & { limited: { family_name: string; limits: Record<string, AxisLimit>; outputs: LimitedOutput[] } }
+export type LimitedState = StaticJob & { groups: LimitedGroup[] }
 
 export type PendingStep = { kind: string; title?: string; key?: string; name?: string | null; fonts?: number; /** Of an edit taken back: what it was. */ change?: string }
 export type Pending = {
@@ -522,7 +547,7 @@ export type ConvertOption = {
 export type ConvertTarget = { id: string; title: string; command: string; summary: string; options: ConvertOption[] }
 /** What a font becomes: its files (two for the web in both formats), those there already (`taken`, the CSS file too), the CSS file written with them. */
 export type ConvertPlan = { status: "ok"; out_file: string; out_files: string[]; exists: boolean; taken: string[]; css_file: string } | { status: "n/a"; reason: string }
-export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[] }
+export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[]; /** Of the Instancer: the bytes of the font it comes from, and its own. */ sizes?: [number, number] }
 /** `replaced`: how many files that were there already it wrote over (Undo puts them back). */
 export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[]; css_files: string[]; replaced: number }
 export type ConvertState = {
@@ -823,6 +848,10 @@ export const api = {
   instancerSetOption: (name: string, value: string) => call<null>("instancer_set_option", name, value),
   instancerRun: (outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean, families: string[] | null) =>
     call<StaticJob>("instancer_run", outputDir, overwrite, reorderTables, stamp, families),
+  limitedState: (outputDir: string | null, overwrite: boolean) => call<LimitedState>("limited_state", outputDir, overwrite),
+  limitedJob: () => call<StaticJob>("limited_job"),
+  limitedRun: (ids: number[], outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean) =>
+    call<StaticJob>("limited_run", ids, outputDir, overwrite, reorderTables, stamp),
   instancerTravel: (back: boolean) => call<StaticJob>("instancer_travel", back),
   pending: () => call<Pending>("pending"),
   pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),

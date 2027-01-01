@@ -43,7 +43,7 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 | | **Feature tags** | Small caps and stylistic sets for every app. |
 | | **Hinting** | Sharper letters at small sizes. |
 | Export | **Converter** | OTF, TTF, web fonts. |
-| | **Instancer** | Static fonts from variable ones. |
+| | **Instancer** | Static fonts from variable ones, or variable fonts with fewer axes. |
 | | **Specimen** | A web page and a PDF of a family. |
 | Files | **Rename and organize** | File names, folders and dates. |
 
@@ -518,7 +518,11 @@ At the end of the panel, **Same as** has the command of `ftcli` that does the sa
 
 *Instancer: the instances of a family, some to export.*
 
-Makes static fonts from the variable fonts of the folder. The list has the instances of each family; a family with an upright and an italic variable font gets both from each instance (the **+1** after the file name).
+Makes new fonts from the variable fonts of the folder: **Static fonts**, one for each instance, or **Variable fonts** with less of their axes. The fonts of the folder stay as they are.
+
+### Static fonts
+
+The list has the instances of each family; a family with an upright and an italic variable font gets both from each instance (the **+1** after the file name).
 
 1. **Choose the instances.** Those of the fonts are all checked at first: uncheck what you don't need. The box of the family checks or unchecks all of them.
 2. **Add others**, if you want, in the last row of the family: **Add an instance** for one, **Several at once…** for a range of values or for every combination of the named ones. They are only for the export: the variable fonts stay as they are. To put one in the fonts too, choose **Add it to the variable fonts too** in its menu.
@@ -538,6 +542,28 @@ The panel on the right shows how the static fonts of an instance look, their nam
 - **Output**: the folder (`static`, in the open folder, at first), and what to do when a name is taken.
 
 What you choose is kept in `ftCLI_files/instances.json`, next to the fonts. Each choice is a step of Undo. After an export, Undo in the bar puts back the files that were replaced; the new files stay.
+
+### Variable fonts
+
+<img src="images/instancer-variable.png" alt="Variable fonts of the Instancer: Inter without its optical size and with fewer weights." width="800">
+
+*Variable fonts of the Instancer: Inter without its optical size and with fewer weights.*
+
+Makes variable fonts that keep only a part of their axes: a family without its optical size, for example, or with the weights from 300 to 700.
+
+1. **Click a font.** The panel has the axes of its family. A choice goes to all the fonts of the family, upright and italic.
+2. **Choose what to keep of each axis**: **Whole**, as it is; **Range**, only from a value to another; **One value**, and the axis goes from the font. The column **Becomes** shows the name of the new file, and **Axes** what it keeps.
+3. **Export.** With no font selected, all the ones shown that change are made. The bar at the end says how large the files were and are.
+
+**The default** of an axis is the style the font has before anything is chosen in an app. In a range it can be another one; when the range leaves the old default out, the nearest value takes its place. The new font takes its style name from it, so a default without a name has to be named first: a banner in the panel asks for it.
+
+**The size.** Taking an axis away, or a side of it, makes the file smaller. Moving the default inside an axis can make it larger than the original, because the font needs more outlines to draw both sides.
+
+**Named instances.** Those out of what is kept are marked **Dropped**. When none is left, add some in *Axes and instances* (section 8): those that wait for Write are in the exported fonts too.
+
+**Family name.** With another name the new fonts can be installed next to the originals; with the same one, one takes the place of the other.
+
+The files go in `variable`, in the open folder, unless you choose another one. To keep one value of every axis, use **Static fonts**: a font without axes isn't variable.
 
 ## 17. Specimen
 
