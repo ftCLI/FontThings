@@ -229,9 +229,10 @@ class StemhistApi:
                 if _stamp(font.path) == font.stamp:
                     continue
                 try:
-                    self._fonts[i] = read_entry(font.path) or font
+                    read = read_entry(font.path)
                 except Exception:  # noqa: BLE001 - what is wrong with it is said when it is shown
-                    continue
+                    read = None
+                self._fonts[i] = read or font
 
     def edges(self, font_ids: list[int]) -> Json:
         """
