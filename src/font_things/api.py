@@ -3531,18 +3531,23 @@ class Api:
     def _pending_line(self, ws: Workspace) -> dict[int, Json]:
         """The fonts whose line height a write would change, once they are all measured."""
         measured = self._metrics_current(ws) if self._metrics_measured else None
-        if measured is None:
-            return {}
+        return {} if measured is None else self._line_changes(ws, measured)
+
+    def _line_changes(
+        self, ws: Workspace, measured: dict[int, metrics.Measured]
+    ) -> dict[int, Json]:
         plan = self._metrics_plan(ws, measured)["fonts"]
         return {int(i): p for i, p in plan.items() if p["status"] == "change"}
 
     def _line_waiting(self, ws: Workspace) -> dict[int, built.LineHeight]:
         """The line height of the fonts it changes, with what writes it."""
-        plans = self._pending_line(ws)
-        if not plans:
+        # Once: a write that runs changes the files meanwhile, and then they are not measured.
+        measured = self._metrics_current(ws) if self._metrics_measured else None
+        plans = self._line_changes(ws, measured) if measured is not None else {}
+        if measured is None or not plans:
             return {}
         options = self._metrics_options
-        groups = metrics.families(self._metrics_current(ws) or {}, options.single_family)
+        groups = metrics.families(measured, options.single_family)
         return {
             i: built.LineHeight(
                 plan,
