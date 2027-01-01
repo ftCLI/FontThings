@@ -67,6 +67,8 @@ def test_nothing_leaves_the_window(app: App, width: int) -> None:
 
 def test_every_tool_and_page_is_tried(app: App) -> None:
     """A tool or a page added to the menu is added to ``PAGES``."""
+    # Wide enough for every tab, whatever the fonts of the system.
+    app.page.set_viewport_size({"width": 1600, "height": 760})
     tools = [b.inner_text().split("\n")[0] for b in app.tools.get_by_role("button").all()]
     assert [t for t in tools if t not in ("Recipes", "Log", "Collapse panel")] == list(PAGES)
     for tool, pages in PAGES.items():

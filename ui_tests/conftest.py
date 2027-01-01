@@ -87,6 +87,9 @@ class App:
         self.page.get_by_placeholder("Folder path").fill(str(self.folder))
         self.page.keyboard.press("Enter")
         expect(self.row("IBMPlexSans-Bold.ttf")).to_be_visible()
+        # The panel and the count of the problems come after the table.
+        expect(self.panel.get_by_role("heading", level=2)).to_be_visible()
+        expect(self.command("1 with problems")).to_be_visible()
 
     def go(self, tool: str, tab: str | None = None) -> None:
         # Exact, but for the count of problems after Check.
