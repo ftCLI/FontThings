@@ -81,6 +81,7 @@ import { cn } from "@/lib/utils"
 import { Rows, type RowItem, type RowsHandle } from "@/components/rows"
 import { compareGroups, fileIn, FontFilters, groupKey, groupName, GroupTitle, useFontView, type GroupBy } from "@/components/font-view"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Cell, EditBox, EditMark, builtIn, numeric, show } from "@/tools/info/Cell"
 import { ActivateButtons, useActiveFonts } from "@/components/active-fonts"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
@@ -2608,20 +2609,15 @@ function ChangesPanel(props: {
       onResize={props.onResize}
       onClose={props.onClose}
       controls={
-        <div className="segmented" role="radiogroup" aria-label="List the changes">
-          {(
-            [
-              ["change", "By change"],
-              ["font", "By font"],
-            ] as const
-          ).map(([value, label]) => (
-            <button key={value} role="radio" aria-checked={by === value} data-on={by === value} onClick={() => setBy(value)}>
-              <span>
-                <span data-text={label}>{label}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          aria-label="List the changes"
+          value={by}
+          segments={[
+            { value: "change", label: "By change" },
+            { value: "font", label: "By font" },
+          ]}
+          onChange={setBy}
+        />
       }
     >
         {changes?.length === 0 && <p className="px-4 py-6 text-muted-foreground">No changes: nothing waits for Write.</p>}

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Radio } from "@/components/ui/radio"
 import { Select } from "@/components/ui/select"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { Toolbar } from "@/components/toolbar"
 import { api, type Folder, type SpecimenExported, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
@@ -152,24 +153,17 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
               ))}
             </Select>
             <div className="flex-1" />
-            <div className="segmented" role="radiogroup" aria-label="Width of the preview">
-              {(
-                [
-                  ["desktop", "Desktop", DeviceDesktopIcon],
-                  ["phone", "Phone", DeviceMobileIcon],
-                ] as const
-              ).map(([id, label, Icon]) => (
-                // In a narrow window the buttons of the toolbar keep only their icon.
-                <button key={id} role="radio" aria-checked={device === id} data-on={device === id} aria-label={label} title={`The preview as wide as a ${id}`} onClick={() => setDevice(id)}>
-                  <span>
-                    <Icon />
-                    <span data-text={label} className="fit-2:hidden">
-                      {label}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
+            {/* In a narrow window the buttons of the toolbar keep only their icon. */}
+            <SegmentedControl
+              aria-label="Width of the preview"
+              value={device}
+              segments={[
+                { value: "desktop", label: "Desktop", icon: DeviceDesktopIcon, title: "The preview as wide as a desktop" },
+                { value: "phone", label: "Phone", icon: DeviceMobileIcon, title: "The preview as wide as a phone" },
+              ]}
+              labelClassName="fit-2:hidden"
+              onChange={setDevice}
+            />
             <Button disabled={!src} aria-label="Open in browser" title="Open the preview in the browser" onClick={() => src && void api.specimenOpen(src)}>
               <LinkExternalIcon /> <span className="fit-2:hidden">Open in browser</span>
             </Button>
@@ -286,15 +280,15 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
                 <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Page</h3>
                 <div className="flex items-center gap-3">
                   <span className="flex-1">Theme</span>
-                  <div className="segmented" role="radiogroup" aria-label="Theme of the page">
-                    {(["light", "dark"] as const).map((t) => (
-                      <button key={t} role="radio" aria-checked={theme === t} data-on={theme === t} onClick={() => setTheme(t)}>
-                        <span>
-                          <span data-text={t === "light" ? "Light" : "Dark"}>{t === "light" ? "Light" : "Dark"}</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedControl
+                    aria-label="Theme of the page"
+                    value={theme}
+                    segments={[
+                      { value: "light", label: "Light" },
+                      { value: "dark", label: "Dark" },
+                    ]}
+                    onChange={setTheme}
+                  />
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">The one the page opens with: visitors can switch.</p>
               </section>
