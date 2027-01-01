@@ -18,7 +18,7 @@ const measures = new Map<Element, () => void>()
 const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => entries.forEach((e) => measures.get(e.target)?.()))
 
 /**
- * Labels, cut to the width they have: those on one
+ * Primer's LabelGroup, cut to the width it has (`visibleChildCount="auto"`): the labels on one
  * line, each whole or not shown at all, and "+2" at the end for the ones that don't fit, which
  * opens them in a menu. A label is a button: what it names is shown when it is clicked.
  */

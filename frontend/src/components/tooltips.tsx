@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import { layerOpen } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 
-/** How long the pointer rests on something before its tooltip shows, in ms. */
+/** How long the pointer rests on something before its tooltip shows, in ms (Primer's `medium` delay). */
 const DELAY = 400
 const GAP = 4
 const EDGE = 8
@@ -45,7 +45,7 @@ function tipOf(el: HTMLElement): string {
 }
 
 /**
- * Spectrum's Tooltip for every `title` of the app, in the place of the one of the browser, which only the
+ * Primer's Tooltip for every `title` of the app, in the place of the one of the browser, which only the
  * pointer opens: a rest of the pointer or the keyboard on a control shows it; Esc, a click or typing hides it.
  * F1 shows it again (all of a long one, which the keyboard shows only the start of) and, in a table of fonts, shows what the tooltips of the current row say.
  * A tool only gives `title`: a screen reader still reads it from there. One layer, in App.

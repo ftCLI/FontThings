@@ -14,7 +14,7 @@ import type { Effect } from "./HintingTool"
 /** The text drawn and its size in the panel, the same for every command. */
 export type Sample = { text: string; size: number }
 /** Those of `pixels.SIZES`. */
-const SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24]
+export const SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24]
 const ZONE_LABEL: Record<string, string> = { ascender: "Ascender", "cap-height": "Cap height", figures: "Figures", "x-height": "x-height", baseline: "Baseline", descender: "Descender" }
 
 type PreviewProps = {
@@ -40,7 +40,7 @@ type Drawn<T> = { of: string; data: T | null; error: string }
  * What a command makes of the font shown, asked once the keys stop on it: a preview hints the
  * glyphs again, which can take a second or two. Null while there is none of this font.
  */
-function usePreview<T>(of: string, more: string, version: unknown, off: boolean, load: () => Promise<T | null>) {
+export function usePreview<T>(of: string, more: string, version: unknown, off: boolean, load: () => Promise<T | null>) {
   const [drawn, setDrawn] = useState<Drawn<T> | null>(null)
   useEffect(() => {
     if (off) return
@@ -140,24 +140,31 @@ function PixelsPreview(props: PreviewProps) {
         ) : !data || data.sizes.length < SIZES.length ? (
           <Waiting className="h-[28rem]" />
         ) : (
-          <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
-            <span />
-            <span className="text-xs font-semibold text-muted-foreground">Now</span>
-            <span className="text-xs font-semibold text-muted-foreground">After</span>
-            {SIZES.map((s, i) => [
-              <span key={`s${s}`} className="text-right text-xs text-muted-foreground tabular-nums">
-                {s} px
-              </span>,
-              <Bitmap key={`n${s}`} image={data.now[i]} zoom={2} alt={saying("now", s)} />,
-              <Bitmap key={`a${s}`} image={data.after[i]} zoom={2} alt={saying("after", s)} />,
-            ])}
-          </div>
+          <EverySize data={data} saying={saying} />
         )}
-        <p className="text-xs text-muted-foreground">Drawn by FreeType, twice as large. Windows uses the hints in its own way; macOS leaves them out.</p>
+        <p className="text-xs text-muted-foreground">{DRAWN_BY}</p>
       </LargeDialog>
     </section>
   )
 }
+
+export const DRAWN_BY = "Drawn by FreeType, twice as large. Windows uses the hints in its own way; macOS leaves them out."
+
+/** A text at every size of `SIZES`, now and after. */
+export const EverySize = ({ data, saying }: { data: HintingPixels; saying: (when: string, size: number) => string }) => (
+  <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
+    <span />
+    <span className="text-xs font-semibold text-muted-foreground">Now</span>
+    <span className="text-xs font-semibold text-muted-foreground">After</span>
+    {SIZES.map((s, i) => [
+      <span key={`s${s}`} className="text-right text-xs text-muted-foreground tabular-nums">
+        {s} px
+      </span>,
+      <Bitmap key={`n${s}`} image={data.now[i]} zoom={2} alt={saying("now", s)} />,
+      <Bitmap key={`a${s}`} image={data.after[i]} zoom={2} alt={saying("after", s)} />,
+    ])}
+  </div>
+)
 
 function ZonesPreview(props: PreviewProps) {
   const { font } = props
@@ -221,7 +228,7 @@ const Figure = (props: { title: string; onEnlarge: () => void; children: ReactNo
 )
 
 /** The pixels of a text, each as a square of `zoom`. */
-const Bitmap = ({ image, zoom, alt }: { image: PixelImage; zoom: number; alt: string }) => (
+export const Bitmap = ({ image, zoom, alt }: { image: PixelImage; zoom: number; alt: string }) => (
   <div className="min-w-0 overflow-hidden">
     <img src={image.src} alt={alt} className="max-w-none dark:invert" style={{ width: image.w * zoom, height: image.h * zoom, imageRendering: "pixelated" }} />
   </div>

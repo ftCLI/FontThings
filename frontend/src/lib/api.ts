@@ -46,6 +46,29 @@ export type HintingZones = {
   stems: { name: string; field: string; now: number | null; after: number }[]
   same: boolean
 }
+/** A zone of the hints: two heights they bring to the same pixel. */
+export type StemsZone = { low: number; high: number; kind: "baseline" | "top" | "bottom" }
+/** The zones and the stems of a font, as chosen in the page. `hint`: a write hints the glyphs again. */
+export type StemsChoice = { std_h: number | null; snap_h: number[]; std_v: number | null; snap_v: number[]; zones: StemsZone[]; hint: boolean }
+/** `stops`: it can't be written like this. */
+export type StemsProblem = { about: "horizontal" | "vertical" | "zones"; text: string; stops: boolean }
+export type StemsChosen = { choice: StemsChoice; /** It waits for Write. */ changed: boolean; problems: StemsProblem[] }
+/** A glyph measured: where it ends, and where each of its stems starts and ends (`v`: with the glyph made upright). */
+export type StemsGlyph = { name: string; code: number | null; width: number; d: string; low: number; high: number; h: [number, number][]; v: [number, number][] }
+export type StemsState = StemsChosen & {
+  now: StemsChoice
+  /** What ftcli would choose; null when it can't, and why. */
+  found: StemsChoice | null
+  why: string
+  max_zone: number
+  hinted: boolean
+  upm: number
+  angle: number
+  glyphs: StemsGlyph[]
+  total: number
+  /** The whole glyph set was measured, not only the letters and the figures. */
+  whole: boolean
+}
 /** The glyph view: the glyphs of a font, [name, code points, width, block, kind] by index. */
 export type GlyphEntry = [name: string, codes: number[], width: number, block: string, kind: string]
 export type GlyphAxis = { tag: string; name: string; min: number; default: number; max: number }
@@ -383,7 +406,7 @@ export type InfoState = {
   outcome?: { changed: number; total: number; /** Of the slope: fonts without an H to measure, and upright ones with Italic on. */ failed?: number; upright?: number } | null
 }
 /** What a write does, by part: the values changed by hand, the names built, the line height. */
-export type PendingPart = "edits" | "names" | "line" | "instances"
+export type PendingPart = "edits" | "names" | "line" | "instances" | "stems"
 /** A change of any page, or the last write over the fonts (`write`). */
 /** Variable fonts: a value of an axis with its name, from STAT and the changes that wait. */
 export type VariableValue = { value: number; name: string; elidable: boolean; cls: number | null; linked: number | null; change: "" | "new" | "renamed" | "changed" | "removed"; was: string | null }
@@ -503,6 +526,8 @@ export type Pending = {
   /** The fonts a write changes, and whether something was changed there. */
   parts: Record<PendingPart, { fonts: number[]; touched: boolean }>
   collisions: string[]
+  /** The fonts whose zones and stems can't be written, and why. */
+  stems_wrong: { id: number; text: string }[]
   /** The names Word on Windows shows for several fonts, with their files: they can be written. */
   similar: string[]
   /** Every font is measured: `line` is known. */
@@ -768,6 +793,10 @@ export const api = {
   hintingZones: (fontId: number) => call<HintingZones | null>("hinting_zones", fontId),
   hintingApply: (command: string, fontIds: number[], ignoreRestrictions: boolean, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<HintingState>("hinting_apply", command, fontIds, ignoreRestrictions, outputDir, reorderTables, stamp),
+  /** Null when another font was asked for meanwhile. */
+  stemsState: (fontId: number, whole: boolean) => call<StemsState | null>("stems_state", fontId, whole),
+  stemsChoose: (fontId: number, choice: StemsChoice, whole: boolean) => call<StemsChosen>("stems_choose", fontId, choice, whole),
+  stemsPixels: (fontId: number, text: string, sizes: number[]) => call<HintingPixels | null>("stems_pixels", fontId, text, sizes),
   hintingUndo: () => call<HintingState>("hinting_undo"),
   hintingRedo: () => call<HintingState>("hinting_redo"),
   hintingPause: (paused: boolean) => call<HintingState>("hinting_pause", paused),

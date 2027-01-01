@@ -3,21 +3,21 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 /**
- * Spectrum's Badge (small, subtle fill): 20 px high, 4 px corners, the pale fill of its variant
+ * Primer's Label (small size): a pill 20 px high with a transparent fill, a colored border
  * and 12 px medium text. A state, such as "collision" or "2 errors"; a number is a CounterLabel.
  */
 const badgeVariants = cva(
-  "inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-sm border border-transparent px-1.5 text-xs leading-none font-medium whitespace-nowrap [&>svg]:size-3",
+  "inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-full border bg-transparent px-1.5 text-xs leading-none font-medium whitespace-nowrap [&>svg]:size-3",
   {
     variants: {
       variant: {
-        default: "bg-neutral-muted text-foreground",
-        secondary: "bg-neutral-muted text-muted-foreground",
-        accent: "bg-accent-muted text-accent-text",
-        success: "bg-success-muted text-success",
+        default: "border-border text-foreground",
+        secondary: "border-border-muted text-muted-foreground",
+        accent: "border-primary text-accent-text",
+        success: "border-success-emphasis text-success",
         /** Something to look at: a fix that is needed. */
-        attention: "bg-attention-muted text-attention",
-        danger: "bg-danger-muted text-destructive",
+        attention: "border-attention-emphasis text-attention",
+        danger: "border-danger-border-emphasis text-destructive",
       },
     },
     defaultVariants: { variant: "default" },
@@ -28,7 +28,7 @@ function Badge({ className, variant, ...props }: React.ComponentProps<"span"> & 
   return <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props} />
 }
 
-/** A number in a grey pill, such as the count beside a tab. */
+/** Primer's CounterLabel (secondary): a number in a grey pill, such as the count beside a tab. */
 function Counter({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span

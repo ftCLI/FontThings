@@ -538,7 +538,7 @@ function InstancesTable(props: {
           <Fragment key={g.family}>
             <ContextMenu>
               <ContextMenuTrigger asChild>
-                <div role="row" className="col-span-full grid h-8 grid-cols-subgrid items-center border-b bg-muted">
+                <div role="row" className="col-span-full grid h-9 grid-cols-subgrid items-center border-b bg-muted">
                   <div role="rowheader" aria-colspan={columns - 3} className={cn("flex w-0 min-w-full items-center gap-2 px-4", !tight && "col-span-2")}>
                     <span className="max-w-[60%] shrink-0 truncate font-semibold" title={g.families.join(", ")}>
                       {g.title}
@@ -582,7 +582,7 @@ function InstancesTable(props: {
                       role="row"
                       id={rowId(at)}
                       aria-selected={current}
-                      className={cn("col-span-full grid h-8 grid-cols-subgrid items-center border-b hover:bg-accent", current && "bg-selection")}
+                      className={cn("col-span-full grid h-9 grid-cols-subgrid items-center border-b hover:bg-accent", current && "bg-selection")}
                       onClick={() => props.onFocus(at)}
                       onDoubleClick={props.onOpen}
                     >

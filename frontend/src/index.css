@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource-variable/source-sans-3/index.css";
-@import "@fontsource-variable/source-code-pro/index.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 /* The levels of a bar that gets tight (components/toolbar.tsx): `fit-2:hidden` from the second on. */
@@ -9,163 +7,171 @@
 @custom-variant fit-3 (&:is([data-fit~="3"], [data-fit~="3"] *));
 @custom-variant fit-4 (&:is([data-fit~="4"], [data-fit~="4"] *));
 
-/* The look of Spectrum 2, Adobe's design system: its greys, its blue (the main command, the focus,
-   the selection), what is on in dark grey (check boxes, switches, the current tab). Source Sans and
-   Source Code are Adobe's open fonts: Adobe Clean, the one of Spectrum, is its own.
+/* Mona Sans 2.027 from github/mona-sans (double-storey a by default, unlike the
+   2.000 build on Google Fonts and Fontsource), cut to
+   width 100 and upright, weight and optical size axes kept, Latin + Latin Extended;
+   Monaspace Neon from Fontsource. Both OFL. */
+@font-face { font-family: "Mona Sans"; font-weight: 200 900; font-display: block; src: url("./assets/fonts/mona_sans/mona-sans-vf.woff2") format("woff2"); }
+@font-face { font-family: "Monaspace Neon"; font-weight: 400; font-display: block; src: url("./assets/fonts/mona_sans/monaspace-neon-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Monaspace Neon"; font-weight: 500; font-display: block; src: url("./assets/fonts/mona_sans/monaspace-neon-latin-500-normal.woff2") format("woff2"); }
+
+/* GitHub-like ("Primer") colours and corners (3 px check boxes, 6 px controls, 12 px dialogs
+   and floating bars): blue for selection, focus and
+   check marks; green only for the main actions; grey toggles; coral underline of the open tab.
    The theme is the class of <html> ("light" or "dark"), set by lib/theme.ts. */
 :root, :root.light {
   --radius: 6px;
   --background: #ffffff;
-  --foreground: #292929;
+  --foreground: #1f2328;
   --card: #ffffff;
-  --card-foreground: #292929;
+  --card-foreground: #1f2328;
   --popover: #ffffff;
-  --popover-foreground: #292929;
-  --tooltip: #292929;
+  --popover-foreground: #1f2328;
+  --tooltip: #25292e;
   --tooltip-foreground: #ffffff;
-  --primary: #3b63fb;
+  --primary: #0969da;
   --primary-foreground: #ffffff;
-  --secondary: #f3f3f3;
-  --secondary-foreground: #292929;
-  --muted: #f3f3f3;
-  --muted-foreground: #505050;
-  --accent: #0000000d;
-  --accent-foreground: #131313;
-  --accent-text: #3b63fb;
-  --destructive: #d73220;
-  --border: #e1e1e1;
-  --input: #dadada;
-  --ring: #4b75ff;
-  --selection: #3b63fb1a;
-  --action: #3b63fb;
-  --action-hover: #274dea;
+  --secondary: #f6f8fa;
+  --secondary-foreground: #1f2328;
+  --muted: #f6f8fa;
+  --muted-foreground: #59636e;
+  --accent: #818b981a;
+  --accent-foreground: #1f2328;
+  --accent-text: #0969da;
+  --destructive: #d1242f;
+  --border: #d1d9e0;
+  --input: #d1d9e0;
+  --ring: #0969da;
+  --selection: #ddf4ff;
+  --action: #1f883d;
+  --action-hover: #1c8139;
   --action-foreground: #ffffff;
-  --button: #e9e9e9;
-  --button-hover: #e1e1e1;
-  --pressed: #e1e1e1;
-  --pressed-border: #292929;
-  --track: #e9e9e9;
-  --track-hover: #e1e1e1;
+  --button: #f6f8fa;
+  --button-hover: #eff2f5;
+  --pressed: #e6eaef;
+  --pressed-border: #818b98;
+  --track: #e6eaef;
+  --track-hover: #e0e6eb;
   --knob: #ffffff;
-  --tab: #292929;
-  --success: #036e45;
-  --success-muted: #d7f7e1;
-  --success-border: #d7f7e1;
-  --accent-muted: #e5f0fe;
-  --accent-border: #e5f0fe;
-  --attention: #a84800;
-  --attention-muted: #ffeccf;
-  --attention-border: #ffeccf;
-  --attention-emphasis: #c75400;
-  --danger-muted: #ffebe8;
-  --danger-border: #ffebe8;
-  --danger-border-emphasis: #d73220;
-  --success-emphasis: #05834e;
-  --border-muted: #e1e1e1;
-  --neutral-muted: #e9e9e9;
-  --button-shadow: 0 0 0 0 #0000;
-  --action-shadow: 0 0 0 0 #0000;
-  --action-active: #1d3ecf;
-  --action-active-shadow: 0 0 0 0 #0000;
-  --action-border: #00000000;
-  --action-disabled: #e9e9e9;
-  --action-disabled-foreground: #c6c6c6;
-  --disabled: #e9e9e9;
-  --disabled-foreground: #c6c6c6;
-  --disabled-border: #00000000;
-  --invisible-active: #e1e1e1;
-  --danger-emphasis: #d73220;
-  --danger-active: #b72818;
-  --border-emphasis: #292929;
-  --shadow-inset: 0 0 0 0 #0000;
-  --backdrop: #00000066;
-  --nav-selected: #00000000;
-  --track-active: #dadada;
-  --switch-on-hover: #131313;
-  --switch-on-active: #131313;
-  --floating-shadow: 0 0 0 1px #0000000d, 0 1px 6px #0000001a, 0 4px 16px #00000029;
+  --tab: #fd8c73;
+  --success: #1a7f37;
+  --success-muted: #dafbe1;
+  --success-border: #4ac26b66;
+  --accent-muted: #ddf4ff;
+  --accent-border: #54aeff66;
+  --attention: #9a6700;
+  --attention-muted: #fff8c5;
+  --attention-border: #d4a72c66;
+  --attention-emphasis: #9a6700;
+  --danger-muted: #ffebe9;
+  --danger-border: #ff818266;
+  --danger-border-emphasis: #cf222e;
+  --success-emphasis: #1f883d;
+  --border-muted: #d1d9e0b3;
+  --neutral-muted: #818b981f;
+  --button-shadow: 0 1px 0 0 #1f23280a;
+  --action-shadow: 0 1px 1px 0 #1f23280a, 0 1px 2px 0 #1f232808;
+  --action-active: #197935;
+  --action-active-shadow: inset 0 1px 0 0 #002d114d;
+  --action-border: #1f232826;
+  --action-disabled: #95d8a6;
+  --action-disabled-foreground: #ffffffcc;
+  --disabled: #eff2f5;
+  --disabled-foreground: #818b98;
+  --disabled-border: #818b981a;
+  --invisible-active: #818b9826;
+  --danger-emphasis: #cf222e;
+  --danger-active: #a40e26;
+  --border-emphasis: #818b98;
+  --shadow-inset: inset 0 1px 0 0 #1f23280a;
+  --backdrop: #c8d1da66;
+  --nav-selected: #818b9826;
+  --track-active: #dae0e7;
+  --switch-on-hover: #0860ca;
+  --switch-on-active: #0757ba;
+  --floating-shadow: 0 0 0 1px #d1d9e040, 0 6px 12px -3px #25292e0a, 0 6px 18px 0 #25292e1f;
   color-scheme: light;
 }
 :root.dark {
-  --background: #111111;
-  --foreground: #dbdbdb;
-  --card: #111111;
-  --card-foreground: #dbdbdb;
-  --popover: #222222;
-  --popover-foreground: #dbdbdb;
-  --tooltip: #dbdbdb;
-  --tooltip-foreground: #111111;
-  --primary: #4069fd;
+  --background: #0d1117;
+  --foreground: #f0f6fc;
+  --card: #0d1117;
+  --card-foreground: #f0f6fc;
+  --popover: #010409;
+  --popover-foreground: #f0f6fc;
+  --tooltip: #3d444d;
+  --tooltip-foreground: #ffffff;
+  --primary: #1f6feb;
   --primary-foreground: #ffffff;
-  --secondary: #222222;
-  --secondary-foreground: #dbdbdb;
-  --muted: #222222;
-  --muted-foreground: #afafaf;
-  --accent: #ffffff14;
-  --accent-foreground: #f2f2f2;
-  --accent-text: #5681ff;
-  --destructive: #fc432e;
-  --border: #323232;
-  --input: #393939;
-  --ring: #4069fd;
-  --selection: #5681ff26;
-  --action: #4069fd;
-  --action-hover: #345bf8;
+  --secondary: #151b23;
+  --secondary-foreground: #f0f6fc;
+  --muted: #151b23;
+  --muted-foreground: #9198a1;
+  --accent: #656c7633;
+  --accent-foreground: #f0f6fc;
+  --accent-text: #4493f8;
+  --destructive: #f85149;
+  --border: #3d444d;
+  --input: #3d444d;
+  --ring: #1f6feb;
+  --selection: #388bfd1a;
+  --action: #238636;
+  --action-hover: #29903b;
   --action-foreground: #ffffff;
-  --button: #2c2c2c;
-  --button-hover: #323232;
-  --pressed: #323232;
-  --pressed-border: #dbdbdb;
-  --track: #2c2c2c;
-  --track-hover: #323232;
-  --knob: #111111;
-  --tab: #dbdbdb;
-  --success: #0eaf62;
-  --success-muted: #00261d;
-  --success-border: #00261d;
-  --accent-muted: #0f1c52;
-  --accent-border: #0f1c52;
-  --attention: #f57d00;
-  --attention-muted: #3a1b00;
-  --attention-border: #3a1b00;
-  --attention-emphasis: #f57d00;
-  --danger-muted: #440d05;
-  --danger-border: #440d05;
-  --danger-border-emphasis: #fc432e;
-  --success-emphasis: #099d59;
-  --border-muted: #323232;
-  --neutral-muted: #2c2c2c;
-  --button-shadow: 0 0 0 0 #0000;
-  --action-shadow: 0 0 0 0 #0000;
-  --action-active: #2549e5;
-  --action-active-shadow: 0 0 0 0 #0000;
-  --action-border: #00000000;
-  --action-disabled: #2c2c2c;
-  --action-disabled-foreground: #444444;
-  --disabled: #2c2c2c;
-  --disabled-foreground: #444444;
-  --disabled-border: #00000000;
-  --invisible-active: #323232;
-  --danger-emphasis: #cd2e1d;
-  --danger-active: #b12617;
-  --border-emphasis: #dbdbdb;
-  --shadow-inset: 0 0 0 0 #0000;
-  --backdrop: #00000099;
-  --nav-selected: #00000000;
-  --track-active: #393939;
-  --switch-on-hover: #f2f2f2;
-  --switch-on-active: #f2f2f2;
-  --floating-shadow: 0 0 0 1px #393939, 0 4px 16px #0009;
+  --button: #212830;
+  --button-hover: #262c36;
+  --pressed: #2a313c;
+  --pressed-border: #656c76;
+  --track: #010409;
+  --track-hover: #2a313c;
+  --knob: #262c36;
+  --tab: #f78166;
+  --success: #3fb950;
+  --success-muted: #2ea04326;
+  --success-border: #2ea04366;
+  --accent-muted: #388bfd1a;
+  --accent-border: #388bfd66;
+  --attention: #d29922;
+  --attention-muted: #bb800926;
+  --attention-border: #bb800966;
+  --attention-emphasis: #9e6a03;
+  --danger-muted: #f851491a;
+  --danger-border: #f8514966;
+  --danger-border-emphasis: #da3633;
+  --success-emphasis: #238636;
+  --border-muted: #3d444db3;
+  --neutral-muted: #656c7633;
+  --button-shadow: 0 0 0 0 #00000000;
+  --action-shadow: 0 1px 1px 0 #01040999, 0 1px 3px 0 #01040999;
+  --action-active: #2e9a40;
+  --action-active-shadow: 0 0 0 0 #00000000;
+  --action-border: #ffffff26;
+  --action-disabled: #105823;
+  --action-disabled-foreground: #ffffff66;
+  --disabled: #212830;
+  --disabled-foreground: #656c76;
+  --disabled-border: #656c761a;
+  --invisible-active: #656c7640;
+  --danger-emphasis: #b62324;
+  --danger-active: #da3633;
+  --border-emphasis: #656c76;
+  --shadow-inset: inset 0 1px 0 0 #0104093d;
+  --backdrop: #21283066;
+  --nav-selected: #656c7633;
+  --track-active: #2f3742;
+  --switch-on-hover: #2a7aef;
+  --switch-on-active: #3685f3;
+  --floating-shadow: 0 0 0 1px #3d444d, 0 6px 12px -3px #01040966, 0 6px 18px 0 #01040966;
   color-scheme: dark;
 }
 
 @theme inline {
-  --font-sans: "Source Sans 3 Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-mono: "Source Code Pro Variable", ui-monospace, Consolas, Menlo, monospace;
+  --font-sans: "Mona Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "Monaspace Neon", ui-monospace, Consolas, Menlo, monospace;
   --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 10px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -237,33 +243,44 @@
   html, body, #root { @apply h-full; }
   body { @apply bg-background text-foreground font-sans text-sm antialiased select-none overflow-hidden; }
   button { @apply cursor-default; }
-  /* The focus, for what has no outline of its own: 2 px, solid, inside. */
+  /* Primer's focus, for what has no outline of its own: 2 px, solid, inside. */
   :where(button, a, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 }
 
-/* Spectrum's SegmentedControl: a grey track; the item that is on is a white knob with a 2 px dark
-   border, in semibold; the others are plain. Items carry
+/* Primer's SegmentedControl: a grey track; the item that is on is a white "knob" with a border,
+   in semibold; the others are plain, with thin dividers that hide next to a knob. Items carry
    data-on. With several items on (a group of toggles) each one is its own knob. */
 @layer components {
   .segmented {
     display: inline-flex;
     height: 2rem;
     flex-shrink: 0;
-    border: 1px solid transparent;
-    border-radius: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
     background: var(--track);
   }
   .segmented > button {
     position: relative;
     margin: -1px 0;
     padding: 4px;
-    font-size: 14px;
+    font-size: 14px; /* as Primer's buttons */
     font-weight: 400;
     outline: none;
   }
   .segmented > button:first-child { margin-left: -1px; }
   .segmented > button:last-child { margin-right: -1px; }
   .segmented > button:not(:last-child) { margin-right: 1px; }
+  .segmented > button:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    right: -1px;
+    width: 1px;
+    background: var(--border);
+  }
+  .segmented > button[data-on="true"]::after,
+  .segmented > button:has(+ button[data-on="true"])::after { background: transparent; }
   .segmented > button > span {
     display: flex;
     height: 100%;
@@ -277,7 +294,7 @@
   }
   .segmented > button:not([data-on="true"]):hover > span { background: var(--track-hover); }
   .segmented > button[data-on="true"] { padding: 0; font-weight: 600; }
-  /* A hidden semibold copy of the label keeps the width when the item is turned on
+  /* As Primer: a hidden semibold copy of the label keeps the width when the item is turned on
      (segmented control, tabs). */
   [data-text] { display: inline-block; }
   [data-text]::after {
@@ -293,16 +310,15 @@
   .segmented > button[data-on="true"] > span {
     padding: 0 12px;
     background: var(--knob);
-    border: 2px solid var(--border-emphasis);
-    border-radius: 8px;
+    border-color: var(--border);
+    border-radius: 6px;
   }
   .segmented > button:focus-visible > span { outline: 2px solid var(--ring); outline-offset: -1px; }
   .segmented svg { color: var(--muted-foreground); }
-  /* Disabled: the disabled text, no hover. */
+  /* Disabled, as Primer's controls: the disabled text, no hover. */
   .segmented > button:disabled { color: var(--disabled-foreground); cursor: not-allowed; }
   .segmented > button:disabled > span { background: transparent !important; }
   .segmented > button[data-on="true"]:disabled > span { background: var(--disabled) !important; box-shadow: none; }
   .segmented.icons > button > span { padding: 0 4px; width: 24px; }
   .segmented.icons > button[data-on="true"] > span { width: 32px; }
 }
-

@@ -1,0 +1,454 @@
+"""
+Zones and stems, chosen by hand: the heights and the stem widths that the hints of a PostScript
+font line up with (BlueValues, OtherBlues, StdHW, StdVW, StemSnapH and StemSnapV of its CFF table).
+
+The page draws what was measured on the glyphs (``measure``): how wide their stems are and where
+they end, with the values in the font and those foundrytools-cli would choose. What is chosen there
+(:class:`Choice`) waits for the shared Write, which puts it in the font (``apply``).
+
+Only for static fonts, as the Hinting tool.
+"""
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.ttLib import TTFont
+from foundrytools_cli.lib.app import otf_recalc_stems, otf_recalc_zones
+from foundrytools_cli.lib.core.font import Font
+from foundrytools_cli.lib.operations import OperationResult
+from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
+
+from font_things import hinting, jobs, pixels
+from font_things.outlines import _sfnt
+from font_things.workspace import hinting_of
+
+Json = dict[str, Any]
+
+#: The letters and the figures, measured at first: they say how the font is drawn.
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+#: With fewer of them than this the font has other glyphs to look at: all are measured.
+FEW = 8
+#: The most glyphs measured: each takes some milliseconds.
+MOST = 3000
+#: StemSnap values nearer than this are of no use (Adobe Technical Note 5049).
+SNAP_APART = 5
+MOST_SNAP = otf_recalc_stems.MAX_STEM_SNAP_VALUES
+MOST_BLUES = otf_recalc_zones.MAX_BLUE_VALUES_PAIRS
+#: otfautohint refuses a font with fewer zones than this, the baseline and another one.
+FEWEST_BLUES = 2
+MOST_OTHER = otf_recalc_zones.MAX_OTHER_BLUES_PAIRS
+
+#: The values of the CFF table and their names.
+FIELDS = {
+    "StdHW": "Standard horizontal stem",
+    "StemSnapH": "Horizontal stem widths",
+    "StdVW": "Standard vertical stem",
+    "StemSnapV": "Vertical stem widths",
+    "BlueValues": "Zones from the baseline up",
+    "OtherBlues": "Other zones",
+}
+
+
+@dataclass(frozen=True)
+class Zone:
+    """Two heights the hints bring to the same pixel: ``kind`` is baseline, top or bottom."""
+
+    low: int
+    high: int
+    kind: str
+
+
+@dataclass(frozen=True)
+class Choice:
+    """The zones and the stems of a font, as chosen in the page."""
+
+    std_h: int | None = None
+    snap_h: tuple[int, ...] = ()
+    std_v: int | None = None
+    snap_v: tuple[int, ...] = ()
+    zones: tuple[Zone, ...] = ()
+    #: Whether a write hints the glyphs again: their hints were made for the old values.
+    hint: bool = field(default=True, compare=False)
+
+    def json(self) -> Json:
+        return {
+            "std_h": self.std_h,
+            "snap_h": list(self.snap_h),
+            "std_v": self.std_v,
+            "snap_v": list(self.snap_v),
+            "zones": [{"low": z.low, "high": z.high, "kind": z.kind} for z in self.zones],
+            "hint": self.hint,
+        }
+
+    def values(self) -> Json:
+        """As the CFF table keeps them: the baseline is the first zone of BlueValues."""
+        base = [z for z in self.zones if z.kind == "baseline"]
+        top = [z for z in self.zones if z.kind == "top"]
+        return {
+            "StdHW": self.std_h,
+            "StemSnapH": list(self.snap_h),
+            "StdVW": self.std_v,
+            "StemSnapV": list(self.snap_v),
+            "BlueValues": [v for z in base + top for v in (z.low, z.high)],
+            "OtherBlues": [v for z in self.zones if z.kind == "bottom" for v in (z.low, z.high)],
+        }
+
+
+def choice_of(data: Json) -> Choice:
+    """A choice from the page, in order: ``ValueError`` when it makes no sense."""
+
+    def width(value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"A stem is a whole number of units over 0, not {value}.")
+        return value
+
+    def stems(std: str, snap: str) -> tuple[int | None, tuple[int, ...]]:
+        one = None if data.get(std) is None else width(data[std])
+        found = {width(v) for v in data.get(snap) or []}
+        return one, tuple(sorted(found | ({one} if one is not None else set())))
+
+    zones = []
+    for z in data.get("zones") or []:
+        if z["kind"] not in ("baseline", "top", "bottom"):
+            raise ValueError(f"Unknown kind of zone: {z['kind']}")
+        low, high = sorted((int(z["low"]), int(z["high"])))
+        zones.append(Zone(low, high, z["kind"]))
+    (std_h, snap_h), (std_v, snap_v) = stems("std_h", "snap_h"), stems("std_v", "snap_v")
+    ordered = tuple(sorted(zones, key=lambda z: (z.low, z.high)))
+    return Choice(std_h, snap_h, std_v, snap_v, ordered, bool(data.get("hint", True)))
+
+
+def _pairs(values: Iterable[float] | None) -> list[tuple[int, int]]:
+    ints = [round(v) for v in values or ()]
+    return [(ints[i], ints[i + 1]) for i in range(0, len(ints) - 1, 2)]
+
+
+def _from_values(values: Json, hint: bool) -> Choice:
+    """The choice that makes these values of the CFF table."""
+
+    def stems(std: str, snap: str) -> tuple[int | None, tuple[int, ...]]:
+        widths = {round(v) for v in values.get(snap) or ()}
+        one = values.get(std)
+        if one is not None:
+            widths.add(round(one))
+        return None if one is None else round(one), tuple(sorted(widths))
+
+    blue, other = _pairs(values.get("BlueValues")), _pairs(values.get("OtherBlues"))
+    zones = [Zone(*pair, "top" if i else "baseline") for i, pair in enumerate(blue)]
+    zones += [Zone(*pair, "bottom") for pair in other]
+    return Choice(
+        *stems("StdHW", "StemSnapH"),
+        *stems("StdVW", "StemSnapV"),
+        tuple(sorted(zones, key=lambda z: (z.low, z.high))),
+        hint,
+    )
+
+
+def problems(choice: Choice, blue_scale: float, blue_fuzz: float) -> list[Json]:
+    """
+    What keeps the values from being written (``stops``), and what only makes them of little use.
+    ``about`` is where the page says it: horizontal, vertical or zones.
+    """
+    found: list[Json] = []
+
+    def add(about: str, text: str, stops: bool = True) -> None:
+        found.append({"about": about, "text": text, "stops": stops})
+
+    for about, std, snap in (
+        ("horizontal", choice.std_h, choice.snap_h),
+        ("vertical", choice.std_v, choice.snap_v),
+    ):
+        if std is None:
+            add(about, f"Choose the standard width of the {about} stems")
+        if len(snap) > MOST_SNAP:
+            add(about, f"At most {MOST_SNAP} widths: {len(snap)} are chosen")
+        near = [(a, b) for a, b in zip(snap, snap[1:], strict=False) if b - a < SNAP_APART]
+        if near:
+            a, b = near[0]
+            add(about, f"{a} and {b} are less than {SNAP_APART} units apart", stops=False)
+
+    zones = choice.zones
+    base = [z for z in zones if z.kind == "baseline"]
+    if not base:
+        add("zones", "The zone of the baseline is missing")
+    elif len(base) > 1:
+        add("zones", "Only one zone can be the baseline")
+    elif any(z.kind == "top" and z.low < base[0].low for z in zones):
+        add("zones", "A zone for the tops of the glyphs is under the baseline")
+    elif choice.hint and len(zones) - sum(z.kind == "bottom" for z in zones) < FEWEST_BLUES:
+        add("zones", "To hint the glyphs again one more zone is needed, such as the x-height")
+    tallest = otf_recalc_zones.get_max_zone_height(blue_scale)
+    for z in zones:
+        if z.high - z.low > tallest:
+            add("zones", f"{z.low} to {z.high} is taller than the {tallest} units BlueScale allows")
+    apart = 2 * round(blue_fuzz) + 1
+    for under, over in zip(zones, zones[1:], strict=False):
+        if over.low - under.high < apart:
+            add("zones", f"{under.high} and {over.low} are less than {apart} units apart")
+    if len(zones) - sum(z.kind == "bottom" for z in zones) > MOST_BLUES:
+        add("zones", f"At most {MOST_BLUES} zones, with the baseline, for the tops of the glyphs")
+    if sum(z.kind == "bottom" for z in zones) > MOST_OTHER:
+        add("zones", f"At most {MOST_OTHER} zones for the bottoms of the glyphs")
+    return found
+
+
+# What is measured ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Measured:
+    """What was read and measured of a font."""
+
+    now: Choice
+    #: What foundrytools-cli would choose; ``None`` when it can't (``why``).
+    found: Choice | None
+    why: str
+    #: The Private dict the values go in, and what it gets when it has none.
+    fd_index: int
+    blue_scale: float
+    blue_fuzz: float
+    more: Json
+    hinted: bool
+    upm: int
+    angle: float
+    glyphs: list[Json]
+    #: How many glyphs the font has, and whether all those of the font were asked for.
+    total: int
+    whole: bool
+
+    def json(self) -> Json:
+        return {
+            "now": self.now.json(),
+            "found": self.found.json() if self.found else None,
+            "why": self.why,
+            "max_zone": otf_recalc_zones.get_max_zone_height(self.blue_scale),
+            "hinted": self.hinted,
+            "upm": self.upm,
+            "angle": self.angle,
+            "glyphs": self.glyphs,
+            "total": self.total,
+            "whole": self.whole,
+        }
+
+
+def measure(path: Path, whole: bool) -> Measured:
+    """
+    The stems and the heights of the letters and the figures of a PostScript font, or of its
+    ``whole`` glyph set, with the values it has and those foundrytools-cli would choose.
+    """
+    font = Font(TTFont(BytesIO(_sfnt(path)[0]), lazy=False))
+    try:
+        cff = font.t_cff_
+        hinted = bool(hinting_of(font))
+        angle = float(font.ttfont["post"].italicAngle) if "post" in font.ttfont else 0.0
+        if abs(angle) < otf_recalc_stems.MIN_ITALIC_ANGLE:
+            angle = 0.0
+        order = font.ttfont.getGlyphOrder()
+        names = _letters(font.ttfont)
+        if whole or len(names) < FEW:
+            whole, names = True, order[:MOST]
+        # Before they are measured: that changes the font.
+        glyphs = _glyphs(font.ttfont, names)
+        nows = [dict(cff.get_hinting_data(i)) for i in range(len(cff.private_dicts))]
+        now_of = [_from_values({k: v for k, v in n.items() if v is not None}, hinted) for n in nows]
+        why, fd_index = "", 0
+        found: Choice | None = None
+        more: Json = {}
+        try:
+            zones, _, values = hinting._measured(font, keep=False)
+            fd_index = zones.fd_index
+            found = _from_values(values, hinted)
+            more = {k: values[k] for k in ("BlueScale", "BlueShift") if k in values}
+        except ValueError as e:
+            why = str(e)
+        _stems_of(font, names, glyphs, angle)
+        now = nows[fd_index]
+        scale = more.get("BlueScale") or now.get("BlueScale") or otf_recalc_zones.DEFAULT_BLUE_SCALE
+        fuzz = now.get("BlueFuzz")
+        return Measured(
+            now=now_of[fd_index],
+            found=found,
+            why=why,
+            fd_index=fd_index,
+            blue_scale=scale,
+            blue_fuzz=otf_recalc_zones.DEFAULT_BLUE_FUZZ if fuzz is None else fuzz,
+            more=more,
+            hinted=hinted,
+            upm=font.t_head.units_per_em,
+            angle=angle,
+            glyphs=glyphs,
+            total=len(order),
+            whole=whole,
+        )
+    finally:
+        font.close()
+
+
+def _letters(ttfont: TTFont) -> list[str]:
+    cmap = ttfont.getBestCmap() or {}
+    return list(dict.fromkeys(cmap[ord(c)] for c in LETTERS if ord(c) in cmap))
+
+
+def _round(value: float) -> int:
+    return math.floor(value + 0.5)
+
+
+def _glyphs(ttfont: TTFont, names: list[str]) -> list[Json]:
+    """The drawings that are not empty, and where they end at the bottom and at the top."""
+    codes: dict[str, int] = {}
+    for code, name in sorted((ttfont.getBestCmap() or {}).items()):
+        codes.setdefault(name, code)
+    drawn = ttfont.getGlyphSet()
+    found: list[Json] = []
+    for name in names:
+        bounds = BoundsPen(drawn)
+        drawn[name].draw(bounds)
+        if bounds.bounds is None:
+            continue
+        pen = SVGPathPen(drawn, ntos=lambda v: str(_round(v)))
+        drawn[name].draw(pen)
+        found.append(
+            {
+                "name": name,
+                "code": codes.get(name),
+                "width": _round(drawn[name].width),
+                "d": pen.getCommands(),
+                "low": _round(bounds.bounds[1]),
+                "high": _round(bounds.bounds[3]),
+                "h": [],
+                "v": [],
+            }
+        )
+    return found
+
+
+def _stems_of(font: Font, names: list[str], glyphs: list[Json], angle: float) -> None:
+    """
+    The stems of the glyphs, as otfautohint finds them: where each one starts and ends. Those of an
+    italic font are found on the glyphs made upright, and so are the places of the vertical ones.
+    """
+    file = get_temp_file_path()
+    upright: Path | None = None
+    try:
+        font.ttfont.flavor = None
+        font.ttfont.save(file, reorderTables=None)
+        if angle:
+            upright = otf_recalc_stems._deslant(file, angle)
+        with hinting._AUTOHINT:
+            report, _ = otf_recalc_stems._get_report(upright or file, names)
+    finally:
+        file.unlink(missing_ok=True)
+        if upright is not None:
+            upright.unlink(missing_ok=True)
+    for glyph in glyphs:
+        stems = report.glyphs.get(glyph["name"])
+        if not stems:
+            continue
+        for key, places in (("h", stems.hstems_pos), ("v", stems.vstems_pos)):
+            glyph[key] = [[_round(low), _round(high)] for low, high in sorted(places) if high > low]
+
+
+# What is written -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Work:
+    """What a write puts into a font: the values chosen and where they go."""
+
+    choice: Choice
+    #: The values the font has.
+    now: Choice
+    fd_index: int
+    more: Json
+    blue_scale: float
+    blue_fuzz: float
+
+    def problems(self) -> list[Json]:
+        return problems(self.choice, self.blue_scale, self.blue_fuzz)
+
+    def lines(self) -> list[tuple[str, str | None, str | None]]:
+        """What a write changes, in words, now and after."""
+        old, new = self.now.values(), self.choice.values()
+
+        def text(value: Any) -> str | None:
+            return " ".join(map(str, value)) or None if isinstance(value, list) else value
+
+        found = [(label, text(old[k]), text(new[k])) for k, label in FIELDS.items()]
+        return [line for line in found if line[1] != line[2]]
+
+
+def work_of(measured: Measured, choice: Choice) -> Work:
+    m = measured
+    return Work(choice, m.now, m.fd_index, m.more, m.blue_scale, m.blue_fuzz)
+
+
+def read_now(path: Path, fd_index: int) -> Choice:
+    """The values a font has now, without measuring it."""
+    font = Font(path)
+    try:
+        now = font.t_cff_.get_hinting_data(fd_index)
+        return _from_values({k: v for k, v in now.items() if v is not None}, True)
+    finally:
+        font.close()
+
+
+def put(font: Font, work: Work) -> None:
+    """The values in the font: a list of snap widths with the standard one alone is left out."""
+    values = work.choice.values()
+    for std, snap in (("StdHW", "StemSnapH"), ("StdVW", "StemSnapV")):
+        if values[snap] == [values[std]] and not font.t_cff_.get_hinting_data(work.fd_index).get(
+            snap
+        ):
+            values[snap] = None
+    values = {k: v if v != [] else None for k, v in values.items()}
+    font.t_cff_.set_hinting_data(fd_index=work.fd_index, **values, **work.more)
+
+
+def apply(font: Font, work: Work, messages: list[str]) -> bool:
+    """Put the zones and the stems in a font, and hint its glyphs again when asked."""
+    put(font, work)
+    if work.choice.hint:
+        jobs.step("Hinting the glyphs…")
+        result = OperationResult()
+        hinting._hint_postscript(font, result, fix_stems=True)
+        hinting._subroutinize(font)
+        messages += [str(m) for m in result.messages]
+    return True
+
+
+def step_title(old: Choice, new: Choice) -> str:
+    """What changed from a choice to the next one."""
+    parts = [
+        name
+        for name, changed in (
+            ("zones", old.zones != new.zones),
+            ("horizontal stems", (old.std_h, old.snap_h) != (new.std_h, new.snap_h)),
+            ("vertical stems", (old.std_v, old.snap_v) != (new.std_v, new.snap_v)),
+        )
+        if changed
+    ]
+    words = "zones and stems" if len(parts) > 1 else parts[0] if parts else "hinting again"
+    return words[0].upper() + words[1:]
+
+
+def try_choice(path: Path, work: Work | None, text: str) -> hinting.Tried:
+    """A text in the font with the values chosen: only its glyphs are hinted again."""
+    before = _sfnt(path)[0]
+    font = Font(TTFont(BytesIO(before), lazy=False))
+    try:
+        ids, own = pixels.glyphs_of(font.ttfont, text)
+        if work is None:
+            return hinting.Tried(before, before, ids, own, [])
+        put(font, work)
+        if work.choice.hint:
+            names = dict.fromkeys(font.ttfont.getGlyphName(i) for i in ids)
+            hinting._hint_postscript(font, OperationResult(), fix_stems=True, glyphs=names)
+        return hinting.Tried(before, hinting._data(font), ids, own, [])
+    finally:
+        font.close()

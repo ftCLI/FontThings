@@ -26,6 +26,7 @@ import { MetricsTool } from "@/tools/MetricsTool"
 import { FilesTool } from "@/tools/FilesTool"
 import { FeaturesTool, type FeaturesPage } from "@/tools/features/FeaturesTool"
 import { HintingTool } from "@/tools/hinting/HintingTool"
+import { StemsPage } from "@/tools/hinting/StemsPage"
 import { OutlinesTool } from "@/tools/OutlinesTool"
 import { SpecimenTool } from "@/tools/SpecimenTool"
 import { AxisNamesPage } from "@/tools/variable/AxisNamesPage"
@@ -249,7 +250,7 @@ export default function App() {
                 ) : tool === "glyphs" ? (
                   <OutlinesTool key="glyphs" part="glyphs" focus={focusFix} {...shared!} />
                 ) : tool === "hinting" ? (
-                  <HintingTool {...shared!} />
+                  page === "stems" ? <StemsPage folder={folder} onShowLog={showLog} /> : <HintingTool {...shared!} />
                 ) : tool === "features" ? (
                   <FeaturesTool {...shared!} page={page as FeaturesPage} onPage={setPage} />
                 ) : tool === "converter" ? (
@@ -460,9 +461,9 @@ function Sidebar(props: {
                 title={collapsed ? nameOf(t) : undefined}
                 aria-label={collapsed ? nameOf(t) : undefined}
                 aria-current={props.current === t.id ? "page" : undefined}
-                className={cn(item, collapsed && "justify-center px-0", "relative", props.current === t.id && "bg-nav-selected font-bold hover:bg-accent")}
+                className={cn(item, collapsed && "justify-center px-0", "relative", props.current === t.id && "bg-nav-selected font-semibold hover:bg-accent")}
               >
-                {props.current === t.id && <span className="absolute top-1 bottom-1 -left-2 w-0.5 rounded-md bg-foreground" />}
+                {props.current === t.id && <span className="absolute top-1 bottom-1 -left-2 w-1 rounded-md bg-primary" />}
                 <t.icon className="size-4 shrink-0" />
                 {!collapsed && <span className={cn("flex-1 truncate text-left", !t.ready && "text-muted-foreground")}>{t.title}</span>}
                 {!collapsed && !t.ready && <Badge variant="secondary">Soon</Badge>}
@@ -542,7 +543,7 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
     if (list.current) list.current.scrollTop = list.current.scrollHeight
   }, [log.length])
   return (
-    // A box: a grey header with the title in semibold and the X as in dialogs, then the
+    // Primer's box: a grey header with the title in semibold and the X as in dialogs, then the
     // lines in 12 px monospace.
     <section className="flex h-[200px] shrink-0 flex-col border-t" aria-label="Log">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b bg-muted pr-1 pl-4">
@@ -581,7 +582,7 @@ const THEMES = (
   ] as [ThemeMode, string, typeof SunIcon][]
 ).map(([value, label, icon]) => ({ value, label, icon, name: `${label} theme`, title: `${label} theme` }))
 
-/** Light, dark or as the system: a segmented control, with icons. */
+/** Light, dark or as the system: Primer's segmented control, with icons. */
 function ThemeSwitch() {
   const [mode, setMode] = useState<ThemeMode>(themeMode)
   return (

@@ -2,7 +2,7 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 /**
- * The frame of every field of a panel or a dialog: the label in semibold over the
+ * Primer's FormControl, for every field of a panel or a dialog: the label in semibold over the
  * field, what the value can be next to it (`limits`, from `limitsText`), the help under it.
  * A number puts its help in the NumberField instead, so that the reason of a wrong value takes
  * its place. `as="div"` when the field is a group of buttons (a SegmentedControl), not one input.
@@ -34,7 +34,7 @@ export function FormField(props: {
 }
 
 /**
- * A Checkbox or a Radio in a form: the box, the label beside it, the help under the
+ * Primer's Checkbox or Radio in a FormControl: the box, the label beside it, the help under the
  * label. `control` is the Checkbox or the Radio (with `className="mt-0.5"`); `children` go under
  * the help (a reason it is off, a warning).
  */

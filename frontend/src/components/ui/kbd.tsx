@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 import { keyText } from "@/lib/keys"
 
 /**
- * A shortcut in a box with a thin border, 12 px muted text,
+ * Primer's KeybindingHint (normal): a shortcut in a box with a thin border, 12 px muted text,
  * 20 px high. The keys are written with Ctrl ("Ctrl+Z") and shown as this computer names them.
  */
 function Kbd({ className, children, ...props }: Omit<React.ComponentProps<"kbd">, "children"> & { children: string }) {

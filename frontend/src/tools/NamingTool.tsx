@@ -507,7 +507,7 @@ export function NamingTool(props: {
         role="row"
         aria-rowindex={index + 2}
         // As the row of a group in the other tables (GitHub Projects): grey, the name in semibold.
-        className={cn(grid, "group/family h-8 border-b bg-muted")}
+        className={cn(grid, "group/family h-9 border-b bg-muted")}
         style={template}
       >
         <div role="gridcell" className="grid place-items-center">
@@ -561,7 +561,7 @@ export function NamingTool(props: {
         }}
         className={cn(
           grid,
-          "group relative h-8 border-b hover:bg-accent",
+          "group relative h-9 border-b hover:bg-accent",
           isSel && "bg-selection hover:bg-selection",
           // The font shown in Details, as in Fonts: a blue bar on the left; the outline while the table has the keyboard.
           shown && detailsOpen && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
@@ -832,7 +832,8 @@ export function NamingTool(props: {
                           aria-label="Select all the fonts shown"
                         />
                       </div>
-                      {/* With rows selected, their commands take the place of the column titles. */}
+                      {/* With rows selected, their commands take the place of the column titles, as in
+                          GitHub's issue list. */}
                       {selectedIds.length > 0 ? (
                         <div ref={commandsBar} role="gridcell" aria-colspan={columnIds.length + 1} className="col-[2/-1] flex min-w-0 items-center gap-1 pr-2 font-normal text-foreground">
                           {selectionCommands}

@@ -51,8 +51,8 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 
 **Two ways of changing a font.** Each page follows one of them:
 
-- **Where you type values, they wait.** In Names and style, in Variable fonts and in Metrics nothing is written until you click **Write…**. One Write saves the changes of all these pages.
-- **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Hinting, Converter and Rename and organize show what they will do first, then do it on the files when you click their blue button.
+- **Where you type values, they wait.** In Names and style, in Variable fonts, in Metrics and in Hinting › Zones and stems nothing is written until you click **Write…**. One Write saves the changes of all these pages.
+- **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Hinting, Converter and Rename and organize show what they will do first, then do it on the files when you click their green button.
 
 **Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 19). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
 
@@ -103,7 +103,7 @@ On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview insta
 - **The toolbar** has the filters, Undo and Redo, and the button that shows or hides the side panel.
 - **The table** has the fonts.
 - **The side panel**, on the right, is about the font clicked in the table, or has the commands of the tool. Drag its edge to make it wider; a double click on the edge gives it back its first width.
-- **The footer** says what the command of the tool would do and has its button, the blue one.
+- **The footer** says what the command of the tool would do and has its button, the green one.
 
 After a command, a bar over the footer says how it went (*8 of 14 fonts changed*). It has **Undo** when something changed, and stays until you close it or run another command.
 
@@ -153,7 +153,7 @@ The tabs over the table choose the columns: **Base** has a few of every kind, th
 
 The panel has all the values of the font shown. **Find a value by name or field** finds one by its words (*weight*) or its field (*typo*, *fsSelection*, *name ID 4*). **Edit →** next to a section opens the page where those values are changed. So does **Edit in** in the menu of a row.
 
-A orange triangle marks a font whose values contradict each other, such as a style name *Bold* with the flag Bold off. The panel says what is wrong and takes you to **Check**. The count in the footer (**N with problems**) shows only those fonts.
+A yellow triangle marks a font whose values contradict each other, such as a style name *Bold* with the flag Bold off. The panel says what is wrong and takes you to **Check**. The count in the footer (**N with problems**) shows only those fonts.
 
 ### Activate fonts
 
@@ -203,7 +203,7 @@ Check lists what is wrong in the fonts and fixes it.
 
 1. **Look.** Some problems are there as soon as the page opens: those that the values alone tell. **Check N fonts** looks at the glyphs and the tables too, on copies in memory: it changes nothing.
 2. **Choose.** The panel has the problems, those found first, already chosen. Clear the box of what you want to leave as it is. Open a problem to read what its fix does and to change its options; the table then shows what is wrong in each font.
-3. **Fix.** The blue button says how many problems it fixes, in how many fonts. A dialog asks whether to write over the fonts or to save copies.
+3. **Fix.** The green button says how many problems it fixes, in how many fonts. A dialog asks whether to write over the fonts or to save copies.
 
 <img src="images/fix.png" alt="The dialog of Fix." width="480">
 
@@ -419,13 +419,13 @@ The x-height, the cap height, the average width, monospaced and the underline. C
 
 ## 11. Writing the changes
 
-**Write…** is in the footer of Names and style, of Variable fonts and of Metrics. It is the same everywhere: it writes what waits in all their pages, and saves each font once.
+**Write…** is in the footer of Names and style, of Variable fonts, of Metrics and of Hinting › Zones and stems. It is the same everywhere: it writes what waits in all their pages, and saves each font once.
 
 <img src="images/write.png" alt="The Write dialog." width="480">
 
 *The Write dialog.*
 
-- **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the axes and named instances, the edits by hand. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
+- **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the axes and named instances, the edits by hand, the zones and stems. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
 - **Only the N selected fonts**, when some are selected: the others keep waiting.
 - **What changes** lists every change, font by font.
 - **Only** the fonts you are working on, in Variable fonts when the folder has others: it is checked at first.
@@ -520,6 +520,10 @@ A font can name a language and leave some features out of it: a text marked in t
 
 The hints of a font fit its letters to the pixels of the screen. They count at small sizes on Windows; macOS leaves them out.
 
+Two pages: **Commands** hints the fonts, as many as you want in one go; **Zones and stems** is for choosing by hand, one font at a time, the values the hints of a PostScript font rest on.
+
+### Commands
+
 The column **Hinting** says what each font has now: **None**, **PostScript**, **ttfautohint**, or **TrueType, other tool** when the hints of a TrueType font were made with something else, maybe by hand.
 
 The commands run **one at a time**:
@@ -531,9 +535,9 @@ The commands run **one at a time**:
 | **Measure zones and stems** | Measures the heights and the widths of the strokes that the hints of a PostScript font line up with, then hints its glyphs again. |
 | **Fix overlapping stems** | Joins the stems nearly in the same place, which make steps in the letters on Windows. PostScript only; Hint automatically does it already. |
 
-1. Open a command. The table says what it does to each font: a grey one stays as it is, a orange triangle warns that hints of another tool go away. No command can make those again.
+1. Open a command. The table says what it does to each font: a grey one stays as it is, a yellow triangle warns that hints of another tool go away. No command can make those again.
 2. Click a font: the panel draws a text **Now** and **After**, pixel by pixel. Type your own text and choose its size. A double click on a drawing shows all the sizes from 10 to 24 pixels together.
-3. The blue button writes the fonts. A dialog asks whether to write over them or to save copies.
+3. The green button writes the fonts. A dialog asks whether to write over them or to save copies.
 
 **Only not hinted** shows only the fonts without hints.
 
@@ -547,6 +551,36 @@ A PostScript font made from a TrueType one has no zones: Hint automatically meas
 - **A font with a restricted license** (**Embedding: Restricted**) asks for the permission of its owner before ttfautohint changes it. The dialog has a box to say that you have it; without it the font stays as it is.
 - Hint the fonts last: most of the commands of Outlines take the hints away.
 - The drawing tells the font before from the font after. Each system uses the hints in its own way, so an app can show the letters a little differently.
+
+### Zones and stems
+
+<img src="images/hinting-stems.png" alt="Zones and stems: how wide the stems of the letters are, with the widths chosen in blue." width="800">
+
+*Zones and stems: how wide the stems of the letters are, with the widths chosen in blue.*
+
+Only for static PostScript fonts. There is no list of the files: the menu at the top left, with its two arrows, chooses the font. The page opens with the values the font has; **▲** marks them in the drawings, and **△** marks the ones the app measures. What you choose waits for **Write** with the other pages.
+
+**Stems.** Two charts show how many strokes have each width: the horizontal ones (the bar of H) and the vertical ones (its posts). Under them are the glyphs of the bar under the pointer, with the stroke in blue.
+
+- Click a bar to choose its width, click it again to leave it out. The ✕ next to a width does the same.
+- The first width is the **standard** one. Click another one, next to the title, to make it the standard.
+- The strokes within 2 units of a width chosen are light blue: choose the widths of the tallest bars, at least 5 units apart.
+
+<img src="images/hinting-stems-zones.png" alt="Zones and stems: the zones over the letters, the heights around the x-height and a text at 14 pixels." width="800">
+
+*Zones and stems: the zones over the letters, the heights around the x-height and a text at 14 pixels.*
+
+**Zones.** A zone goes from where the flat letters end to where the round ones do: the hints bring both to the same pixel.
+
+1. Click a height in the drawing, or the name of a zone. The list on the right shows the heights around it, a line for each unit, with the glyphs that end there.
+2. Click a height in the list: out of the zones it starts one, or stretches the nearest one; in a zone it moves its nearest edge. A click on an edge takes it back. The ✕ next to the title removes the zone.
+3. The text at the bottom shows the letters at a small size, **Now** and **After**. The button next to it shows all the sizes.
+
+- **Start from** takes the values measured, or goes back to those of the font. A font made from a TrueType one has none: a bar offers to start from the measured ones.
+- **Letters and figures** are what is measured at first, as they say how the font is drawn. **All glyphs** can take some seconds.
+- **Hint the glyphs again**: the hints were made for the old values, so Write makes them again. It is off at first in a font without hints.
+- A problem is written next to the title. In red, the font can't be written like that: a missing standard width, a zone too tall or too near to another one.
+- With the keyboard, the arrows go through the bars and the heights, and Space chooses.
 
 ## 16. Converter
 
@@ -612,7 +646,7 @@ Nothing moves while some changes wait for Write: write them first, or take them 
 
 **Undo** and **Redo** are in the toolbar of every tool that changes something. Their tooltips say what they take back.
 
-- In Names and style, in Variable fonts and in Metrics, Undo takes back the last change that waits, whichever of their pages made it.
+- In Names and style, in Variable fonts, in Metrics and in Hinting › Zones and stems, Undo takes back the last change that waits, whichever of their pages made it.
 - When no change is left, it takes back the last **write over the fonts**: the files are again as they were before it, and your changes wait again.
 - In Check, Outlines, Glyph set, Feature tags, Hinting and Converter, Undo takes back the last write over the fonts, whichever tool made it.
 - In Rename and organize the files go back to their names, folders or dates.
@@ -663,7 +697,7 @@ Some limits:
 
 **Some fonts are missing from the table.** A filter hides them: clear the filter field, **Format** and **Only changed**. Fonts in subfolders need **Open folder and subfolders…**. Variable fonts are not in Build names.
 
-**The blue button doesn't do what I expected.** Click it: when something is missing, a dialog says what, with a button that gets you there.
+**The green button doesn't do what I expected.** Click it: when something is missing, a dialog says what, with a button that gets you there.
 
 **I changed a word in Rules but the names are the same.** The fonts in Build names keep the words they had: choose their values again there, or use **Detect style from**.
 

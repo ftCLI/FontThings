@@ -156,7 +156,7 @@ export function FontFilters(props: { fonts: FontFile[]; group?: boolean }) {
     <>
       <div className="relative w-72 min-w-44 shrink fit-3:min-w-28 fit-4:w-48">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="rounded-full pl-8" placeholder="Filter by file, family, style or format" value={view.filter} onChange={(e) => view.setFilter(e.target.value)} aria-label="Filter fonts" />
+        <Input className="pl-8" placeholder="Filter by file, family, style or format" value={view.filter} onChange={(e) => view.setFilter(e.target.value)} aria-label="Filter fonts" />
       </div>
       <FormatMenu fonts={props.fonts} kinds={view.kinds} onKinds={view.setKinds} axes={view.axes} onAxes={view.setAxes} />
       {props.group && <GroupByMenu value={view.groupBy} folders={new Set(props.fonts.map(folderOf)).size} onChange={view.setGroupBy} />}
@@ -164,7 +164,7 @@ export function FontFilters(props: { fonts: FontFile[]; group?: boolean }) {
   )
 }
 
-/** A menu with a single choice: how the rows of the table are grouped. */
+/** Primer's ActionMenu with a single choice: how the rows of the table are grouped. */
 function GroupByMenu(props: { value: GroupBy; folders: number; onChange: (g: GroupBy) => void }) {
   const current = GROUP_BY.find((g) => g.id === props.value)!
   return (

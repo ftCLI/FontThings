@@ -540,7 +540,7 @@ export function AddRow(props: {
   const every = `Per axis one value, a range or the named values: every combination is an instance`
   if (!start)
     return (
-      <div role="row" className="col-span-full grid h-8 grid-cols-subgrid items-center border-b">
+      <div role="row" className="col-span-full grid h-9 grid-cols-subgrid items-center border-b">
         <div role="gridcell" aria-colspan={props.columns} className="col-span-full flex items-center gap-2 px-2">
           <Button variant="invisible" size="sm" className="text-muted-foreground" onClick={() => props.onStart(true)}>
             <PlusIcon /> Add an instance

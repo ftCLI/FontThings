@@ -10,10 +10,10 @@ const VARIANTS = {
 } as const
 
 /**
- * Spectrum's InlineAlert (subtle fill): something to know before going on, in a box with the pale fill
+ * Primer's Banner: something to know before going on, in a box with the muted fill and the border
  * of its variant and the icon of the variant on the left (info, success, warning, critical).
  * The text is `children`; `title` is the line in semibold over it, `actions` the buttons under it.
- * In a dialog it stands over the fields it is about. `flush` = the same, as
+ * In a dialog it stands over the fields it is about. `flush` = Primer's flush and compact Banner, as
  * wide as the page, over a table or under a toolbar: no sides nor corners, the buttons on the right.
  * One in a page: what else there is to say goes in the same one. `label` names it for a screen reader.
  */

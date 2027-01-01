@@ -63,8 +63,7 @@ an article on each.
 ## Primer: UI patterns
 
 [Source](https://primer.style/product/ui-patterns/). The sizes, colors and
-states of our components are Spectrum's (see CLAUDE.md): from Primer come only
-these patterns, how a page behaves.
+states of each component are in its page on primer.style.
 
 - [Saving](https://primer.style/product/ui-patterns/saving/): saving is
   explicit for text fields, groups of check boxes and radios; automatic for
