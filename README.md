@@ -5,7 +5,7 @@ FontThings is a desktop app for [ftCLI](https://github.com/ftCLI/FoundryTools-CL
 | Section | Tools |
 | --- | --- |
 | Overview | Fonts, Check |
-| Edit | Names and style, Metrics, Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (its own window), [Variable Font Explorer](https://github.com/ftCLI/VariableFontExplorer) (another app, that FontThings opens) |
+| Edit | Names and style, Metrics, Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist and Variable fonts (each in its own window) |
 | Export | Converter, Specimen |
 | Files | Rename and organize, Recipes |
 
@@ -31,6 +31,7 @@ uv sync --group dev
 uv run font-things [FOLDER]                       # the app window
 uv run font-things --browser [FOLDER]             # or the page on http://127.0.0.1:8765
 uv run otf-stemhist [FONT|FOLDER...]              # OTF Stemhist alone (--browser: port 8766)
+uv run variable-fonts [FONT|FOLDER...]            # Variable fonts alone (--browser: port 8767)
 uv run pytest
 
 # the tests of the interface, in a browser

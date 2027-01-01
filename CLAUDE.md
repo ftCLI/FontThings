@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a window of its own), Variable Font Explorer (another app) |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a window of its own), Variable fonts (a window of its own) |
 | Export | Converter, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -24,7 +24,7 @@ ftcli: what a user wants to change says where to go.
   a page of it and, in Check, a fix.
 - A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
   font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. FontThings goes
-  towards tools in windows of their own, that it opens: OTF Stemhist was the first, then the variable fonts, in an app of their own.
+  towards tools in windows of their own, that it opens: OTF Stemhist was the first, Variable fonts the second.
   The others move one at a time, when asked.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
@@ -721,16 +721,32 @@ What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
   chosen; the choice stays until others are found.
 - Fix goes to the selected fonts, or to those shown, that have a problem chosen.
 
-## Variable Font Explorer
+## Variable fonts
 
-The axes and the instances of variable fonts are the work of another app (ftCLI/VariableFontExplorer). FontThings had a tool for
-them, Variable fonts: the app took its place, with all that it did.
+The axes and the instances of variable fonts, and the fonts made from them. A window and a command (`variable-fonts
+[FONT|FOLDER...]`) of its own, in this repo for the shared components; `variable/` is its engine and its API (`window.py`),
+`VariableApp.tsx` and `tools/variable` its page (`variable.html`). It took the place of a tool with a list and a panel. It is part of
+FontThings. Not: another app (Variable Font Explorer was the trial of its grid), nor a second engine.
 
-- FontThings only starts it, by its command (`variable_app.py`: next to its own, or in the PATH), on the variable fonts of the folder,
-  the family of the font shown first. No code of one is in the other, and no file is handed over. Not: a copy of its engine here.
-- It isn't installed with FontThings: without it a dialog says so. A second click while it is open asks before it opens another window.
-- It is another program, so only the files tell what it saved: the fonts given to it are looked at when the window of FontThings comes
-  back to the front (`outside_writes`, as for OTF Stemhist), and those changed are read again.
+- It works as OTF Stemhist: its fonts, its Write, its Undo and its question on closing are its own; FontThings opens it on the
+  variable fonts of the folder (`open_variable`), never drops what waits there (`_ask`), and reads again what it writes (`_own_written`).
+- What no table of a font can say (the role of an axis, the OS/2 class of the values of an axis of its own, the instances only to
+  export, the family of the static fonts, the fonts put together by hand) is remembered in the settings of the user, by family
+  (`kept.py`), never in a file next to the fonts.
+- The role of an axis is asked for, never guessed: one that is not registered is another word. Nothing waits for a class until the
+  axis is a weight or a width, and then only a static font needs it.
+- What is changed waits in the page (`Doc` of `family.ts`), and Undo is there. Python gets only what changed (`changesOf`), and `edit.py`
+  changes only those records: a font keeps the axes of STAT that fvar doesn't have (`ital`), its ranges, its linked values.
+  Not: STAT built again from the axes of fvar.
+- The names are composed in the page alone (`composed`); from a style Python works out the linked names, the PostScript name and the
+  flags (`names.py`).
+- The instances are shown in one way, the grid: a map and lines of text were tried, and the grid is the handiest. Many values are
+  typed in one list (`ValuesDialog`), many instances with All or the title of a column. Not: a dialog of combinations.
+- The grid is one Tab stop, then the arrows. The browser draws the font from its bytes (`useFaces`): no file stays open. A font
+  changed by another program is read again and what waits goes on top (`merged`).
+- A family is the upright and the italic font of one folder with the same axes; by hand two are put together or worked on alone, not
+  while one has changes that wait.
+- An export never replaces a font that is open, and the others only if asked; Undo puts them back.
 - The other tools work on variable fonts as before: their names in All names, their line height, Check.
 
 ## The Rename and organize tool
@@ -918,7 +934,7 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
   closing are its own (`StemhistApi`). Not: a page of Hinting and a part of One Write, as it was at first.
 - FontThings opens it (`open_stemhist`) on the static PostScript fonts of the folder, with the font shown, or brings it to the
   front. It never drops what waits there: with other fonts open and choices that wait, a notice says so (`_ask`).
-- FontThings reads again what it writes (`_stemhist_written`), and its page when its window comes back to the front
+- FontThings reads again what it writes (`_own_written`), and its page when its window comes back to the front
   (`outside_writes`). Neither writes while the other does. Never call `StemhistApi` under the lock of `Api`: it asks for it.
 - Each window has its server and its API: in a browser the page calls `/stemhist/` (`callAt`). `_open_window` of `__main__.py`
   makes the window of both.

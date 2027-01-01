@@ -149,15 +149,25 @@ def test_stemhist_has_a_window_of_its_own(
     api.open_stemhist()
     assert len(windows) == 3
     assert api._stemhist is not None
+    # Variable fonts has one too, next to it.
+    assert api.open_variable() == {"url": None}
+    assert windows[3].title == "Variable fonts"
+    for closed in windows[3].events.closed.handlers:
+        closed()
+    assert api._variable is None and api._stemhist is not None
 
 
-def test_stemhist_alone(
-    fonts_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "command, page", [("stemhist", "stemhist.html"), ("variable", "variable.html")]
+)
+def test_a_window_alone(
+    command: str, page: str, fonts_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (tmp_path / "stemhist.html").write_text("<html></html>", encoding="utf-8")
+    (tmp_path / page).write_text("<html></html>", encoding="utf-8")
     monkeypatch.setattr(main_module, "WEB", tmp_path)
-    assert main_module.stemhist([str(tmp_path / "missing.otf")]) == 2
+    run = getattr(main_module, command)
+    assert run([str(tmp_path / "missing.otf")]) == 2
     served: list[object] = []
     monkeypatch.setattr(main_module, "serve", lambda *args: served.append(args[2]))
-    assert main_module.stemhist([str(fonts_folder), "--browser"]) == 0
-    assert served == ["stemhist.html"]
+    assert run([str(fonts_folder), "--browser"]) == 0
+    assert served == [page]

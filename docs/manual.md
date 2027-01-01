@@ -12,7 +12,7 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 - [6. Fonts](#6-fonts)
 - [7. Check](#7-check)
 - [8. Names and style](#8-names-and-style)
-- [9. Variable Font Explorer](#9-variable-font-explorer)
+- [9. Variable fonts](#9-variable-fonts)
 - [10. Metrics](#10-metrics)
 - [11. Writing the changes](#11-writing-the-changes)
 - [12. Outlines](#12-outlines)
@@ -44,7 +44,7 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 | | **Feature tags** | Small caps and stylistic sets for every app. |
 | | **Hinting** | Sharper letters at small sizes. |
 | | **OTF Stemhist** | The zones and the stem widths of PostScript fonts, in a window of its own. |
-| | **Variable Font Explorer** | The instances of variable fonts, the names of their axes, static fonts made from them: another app, that FontThings opens. |
+| | **Variable fonts** | The instances of variable fonts, the names of their axes, static fonts made from them, in a window of its own. |
 | Export | **Converter** | OTF, TTF, web fonts. |
 | | **Specimen** | A web page and a PDF of a family. |
 | Files | **Rename and organize** | File names, folders and dates. |
@@ -92,7 +92,7 @@ font-things [FOLDER] [-r]
 | `-r`, `--recursive` | Includes the fonts in the subfolders. |
 | `--version` | Prints the version. |
 
-`otf-stemhist [FONT or FOLDER…]` starts OTF Stemhist alone (section 16).
+`otf-stemhist [FONT or FOLDER…]` starts OTF Stemhist alone (section 16), `variable-fonts [FONT or FOLDER…]` Variable fonts (section 9).
 
 On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview installation notes](https://pywebview.flowrl.com/guide/installation.html).
 
@@ -102,7 +102,7 @@ On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview insta
 
 *The window, with the page Values of Fonts.*
 
-- **The sidebar**, on the left, has the tools. OTF Stemhist and Variable Font Explorer, marked with an arrow, open in windows of their own. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
+- **The sidebar**, on the left, has the tools. OTF Stemhist and Variable fonts, marked with an arrow, open in windows of their own. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
 - **The header** has the pages of the tool (those that don't fit are in **More**), the theme (that of the system, light or dark), **Help**, the name of the open folder, **Close folder** and **Open folder…**.
 - **The toolbar** has the filters, Undo and Redo, and the button that shows or hides the side panel.
 - **The table** has the fonts.
@@ -304,16 +304,75 @@ A value that waits for Write is shown with the old one: *700 → 500*. The butto
 
 Copyright, trademark, manufacturer, designer, their addresses, description and license. The tab **Version and embedding** has the version, the vendor ID and what the license lets apps do with the font (**Embedding**). Select several fonts, or use the row of a family, to type a value once for all of them.
 
-## 9. Variable Font Explorer
+## 9. Variable fonts
 
-What is about the axes of variable fonts is the work of another app, **Variable Font Explorer**: try the axes, add and name instances, name the values of the axes, make static fonts from the instances, or a smaller variable font. How to use it is in [its manual](https://github.com/ftCLI/VariableFontExplorer/blob/main/docs/manual.md).
+<img src="images/variable-grid.png" alt="Variable fonts: a column for each weight, a row for each optical size, a square for each instance." width="800">
 
-- Click **Variable Font Explorer** in the sidebar. It opens the variable fonts of the folder, starting from the family of the font you were looking at. On the start screen it opens without fonts.
-- It is installed on its own. When FontThings doesn't find it, a dialog says so: install the app, then click again.
-- It has its own Save and its own Undo. FontThings reads again the fonts you save there when you come back to its window. The new fonts exported in the folder are in the list once you open the folder again.
-- Write first what waits in FontThings for those fonts, or take it back: what waits in one app isn't seen in the other.
+*Variable fonts: a column for each weight, a row for each optical size, a square for each instance.*
 
-Everything else works on variable fonts as on the others: their names are in **All names**, their line height in **Metrics**, their problems in **Check**. Outlines and Hinting say which of their commands leave them alone.
+See how every place between the axes of a variable font looks, choose which ones are instances, name them, and make new fonts from them. The window is its own, as the one of OTF Stemhist:
+
+- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. Click it again to come back to it. What you write there, FontThings reads again when you come back to its window; fonts exported in the folder are in its list once you open the folder again.
+- **Alone:** run `variable-fonts`, with some fonts or folders if you want, or click **Variable fonts** on the start screen of FontThings. **Open** in the header opens other fonts.
+
+What waits in one window isn't seen in the other: write first what waits in FontThings for those fonts, or take it back.
+
+With several families, the menu at the top left chooses the one shown. Each keeps its changes and its place while you look at another. **The upright and the italic font** of a family, in one folder and with the same axes, are worked on together: an instance and a name go in both. The **⋯** next to the family changes that: **Work on each font alone**, for an instance that only the italic has, or **Work on it with…**, for two fonts with the same axes whose names don't say that they go together.
+
+The rest works on variable fonts as on the others: their names are in **All names**, their line height in **Metrics**, their problems in **Check**. Outlines and Hinting say which of their commands leave them alone.
+
+### The grid
+
+**Across** and **Down** are the axes of the columns and of the rows; the other axes stay where their sliders are, in the panel. A column or a row is a value with a name, a square is a place.
+
+- **Click** a square to see it in the panel on the right. Its check box puts it in the font, as one of the styles an app lists, or takes it out. A blue dot says that it waits for Write.
+- The **⋯** of a title puts the whole column or row in the font or takes it out, renames the value, or leaves its word out of the names (*Inter Bold*, not *Inter Regular Bold*).
+- **All**, in the corner, does it for every square.
+- **+** names another value. **Several values…** opens the list of all of them.
+- The menu **at other values** goes to the instances that the grid doesn't show now.
+
+An instance you added and then take out of the font stays in the grid: it is only exported. **Remove**, in the panel, takes it away.
+
+The sliders of the panel go between the names too, and the play button moves an axis from end to end. At a place without a name, the panel asks for the names of its values and adds the instance.
+
+### Names of the values
+
+<img src="images/variable-values.png" alt="Variable fonts: the values of an axis, with their names." width="480">
+
+*Variable fonts: the values of an axis, with their names.*
+
+A value gets its name once, and every instance there takes it. The instances of the font keep the names they have: **Names…** says how many differ from those of their values, and renames them all. One can be named by hand in the panel.
+
+**Names…** also has:
+
+- **What each axis is**: a weight, a width, an optical size, a slope, another word, or nothing of the names (such as the grade). The registered axes say it by themselves.
+- **The order of the words.**
+- All the values of an axis in one list. Add many at once with **From**, **To** and **Every**: until you type others, their numbers can be their names. **Enter** goes to the next one, and a column copied from a spreadsheet can be pasted.
+
+**Classes.** The weight and width classes of a static font come from the axes *wght* and *wdth*. An axis of another kind that is a weight or a width needs them typed, in the same list: type the first and the last, and **Fill the classes between** works out the others.
+
+What a font can't keep (what an axis is, the classes, the instances only to export) is remembered for that family.
+
+### Write and Undo
+
+**Write…** says what changes and writes it in the fonts, all of them or none, or in copies. **Undo** takes back a change and, after a write, puts the files back as they were. Closing the window with changes that wait asks first.
+
+### Export
+
+<img src="images/variable-export.png" alt="Variable fonts: the static fonts to make, with their names and their files." width="560">
+
+*Variable fonts: the static fonts to make, with their names and their files.*
+
+**Export › Static fonts…** makes a font of each instance, or only of the place where the sliders are. The list says the names and the files before anything is made.
+
+- **Family name**: another family, if you want one.
+- **The words of width, size and other axes** go in the style (one family) or in the family name (*Inter Display*, a family of its own).
+- **Overlapping contours** stay as in the variable font, or are removed, which takes longer.
+- A file with the same name stays and the new one gets a number, unless you choose **Replace it**. After the export **Undo** puts the files replaced back.
+
+**Export › Variable font with less of its axes…** keeps a part of an axis, or one value, and then the axis goes. **Opens at** is the style the font has before one is chosen in an app; moved inside an axis, it can make the file larger. What waits for Write is in the new font too.
+
+An export can be paused and stopped: the files already made stay.
 
 ## 10. Metrics
 
@@ -630,6 +689,13 @@ Some limits:
 | ←, → | Go through the widths; in the large drawing, the fonts. |
 | ↑, ↓ | Go through the heights. |
 | Space | Choose the width or the height, or leave it out. |
+
+| Keys | In Variable fonts |
+| --- | --- |
+| Ctrl+O | Open fonts. |
+| ←, →, ↑, ↓ | Go to the next square of the grid. |
+| Space | Put the instance in the font, or take it out. |
+| Enter | Open the side panel. |
 
 ## 22. Troubleshooting
 

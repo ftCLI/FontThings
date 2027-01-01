@@ -17,16 +17,16 @@ export type Tool = {
   ready: boolean
 }
 
-/** Not a tool of this window: it has one of its own. Its `about` is the tooltip of its card, before a folder is open. */
-export type OwnWindow = { id: "stemhist" | "variable"; title: string; summary: string; icon: Icon; about: string }
+/** Not a tool of this window: it has one of its own. */
+export type OwnWindow = { id: "stemhist" | "variable"; title: string; summary: string; icon: Icon }
 
 /** `windows`: those listed after its tools. */
 export type Section = { title: string; tools: Tool[]; windows?: OwnWindow[] }
 
-/** OTF Stemhist is of FontThings (`tools/stemhist`); Variable Font Explorer is another app, started by its command. */
+/** `tools/stemhist` and `tools/variable`: each has its page, its Write and its Undo. */
 export const WINDOWS: OwnWindow[] = [
-  { id: "stemhist", title: "OTF Stemhist", summary: "Zones and stems of OTF fonts", icon: GraphIcon, about: "Opens in its own window: it needs no folder" },
-  { id: "variable", title: "Variable Font Explorer", summary: "Instances, axis names, static fonts", icon: SlidersIcon, about: "Another app, in its own window: it needs no folder" },
+  { id: "stemhist", title: "OTF Stemhist", summary: "Zones and stems of OTF fonts", icon: GraphIcon },
+  { id: "variable", title: "Variable fonts", summary: "Instances, axis names, static fonts", icon: SlidersIcon },
 ]
 
 /** The sidebar, by topic of the font: look at it, change it, export it, and its files. The order is the one of the start screen. */

@@ -45,7 +45,6 @@ from font_things import (
     problems,
     specimen,
     value_fixes,
-    variable_app,
     waiting,
 )
 from font_things.details import font_details
@@ -55,6 +54,8 @@ from font_things.jobs import Job
 from font_things.naming.api import NamingApi
 from font_things.naming.reads import FontReads
 from font_things.stemhist import StemhistApi
+from font_things.variable.kept import default_path
+from font_things.variable.window import VariableApi
 from font_things.workspace import (
     CollectionFile,
     FontFile,
@@ -251,13 +252,11 @@ class Api:
         #: The fonts the other apps can use, of any folder: closing the folder keeps them.
         self._active = active_fonts.ActiveFonts(active_fonts.this_system())
         threading.Thread(target=self._active.clean, daemon=True).start()
-        # OTF Stemhist, in a window of its own: how to open it or bring it to the front (set by the
-        # app, None in a browser).
+        # OTF Stemhist and Variable fonts, in windows of their own: how to open one or bring it to
+        # the front (set by the app, None in a browser).
         self._stemhist: StemhistApi | None = None
-        self._stemhist_window: Callable[[StemhistApi], None] | None = None
-        # Variable Font Explorer, another program: how it was started and the files given to it.
-        self._variable_app: variable_app.Program | None = None
-        self._given: dict[Path, Stamp] = {}
+        self._variable: VariableApi | None = None
+        self._own_window: Callable[[StemhistApi | VariableApi], None] | None = None
         #: How many times another window wrote fonts of the folder.
         self._outside_writes = 0
 
@@ -913,6 +912,8 @@ class Api:
             return "A tool is working on the fonts: wait for it to finish."
         if self._stemhist is not None and self._stemhist._writing():
             return "OTF Stemhist is writing its fonts: wait for it to finish."
+        if self._variable is not None and self._variable._writing():
+            return "Variable fonts is writing its fonts: wait for it to finish."
         return None
 
     def _writes_travel(self, back: bool, tool: str) -> None:
@@ -1001,8 +1002,6 @@ class Api:
             self._features_read.pop(path, None)
             self._hinting_read.pop(path, None)
             self._compare_read.pop(path, None)
-            if path in self._given:
-                self._given[path] = _stamp(path)
         self._fix_fonts_changed(changed)
         if self._naming is not None:
             self._naming.fonts_changed()
@@ -4117,65 +4116,54 @@ class Api:
             paths = [f.path for f in fonts if f.outlines == "PostScript" and not f.variable]
             shown = fonts[font_id].path if font_id is not None and font_id < len(fonts) else None
             if self._stemhist is None:
-                self._stemhist = StemhistApi((), self._stemhist_written, self._stemhist_blocked)
+                self._stemhist = StemhistApi(
+                    (),
+                    lambda paths: self._own_written(paths, "OTF Stemhist"),
+                    self._own_blocked,
+                )
             stemhist = self._stemhist
         # Not under the lock: OTF Stemhist asks for it while it holds its own.
         stemhist._ask(paths, shown)
-        if self._stemhist_window is not None:
-            self._stemhist_window(stemhist)
+        if self._own_window is not None:
+            self._own_window(stemhist)
             return {"url": None}
         return {"url": "stemhist.html"}
 
-    def open_variable(self, font_id: int | None = None, again: bool = False) -> Json:
-        """
-        Start Variable Font Explorer on the variable fonts of the folder, the family of this font
-        first. ``status``: ``started``, ``missing`` (it isn't installed) or ``open`` (the one
-        started before is still there: another only ``again``).
-        """
-        command = variable_app.command()
-        if command is None:
-            return {"status": "missing"}
+    def open_variable(self, font_id: int | None = None) -> Json:
+        """Open Variable fonts in its window on those of the folder, as :meth:`open_stemhist`."""
         with self._lock:
-            running = self._variable_app is not None and self._variable_app.poll() is None
-            if running and not again:
-                return {"status": "open"}
             ws = self._workspace
-            fonts = [f for f in ws.fonts if f.variable] if ws is not None else []
-            if ws is not None and font_id is not None and font_id < len(ws.fonts):
-                shown = ws.fonts[font_id]
-                fonts.sort(key=lambda f: (f.path != shown.path, f.family != shown.family))
-            self._variable_app = variable_app.start(command, [f.path for f in fonts])
-            self._given |= {f.path: _stamp(f.path) for f in fonts}
-            self._add_log("info", "Variable Font Explorer started")
-        return {"status": "started"}
+            fonts = ws.fonts if ws is not None else []
+            paths = [f.path for f in fonts if f.variable]
+            shown = fonts[font_id].path if font_id is not None and font_id < len(fonts) else None
+            if self._variable is None:
+                self._variable = VariableApi(
+                    (),
+                    lambda paths: self._own_written(paths, "Variable fonts"),
+                    self._own_blocked,
+                    default_path(),
+                )
+            variable = self._variable
+        variable._ask(paths, shown)
+        if self._own_window is not None:
+            self._own_window(variable)
+            return {"url": None}
+        return {"url": "variable.html"}
 
     def outside_writes(self) -> int:
         """
-        How many times OTF Stemhist or Variable Font Explorer wrote fonts of the folder: the page
-        reads them again when it grows. Of the second, another program, only the files say it.
+        How many times OTF Stemhist or Variable fonts wrote fonts of the folder: the page reads
+        them again when it grows.
         """
         with self._lock:
-            ws = self._workspace
-            if ws is not None and self._given and self._writes_blocked() is None:
-                ids = {f.path: i for i, f in enumerate(ws.fonts)}
-                written = {
-                    ids[p]: p
-                    for p, stamp in self._given.items()
-                    if p in ids and p.is_file() and _stamp(p) != stamp
-                }
-                if written:
-                    self._fonts_rewritten(ws, written)
-                    self._outside_writes += 1
-                    n = len(written)
-                    self._add_log("info", f"{n} variable font{'' if n == 1 else 's'} read again")
             return self._outside_writes
 
-    def _stemhist_blocked(self) -> str | None:
+    def _own_blocked(self) -> str | None:
         with self._lock:
             return self._writes_blocked()
 
-    def _stemhist_written(self, paths: list[Path]) -> None:
-        """OTF Stemhist wrote these fonts: those of the folder are read again."""
+    def _own_written(self, paths: list[Path], window: str) -> None:
+        """A window of its own wrote these fonts: those of the folder are read again."""
         with self._lock:
             ws = self._workspace
             if ws is None:
@@ -4186,7 +4174,7 @@ class Api:
                 self._fonts_rewritten(ws, written)
                 self._outside_writes += 1
                 n = len(written)
-                self._add_log("info", f"OTF Stemhist: {n} font{'' if n == 1 else 's'} written")
+                self._add_log("info", f"{window}: {n} font{'' if n == 1 else 's'} written")
 
     def open_link(self, url: str) -> Json:
         """Open a page of the documentation (the Help menu) in the browser of the system."""

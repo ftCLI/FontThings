@@ -322,3 +322,6 @@
   .segmented.icons > button > span { padding: 0 4px; width: 24px; }
   .segmented.icons > button[data-on="true"] > span { width: 32px; }
 }
+
+/* A text at a place of the axes of a variable font: nothing chosen by the browser. */
+.at-place { font-optical-sizing: none; font-synthesis: none; font-weight: normal; font-style: normal; }

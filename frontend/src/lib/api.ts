@@ -578,7 +578,7 @@ declare global {
   }
 }
 
-/** Where the page calls its API in a browser: OTF Stemhist has its own. */
+/** Where the page calls its API in a browser: a window of its own has another. */
 let base = "/api/"
 export const callAt = (path: string) => void (base = path)
 
@@ -702,9 +702,9 @@ export const api = {
   /** A page of the documentation, in the browser of the system (in browser mode, a new tab). */
   /** Open OTF Stemhist in its window, with this font shown; in a browser `url` is its page. */
   openStemhist: (fontId: number | null) => call<{ url: string | null }>("open_stemhist", fontId),
-  /** Start Variable Font Explorer on the variable fonts of the folder; `again` also when the one started before is still open. */
-  openVariable: (fontId: number | null, again = false) => call<{ status: "started" | "missing" | "open" }>("open_variable", fontId, again),
-  /** Goes up when OTF Stemhist or Variable Font Explorer writes fonts of the folder. */
+  /** The same for Variable fonts, on those of the folder. */
+  openVariable: (fontId: number | null) => call<{ url: string | null }>("open_variable", fontId),
+  /** Goes up when OTF Stemhist or Variable fonts writes fonts of the folder. */
   outsideWrites: () => call<number>("outside_writes"),
   openLink: (url: string) => (inBrowser() ? Promise.resolve(void window.open(url, "_blank", "noopener")) : call<{ ok: boolean }>("open_link", url).then(() => undefined)),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>

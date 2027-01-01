@@ -65,8 +65,8 @@ def test_nothing_leaves_the_window(app: App, width: int) -> None:
 
 
 #: In the sidebar too, but no page of the window: OTF Stemhist (``test_stemhist.py``) and Variable
-#: Font Explorer have their own.
-OTHERS = ("Recipes", "OTF Stemhist", "Variable Font Explorer", "Log", "Collapse panel")
+#: fonts (``test_variable.py``) have their own.
+OTHERS = ("Recipes", "OTF Stemhist", "Variable fonts", "Log", "Collapse panel")
 
 
 def test_every_tool_and_page_is_tried(app: App) -> None:
@@ -146,13 +146,3 @@ def test_a_dialog_gives_the_keyboard_back(app: App) -> None:
     app.page.keyboard.press("Escape")
     expect(app.dialog).to_have_count(0)
     expect(write).to_be_focused()
-
-
-def test_variable_font_explorer_not_installed(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
-    """It is another program: without it the click says what to do."""
-    monkeypatch.setattr("font_things.variable_app.command", lambda: None)
-    app.tools.get_by_role("button", name="Variable Font Explorer").click()
-    dialog = app.page.get_by_role("dialog", name="Variable Font Explorer isn't installed")
-    expect(dialog).to_be_visible()
-    app.page.keyboard.press("Escape")
-    expect(dialog).to_be_hidden()

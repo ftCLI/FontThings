@@ -10,7 +10,6 @@ import { api, isBrowserMode, ready, type Folder, type LogEntry, type Opening, ty
 import { cn } from "@/lib/utils"
 import { ActiveFontsButton, ActiveFontsProvider } from "@/components/active-fonts"
 import { PendingProvider } from "@/components/pending"
-import { MissingDialog, type Missing } from "@/components/write-dialog"
 import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
 import { ThemeSwitch } from "@/components/theme-switch"
 import { OpeningProgress, useOpening } from "@/components/progress"
@@ -120,7 +119,7 @@ export default function App() {
   const refresh = useCallback(() => {
     api.snapshot().then(setSnap, (e) => setError(String(e)))
   }, [])
-  // OTF Stemhist and Variable Font Explorer write fonts of the folder from their windows: back in this one they are read again.
+  // OTF Stemhist and Variable fonts write fonts of the folder from their windows: back in this one they are read again.
   const writes = useRef(0)
   useEffect(() => {
     const back = () => {
@@ -133,20 +132,10 @@ export default function App() {
     return () => window.removeEventListener("focus", back)
   }, [refresh])
   const shown = useRef<number | null>(null)
-  const [notOpened, setNotOpened] = useState<Missing | null>(null)
-  const openVariable = async (again = false) => {
-    const { status } = await api.openVariable(shown.current, again)
-    if (status === "missing") setNotOpened({ title: "Variable Font Explorer isn't installed", text: "It is another app: FontThings starts it by its command, variable-font-explorer. Install it, then click here again." })
-    if (status === "open")
-      setNotOpened({
-        title: "Variable Font Explorer is already open",
-        text: "It has a window of its own. Open another one for fonts that aren't there.",
-        action: { label: "Open another window", run: () => void openVariable(true).catch((e) => setError(e instanceof Error ? e.message : String(e))) },
-      })
-  }
   const openWindow = (id: OwnWindow["id"]) =>
-    void (id === "variable" ? openVariable() : api.openStemhist(shown.current).then(({ url }) => void (url && window.open(url, "stemhist")))).catch((e) =>
-      setError(e instanceof Error ? e.message : String(e)),
+    void (id === "variable" ? api.openVariable : api.openStemhist)(shown.current).then(
+      ({ url }) => url && window.open(url, id),
+      (e) => setError(e instanceof Error ? e.message : String(e)),
     )
   const showLog = useCallback(() => setLogOpen(true), [])
 
@@ -278,7 +267,6 @@ export default function App() {
           </main>
         </div>
       )}
-      <MissingDialog missing={notOpened} onClose={() => setNotOpened(null)} />
       <LeaveDialog leaving={leaving} unknown="An error keeps FontThings from telling if some changes wait for Write: if there are, they are dropped. To be sure, cancel and click Write in Names and style: it lists them." onClose={() => setLeaving(null)} />
     </div>
     </ActiveFontsProvider>
@@ -362,7 +350,7 @@ function StartScreen(props: {
           key={w.id}
           disabled={props.busy}
           onClick={() => props.onWindow(w.id)}
-          title={w.about}
+          title="Opens in its own window: it needs no folder"
           className="rounded-md border px-3.5 py-3 text-left outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
         >
           <div className="flex items-center gap-2 font-medium">
@@ -405,7 +393,7 @@ function Sidebar(props: {
   const item =
     "flex h-8 w-full items-center gap-2 rounded-md px-2 outline-none hover:bg-accent active:bg-invisible-active focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:text-muted-foreground"
   return (
-    <nav className={cn("flex shrink-0 flex-col border-r bg-background", collapsed ? "w-[52px]" : "w-[232px]")} aria-label="Tools">
+    <nav className={cn("flex shrink-0 flex-col border-r bg-background", collapsed ? "w-[52px]" : "w-[208px]")} aria-label="Tools">
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
         {SECTIONS.map((s) => (
           <div key={s.title} className="mb-3">

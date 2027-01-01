@@ -73,6 +73,30 @@ export const STEMHIST_SHORTCUTS: ShortcutGroup[] = [
   },
 ]
 
+/** The keys of Variable fonts, in its own window. */
+export const VARIABLE_SHORTCUTS: ShortcutGroup[] = [
+  {
+    title: "Everywhere",
+    keys: [
+      ["?", "Show this list"],
+      ["Ctrl+O", "Open fonts"],
+      ["F1", "Show the tooltip of the control in use"],
+      ["F6, Shift+F6", "Go to the next or the previous part of the window"],
+      ["Ctrl+Z", "Undo the last change or the last write over the fonts"],
+      ["Ctrl+Y, Ctrl+Shift+Z", "Redo"],
+      ["Esc", "Close a menu or a dialog"],
+    ],
+  },
+  {
+    title: "The grid",
+    keys: [
+      ["←, →, ↑, ↓", "Go to the next square"],
+      ["Space", "Put the instance in the font, or take it out"],
+      ["Enter", "Open the side panel"],
+    ],
+  },
+]
+
 export const HELP_LINKS: HelpLink[] = [
   { label: "User manual", url: "https://github.com/ftCLI/FontThings/blob/main/docs/manual.md" },
   { label: "ftcli documentation", url: "https://foundrytools-cli.readthedocs.io/en/stable/" },
