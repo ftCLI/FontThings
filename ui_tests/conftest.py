@@ -122,6 +122,8 @@ class App:
         """In Metrics, Heights and widths: the x-height of IBM Plex Sans, the font shown."""
         self.go("Metrics", "Heights and widths")
         self.panel.get_by_role("button", name=old, exact=True).click()
+        # On a busy computer the keys could come before the field.
+        expect(self.panel.locator("input:focus")).to_have_value(old)
         self.page.keyboard.press("ControlOrMeta+a")
         self.page.keyboard.type(new)
         self.page.keyboard.press("Enter")

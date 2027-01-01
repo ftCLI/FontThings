@@ -20,14 +20,13 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const PARTS: { id: PendingPart; title: string; help: string; untouched: string; short: string }[] = [
   { id: "edits", title: "Values changed by hand", help: "The edits of Names and style, Metrics and Check.", untouched: "", short: "with edits" },
   { id: "names", title: "New names", help: "The names built with the rules of Names and style.", untouched: "You changed nothing in Build names: these are the names its rules would give.", short: "with new names" },
-  { id: "instances", title: "Axes and named instances", help: "The names of the axes and the named instances of the variable fonts, from Variable fonts.", untouched: "", short: "with new named instances" },
   { id: "line", title: "New line height", help: "The line height of the families, from Metrics.", untouched: "You changed nothing in Line height: these are the values its method would give.", short: "with a new line height" },
 ]
 
 /** A change that Undo takes back or Redo makes again, in words. */
 function stepText(s: PendingStep | null | undefined): string | null {
   if (!s) return null
-  if (s.kind === "write" || s.kind === "names" || s.kind === "line" || s.kind === "instances") return s.title ?? ""
+  if (s.kind === "write" || s.kind === "names" || s.kind === "line") return s.title ?? ""
   const label = topicLabel(s.key ?? "") ?? s.name ?? (s.change === "recalc" ? `Recalculate ${lower(plain(s.title ?? ""))}` : s.title) ?? "Value"
   const n = plural(s.fonts ?? 0, "font")
   if (s.kind === "set") return `${label} of ${n}`
@@ -35,9 +34,6 @@ function stepText(s: PendingStep | null | undefined): string | null {
   if (s.kind === "reset") return `Edits taken back in ${n}`
   return `${s.kind === "recalc" ? `Recalculate ${lower(plain(s.title ?? ""))}` : s.title} in ${n}`
 }
-
-/** The fonts a page works on: its Write is about them, unless told otherwise in the dialog. */
-export type WriteScope = { ids: number[]; label: string }
 
 type Shared = {
   state: Pending | null
@@ -50,7 +46,7 @@ type Shared = {
   redo: string | null
   travel: (back: boolean) => void
   /** Open the dialog of Write from a page: its part is chosen too. */
-  write: (part: PendingPart, onlySelected?: boolean, scope?: WriteScope) => void
+  write: (part: PendingPart, onlySelected?: boolean) => void
   report: ReportMessage | null
   closeReport: () => void
 }
@@ -68,7 +64,7 @@ export function PendingProvider(props: { folder: Folder; onChanged: () => void; 
   const [state, setState] = useState<Pending | null>(null)
   const [version, setVersion] = useState(0)
   const [report, setReport] = useState<ReportMessage | null>(null)
-  const [asked, setAsked] = useState<{ part: PendingPart; onlySelected: boolean; scope?: WriteScope } | null>(null)
+  const [asked, setAsked] = useState<{ part: PendingPart; onlySelected: boolean } | null>(null)
   const measuring = useRef(false)
   const fail = useCallback((e: unknown) => setReport({ text: message(e), error: true }), [])
   const refresh = useCallback(() => {
@@ -130,7 +126,7 @@ export function PendingProvider(props: { folder: Folder; onChanged: () => void; 
     [state, running, onChanged, fail],
   )
   const shared = useMemo<Shared>(
-    () => ({ state, refresh, version, running, undo, redo, travel, write: (part, onlySelected = false, scope) => setAsked({ part, onlySelected, scope }), report, closeReport: () => setReport(null) }),
+    () => ({ state, refresh, version, running, undo, redo, travel, write: (part, onlySelected = false) => setAsked({ part, onlySelected }), report, closeReport: () => setReport(null) }),
     [state, refresh, version, running, undo, redo, travel, report],
   )
   return (
@@ -139,7 +135,6 @@ export function PendingProvider(props: { folder: Folder; onChanged: () => void; 
       <PendingWrite
         part={asked?.part ?? null}
         preselected={asked?.onlySelected ?? false}
-        scope={asked?.scope}
         state={state}
         folder={folder}
         onClose={() => setAsked(null)}
@@ -166,7 +161,7 @@ export function PendingUndoRedo(props: { disabled?: boolean; keys?: boolean }) {
 }
 
 /** The end of the footer of those pages: what waits in all of them (or how far the write is), and Write. */
-export function PendingFooter(props: { part: PendingPart; /** Another command of the page, before Write. */ children?: ReactNode; /** The fonts the page works on. */ scope?: WriteScope; disabled?: boolean; /** The page says what waits of its own part itself. */ without?: PendingPart }) {
+export function PendingFooter(props: { part: PendingPart; /** Another command of the page, before Write. */ children?: ReactNode; disabled?: boolean; /** The page says what waits of its own part itself. */ without?: PendingPart }) {
   const { state, running, write, report } = usePending()
   if (running && state?.job) {
     return <WritingProgress {...state.job} onStop={() => void api.infoCancel("OS/2").catch(() => {})} />
@@ -184,7 +179,7 @@ export function PendingFooter(props: { part: PendingPart; /** Another command of
         </span>
       )}
       {props.children}
-      <Button variant="primary" disabled={props.disabled} onClick={() => write(props.part, false, props.scope)}>
+      <Button variant="primary" disabled={props.disabled} onClick={() => write(props.part)}>
         Write…
       </Button>
     </>
@@ -196,7 +191,6 @@ function PendingWrite(props: {
   part: PendingPart | null
   /** Asked by a command of the selected fonts: only they, at first. */
   preselected: boolean
-  scope?: WriteScope
   state: Pending | null
   folder: Folder
   onClose: () => void
@@ -206,9 +200,7 @@ function PendingWrite(props: {
 }) {
   const { part, state, folder } = props
   const view = useFontView()
-  const scope = useMemo(() => (props.scope ? new Set(props.scope.ids) : null), [props.scope])
-  // The fonts to write alone: those the page works on, or the selected ones.
-  const selected = scope ?? view.selected
+  const { selected } = view
   const [chosen, setChosen] = useState<Set<PendingPart>>(new Set())
   const [onlySelected, setOnlySelected] = useState(false)
   const [review, setReview] = useState<PendingReview[] | null>(null)
@@ -220,7 +212,7 @@ function PendingWrite(props: {
     if (!part) return
     const parts = now.current?.parts
     if (parts) setChosen(new Set(PARTS.map((p) => p.id).filter((id) => parts[id].fonts.length > 0 && (parts[id].touched || id === part))))
-    setOnlySelected(props.preselected || Boolean(props.scope))
+    setOnlySelected(props.preselected)
     setTried(false)
     setReview(null)
     let live = true
@@ -240,7 +232,7 @@ function PendingWrite(props: {
   const collide = chosen.has("names") && state ? state.collisions : []
   /** Names that Word on Windows shows alike: only a warning, and not over the one of the collisions. */
   const similar = chosen.has("names") && state && !collide.length ? state.similar : []
-  const problem = !chosen.size ? "Choose what to write." : review && !fonts.length ? props.scope ? `Nothing changes in ${props.scope.label}: the changes that wait are of other fonts.` : "None of the selected fonts changes." : null
+  const problem = !chosen.size ? "Choose what to write." : review && !fonts.length ? "None of the selected fonts changes." : null
   return (
     <WriteDialog
       open={part !== null}
@@ -258,7 +250,7 @@ function PendingWrite(props: {
               ? null
               : {
                   title: "Nothing to write",
-                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Variable fonts, Metrics and Check waits here until Write." : "The folder has no fonts.",
+                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Metrics and Check waits here until Write." : "The folder has no fonts.",
                 }
       }
       title={review && fonts.length ? `Write ${plural(fonts.length, "font")}` : "Write"}
@@ -295,11 +287,11 @@ function PendingWrite(props: {
             help={state!.parts[p.id].touched ? p.help : p.untouched}
           />
         ))}
-        {selected.size > 0 && (!scope || review?.some((f) => !scope.has(f.id))) && (
+        {selected.size > 0 && (
           <ChoiceField
             className="border-t pt-3"
             control={<Checkbox className="mt-0.5" checked={onlySelected} onCheckedChange={(v) => setOnlySelected(v === true)} />}
-            label={props.scope ? `Only ${props.scope.label}` : selected.size === 1 ? "Only the selected font" : `Only the ${selected.size} selected fonts`}
+            label={selected.size === 1 ? "Only the selected font" : `Only the ${selected.size} selected fonts`}
             help="The changes of the others keep waiting."
           />
         )}

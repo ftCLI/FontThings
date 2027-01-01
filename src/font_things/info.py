@@ -826,6 +826,19 @@ def group_json(group: Group) -> Json:
     }
 
 
+def limits(column: Column) -> tuple[float | None, float | None]:
+    """The limits of a typed value: where ftcli has none, what the table can hold."""
+    if column.op is None or column.param is None:
+        return None, None
+    param = next(p for p in operation(column.op).params if p.name == column.param)
+    least, most = param.min, param.max
+    if column.kind == "int":
+        # A whole number without limits of its own is of 16 bits with a sign.
+        least = -32768 if least is None else least
+        most = 32767 if most is None else most
+    return least, most
+
+
 def column_json(column: Column) -> Json:
     op = operation(column.op) if column.op else None
     param = next(p for p in op.params if p.name == column.param) if op else None
@@ -839,8 +852,8 @@ def column_json(column: Column) -> Json:
         "editable": op is not None,
         "set_only": column.set_only,
         "choices": [list(c) for c in column.choices],
-        "min": param.min if param else None,
-        "max": param.max if param else None,
+        "min": limits(column)[0],
+        "max": limits(column)[1],
         "help": " ".join((param.help if param else "").replace("``", "").split()),
         "recalc": column.recalc,
         "table": column.table,
@@ -989,9 +1002,13 @@ def check_value(column: Column, value: Any) -> Any:
     if column.kind == "string" and not str(value).strip():
         raise ValueError(f"{column.name} can't be empty: the font needs it.")
     try:
-        return operation(column.op).bind(**{column.param: value})[column.param]
+        bound = operation(column.op).bind(**{column.param: value})[column.param]
     except Exception as e:
         raise ValueError(str(e).split(": ", 2)[-1]) from e
+    least, most = limits(column)
+    if column.kind == "int" and bound is not None and not (least or 0) <= bound <= (most or 0):
+        raise ValueError(f"{column.name} goes from {least} to {most}.")
+    return bound
 
 
 def set_value(edits: FontEdits, column: Column, value: Any, now: Value) -> None:

@@ -1,7 +1,7 @@
 import type { Icon } from "@primer/octicons-react"
 import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, GraphIcon, HashIcon, PencilIcon, SlidersIcon, SparkleIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
-export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "converter" | "variable" | "specimen" | "files" | "recipes"
+export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "converter" | "specimen" | "files" | "recipes"
 
 export type Tool = {
   id: ToolId
@@ -17,11 +17,17 @@ export type Tool = {
   ready: boolean
 }
 
-/** `stemhist`: OTF Stemhist is listed after its tools. */
-export type Section = { title: string; tools: Tool[]; stemhist?: boolean }
+/** Not a tool of this window: it has one of its own. Its `about` is the tooltip of its card, before a folder is open. */
+export type OwnWindow = { id: "stemhist" | "variable"; title: string; summary: string; icon: Icon; about: string }
 
-/** Not a tool of the window: it has one of its own (`tools/stemhist`). */
-export const STEMHIST = { title: "OTF Stemhist", summary: "Zones and stems of OTF fonts", icon: GraphIcon }
+/** `windows`: those listed after its tools. */
+export type Section = { title: string; tools: Tool[]; windows?: OwnWindow[] }
+
+/** OTF Stemhist is of FontThings (`tools/stemhist`); Variable Font Explorer is another app, started by its command. */
+export const WINDOWS: OwnWindow[] = [
+  { id: "stemhist", title: "OTF Stemhist", summary: "Zones and stems of OTF fonts", icon: GraphIcon, about: "Opens in its own window: it needs no folder" },
+  { id: "variable", title: "Variable Font Explorer", summary: "Instances, axis names, static fonts", icon: SlidersIcon, about: "Another app, in its own window: it needs no folder" },
+]
 
 /** The sidebar, by topic of the font: look at it, change it, export it, and its files. The order is the one of the start screen. */
 export const SECTIONS: Section[] = [
@@ -53,7 +59,7 @@ export const SECTIONS: Section[] = [
   },
   {
     title: "Edit",
-    stemhist: true,
+    windows: WINDOWS,
     tools: [
       {
         id: "names",
@@ -67,19 +73,6 @@ export const SECTIONS: Section[] = [
           { id: "info", title: "Info and license" },
         ],
         commands: ["assistant", "name", "cff"],
-        ready: true,
-      },
-      {
-        id: "variable",
-        title: "Variable fonts",
-        summary: "Instances, axis names, static fonts",
-        icon: SlidersIcon,
-        pages: [
-          { id: "instances", title: "Instances" },
-          { id: "axes", title: "Axis names" },
-          { id: "limits", title: "Limit axes" },
-        ],
-        commands: ["converter vf2i"],
         ready: true,
       },
       {

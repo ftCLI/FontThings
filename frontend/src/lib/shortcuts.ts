@@ -44,14 +44,6 @@ export const SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
-    title: "Variable fonts",
-    keys: [
-      ["Space", "Export the instance, or leave it out"],
-      ["Insert", "Add an instance, from the one the keys are on"],
-      ["Delete", "Remove an instance added, or only exported, from the list"],
-    ],
-  },
-  {
     title: "Outlines and Glyph set",
     keys: [["←, →", "In the large drawing: the previous or the next glyph"]],
   },

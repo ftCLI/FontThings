@@ -226,13 +226,13 @@ def _from_fontthings(folder: Path, name: str) -> tuple[Api, StemhistApi, int]:
 def test_fontthings_reads_again_what_was_written(fonts_folder: Path) -> None:
     api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
     assert len(stemhist.state()["fonts"]) == 2
-    assert api.stemhist_writes() == 0
+    assert api.outside_writes() == 0
     stemhist.stems_choose(font, {**GOOD.json(), "hint": False})
     assert _write(stemhist)["report"]["saved"] == 1
-    assert api.stemhist_writes() == 1
+    assert api.outside_writes() == 1
     assert "OTF Stemhist: 1 font written" in [e["text"] for e in api.log()]
     stemhist.travel()
-    assert api.stemhist_writes() == 2
+    assert api.outside_writes() == 2
 
 
 def test_fontthings_asks_again(fonts_folder: Path, tmp_path: Path) -> None:
