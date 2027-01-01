@@ -214,7 +214,7 @@ def test_fonts_has_no_value_in_two_columns() -> None:
 
 
 @pytest.mark.parametrize("path", sorted(SOURCES.rglob("*.tsx")), ids=lambda p: p.name)
-def test_menus_follow_primer(path: Path) -> None:
+def test_menus_have_the_marks_of_a_choice(path: Path) -> None:
     """A menu button has the triangle; an item that can be on is a Choice, with its mark."""
     code = path.read_text(encoding="utf-8")
     for trigger in re.findall(r"<DropdownMenuTrigger.*?</DropdownMenuTrigger>", code, re.S):
@@ -256,7 +256,7 @@ def test_the_style_of_a_static_font_is_chosen_in_one_page() -> None:
 
 @pytest.mark.parametrize("path", sorted(TOOLS.rglob("*.tsx")), ids=lambda p: p.name)
 def test_one_primary_button_in_a_page(path: Path) -> None:
-    """Primer: one primary button in sight, the command of the footer of a page or a dialog."""
+    """One primary button in sight, the command of the footer of a page or a dialog."""
     code = path.read_text(encoding="utf-8")
     for button in re.finditer(r'variant=(?:"primary"|\{[^}]*"primary")', code):
         before = code[: button.start()]
@@ -266,7 +266,7 @@ def test_one_primary_button_in_a_page(path: Path) -> None:
 
 
 def test_a_notice_is_a_banner() -> None:
-    """The muted fill with its border is Primer's Banner (``ui/banner.tsx``), never made by hand."""
+    """The pale fill of a state is a Banner (``ui/banner.tsx``), never made by hand."""
     own = ("components/ui/banner.tsx", "components/report-bar.tsx")
     found = [
         f"{path.relative_to(SOURCES).as_posix()} line {n}: use Banner"
@@ -335,7 +335,7 @@ def test_the_color_of_an_error_is_a_token() -> None:
 
 
 def test_a_segmented_control_is_the_shared_one() -> None:
-    """Primer's are buttons with ``aria-pressed``; a radio promises the arrow keys."""
+    """They are buttons with ``aria-pressed``; a radio promises the arrow keys."""
     found = [
         path.relative_to(SOURCES).as_posix()
         for path in sorted(SOURCES.rglob("*.tsx"))

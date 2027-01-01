@@ -10,7 +10,7 @@ import { ArrowDownIcon, ArrowUpIcon } from "@primer/octicons-react";
 import { cn } from "@/lib/utils";
 
 /**
- * The header of a table as Primer's DataTable: grey, semibold, muted titles, the sorted column in
+ * The header of a table as Spectrum's TableView: grey, bold titles, the sorted column in
  * the default color, its arrow shown on hover. As in GitHub Projects' table view, a line parts
  * the column titles, and dragging it changes the width of the column (a double click goes back to
  * the width it had at first). A title can have a menu (sort, hide, move), opened by its button or
@@ -92,7 +92,7 @@ type Resize = {
 
 /** The classes of a header row: put them on the grid that holds the HeaderCells. */
 export const headerRowClass =
-  "h-9 border-b bg-muted font-semibold text-muted-foreground";
+  "h-8 border-b bg-muted font-bold text-foreground";
 
 /** A column title, with the line on its right. */
 export function HeaderCell(props: {
@@ -167,7 +167,7 @@ export function HeaderCell(props: {
       )}
     >
       {props.onSort ? (
-        // The whole cell sorts, as in Primer's DataTable: the button fills it (its padding
+        // The whole cell sorts: the button fills it (its padding
         // takes the place of the cell's).
         <button
           onClick={props.onSort}

@@ -1,7 +1,7 @@
 import { Fragment, useImperativeHandle, useLayoutEffect, useRef, useState } from "react"
 
-/** The height of every row of a table of fonts (`h-9`), of a font and of a group. */
-const ROW = 36
+/** The height of every row of a table of fonts (`h-8`), of a font and of a group. */
+const ROW = 32
 /** The rows are drawn, or left out, this many at a time. */
 const CHUNK = 20
 /** How far over and under what is in sight the rows are drawn, in px: a scroll finds them there. */

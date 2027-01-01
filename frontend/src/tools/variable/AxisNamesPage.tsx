@@ -193,7 +193,7 @@ function GroupRow(props: { family: VariableFamily; count: string; commands: Grou
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div role="row" className="col-span-full flex h-9 w-0 min-w-full items-center gap-2 border-b bg-muted pr-2 pl-4">
+        <div role="row" className="col-span-full flex h-8 w-0 min-w-full items-center gap-2 border-b bg-muted pr-2 pl-4">
           <span role="rowheader" className="max-w-[60%] shrink-0 truncate font-semibold" title={f.families.join(", ")}>
             {f.title}
           </span>
@@ -263,7 +263,7 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
             const opened = open[place] ?? (f.axes.length <= FEW_AXES || missing.length > 0 || a.values.some((v) => v.change))
             return (
               <Fragment key={a.tag}>
-                <div role="row" className="col-span-full flex min-h-9 w-0 min-w-full flex-wrap items-center gap-x-2 border-b pr-4 pl-2">
+                <div role="row" className="col-span-full flex min-h-8 w-0 min-w-full flex-wrap items-center gap-x-2 border-b pr-4 pl-2">
                   <span role="rowheader">
                     <button className="flex items-center gap-1.5 rounded-md px-2 py-1 font-semibold outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring" aria-expanded={opened} title={opened ? "Hide its values" : "Show its values"} onClick={() => toggle(place, !opened)}>
                       {opened ? <ChevronDownIcon className="shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="shrink-0 text-muted-foreground" />}
@@ -328,7 +328,7 @@ function NamesTable(props: { families: VariableFamily[]; commands: GroupCommands
                   return (
                     <ContextMenu key={v.value}>
                       <ContextMenuTrigger asChild>
-                        <div role="row" className="col-span-full grid h-9 grid-cols-subgrid items-center border-b hover:bg-accent">
+                        <div role="row" className="col-span-full grid h-8 grid-cols-subgrid items-center border-b hover:bg-accent">
                           <div role="gridcell" className="px-4 text-right tabular-nums">
                             {num(v.value)}
                           </div>

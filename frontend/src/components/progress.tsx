@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button"
 import { api, type Opening } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
-/** Primer's ProgressBar: how much of a work is done; with no `total` yet, an empty bar. */
+/** Spectrum's ProgressBar: how much of a work is done; with no `total` yet, an empty bar. */
 export function ProgressBar(props: { done: number; total: number; label: string; paused?: boolean; className?: string }) {
   return (
     <div

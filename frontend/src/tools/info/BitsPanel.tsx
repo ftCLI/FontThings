@@ -108,7 +108,7 @@ function BinaryValue(props: { now: number | null; after: number | null }) {
   );
 }
 
-/** A Primer Box: a grey header with the title and the field, the rows, the value at the bottom. */
+/** A box: a grey header with the title and the field, the rows, the value at the bottom. */
 function Box(props: {
   title: string;
   field: string;

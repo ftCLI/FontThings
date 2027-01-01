@@ -49,103 +49,95 @@ ftcli: what a user wants to change says where to go.
   (Fonts › Glyphs shows them, Glyph set changes which there are; Fonts ›
   Features shows them, Feature tags changes them).
 
-## UI follows GitHub Primer
+## UI follows Spectrum 2
 
-The UI copies GitHub's design system, Primer (primer.style).
-Before adding or changing UI, find the matching Primer component
-and copy its sizes, colors and states. Don't invent new styles.
+The UI has the look of Spectrum 2, Adobe's design system (s2.spectrum.adobe.com), drawn on our own
+components: never Adobe's (`@react-spectrum/s2`), whose table was five times slower with the keys and has no
+right-click menu. Before adding or changing UI, find the matching Spectrum component and copy its sizes,
+colors and states (its source, in the package, has them all). Don't invent new styles.
 
-- Colors: only the tokens in `frontend/src/index.css`, light and dark,
-  taken from @primer/primitives. No hex values and no Tailwind palette
-  colors (amber-*, emerald-*) in components. If a token is missing,
-  add it with the Primer value for both themes.
-- Status colors are tokens too: `success`, `attention` (with `-muted`,
-  `-border`, `-emphasis`) and `danger-muted`, `danger-border`.
-- `accent` (hover) and dark `selection` are translucent, as in Primer.
-  A sticky cell over them needs an opaque base: `bg-background` plus the
-  color as a `linear-gradient` image.
-- Components in `frontend/src/components/ui` and their Primer twins:
-  - Button: the variants have Primer's names (`primary` green,
-    `default`, `invisible`, `danger`), plus `selected` = a toggle that
-    is on (pressed fill, normal border). Sizes: `default` = Primer's
-    medium (32 px, 14 px text), `sm` = small (28 px, 12 px), `lg` = large.
-  - `SegmentedControl` (`segmented-control.tsx`) = SegmentedControl: buttons with `aria-pressed`, as Primer's, never
+- Colors: only the tokens in `frontend/src/index.css`, light and dark, with the values of Spectrum. No hex
+  values and no Tailwind palette colors (amber-*, emerald-*) in components. If a token is missing, add it
+  with the Spectrum value for both themes.
+- Blue (`action`, `primary`, `accent-text`) is for the main command, links, the focus and the selection.
+  What is on is dark grey: check boxes, radios, switches, toggles, the current tab and tool.
+- Status colors are tokens too: `success`, `attention` (with `-muted`, `-border`, `-emphasis`) and
+  `danger-muted`, `danger-border`. The `-border` ones are the color of the fill: boxes have no line.
+- `accent` (hover) and `selection` are translucent. A sticky cell over them needs an opaque base:
+  `bg-background` plus the color as a `linear-gradient` image.
+- Components in `frontend/src/components/ui` and their Spectrum twins:
+  - Button: `primary` = the accent Button, a blue pill (the command of the page); `default` = ActionButton, grey, 8 px
+    corners; `invisible` = the quiet one; `danger`; `selected` = ToggleButton that is on, dark. The buttons of a
+    `DialogFooter` are pills. Sizes: `default` (32 px, 14 px text), `sm` (28 px, 12 px), `lg`.
+  - `SegmentedControl` (`segmented-control.tsx`) = SegmentedControl: buttons with `aria-pressed`, never
     `role="radio"` (it promises the arrow keys).
-  - ToggleSwitch = ToggleSwitch (small, label on the left): for an
-    option that is on or off and applies at once (Only changed, the same words in every table). A Button `selected` stays for toggles that open a
-    panel (Details).
-  - Checkbox = Checkbox, Radio = Radio (never the system's radio),
-    Input = TextInput, Select = Select (never a bare `<select>`).
-  - Badge = Label (small, 20 px; variants `default`, `secondary`,
-    `accent`, `success`, `attention`, `danger`: border and text colored,
-    no fill) for states; Counter = CounterLabel (grey) for numbers.
-    No hand-made pills. Several labels in a cell are a `LabelGroup`
-    (`label-group.tsx` = LabelGroup, cut to its width): each whole or not
-    shown, "+2" after them opens the others in a menu. Never cut a label.
-  - Dialog = Dialog: DialogHeader (title 14 px semibold, DialogDescription
-    = 12 px subtitle, line under it, X), DialogBody (16 px), DialogFooter.
-    A confirmation puts its text in DialogMessage, in the body.
-  - Banner = Banner (`info`, `success`, `warning`, `critical`: the muted
-    fill, the border and the icon of the variant): what to know before
+  - ToggleSwitch = Switch (the label after it): for an option that is on or off and applies at once (Only
+    changed, the same words in every table). A Button `selected` stays for toggles that open a panel (Details).
+  - Checkbox, Radio (never the system's radio), Input = TextField, a field that filters or finds = SearchField
+    (`rounded-full`), Select = Picker (never a bare `<select>`).
+  - Badge = Badge (small, subtle fill, 20 px; variants `default`, `secondary`, `accent`, `success`, `attention`,
+    `danger`) for states; Counter (grey pill) for numbers. No hand-made ones. Several in a cell are a `LabelGroup`
+    (`label-group.tsx`, cut to its width): each whole or not shown, "+2" after them opens the others in a menu.
+    Never cut a label.
+  - Dialog = Dialog, 16 px corners and no lines: DialogHeader (title 20 px bold, DialogDescription = 12 px subtitle,
+    X), DialogBody, DialogFooter. A confirmation puts its text in DialogMessage, in the body.
+  - Banner = InlineAlert with the subtle fill (`info`, `success`, `warning`, `critical`): what to know before
     going on, in a dialog over the fields it is about, in a panel, or as wide as
     the page over a table (`flush`: the buttons on the right). One in a page:
     what else there is to say goes in the same one. "Nothing checked yet" is
     `info`; `warning` is for what can go wrong. No hand-made boxes
     (`test_a_notice_is_a_banner`).
-  - dropdown-menu and context-menu = ActionMenu: items 32 px with 14 px
+  - dropdown-menu and context-menu = Menu: items 32 px with 14 px
     text, `variant="danger"` for what deletes (red only when
     highlighted). An item that can be on is a `DropdownMenuChoice` (or
     `ContextMenuChoice`): the current one of several has the check mark on
     the left, in normal weight; `multiple` has a check box and keeps the
     menu open. The arrow of a menu button is `TriangleDownIcon`, never a
-    chevron (that opens a section).
-  - The sidebar = NavList: the current tool has the `nav-selected` fill,
-    semibold text and a 4 px blue bar; section titles 12 px semibold.
+    chevron (that opens a section, or a Select).
+  - The sidebar = SideNav: the current tool has bold text and a 2 px dark line on its left;
+    section titles 12 px semibold.
     A tool not built yet (`ready: false` in `tools/index.ts`) is grey
-    with the Label "Soon"; on the start screen it comes last, in a
+    with the Badge "Soon"; on the start screen it comes last, in a
     dashed box that opens nothing.
-  - `UnderlineNav` / `UnderlineNavItem` = UnderlineNav, for the pages of a
-    tool in the header (`PageTabs`): 32 px tabs, 14 px text, grey fill on hover.
-  - `data-table.tsx` = DataTable's header (grey, semibold, muted
-    titles, sorted column in the default color, arrow on hover), with
-    a line between the titles that drags the width, as in GitHub
-    Projects' table view (double click resets; widths remembered).
+  - `UnderlineNav` / `UnderlineNavItem` = Tabs, for the pages of a
+    tool in the header (`PageTabs`): 32 px, 14 px text, grey until current or under the pointer, a 2 px dark line.
+  - `data-table.tsx` = the header of TableView (grey, bold titles, arrow on hover), 32 px as the rows, with
+    a line between the titles that drags the width (double click resets; widths remembered).
     Every table header uses HeaderCell, useColumnWidths, gridColumns.
     A title can carry a menu (`menu`, `onContextMenu`).
   - Selected rows: their commands take the place of the column titles
-    in the table header, as in GitHub's issue list. No floating bars.
+    in the table header. No floating bars.
     In the pages of the values they take the row of the views instead: its cells are
     edited in place, so the column titles stay.
-  - Kbd (`kbd.tsx`) = KeybindingHint: a shortcut in a box with a thin
-    border, 12 px muted text, 20 px high.
-  - The log panel = a Primer box: grey header with the title in
+  - Kbd (`kbd.tsx`): a shortcut in a box with a thin border, 12 px muted text, 20 px high.
+  - The log panel: a box with a grey header, the title in
     semibold and the X of the dialogs, lines in 12 px monospace.
-- Sizes: controls 32 px, radius 6, dialogs 12.
-- Text: Primer's scale only (12, 14, 16, 20, 32 px). Body 14 px
+- Sizes: controls 32 px, radius 8, menus 10, dialogs 16.
+- Text: 12, 14, 16, 20, 32 px only. Body 14 px
   (`text-sm`, set on `body`), small 12 px (`text-xs`), titles 16 px
   (`text-base`) or 20 px (`text-xl`); no `text-[Npx]`. Section titles
   12 px semibold in sentence case, never uppercase.
-- Focus: a 2 px solid outline in `ring`: inside buttons and text
-  inputs, outside checkboxes and radios. After `outline-none` it needs
-  `focus-visible:outline-solid` too, or nothing is drawn. A plain button has it from
+- Fonts: Source Sans 3 and Source Code Pro (Fontsource, in the bundle): Adobe Clean is Adobe's own.
+- Focus: a 2 px solid outline in `ring`: inside buttons, 2 px outside text inputs, checkboxes and radios.
+  After `outline-none` it needs `focus-visible:outline-solid` too, or nothing is drawn. A plain button has it from
   `index.css`. Never a ring.
 - Current items (tab, sidebar item, toggle) keep their width when their
   weight changes: a hidden semibold copy (`data-text` + `::after`).
 - Icons: GitHub's Octicons (`@primer/octicons-react`, `XxxIcon`), 16 px;
   `size={24}` for a large one (start screen) so it uses the 24 px
-  drawing. Don't add lucide icons.
+  drawing. Don't add lucide icons, nor those of Spectrum next to them.
 
 ## Usability (Nielsen, Shneiderman)
 
 How the tools behave, by the principles of Nielsen's 10 heuristics (N) and
-Shneiderman's 8 golden rules (S). Primer says how a screen looks; this
+Shneiderman's 8 golden rules (S). Spectrum says how a screen looks; this
 section says how it behaves. What one tool does, the others do the same
 way, and a new tool follows all of it. Names and style is also Font Naming
 Assistant, whose CLAUDE.md has the same principles.
 
 Before showing a new screen or a change of one (screenshots, a wheel, a
 PR), go through the principles below and fix what breaks one. The rules
-of Nielsen, Shneiderman and Primer in full, with their links, are in
+of Nielsen, Shneiderman and the UI patterns of Primer in full, with their links, are in
 `docs/usability-rules.md`: read it for a new screen or when in doubt. The PR says
 which principles the change touches. A mistake found once goes under
 "Not" of its principle, so that it is not made again. What a test can
@@ -196,16 +188,16 @@ check goes in `tests/test_ui_rules.py`.
 ### 4. The same thing is done the same way (N4 · S1)
 
 - The controls are the shared components (see Shared components) and
-  look as Primer says: a control is never rebuilt so that it only looks
+  look as Spectrum says: a control is never rebuilt so that it only looks
   the same.
-- The row of a group (a family, a folder) is grey, 36 px high, with the
+- The row of a group (a family, a folder) is grey, 32 px high, with the
   name in semibold and its count in 12 px muted, in every table.
 - A click on a row shows its font in the panel; it doesn't select it. The
   check box, Ctrl+click and Shift+click (a range) select.
 - The ✕ that clears the selection is next to "N selected", so it stays in
   sight when a panel leaves little room for the commands.
 - The command of a tool (Write, Apply, Convert, Export) is at the right
-  of its footer. It is the only green button of the page (Primer: one primary
+  of its footer. It is the only blue button of the page (Primer: one primary
   button); Check, in the toolbar, is a default one.
 - Side panels are resized by dragging their edge (`PanelResizer`,
   `usePanelWidth` with a key of their own; double click resets).
@@ -311,7 +303,7 @@ use it in every tool that needs it. Never copy a layout so it only looks
 the same. `tests/test_ui_rules.py` fails when a tool builds a field by
 hand. Each proposal lists the components it reuses.
 
-- `FormField` (`form-field.tsx`) = Primer's FormControl: the label in
+- `FormField` (`form-field.tsx`) (the frame of a field): the label in
   semibold over the field, `limits` next to it, `help` under it.
   `ChoiceField` = a Checkbox or a Radio with its label and help.
 - `NumberField` (`number-field.tsx`): every typed number, with
@@ -331,7 +323,7 @@ hand. Each proposal lists the components it reuses.
   The pages of the values (`FontsTool`) and Build names keep a table of their own
   for now.
 - `Rows` (`rows.tsx`): the rows of every table of fonts, also of `FontsTool` and `NamingTool`. Over 100 rows only those in
-  sight and around it are in the page, with the font the keys are on and a row being typed in: every row is 36 px high, and a row
+  sight and around it are in the page, with the font the keys are on and a row being typed in: every row is 32 px high, and a row
   is brought in sight with `show` of its handle, never found in the page. What a font needs when it is shown is asked for
   that font alone, once the keys stop on it (`info_state` with `alone`). A page is tried with 800 fonts too. Not: a request
   about every font for each font shown (an arrow held down kept the other tools waiting for half a minute).
@@ -388,7 +380,7 @@ hand. Each proposal lists the components it reuses.
   opened in the browser of the system (`open_link`, only the addresses
   of `HELP_LINKS` in `api.py`). The keys are in `lib/shortcuts.ts`: a new
   shortcut is added there. A key is shown in a `Kbd`.
-- `Tooltips` (`tooltips.tsx`, once, in `main.tsx`) = Primer's Tooltip, for every `title` of the app: a tool only gives
+- `Tooltips` (`tooltips.tsx`, once, in `main.tsx`) = Spectrum's Tooltip, for every `title` of the app: a tool only gives
   the `title`. The keyboard on a control shows it as the pointer does (of a long one the start); F1 shows all of it and, in a table of fonts, what the
   tooltips of the current row say. In a line whose label has the tooltip and whose value has the keyboard (the panel of the
   values), `data-tip-scope` on the line gives the value that of the label. A button with only an icon has an `aria-label` too.
@@ -406,7 +398,7 @@ hand. Each proposal lists the components it reuses.
   and `onTravel`.
 - `FormatMenu` (`format-menu.tsx`): the Format filter next to the filter
   field. `JobBar` (`job-bar.tsx`): progress, Pause and Stop of a job.
-  `ProgressBar` (`progress.tsx`) = Primer's ProgressBar: the bar itself.
+  `ProgressBar` (`progress.tsx`) = Spectrum's ProgressBar: the bar itself.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
@@ -422,7 +414,7 @@ hand. Each proposal lists the components it reuses.
 - `SimilarNames` (`similar-names.tsx`): the names that Word on Windows shows
   for several fonts (`snap.similar`), in the menu of the footer and in a
   Banner of the write dialog. Only a warning: it never keeps from writing.
-- `components/ui`: the Primer twins listed above.
+- `components/ui`: the twins of Spectrum listed above.
 
 ## The pages of the values
 
@@ -1087,8 +1079,8 @@ asks). When it can't be told (an error) they ask all the same. A new tool that k
 Names and style (Build names and Rules) and the shared components are also in
 ftCLI/FontNamingAssistant (`src/font_things/naming` = its `project`,
 `frontend/src/tools/naming` = its `pages`; Rules is its Styles and Naming
-options in one page). A change to the tokens,
-`components/ui` or the page Build names goes to both repos.
+options in one page). A change to how Build names works goes to both repos. The look doesn't:
+FontThings has Spectrum's, Font Naming Assistant stays on GitHub's Primer.
 
 ## Opening a folder
 

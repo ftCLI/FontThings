@@ -234,7 +234,7 @@ export function FeaturesPage(props: { folder: Folder; onGo: (to: { tool: ToolId;
             >
               {groups.map((g) => (
                 <div key={g.title} role="rowgroup">
-                  <div role="row" className="sticky top-0 z-10 flex h-9 items-center gap-2 border-b bg-muted px-4">
+                  <div role="row" className="sticky top-0 z-10 flex h-8 items-center gap-2 border-b bg-muted px-4">
                     <span role="rowheader" className="font-semibold">
                       {g.title}
                     </span>

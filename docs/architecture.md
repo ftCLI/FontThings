@@ -2,7 +2,7 @@
 
 FontThings is one app with several tools, built on [`foundrytools-cli`](https://github.com/ftCLI/FoundryTools-CLI) used as a library. FontThings contains no font logic and never changes that package: if the library lacks something, it is discussed first, and a change there must be useful for the command line alone.
 
-The stack and the look are the ones of [Font Naming Assistant](https://github.com/ftCLI/FontNamingAssistant): pywebview, React, Tailwind and shadcn/ui, GitHub (Primer) colours, Mona Sans and Monaspace Neon. The theme and the components are copied, not shared through a package.
+The stack is the one of [Font Naming Assistant](https://github.com/ftCLI/FontNamingAssistant): pywebview, React, Tailwind and shadcn/ui. The look is Spectrum 2 (Adobe) drawn on our own components, with Source Sans 3 and Source Code Pro; Font Naming Assistant keeps GitHub's Primer. What the two share is copied, not shared through a package.
 
 ## Parts
 

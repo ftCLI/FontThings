@@ -106,7 +106,7 @@ const yes = () => true
 export type FontTableState<F extends { id: number }> = ReturnType<typeof useFontTable<F>>
 
 /**
- * The table of the fonts of a tool: Primer's DataTable header (titles that sort and drag their
+ * The table of the fonts of a tool: the header of TableView (titles that sort and drag their
  * width), the rows of the fonts with their check box, by group when the tool groups them, and the
  * keyboard. With fonts selected their commands take the place of the column titles.
  */
@@ -209,7 +209,7 @@ export function FontTable<F extends { id: number }>(props: {
           }
         }}
         className={cn(
-          "group relative grid h-9 items-center border-b hover:bg-accent",
+          "group relative grid h-8 items-center border-b hover:bg-accent",
           on && "bg-selection hover:bg-selection",
           focused?.id === f.id && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
           focused?.id === f.id &&
@@ -246,7 +246,7 @@ export function FontTable<F extends { id: number }>(props: {
     const ids = g.fonts.map((f) => f.id).filter(t.can)
     const on = ids.filter(t.isSelected).length
     return (
-      <div role="row" aria-rowindex={index + 2} className="grid h-9 items-center border-b bg-muted" style={template}>
+      <div role="row" aria-rowindex={index + 2} className="grid h-8 items-center border-b bg-muted" style={template}>
         <div role="gridcell" className="grid h-full place-items-center">
           <Checkbox checked={ids.length > 0 && on === ids.length ? true : on ? "indeterminate" : false} disabled={!ids.length} onCheckedChange={(v) => t.select(ids, v === true)} aria-label={g.label} />
         </div>

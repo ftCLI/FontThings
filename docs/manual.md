@@ -52,7 +52,7 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 **Two ways of changing a font.** Each page follows one of them:
 
 - **Where you type values, they wait.** In Names and style, in Variable fonts and in Metrics nothing is written until you click **Write…**. One Write saves the changes of all these pages.
-- **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Hinting, Converter and Rename and organize show what they will do first, then do it on the files when you click their green button.
+- **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Hinting, Converter and Rename and organize show what they will do first, then do it on the files when you click their blue button.
 
 **Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 19). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
 
@@ -103,7 +103,7 @@ On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview insta
 - **The toolbar** has the filters, Undo and Redo, and the button that shows or hides the side panel.
 - **The table** has the fonts.
 - **The side panel**, on the right, is about the font clicked in the table, or has the commands of the tool. Drag its edge to make it wider; a double click on the edge gives it back its first width.
-- **The footer** says what the command of the tool would do and has its button, the green one.
+- **The footer** says what the command of the tool would do and has its button, the blue one.
 
 After a command, a bar over the footer says how it went (*8 of 14 fonts changed*). It has **Undo** when something changed, and stays until you close it or run another command.
 
@@ -153,7 +153,7 @@ The tabs over the table choose the columns: **Base** has a few of every kind, th
 
 The panel has all the values of the font shown. **Find a value by name or field** finds one by its words (*weight*) or its field (*typo*, *fsSelection*, *name ID 4*). **Edit →** next to a section opens the page where those values are changed. So does **Edit in** in the menu of a row.
 
-A yellow triangle marks a font whose values contradict each other, such as a style name *Bold* with the flag Bold off. The panel says what is wrong and takes you to **Check**. The count in the footer (**N with problems**) shows only those fonts.
+A orange triangle marks a font whose values contradict each other, such as a style name *Bold* with the flag Bold off. The panel says what is wrong and takes you to **Check**. The count in the footer (**N with problems**) shows only those fonts.
 
 ### Activate fonts
 
@@ -203,7 +203,7 @@ Check lists what is wrong in the fonts and fixes it.
 
 1. **Look.** Some problems are there as soon as the page opens: those that the values alone tell. **Check N fonts** looks at the glyphs and the tables too, on copies in memory: it changes nothing.
 2. **Choose.** The panel has the problems, those found first, already chosen. Clear the box of what you want to leave as it is. Open a problem to read what its fix does and to change its options; the table then shows what is wrong in each font.
-3. **Fix.** The green button says how many problems it fixes, in how many fonts. A dialog asks whether to write over the fonts or to save copies.
+3. **Fix.** The blue button says how many problems it fixes, in how many fonts. A dialog asks whether to write over the fonts or to save copies.
 
 <img src="images/fix.png" alt="The dialog of Fix." width="480">
 
@@ -531,9 +531,9 @@ The commands run **one at a time**:
 | **Measure zones and stems** | Measures the heights and the widths of the strokes that the hints of a PostScript font line up with, then hints its glyphs again. |
 | **Fix overlapping stems** | Joins the stems nearly in the same place, which make steps in the letters on Windows. PostScript only; Hint automatically does it already. |
 
-1. Open a command. The table says what it does to each font: a grey one stays as it is, a yellow triangle warns that hints of another tool go away. No command can make those again.
+1. Open a command. The table says what it does to each font: a grey one stays as it is, a orange triangle warns that hints of another tool go away. No command can make those again.
 2. Click a font: the panel draws a text **Now** and **After**, pixel by pixel. Type your own text and choose its size. A double click on a drawing shows all the sizes from 10 to 24 pixels together.
-3. The green button writes the fonts. A dialog asks whether to write over them or to save copies.
+3. The blue button writes the fonts. A dialog asks whether to write over them or to save copies.
 
 **Only not hinted** shows only the fonts without hints.
 
@@ -663,7 +663,7 @@ Some limits:
 
 **Some fonts are missing from the table.** A filter hides them: clear the filter field, **Format** and **Only changed**. Fonts in subfolders need **Open folder and subfolders…**. Variable fonts are not in Build names.
 
-**The green button doesn't do what I expected.** Click it: when something is missing, a dialog says what, with a button that gets you there.
+**The blue button doesn't do what I expected.** Click it: when something is missing, a dialog says what, with a button that gets you there.
 
 **I changed a word in Rules but the names are the same.** The fonts in Build names keep the words they had: choose their values again there, or use **Detect style from**.
 

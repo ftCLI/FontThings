@@ -12,7 +12,7 @@ interface Segment<T> {
 }
 
 /**
- * Primer's SegmentedControl: one of a few choices, which applies at once. As Primer's, they are
+ * Spectrum's SegmentedControl: one of a few choices, which applies at once. They are
  * buttons that say if they are pressed, each reached with Tab: no radios, which promise the arrow
  * keys. `onChange` is only for another choice, not for a click on the current one.
  */

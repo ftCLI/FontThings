@@ -121,7 +121,7 @@ export function OperationsPanel<O extends PanelOperation>(props: {
         <div className="shrink-0 border-b px-4 py-3">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-8" placeholder={`Find a ${props.noun}`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Find a ${props.noun}`} />
+            <Input className="rounded-full pl-8" placeholder={`Find a ${props.noun}`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Find a ${props.noun}`} />
           </div>
         </div>
       )}

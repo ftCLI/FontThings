@@ -1267,7 +1267,7 @@ function ValuesPage(props: PageProps) {
                     // The menu is of this font: the panel shows it, as its "Show details" or "Hide details" says.
                     onContextMenu={() => setFocusId(f.id)}
                     className={cn(
-                      "group relative grid h-9 items-center border-b hover:bg-accent",
+                      "group relative grid h-8 items-center border-b hover:bg-accent",
                       isSel && "bg-selection hover:bg-selection",
                       // The font the keys act on, when the table has the keyboard: over the cells that stay in place.
                       focused?.id === f.id &&
@@ -1610,7 +1610,7 @@ function GroupRow(props: {
   const on = props.ids.filter((id) => props.selected.has(id)).length
   const [editing, setEditing] = useState<string | null>(null)
   return (
-    <div role="row" aria-rowindex={props.index} className="grid h-9 items-center border-b bg-muted" style={props.template}>
+    <div role="row" aria-rowindex={props.index} className="grid h-8 items-center border-b bg-muted" style={props.template}>
       <div role="gridcell" className="sticky left-0 z-[1] grid h-full place-items-center bg-muted">
         <Checkbox checked={on === props.ids.length ? true : on ? "indeterminate" : false} onCheckedChange={(v) => props.onSelect(props.ids, v === true)} aria-label={`Select ${props.name}`} />
       </div>
@@ -2194,7 +2194,7 @@ function FontPanel(props: {
           }}
           placeholder="Find a value by name or field"
           aria-label="Find a value by name or field"
-          className="px-8"
+          className="rounded-full px-8"
         />
         {query && (
           <button className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setQuery("")} aria-label="Clear" title="Clear">

@@ -4,7 +4,7 @@ import { DropdownMenu, DropdownMenuChoice, DropdownMenuContent, DropdownMenuTrig
 import { UnderlineNav, UnderlineNavItem } from "@/components/ui/underline-nav"
 
 /**
- * The pages of a tool, as tabs in the header. As Primer's UnderlineNav does, those that don't fit
+ * The pages of a tool, as tabs in the header. Those that don't fit
  * go in "More"; the current one is always in sight.
  */
 export function PageTabs(props: { label: string; pages: { id: string; title: string }[]; current: string; onPick: (id: string) => void }) {
@@ -56,7 +56,7 @@ export function PageTabs(props: { label: string; pages: { id: string; title: str
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="group flex items-center outline-none" aria-label="More pages">
-                <span className="flex h-8 items-center gap-1 rounded-md px-2 group-hover:bg-neutral-muted group-focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]">
+                <span className="flex h-8 items-center gap-1 rounded-md px-2 text-muted-foreground group-hover:text-foreground group-focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]">
                   More <TriangleDownIcon className="text-muted-foreground" />
                 </span>
               </button>

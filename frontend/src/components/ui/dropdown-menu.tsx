@@ -8,21 +8,21 @@ const DropdownMenu = DropdownMenuPrimitive.Root
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger
 const DropdownMenuSub = DropdownMenuPrimitive.Sub
 
-/** Primer's ActionMenu: 12 px corners, the floating-small shadow (its ring is the border), 8 px inside. */
+/** Spectrum's Menu: 10 px corners, its shadow in the place of a border, 8 px inside. */
 export const menuContent =
   "z-50 min-w-48 overflow-y-auto rounded-xl bg-popover py-2 text-popover-foreground shadow-[var(--floating-shadow)] outline-none max-h-[var(--radix-dropdown-menu-content-available-height)]"
-/** Primer's ActionList item: 32 px, 14 px text, 6 px corners, 8 px from the sides; grey icons. */
+/** An item: 32 px, 14 px text, 8 px corners and from the sides; grey icons. */
 export const menuItem =
   "relative mx-2 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm leading-5 outline-none select-none data-[highlighted]:bg-accent data-[state=open]:bg-accent active:bg-invisible-active data-[disabled]:pointer-events-none data-[disabled]:text-disabled-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg:not([class*='text-'])]:text-muted-foreground data-[disabled]:[&_svg]:text-disabled-foreground"
 /** For what deletes: like the others at rest; red text and icon on a pale red fill when highlighted. */
 export const menuItemDanger =
   "data-[highlighted]:bg-danger-muted data-[highlighted]:text-destructive data-[highlighted]:[&_svg:not([class*='text-'])]:text-destructive active:bg-danger-muted"
-/** Primer's ActionList divider and group heading. */
+/** The divider and the heading of a group. */
 export const menuSeparator = "mt-[7px] mb-2 h-px bg-border-muted"
-export const menuLabel = "px-4 py-1.5 text-xs leading-[18px] font-semibold text-muted-foreground"
+export const menuLabel = "px-4 py-1.5 text-xs leading-[18px] font-bold text-foreground"
 
 /**
- * An item that can be on, as in Primer's ActionList: one of several (`single`) has a check mark on the left
+ * An item that can be on: one of several (`single`) has a check mark on the left
  * when it is the current one, and the others keep its room; what is on or off by itself (`multiple`) has a
  * check box, and the menu stays open. A screen reader hears which are on.
  */
