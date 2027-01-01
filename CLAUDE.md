@@ -69,7 +69,8 @@ and copy its sizes, colors and states. Don't invent new styles.
     `default`, `invisible`, `danger`), plus `selected` = a toggle that
     is on (pressed fill, normal border). Sizes: `default` = Primer's
     medium (32 px, 14 px text), `sm` = small (28 px, 12 px), `lg` = large.
-  - `.segmented` in `index.css` = SegmentedControl.
+  - `SegmentedControl` (`segmented-control.tsx`) = SegmentedControl: buttons with `aria-pressed`, as Primer's, never
+    `role="radio"` (it promises the arrow keys).
   - ToggleSwitch = ToggleSwitch (small, label on the left): for an
     option that is on or off and applies at once (Only changed, the same words in every table). A Button `selected` stays for toggles that open a
     panel (Details).
@@ -1079,7 +1080,7 @@ of Metrics, the axes and instances `Api._vf_edits`): closing the
 folder, opening another one or closing the window drops them. Each of the
 three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
 window, the closing event in `__main__.py` keeps it open and the page
-asks). A new tool that keeps edits in memory adds them to `Api._unsaved`.
+asks). When it can't be told (an error) they ask all the same. A new tool that keeps edits in memory adds them to `Api._unsaved`.
 
 ## Same UI as Font Naming Assistant
 

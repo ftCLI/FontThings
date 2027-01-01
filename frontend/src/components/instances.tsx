@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { NumberField, limitsText } from "@/components/number-field"
 import { api, type InfoColumn, type ValueName, type VariableAxis, type VariableFamily } from "@/lib/api"
@@ -195,15 +196,13 @@ export function AddDialog(props: {
             const vals = valuesOf(a)
             return (
               <FormField key={a.tag} as="div" label={`${a.name} (${a.tag})`} limits={`${limitsText({ min: a.min, max: a.max })}, default ${num(a.default)}`}>
-                <div className="segmented mb-1 w-fit" role="radiogroup" aria-label={`Values of ${a.name}`}>
-                  {MODES.map(([m, l]) => (
-                    <button key={m} type="button" role="radio" aria-checked={p.mode === m} data-on={p.mode === m} onClick={() => set(a.tag, { mode: m, named: m === "named" && !p.named.length ? namedOf(a).map((v) => v.value) : p.named })}>
-                      <span>
-                        <span data-text={l}>{l}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  className="mb-1 w-fit"
+                  aria-label={`Values of ${a.name}`}
+                  value={p.mode}
+                  segments={MODES.map(([value, label]) => ({ value, label }))}
+                  onChange={(m) => set(a.tag, { mode: m, named: m === "named" && !p.named.length ? namedOf(a).map((v) => v.value) : p.named })}
+                />
                 {p.mode === "one" && (
                   <NumberField limits={lim} value={p.value} aria-label={a.name} autoFocus={k === 0} onChange={(v) => set(a.tag, { value: v })} onProblem={(x) => problem(a.tag, x)} onEnter={() => void add()} />
                 )}

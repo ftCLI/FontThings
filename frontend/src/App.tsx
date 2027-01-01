@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { AppIcon } from "@/components/app-icon"
 import { api, isBrowserMode, ready, type Folder, type LogEntry, type Opening, type Snapshot, type Unsaved } from "@/lib/api"
 import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
@@ -89,11 +90,10 @@ export default function App() {
 
   // What leaves the open folder (closing it, opening another one, closing the window) asks first
   // when work would be lost: the edits that wait for Write, or a write that runs.
-  const [leaving, setLeaving] = useState<(Unsaved & { how: Leave; go: () => void | Promise<unknown> }) | null>(null)
+  const [leaving, setLeaving] = useState<Leaving | null>(null)
   const leave = async (how: Leave, go: () => void | Promise<unknown>) => {
-    // If it can't be told, go on: the question must not be in the way.
-    const u = await api.unsaved().catch(() => null)
-    if (u && (u.fonts || u.writing)) setLeaving({ ...u, how, go })
+    const u: Losing = await api.unsaved().catch(() => UNKNOWN)
+    if (u.unknown || u.fonts || u.writing) setLeaving({ ...u, how, go })
     else void go()
   }
   useEffect(() => {
@@ -101,7 +101,7 @@ export default function App() {
     const ask = () => {
       api.quitAsked().then(
         (u) => (u.fonts || u.writing ? setLeaving({ ...u, how: "quit", go: api.quit }) : void api.quit()),
-        () => {},
+        () => setLeaving({ ...UNKNOWN, how: "quit", go: api.quit }),
       )
     }
     window.addEventListener("fontthings:quit", ask)
@@ -284,8 +284,13 @@ const LEAVE: Record<Leave, { title: string; go: string; drop: string }> = {
   quit: { title: "Quit FontThings", go: "Quit", drop: "Quit and drop them" },
 }
 
+/** What would be lost; `unknown` when it couldn't be told: it is asked all the same. */
+type Losing = Unsaved & { unknown?: boolean }
+type Leaving = Losing & { how: Leave; go: () => void | Promise<unknown> }
+const UNKNOWN: Losing = { fonts: 0, writing: false, unknown: true }
+
 /** Asked before the folder is left with edits that wait for Write, or while fonts are written. */
-function LeaveDialog(props: { leaving: (Unsaved & { how: Leave; go: () => void | Promise<unknown> }) | null; onClose: () => void }) {
+function LeaveDialog(props: { leaving: Leaving | null; onClose: () => void }) {
   // Quitting waits for the font that is being written: until then the dialog stays, and says so.
   const [going, setGoing] = useState(false)
   // The last question stays while the dialog closes, so that its text doesn't go first.
@@ -300,11 +305,12 @@ function LeaveDialog(props: { leaving: (Unsaved & { how: Leave; go: () => void |
         <DialogHeader>
           <DialogTitle>
             {words.title}
-            {l.fonts ? " and drop the changes?" : " while fonts are written?"}
+            {l.unknown ? "?" : l.fonts ? " and drop the changes?" : " while fonts are written?"}
           </DialogTitle>
         </DialogHeader>
         <DialogBody>
           <DialogMessage>
+            {l.unknown && "An error keeps FontThings from telling if some changes wait for Write: if there are, they are dropped. To be sure, cancel and click Write in Names and style: it lists them."}
             {l.fonts > 0 && (
               <>
                 The changes of {countFonts(l.fonts)} wait for Write: {l.how === "open" ? "opening another folder" : l.how === "quit" ? "quitting" : "closing the folder"} drops them. The fonts are not touched.
@@ -434,6 +440,7 @@ function Sidebar(props: {
   onLog: () => void
 }) {
   const { collapsed } = props
+  const nameOf = (t: Tool) => `${t.title}${t.ready ? "" : " (soon)"}`
   const item =
     "flex h-8 w-full items-center gap-2 rounded-md px-2 outline-none hover:bg-accent active:bg-invisible-active focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:text-muted-foreground"
   return (
@@ -450,7 +457,8 @@ function Sidebar(props: {
               <button
                 key={t.id}
                 onClick={() => props.onPick(t.id)}
-                title={collapsed ? (t.ready ? t.title : `${t.title} (soon)`) : undefined}
+                title={collapsed ? nameOf(t) : undefined}
+                aria-label={collapsed ? nameOf(t) : undefined}
                 aria-current={props.current === t.id ? "page" : undefined}
                 className={cn(item, collapsed && "justify-center px-0", "relative", props.current === t.id && "bg-nav-selected font-semibold hover:bg-accent")}
               >
@@ -470,11 +478,11 @@ function Sidebar(props: {
         ))}
       </div>
       <div className="border-t px-2 py-2">
-        <button onClick={props.onLog} title={collapsed ? "Log" : undefined} className={cn(item, collapsed && "justify-center px-0", props.logOpen && "bg-pressed")}>
+        <button onClick={props.onLog} title={collapsed ? "Log" : undefined} aria-label={collapsed ? "Log" : undefined} className={cn(item, collapsed && "justify-center px-0", props.logOpen && "bg-pressed")}>
           <TerminalIcon className="size-4 shrink-0" />
           {!collapsed && "Log"}
         </button>
-        <button onClick={props.onCollapse} title={collapsed ? "Expand panel" : undefined} className={cn(item, collapsed && "justify-center px-0")}>
+        <button onClick={props.onCollapse} title={collapsed ? "Expand panel" : undefined} aria-label={collapsed ? "Expand panel" : undefined} className={cn(item, collapsed && "justify-center px-0")}>
           {collapsed ? <SidebarExpandIcon className="size-4 shrink-0" /> : <SidebarCollapseIcon className="size-4 shrink-0" />}
           {!collapsed && "Collapse panel"}
         </button>
@@ -565,35 +573,27 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
   )
 }
 
-const THEMES: [ThemeMode, string, typeof SunIcon][] = [
-  ["system", "System", DeviceDesktopIcon],
-  ["light", "Light", SunIcon],
-  ["dark", "Dark", MoonIcon],
-]
+const THEMES = (
+  [
+    ["system", "System", DeviceDesktopIcon],
+    ["light", "Light", SunIcon],
+    ["dark", "Dark", MoonIcon],
+  ] as [ThemeMode, string, typeof SunIcon][]
+).map(([value, label, icon]) => ({ value, label, icon, name: `${label} theme`, title: `${label} theme` }))
 
 /** Light, dark or as the system: Primer's segmented control, with icons. */
 function ThemeSwitch() {
   const [mode, setMode] = useState<ThemeMode>(themeMode)
   return (
-    <div className="segmented icons" role="radiogroup" aria-label="Theme">
-      {THEMES.map(([value, label, Icon]) => (
-        <button
-          key={value}
-          role="radio"
-          aria-checked={mode === value}
-          data-on={mode === value}
-          aria-label={`${label} theme`}
-          title={`${label} theme`}
-          onClick={() => {
-            setThemeMode(value)
-            setMode(value)
-          }}
-        >
-          <span>
-            <Icon className="size-4" />
-          </span>
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      aria-label="Theme"
+      iconOnly
+      value={mode}
+      segments={THEMES}
+      onChange={(value) => {
+        setThemeMode(value)
+        setMode(value)
+      }}
+    />
   )
 }

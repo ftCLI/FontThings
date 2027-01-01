@@ -11,6 +11,7 @@ import { UndoRedo } from "@/components/undo-redo"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
@@ -190,15 +191,7 @@ export function FilesTool(props: { folder: Folder; onChanged: () => void; onShow
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <Toolbar>
-        <div className="segmented" role="radiogroup" aria-label="What changes">
-          {MODES.map((m) => (
-            <button key={m.id} role="radio" aria-checked={mode === m.id} data-on={mode === m.id} onClick={() => setMode(m.id)}>
-              <span>
-                <span data-text={m.title}>{m.title}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <SegmentedControl aria-label="What changes" value={mode} segments={MODES.map((m) => ({ value: m.id, label: m.title }))} onChange={setMode} />
         <div className="mx-2 h-5 w-px shrink-0 bg-border fit-4:hidden" />
         <FontFilters fonts={folder.fonts} group />
         <ToggleSwitch

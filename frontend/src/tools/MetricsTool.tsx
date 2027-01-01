@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { FontCell, FontTable, nextSort, useFontTable, type FontGroup } from "@/components/font-table"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { JobBar } from "@/components/job-bar"
 import { NumberField, limitsText } from "@/components/number-field"
 import { ChoiceField, FormField } from "@/components/form-field"
@@ -205,15 +206,13 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
     <div className="relative flex h-full min-h-0 flex-col">
       <Toolbar>
         <span className="shrink-0 text-muted-foreground fit-1:hidden">Method</span>
-        <div className="segmented" role="radiogroup" aria-label="Method">
-          {state.methods.map((m) => (
-            <button key={m.id} role="radio" aria-checked={m.id === state.options.method} data-on={m.id === state.options.method} disabled={running} title={m.help} onClick={() => m.id !== state.options.method && call(() => api.metricsSetOption("method", m.id))}>
-              <span>
-                <span data-text={m.title}>{m.title}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          aria-label="Method"
+          value={state.options.method}
+          segments={state.methods.map((m) => ({ value: m.id, label: m.title, title: m.help }))}
+          disabled={running}
+          onChange={(m) => void call(() => api.metricsSetOption("method", m))}
+        />
         <div className="mx-2 h-5 w-px shrink-0 bg-border fit-4:hidden" />
         <FontFilters fonts={folder.fonts} />
         <ToggleSwitch
@@ -588,17 +587,14 @@ function MetricsPreview(props: { font: FontFile; plan: Planned; fonts: FontFile[
   )
 }
 
+const WHENS = [
+  { value: "now", label: "Now" },
+  { value: "after", label: "After" },
+] as const
+
 function WhenSwitch(props: { when: When; onWhen: (when: When) => void }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label="Values shown">
-      {(["now", "after"] as const).map((w) => (
-        <button key={w} role="radio" aria-checked={props.when === w} data-on={props.when === w} onClick={() => props.onWhen(w)}>
-          <span>
-            <span data-text={w === "now" ? "Now" : "After"}>{w === "now" ? "Now" : "After"}</span>
-          </span>
-        </button>
-      ))}
-    </div>
+    <SegmentedControl aria-label="Values shown" value={props.when} segments={WHENS} onChange={props.onWhen} />
   )
 }
 

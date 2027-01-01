@@ -267,6 +267,24 @@ def test_the_window_closes_at_once_only_when_nothing_is_lost(fonts_folder: Path)
     assert closed == [True]
 
 
+def test_the_window_asks_when_it_cannot_tell_what_is_lost(
+    fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = Api(str(fonts_folder))
+    api.initial()
+
+    def broken() -> None:
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr(api, "_unsaved", broken)
+    assert api._may_close_window() is False
+    # The page shows its question all the same, or the next try closes the window.
+    with pytest.raises(RuntimeError):
+        api.quit_asked()
+    assert api._may_close_window() is False
+    assert api._may_close_window() is True
+
+
 def test_quitting_lets_the_font_being_written_finish(fonts_folder: Path) -> None:
     api = Api(str(fonts_folder))
     api.initial()

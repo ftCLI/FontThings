@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import type { Folder } from "@/lib/api"
 import type { ToolId } from "@/tools"
 import { FeaturesTool } from "@/tools/features/FeaturesTool"
@@ -13,15 +14,7 @@ const MODES = [
 export function FontFeatures(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; onGo: (to: { tool: ToolId; page?: string; focus?: string }) => void }) {
   const [mode, setMode] = useState<"font" | "family">("font")
   const choice = (
-    <div className="segmented shrink-0" role="radiogroup" aria-label="What to look at">
-      {MODES.map(([id, title]) => (
-        <button key={id} role="radio" aria-checked={mode === id} data-on={mode === id} onClick={() => setMode(id)}>
-          <span>
-            <span data-text={title}>{title}</span>
-          </span>
-        </button>
-      ))}
-    </div>
+    <SegmentedControl className="shrink-0" aria-label="What to look at" value={mode} segments={MODES.map(([value, label]) => ({ value, label }))} onChange={setMode} />
   )
   if (mode === "font") return <FeaturesPage folder={props.folder} onGo={props.onGo} mode={choice} />
   return <FeaturesTool {...props} page="compare" onPage={(page) => props.onGo({ tool: "features", page })} mode={choice} />

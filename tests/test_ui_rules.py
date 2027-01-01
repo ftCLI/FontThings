@@ -332,3 +332,25 @@ def test_the_color_of_an_error_is_a_token() -> None:
         if re.search(r"\btext-danger(?![-\w])", p.read_text(encoding="utf-8"))
     ]
     assert not found, f"use text-destructive: {found}"
+
+
+def test_a_segmented_control_is_the_shared_one() -> None:
+    """Primer's are buttons with ``aria-pressed``; a radio promises the arrow keys."""
+    found = [
+        path.relative_to(SOURCES).as_posix()
+        for path in sorted(SOURCES.rglob("*.tsx"))
+        if path.name != "segmented-control.tsx"
+        and re.search(r'className="segmented|role="radio"', path.read_text(encoding="utf-8"))
+    ]
+    assert not found, f"use SegmentedControl: {found}"
+
+
+def test_a_button_without_its_words_when_collapsed_has_a_name() -> None:
+    """The sidebar collapsed: the title alone is no name (see the rule of the icons)."""
+    found = [
+        f"{path.relative_to(SOURCES).as_posix()} line {line}"
+        for path in sorted(SOURCES.rglob("*.tsx"))
+        for line, tag in _opening_tags(path.read_text(encoding="utf-8"), "button")
+        if "title={collapsed" in tag and "aria-label={collapsed" not in tag
+    ]
+    assert not found, f"add an aria-label: {found}"
