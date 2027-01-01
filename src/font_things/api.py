@@ -8,7 +8,6 @@ The page keeps no state of the folder: after each change it gets a new :meth:`Ap
 
 import copy
 import platform
-import subprocess
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -257,7 +256,7 @@ class Api:
         self._stemhist: StemhistApi | None = None
         self._stemhist_window: Callable[[StemhistApi], None] | None = None
         # Variable Font Explorer, another program: how it was started and the files given to it.
-        self._variable_app: subprocess.Popen[bytes] | None = None
+        self._variable_app: variable_app.Program | None = None
         self._given: dict[Path, Stamp] = {}
         #: How many times another window wrote fonts of the folder.
         self._outside_writes = 0

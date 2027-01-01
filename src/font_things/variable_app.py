@@ -4,12 +4,14 @@ starts, by its command.
 """
 
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 COMMAND = "variable-font-explorer"
+#: The app, started.
+Program = subprocess.Popen[bytes]
 #: Windows refuses a command line of over 32,767 characters.
 LONGEST = 30_000
 
@@ -28,9 +30,10 @@ def arguments(fonts: Sequence[Path]) -> list[str]:
     return paths
 
 
-def start(program: str, fonts: Sequence[Path]) -> subprocess.Popen[bytes]:
+def start(program: str, fonts: Sequence[Path]) -> Program:
     """Start it on these fonts; it goes on when FontThings is closed."""
-    return subprocess.Popen(
+    # Its own command, found here, and paths of fonts: no shell reads them.
+    return subprocess.Popen(  # nosec B603
         [program, *arguments(fonts)],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
