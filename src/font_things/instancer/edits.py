@@ -299,19 +299,49 @@ def _stat_changes(vf: VariableFont, edits: FamilyEdits) -> bool:
     return False
 
 
+def _stat_value(v: Any) -> Json:
+    """A value of STAT (format 1, 2 or 3) as it is, for ``buildStatTable``."""
+    value: Json = {"name": v.ValueNameID, "flags": v.Flags}
+    if v.Format == 2:
+        return value | {
+            "nominalValue": v.NominalValue,
+            "rangeMinValue": v.RangeMinValue,
+            "rangeMaxValue": v.RangeMaxValue,
+        }
+    value["value"] = v.Value
+    if v.Format == 3:
+        value["linkedValue"] = v.LinkedValue
+    return value
+
+
 def _write_stat(font: TTFont, vf: VariableFont, axes: Sequence[Axis]) -> None:
-    """STAT made again with the names of ``axes``: format 1, or 3 with a linked value."""
+    """
+    STAT made again with the names of ``axes``: format 1, or 3 with a linked value. An axis that
+    only STAT has (``ital`` of a font whose italic is another file) stays as it is.
+    """
     ranges: dict[tuple[str, float], tuple[float, float]] = {}
     others: list[Json] = []
+    only_stat: dict[str, Json] = {}
+    places: list[str] = []
     elided = 2
     if "STAT" in font:
         stat = font["STAT"].table
         tags = [a.AxisTag for a in stat.DesignAxisRecord.Axis] if stat.DesignAxisRecord else []
         if getattr(stat, "ElidedFallbackNameID", None):
             elided = stat.ElidedFallbackNameID
+        if tags:
+            design = stat.DesignAxisRecord.Axis
+            places = [a.AxisTag for a in sorted(design, key=lambda a: a.AxisOrdering)]
+            only_stat = {
+                a.AxisTag: {"tag": a.AxisTag, "name": a.AxisNameID, "values": []}
+                for a in design
+                if vf.axis(a.AxisTag) is None
+            }
         records = stat.AxisValueArray.AxisValue if stat.AxisValueArray else []
         for v in records:
-            if v.Format == 2 and v.AxisIndex < len(tags):
+            if v.Format != 4 and v.AxisIndex < len(tags) and tags[v.AxisIndex] in only_stat:
+                only_stat[tags[v.AxisIndex]]["values"].append(_stat_value(v))
+            elif v.Format == 2 and v.AxisIndex < len(tags):
                 ranges[tags[v.AxisIndex], float(v.NominalValue)] = (
                     float(v.RangeMinValue),
                     float(v.RangeMaxValue),
@@ -343,6 +373,13 @@ def _write_stat(font: TTFont, vf: VariableFont, axes: Sequence[Axis]) -> None:
             {"tag": a.tag, "name": a.name, "ordering": a.order if a.order is not None else k}
             | {"values": values}
         )
+    if only_stat:
+        # They keep their place among the words; the others take, in their order, the places left.
+        rest = iter(records_json)
+        records_json = [only_stat[t] if t in only_stat else next(rest) for t in places]
+        records_json += rest
+        for k, record in enumerate(records_json):
+            record["ordering"] = k
     buildStatTable(
         font,
         records_json,

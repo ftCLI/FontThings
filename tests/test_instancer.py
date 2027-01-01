@@ -521,6 +521,60 @@ def test_a_named_instance_removed_or_renamed(tmp_path: Path) -> None:
     assert api.variable_state()["families"][0]["order"] == ["wght", "opsz"]
 
 
+def test_a_write_keeps_the_axes_that_only_stat_has() -> None:
+    def stat(font: TTFont) -> tuple[list[tuple[str, str, int]], list[dict[str, Any]]]:
+        table, name = font["STAT"].table, font["name"].getDebugName
+        axes = table.DesignAxisRecord.Axis
+        values = []
+        for v in table.AxisValueArray.AxisValue:
+            fields = {k: x for k, x in vars(v).items() if k not in ("AxisIndex", "ValueNameID")}
+            if v.Format == 4:
+                fields["AxisValueRecord"] = {
+                    axes[r.AxisIndex].AxisTag: r.Value for r in v.AxisValueRecord
+                }
+            else:
+                fields["tag"] = axes[v.AxisIndex].AxisTag
+            values.append(fields | {"name": name(v.ValueNameID)})
+        return [(a.AxisTag, name(a.AxisNameID), a.AxisOrdering) for a in axes], values
+
+    roman = {"value": 0, "name": "Roman", "flags": 2, "linkedValue": 1}
+    ital = {"tag": "ital", "name": "Italic", "values": [roman]}
+    contrast = {"nominalValue": 5, "rangeMinValue": 1, "rangeMaxValue": 9, "name": "Low"}
+    font = _vf("Acme", [("opsz", 14, 14, 32), ("wght", 100, 400, 900)])
+    # One of them between the words, one at the end.
+    buildStatTable(
+        font,
+        [
+            WGHT_OPSZ[0],
+            ital,
+            WGHT_OPSZ[1],
+            {"tag": "CTRS", "name": "Contrast", "values": [contrast]},
+        ],
+        locations=[{"name": "Poster", "location": {"wght": 900, "ital": 0}}],
+    )
+    axes, values = stat(font)
+
+    heavy = AxisEdit(values=[ValueEdit(900, name="Heavy")])
+    assert vf_edits.apply(font, vf_edits.FamilyEdits(axes={"wght": heavy}), [])
+    after_axes, after = stat(font)
+    assert [(t, k) for t, _, k in after_axes] == [(t, k) for t, _, k in axes]
+    assert {t: n for t, n, _ in after_axes}["ital"] == "Italic"
+    expected = [v | {"name": "Heavy"} if v["name"] == "Black" else v for v in values]
+    key = str
+    assert sorted(after, key=key) == sorted(expected, key=key)
+
+    # The words of the other axes change place around them.
+    move = {"wght": AxisEdit(order=0), "opsz": AxisEdit(order=1)}
+    assert vf_edits.apply(font, vf_edits.FamilyEdits(axes=move), [])
+    assert [(t, k) for t, _, k in stat(font)[0]] == [
+        ("wght", 0),
+        ("ital", 1),
+        ("opsz", 2),
+        ("CTRS", 3),
+    ]
+    assert sorted(stat(font)[1], key=key) == sorted(expected, key=key)
+
+
 def test_the_axis_names_follow_a_family_renamed_by_a_write(tmp_path: Path) -> None:
     api, path = _api_with(tmp_path)
     api.variable_edit("Acme", {"kind": "role", "tag": "opsz", "role": "other"})

@@ -795,7 +795,7 @@ the OS/2 class of a custom axis.
 - An axis opens and closes: with over two, those with nothing changed nor missing start closed. What waits is in the footer.
 - The changes wait in memory (`Api._vf_edits`, `FamilyEdits` per family) for the shared Write, as its
   part `instances`; each is one step of its Undo. A write puts them in STAT (formats 1 and 3,
-  `_write_stat`: those of format 2 and 4 stay) and in fvar, then drops the names no table uses.
+  `_write_stat`: those of format 2 and 4 stay, and the axes that fvar lacks, as `ital` of Inter) and in fvar, then drops the names no table uses.
   What no table keeps (the role, the class) stays in `axis_names.json` (`kept_in_file`).
 
 **Limit axes** (`LimitsPage.tsx`, `instancer/limited.py`): new variable fonts with less of their axes, each whole, a range or one value.
