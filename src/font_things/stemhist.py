@@ -1,6 +1,6 @@
 """
 OTF Stemhist: the zones and the stem widths of the static PostScript fonts, chosen one font at a
-time in a window of its own. It starts alone (``otf-stemhist [FONT...]``) or from FontThings, and
+time on a screen of its own. It starts alone (``otf-stemhist [FONT...]``) or from FontThings, and
 shares nothing with its tools but the code: it has its own Write and its own Undo.
 
 What is measured and written is in :mod:`font_things.stems`; here are the fonts open, what waits
@@ -23,6 +23,8 @@ from font_things.jobs import Job
 from font_things.saving import change_font
 
 Json = dict[str, Any]
+#: What the dialog that opens fonts lists.
+FILES = "PostScript fonts (*.otf;*.woff;*.woff2)"
 SUFFIXES = (".otf", ".woff", ".woff2", ".ttf")
 #: The fonts measured that are kept, and the steps of Undo.
 KEPT, STEPS = 6, 100
@@ -459,6 +461,16 @@ class StemhistApi:
         if self._job is not None:
             self._job.cancel()
         return self.state()
+
+    def _waits(self) -> int:
+        """How many fonts wait for Write. It takes no lock: FontThings asks under its own."""
+        return len(self._works)
+
+    def _restarted(self) -> None:
+        """The page was loaded again: what waits is here, and stays."""
+
+    def _busy(self) -> bool:
+        return self._writing()
 
     def _writing(self) -> bool:
         return self._job is not None and not self._job.finished

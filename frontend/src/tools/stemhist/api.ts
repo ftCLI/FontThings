@@ -1,4 +1,4 @@
-import { call, type HintingPixels, type Unsaved } from "@/lib/api"
+import { callOf, type HintingPixels, type Unsaved } from "@/lib/api"
 
 /** A zone of the hints: two heights they bring to the same pixel. */
 export type StemsZone = { low: number; high: number; kind: "baseline" | "top" | "bottom" }
@@ -41,6 +41,8 @@ export type Stemhist = {
 /** At the start, or asked by FontThings: the font to show and what to say, told once. */
 export type StemhistStart = Stemhist & { show: number | null; notice: string | null }
 export type StemhistReview = { id: number; file: string; lines: { label: string; old: string | number | null; new: string | number | null }[] }
+
+const call = callOf("stemhist")
 
 /** What OTF Stemhist calls: `StemhistApi` of stemhist.py. */
 export const stemhist = {

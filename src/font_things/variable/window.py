@@ -1,5 +1,5 @@
 """
-Variable fonts, the window: the fonts open there, their Write and its Undo, the exports. It starts
+Variable fonts, the screen: the fonts open there, their Write and its Undo, the exports. It starts
 alone (``variable-fonts [FONT...]``) or from FontThings, and shares nothing with its tools but the
 code. What is changed waits in the page, which gives it here only to write it.
 """
@@ -21,6 +21,8 @@ from font_things.variable.kept import Kept
 
 Json = dict[str, Any]
 Stamp = tuple[int, int]
+#: What the dialog that opens fonts lists.
+FILES = "Fonts (*.ttf;*.otf;*.woff;*.woff2)"
 #: The writes over the fonts that Undo can take back: each keeps its fonts twice.
 STEPS = 10
 HELP_LINKS = ("https://github.com/ftCLI/", "https://foundrytools-cli.readthedocs.io/")
@@ -200,6 +202,14 @@ class VariableApi:
         """The page says which fonts have changes that wait for Write."""
         self._waiting = set(font_ids)
 
+    def _restarted(self) -> None:
+        """The page was loaded again: what waited was in it."""
+        self._waiting = set()
+
+    def _waits(self) -> int:
+        """How many fonts wait for Write. It takes no lock: FontThings asks under its own."""
+        return len(self._waiting)
+
     def write(
         self,
         font_ids: list[int],
@@ -284,7 +294,7 @@ class VariableApi:
             raise RuntimeError(f"FontThings is writing the fonts. {reason}")
 
     def _busy(self) -> bool:
-        return self._saving or self._job["running"]
+        return self._saving or bool(self._job["running"])
 
     def _writing(self) -> bool:
         """Whether the fonts themselves are being written: the exports make new files."""

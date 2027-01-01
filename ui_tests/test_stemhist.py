@@ -1,4 +1,4 @@
-"""OTF Stemhist: its own window, opened by FontThings or alone."""
+"""OTF Stemhist: its own screen, opened by FontThings or alone."""
 
 import re
 import threading
@@ -68,10 +68,9 @@ def test_chosen_with_clicks_written_and_taken_back(app: App) -> None:
     name = REGULAR
     before = (app.folder / name).read_bytes()
     app.row(name).get_by_role("rowheader").click()
-    with app.page.expect_popup() as opened:
-        app.tools.get_by_role("button", name="OTF Stemhist").click()
-    page = opened.value
-    main, footer, dialog = page.locator("main"), page.locator("footer"), page.get_by_role("dialog")
+    app.tools.get_by_role("button", name="OTF Stemhist").click()
+    page = app.page
+    main, footer, dialog = app.main, app.footer, app.dialog
     # It opens on the font shown in FontThings.
     expect(page.get_by_role("combobox", name="Font", exact=True)).to_have_attribute("title", name)
     page.get_by_role("button", name="Stems", exact=True).click()
@@ -121,9 +120,8 @@ def test_chosen_with_clicks_written_and_taken_back(app: App) -> None:
     expect(footer).to_contain_text("1 font to change")
     assert (app.folder / name).read_bytes() == before
     # FontThings has read the font again.
-    app.page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.get_by_role("button", name="Back to FontThings").click()
     app.tools.get_by_role("button", name="Log").click()
     expect(app.page.get_by_role("region", name="Log")).to_contain_text(
         re.compile("OTF Stemhist: 1 font written")
     )
-    page.close()

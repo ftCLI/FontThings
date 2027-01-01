@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a window of its own), Variable fonts (a window of its own) |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a screen of its own), Variable fonts (a screen of its own) |
 | Export | Converter, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -23,9 +23,9 @@ ftcli: what a user wants to change says where to go.
   tool); those that don't fit go in "More". `go` of `App.tsx` opens a tool,
   a page of it and, in Check, a fix.
 - A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
-  font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. FontThings goes
-  towards tools in windows of their own, that it opens: OTF Stemhist was the first, Variable fonts the second.
-  The others move one at a time, when asked.
+  font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. Every
+  tool will have a screen of its own, and what is now the page of FontThings will only inform, much lighter: OTF Stemhist was the
+  first, Variable fonts the second. The others move one at a time, when asked.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
 - Where values are typed they wait for Write; where commands are run they
@@ -51,6 +51,24 @@ ftcli: what a user wants to change says where to go.
   when another page has changed it; fonts a page leaves out without a word; two pages with one name
   (Fonts › Glyphs shows them, Glyph set changes which there are; Fonts ›
   Features shows them, Feature tags changes them).
+
+## One window, a screen for each tool
+
+The screen of a tool takes the place of the page of FontThings in the same window, without the sidebar, and "Back to FontThings"
+(`BackButton`), first in its header, goes back. Not: windows of their own for the tools, tried and taken out (they had to be found,
+closed one by one and kept in step).
+
+- A tool with a screen of its own is a line of `OWN_TOOLS` in `own.py` and in `tools/index.ts`, and of `SCREENS` in `Root.tsx`: an API
+  class of its own, its fonts, its Write, its Undo. It is opened on its fonts of the folder with the font shown (`tool_open`, `_ask`),
+  never drops what waits there, and FontThings reads again what it writes (`_own_written`).
+- `Root.tsx` keeps what was opened, hidden (`<Activity>`): its state stays; its effects stop, so its keys and its questions to
+  Python do too, and start again when it is shown. So an effect may run again on the same state, and its cleanup must not say
+  that something is gone (`onWaiting`). A key of the window is added in an effect, never at the top of a module.
+- What waits in a tool is a blue dot next to it in the sidebar (`waiting` of the snapshot, `_waits`). Closing the window asks once for
+  all (`_unsaved_everywhere`), and says where; closing the folder drops nothing of theirs.
+- The page has one API in the window: a tool calls its own with `callOf`, through `tool_call`. Neither writes while the other does.
+  Never call the API of a tool under the lock of `Api`, but `_waits`, `_busy` and `_writing`, which take none: it asks for it.
+- Its command (`otf-stemhist`, `variable-fonts`) starts it alone, with a page of its own and no way back (`startAlone`, no `onBack`).
 
 ## UI follows GitHub Primer
 
@@ -723,13 +741,11 @@ What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
 
 ## Variable fonts
 
-The axes and the instances of variable fonts, and the fonts made from them. A window and a command (`variable-fonts
-[FONT|FOLDER...]`) of its own, in this repo for the shared components; `variable/` is its engine and its API (`window.py`),
-`VariableApp.tsx` and `tools/variable` its page (`variable.html`). It took the place of a tool with a list and a panel. It is part of
+The axes and the instances of variable fonts, and the fonts made from them. A screen and a command (`variable-fonts
+[FONT|FOLDER...]`) of its own (see One window); `variable/` is its engine and its API (`window.py`), `VariableApp.tsx` and
+`tools/variable` its screen. It took the place of a tool with a list and a panel. It is part of
 FontThings. Not: another app (Variable Font Explorer was the trial of its grid), nor a second engine.
 
-- It works as OTF Stemhist: its fonts, its Write, its Undo and its question on closing are its own; FontThings opens it on the
-  variable fonts of the folder (`open_variable`), never drops what waits there (`_ask`), and reads again what it writes (`_own_written`).
 - What no table of a font can say (the role of an axis, the OS/2 class of the values of an axis of its own, the instances only to
   export, the family of the static fonts, the fonts put together by hand) is remembered in the settings of the user, by family
   (`kept.py`), never in a file next to the fonts.
@@ -926,18 +942,12 @@ time as in Outlines (the one opened in the `OperationsPanel`; its name is on the
 
 ## OTF Stemhist
 
-The zones and the stem widths of PostScript fonts, chosen with a click on what their glyphs measure. A window and a command
-(`otf-stemhist [FONT|FOLDER...]`) of its own, in this repo for the shared components; `stems.py` measures and writes,
-`stemhist.py` is its API, `StemhistApp.tsx` and `tools/stemhist` its page (`stemhist.html`).
+The zones and the stem widths of PostScript fonts, chosen with a click on what their glyphs measure. A screen and a command
+(`otf-stemhist [FONT|FOLDER...]`) of its own (see One window); `stems.py` measures and writes, `stemhist.py` is its API,
+`StemhistApp.tsx` and `tools/stemhist` its screen.
 
-- It knows nothing of the folder, the shared Write or the tools of FontThings: its fonts, its Write, its Undo and its question on
-  closing are its own (`StemhistApi`). Not: a page of Hinting and a part of One Write, as it was at first.
-- FontThings opens it (`open_stemhist`) on the static PostScript fonts of the folder, with the font shown, or brings it to the
-  front. It never drops what waits there: with other fonts open and choices that wait, a notice says so (`_ask`).
-- FontThings reads again what it writes (`_own_written`), and its page when its window comes back to the front
-  (`outside_writes`). Neither writes while the other does. Never call `StemhistApi` under the lock of `Api`: it asks for it.
-- Each window has its server and its API: in a browser the page calls `/stemhist/` (`callAt`). `_open_window` of `__main__.py`
-  makes the window of both.
+- It knows nothing of the folder, the shared Write or the tools of FontThings. Not: a page of Hinting and a part of One Write, as
+  it was at first.
 - It has no log: the bar says the reason of each font not written.
 - No list of the files: one font at a time, with the picker and its arrows. It opens with the values of the font; the
   measured ones are a click away (Start from) and marked △, so that nothing is changed on opening.

@@ -64,8 +64,8 @@ def test_nothing_leaves_the_window(app: App, width: int) -> None:
     assert not found
 
 
-#: In the sidebar too, but no page of the window: OTF Stemhist (``test_stemhist.py``) and Variable
-#: fonts (``test_variable.py``) have their own.
+#: In the sidebar too, but no page of it: OTF Stemhist (``test_stemhist.py``) and Variable fonts
+#: (``test_variable.py``) have a screen of their own.
 OTHERS = ("Recipes", "OTF Stemhist", "Variable fonts", "Log", "Collapse panel")
 
 

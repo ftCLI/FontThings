@@ -1,4 +1,4 @@
-import { call, type Unsaved } from "@/lib/api"
+import { callOf, type Unsaved } from "@/lib/api"
 
 export type Axis = { tag: string; name: string; min: number; default: number; max: number; hidden: boolean }
 /** A place of the design space: the value of each axis, by its tag. */
@@ -38,6 +38,8 @@ export type StaticFont = { id: number; at: Place; family: string; style: string;
 export type SmallerFont = { id: number; limits: Record<string, [number, number, number]>; was: string; family: string; style: string | null; more: More }
 export type Planned = { file: string; problem: string | null; exists: boolean }
 export type Job = { running: boolean; done: number; total: number; now: string; files: number; folder: string; problems: string[]; stopped: boolean; paused: boolean; replaced: number; sizes: [number, number] | null }
+
+const call = callOf("variable")
 
 /** What the window calls: `VariableApi` of variable/window.py. */
 export const variable = {

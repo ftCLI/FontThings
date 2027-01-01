@@ -17,14 +17,14 @@ export type Tool = {
   ready: boolean
 }
 
-/** Not a tool of this window: it has one of its own. */
-export type OwnWindow = { id: "stemhist" | "variable"; title: string; summary: string; icon: Icon }
+export type OwnToolId = "stemhist" | "variable"
+/** A tool with a screen of its own (`Root.tsx`), in the place of this page: with its fonts, its Write and its Undo. */
+export type OwnTool = { id: OwnToolId; title: string; summary: string; icon: Icon }
 
-/** `windows`: those listed after its tools. */
-export type Section = { title: string; tools: Tool[]; windows?: OwnWindow[] }
+/** `own`: those with a screen of their own, listed after its tools. */
+export type Section = { title: string; tools: Tool[]; own?: OwnTool[] }
 
-/** `tools/stemhist` and `tools/variable`: each has its page, its Write and its Undo. */
-export const WINDOWS: OwnWindow[] = [
+export const OWN_TOOLS: OwnTool[] = [
   { id: "stemhist", title: "OTF Stemhist", summary: "Zones and stems of OTF fonts", icon: GraphIcon },
   { id: "variable", title: "Variable fonts", summary: "Instances, axis names, static fonts", icon: SlidersIcon },
 ]
@@ -59,7 +59,7 @@ export const SECTIONS: Section[] = [
   },
   {
     title: "Edit",
-    windows: WINDOWS,
+    own: OWN_TOOLS,
     tools: [
       {
         id: "names",

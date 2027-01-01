@@ -43,8 +43,8 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 | | **Glyph set** | Which glyphs there are, their names and their characters. |
 | | **Feature tags** | Small caps and stylistic sets for every app. |
 | | **Hinting** | Sharper letters at small sizes. |
-| | **OTF Stemhist** | The zones and the stem widths of PostScript fonts, in a window of its own. |
-| | **Variable fonts** | The instances of variable fonts, the names of their axes, static fonts made from them, in a window of its own. |
+| | **OTF Stemhist** | The zones and the stem widths of PostScript fonts, on a screen of its own. |
+| | **Variable fonts** | The instances of variable fonts, the names of their axes, static fonts made from them, on a screen of its own. |
 | Export | **Converter** | OTF, TTF, web fonts. |
 | | **Specimen** | A web page and a PDF of a family. |
 | Files | **Rename and organize** | File names, folders and dates. |
@@ -102,7 +102,7 @@ On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview insta
 
 *The window, with the page Values of Fonts.*
 
-- **The sidebar**, on the left, has the tools. OTF Stemhist and Variable fonts, marked with an arrow, open in windows of their own. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
+- **The sidebar**, on the left, has the tools. OTF Stemhist and Variable fonts take the whole window, and **Back to FontThings**, at the top left, takes you back: what you changed there stays, and a blue dot next to the tool says that it waits for Write. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
 - **The header** has the pages of the tool (those that don't fit are in **More**), the theme (that of the system, light or dark), **Help**, the name of the open folder, **Close folder** and **Open folder…**.
 - **The toolbar** has the filters, Undo and Redo, and the button that shows or hides the side panel.
 - **The table** has the fonts.
@@ -126,7 +126,7 @@ After a command, a bar over the footer says how it went (*8 of 14 fonts changed*
 - The app reads OTF, TTF, WOFF and WOFF2 fonts, static and variable, and the fonts in TTC and OTC collections.
 - A large folder shows how many files were read, with **Cancel**.
 - To read the files again after another program changed them, use **Reload** in the pages that have it, or open the folder again.
-- Closing the folder, or the window, while some changes wait for Write asks you first.
+- Closing the folder, or the window, while some changes wait for Write asks you first. What waits in OTF Stemhist or in Variable fonts stays when you close the folder: only closing the window drops it.
 
 ## 5. The table of the fonts
 
@@ -310,12 +310,12 @@ Copyright, trademark, manufacturer, designer, their addresses, description and l
 
 *Variable fonts: a column for each weight, a row for each optical size, a square for each instance.*
 
-See how every place between the axes of a variable font looks, choose which ones are instances, name them, and make new fonts from them. The window is its own, as the one of OTF Stemhist:
+See how every place between the axes of a variable font looks, choose which ones are instances, name them, and make new fonts from them. It has a screen of its own, as OTF Stemhist:
 
-- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. Click it again to come back to it. What you write there, FontThings reads again when you come back to its window; fonts exported in the folder are in its list once you open the folder again.
+- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. **Back to FontThings** takes you back, and what you changed stays for the next time you open it. What you write there, FontThings reads again; fonts exported in the folder are in its list once you open the folder again.
 - **Alone:** run `variable-fonts`, with some fonts or folders if you want, or click **Variable fonts** on the start screen of FontThings. **Open** in the header opens other fonts.
 
-What waits in one window isn't seen in the other: write first what waits in FontThings for those fonts, or take it back.
+What waits here isn't seen in the other tools, nor the other way round: write first what waits in FontThings for those fonts, or take it back.
 
 With several families, the menu at the top left chooses the one shown. Each keeps its changes and its place while you look at another. **The upright and the italic font** of a family, in one folder and with the same axes, are worked on together: an instance and a name go in both. The **⋯** next to the family changes that: **Work on each font alone**, for an instance that only the italic has, or **Work on it with…**, for two fonts with the same axes whose names don't say that they go together.
 
@@ -355,7 +355,7 @@ What a font can't keep (what an axis is, the classes, the instances only to expo
 
 ### Write and Undo
 
-**Write…** says what changes and writes it in the fonts, all of them or none, or in copies. **Undo** takes back a change and, after a write, puts the files back as they were. Closing the window with changes that wait asks first.
+**Write…** says what changes and writes it in the fonts, all of them or none, or in copies. **Undo** takes back a change and, after a write, puts the files back as they were. Closing the window, or opening other fonts, with changes that wait asks first.
 
 ### Export
 
@@ -536,9 +536,9 @@ A PostScript font made from a TrueType one has no zones: Hint automatically meas
 
 The hints of a PostScript font rest on a few values: the **stem widths**, how thick its strokes are, and the **zones**, the heights where its letters end. Hinting measures them by itself; OTF Stemhist shows what the glyphs measure, and you choose with a click.
 
-It has a window of its own, with its own Write and its own Undo:
+It has a screen of its own, with its own Write and its own Undo:
 
-- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. Click it again to come back to it with another font. What you write there, FontThings reads again when you come back to its window.
+- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. **Back to FontThings** takes you back, and what you chose stays: open it again to go on, also with another font. What you write there, FontThings reads again.
 - **Alone:** run `otf-stemhist`, with some fonts or folders if you want, or click **OTF Stemhist** on the start screen of FontThings. **Open** in the header opens other fonts.
 
 Only static PostScript fonts have these values: the footer says how many files were left out, and its tooltip which ones.
@@ -713,6 +713,6 @@ Some limits:
 
 **The app does not start on Windows.** Check that the Microsoft Edge WebView2 Runtime is installed. It is part of Windows 10 and 11, and can be installed from Microsoft's site.
 
-**The window says "Something went wrong in the window".** Click **Reload**: the folder stays open, and the changes that wait for Write are kept. **Copy the details** copies the text of the error, to put in a report.
+**The window says "Something went wrong in the window".** Click **Reload**: the folder stays open, and the changes that wait for Write are kept, but those of Variable fonts. **Copy the details** copies the text of the error, to put in a report.
 
 **Something else went wrong.** **Log**, at the bottom of the sidebar, has the details. You can report the problem in the [issues of the project](https://github.com/ftCLI/FontThings/issues).

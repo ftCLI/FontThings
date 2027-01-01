@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FileDirectoryIcon, KebabHorizontalIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { VariableIcon } from "@/components/app-icon"
+import { BackButton } from "@/components/back-button"
 import { HelpMenu } from "@/components/help"
 import { JobBar } from "@/components/job-bar"
 import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
@@ -68,11 +69,11 @@ function outcome(job: Job): ReportMessage {
 }
 
 /**
- * Variable fonts: the axes and the instances of variable fonts, and the fonts made from them, in a
- * window of its own that FontThings opens, or the command `variable-fonts`. Its fonts, its Write
- * and its Undo are its own.
+ * Variable fonts: the axes and the instances of variable fonts, and the fonts made from them, on a
+ * screen of its own in FontThings (`onBack` goes back to it), or alone with the command
+ * `variable-fonts`. Its fonts, its Write and its Undo are its own.
  */
-export default function VariableApp() {
+export default function VariableApp({ onBack }: { onBack?: () => void }) {
   const [fonts, setFonts] = useState<Font[] | null>(null)
   const [shown, setShown] = useState<string | null>(null)
   const [problems, setProblems] = useState<string[]>([])
@@ -108,9 +109,9 @@ export default function VariableApp() {
     },
     [grouped],
   )
-  // At the start, and when FontThings asks for other fonts while the window is open.
-  useEffect(() => {
-    const start = () =>
+  // At the start, and each time FontThings shows this screen: it can ask for other fonts.
+  useEffect(
+    () =>
       void ready()
         .then(variable.initial)
         .then((s) => {
@@ -118,15 +119,16 @@ export default function VariableApp() {
           putGroups(s.kept.groups ?? NONE)
           setNotice(s.notice)
           take(s)
+          // FontThings can have written them while this was hidden.
+          return variable.fresh()
         })
+        .then((o) => o && take(o))
         .catch((e) => {
           setFonts((f) => f ?? [])
           fail(e)
-        })
-    start()
-    window.addEventListener("fontthings:show", start)
-    return () => window.removeEventListener("fontthings:show", start)
-  }, [take, fail, putGroups])
+        }),
+    [take, fail, putGroups],
+  )
   // FontThings or another program can have changed the fonts meanwhile.
   useEffect(() => {
     const look = () => void variable.fresh().then((o) => o && take(o), fail)
@@ -147,6 +149,8 @@ export default function VariableApp() {
   }, [])
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   useEffect(() => {
+    // In FontThings the window asks, for every tool.
+    if (onBack) return
     const ask = () => {
       variable.quitAsked().then(
         (u) => (u.fonts || u.writing ? setLeaving({ ...u, words: LEAVE.quit, go: variable.quit }) : void variable.quit()),
@@ -155,7 +159,7 @@ export default function VariableApp() {
     }
     window.addEventListener("fontthings:quit", ask)
     return () => window.removeEventListener("fontthings:quit", ask)
-  }, [])
+  }, [onBack])
 
   /** Other fonts in the place of these: what waits is asked about first. */
   const open = async (pick: () => Promise<Opened | null>) => {
@@ -218,6 +222,13 @@ export default function VariableApp() {
   }, [running, fail])
 
   const all = useMemo(() => families(fonts ?? [], groups), [fonts, groups])
+  // A family no longer open waits for nothing. Hidden, they all stay: their changes do too.
+  useEffect(() => {
+    const gone = [...waiting.current.keys()].filter((key) => !all.some((f) => f.key === key))
+    if (!gone.length) return
+    for (const key of gone) waiting.current.delete(key)
+    void variable.waiting([...waiting.current.values()].flat()).catch(() => {})
+  }, [all])
   const family = all.find((f) => f.key === shown) ?? all[0]
   const show = (key: string) => {
     setReport(null)
@@ -259,6 +270,7 @@ export default function VariableApp() {
   return (
     <div className="flex h-full flex-col">
       <header ref={header} className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
+        {onBack && <BackButton onBack={onBack} />}
         <VariableIcon className="size-7 shrink-0" />
         <h1 className="shrink-0 text-base font-semibold whitespace-nowrap">Variable fonts</h1>
         <div className="flex-1" />

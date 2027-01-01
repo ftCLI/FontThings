@@ -22,6 +22,8 @@ export function LeaveDialog(props: { leaving: Leaving | null; /** What to say wh
   const l = last.current
   if (!l) return null
   const words = l.words
+  // Where is said only when it is not in FontThings alone.
+  const elsewhere = l.where?.some((w) => w.title !== "FontThings")
   return (
     <Dialog open={!!props.leaving} onOpenChange={(o) => !o && !going && props.onClose()}>
       <DialogContent className="sm:max-w-lg">
@@ -36,7 +38,7 @@ export function LeaveDialog(props: { leaving: Leaving | null; /** What to say wh
             {l.unknown && props.unknown}
             {l.fonts > 0 && (
               <>
-                The changes of {countFonts(l.fonts)} wait for Write: {words.doing} drops them. The fonts are not touched.
+                The changes of {elsewhere ? l.where!.map((w) => `${countFonts(w.fonts)} in ${w.title}`).join(" and ") : countFonts(l.fonts)} wait for Write: {words.doing} drops them. The fonts are not touched.
               </>
             )}
             {l.fonts > 0 && l.writing && " "}

@@ -62,8 +62,21 @@ def test_api_calls(server: str) -> None:
 def test_each_page_calls_its_own_api(server: str, fonts_folder: Path) -> None:
     # Nothing answers for OTF Stemhist until FontThings has opened it.
     assert _post(server + "/stemhist/state")[0] == 404
-    assert _post(server + "/api/open_stemhist")[1] == {"url": "stemhist.html"}
+    assert _post(server + "/api/tool_open", "stemhist")[0] == 200
     status, state = _post(server + "/stemhist/initial")
     assert status == 200 and isinstance(state, dict) and state["fonts"] == []
     assert _post(server + "/stemhist/snapshot")[0] == 404
     assert _post(server + "/stemhist/_works")[0] == 404
+
+
+def test_a_window_has_one_api_for_every_tool(fonts_folder: Path) -> None:
+    """pywebview gives the page one object: what a tool is asked goes through it."""
+    api = Api(str(fonts_folder))
+    api.initial()
+    with pytest.raises(ValueError, match="stemhist has no state"):
+        api.tool_call("stemhist", "state", [])
+    api.tool_open("stemhist")
+    assert "fonts" in api.tool_call("stemhist", "initial", [])
+    for name in ("_works", "missing"):
+        with pytest.raises(ValueError, match="stemhist has no"):
+            api.tool_call("stemhist", name, [])

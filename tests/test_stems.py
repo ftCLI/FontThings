@@ -215,24 +215,24 @@ def _from_fontthings(folder: Path, name: str) -> tuple[Api, StemhistApi, int]:
     api = Api()
     fonts = api.open(str(folder))["folder"]["fonts"]
     here = next(f["id"] for f in fonts if f["file"] == name)
-    assert api.open_stemhist(here) == {"url": "stemhist.html"}
-    assert api._stemhist is not None
-    state = api._stemhist.initial()
+    api.tool_open("stemhist", here)
+    stemhist = api._own["stemhist"]
+    assert isinstance(stemhist, StemhistApi)
+    state = stemhist.initial()
     assert next(f["file"] for f in state["fonts"] if f["id"] == state["show"]) == name
-    assert api._stemhist.stems_state(state["show"])
-    return api, api._stemhist, state["show"]
+    assert stemhist.stems_state(state["show"])
+    return api, stemhist, state["show"]
 
 
 def test_fontthings_reads_again_what_was_written(fonts_folder: Path) -> None:
     api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
     assert len(stemhist.state()["fonts"]) == 2
-    assert api.outside_writes() == 0
     stemhist.stems_choose(font, {**GOOD.json(), "hint": False})
     assert _write(stemhist)["report"]["saved"] == 1
-    assert api.outside_writes() == 1
     assert "OTF Stemhist: 1 font written" in [e["text"] for e in api.log()]
     stemhist.travel()
-    assert api.outside_writes() == 2
+    said = [e["text"] for e in api.log() if "OTF Stemhist" in e["text"]]
+    assert said == ["OTF Stemhist: 1 font written"] * 2
 
 
 def test_fontthings_asks_again(fonts_folder: Path, tmp_path: Path) -> None:
@@ -240,7 +240,7 @@ def test_fontthings_asks_again(fonts_folder: Path, tmp_path: Path) -> None:
     stemhist.stems_choose(font, GOOD.json())
     # The same fonts: only another one is shown, and what was chosen waits.
     fonts = api.snapshot()["folder"]["fonts"]
-    api.open_stemhist(next(f["id"] for f in fonts if f["file"] == ITALIC))
+    api.tool_open("stemhist", next(f["id"] for f in fonts if f["file"] == ITALIC))
     state = stemhist.initial()
     assert state["fonts"][state["show"]]["file"] == ITALIC
     assert state["changed"] == [font]
@@ -249,11 +249,11 @@ def test_fontthings_asks_again(fonts_folder: Path, tmp_path: Path) -> None:
     other.mkdir()
     shutil.copy(fonts_folder / REGULAR, other / REGULAR)
     api.open(str(other))
-    api.open_stemhist()
+    api.tool_open("stemhist")
     state = stemhist.initial()
     assert "wait for Write" in state["notice"] and len(state["fonts"]) == 2
     stemhist.travel()
-    api.open_stemhist()
+    api.tool_open("stemhist")
     state = stemhist.initial()
     assert state["notice"] is None and state["folder"] == str(other.resolve())
 

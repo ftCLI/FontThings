@@ -409,26 +409,26 @@ def _from_fontthings(folder: Path) -> tuple[Api, VariableApi, dict[str, Any]]:
     api.initial()
     assert api._workspace is not None
     ids = [i for i, f in enumerate(api._workspace.fonts) if f.variable]
-    assert api.open_variable(ids[-1]) == {"url": "variable.html"}
-    assert api._variable is not None
-    api._variable._kept = Kept(None)
-    state = api._variable.initial()
+    api.tool_open("variable", ids[-1])
+    window = api._own["variable"]
+    assert isinstance(window, VariableApi)
+    window._kept = Kept(None)
+    state = window.initial()
     shown = next(f for f in state["fonts"] if f["id"] == state["show"])
     assert shown["file"] == api._workspace.fonts[ids[-1]].path.name
     assert len(state["fonts"]) == len(ids)
-    return api, api._variable, shown
+    return api, window, shown
 
 
 def test_what_it_writes_fontthings_reads_again(variable_folder: Path) -> None:
     api, window, font = _from_fontthings(variable_folder)
     at = {a["tag"]: a["max"] for a in font["axes"]}
     change = {"kind": "add", "at": at, "styles": {str(font["id"]): "Most"}}
-    assert api.outside_writes() == 0
     done = window.write([font["id"]], ["Test"], {**NOTHING, "instances": [change]})
-    assert api.outside_writes() == 1
     assert "Variable fonts: 1 font written" in [e["text"] for e in api.log()]
     window.travel(done["write"], True)
-    assert api.outside_writes() == 2
+    said = [e["text"] for e in api.log() if "Variable fonts" in e["text"]]
+    assert said == ["Variable fonts: 1 font written"] * 2
 
 
 def test_what_waits_is_not_dropped_by_fontthings(variable_folder: Path, tmp_path: Path) -> None:
@@ -461,3 +461,22 @@ def test_names() -> None:
     italic = names_of("A", "Condensed Bold Italic", False)
     assert (italic.family_id1, italic.style_id2) == ("A Condensed Bold", "Italic")
     assert names_of("A", "Bold Oblique", False).style_id2 == "Bold Italic"
+
+
+def test_what_waits_in_a_tool_is_said_by_fontthings(variable_folder: Path) -> None:
+    """In the page of FontThings, and in the one question on closing the window."""
+    api, window, font = _from_fontthings(variable_folder)
+    assert api._may_close_window() and api.snapshot()["waiting"] == {}
+    window.waiting([font["id"]])
+    assert api.snapshot()["waiting"] == {"variable": 1}
+    # Closing the folder drops nothing of it: only closing the window does.
+    assert api.unsaved()["fonts"] == 0
+    assert not api._may_close_window()
+    where = [{"title": "Variable fonts", "fonts": 1}]
+    assert api.quit_asked() == {"fonts": 1, "writing": False, "where": where}
+    closed: list[bool] = []
+    api._close_window = lambda: closed.append(True)
+    api.quit()
+    assert closed and window._quit_confirmed
+    # Loaded again, the page has lost it.
+    assert api.initial()["waiting"] == {}

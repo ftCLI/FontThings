@@ -567,9 +567,10 @@ export type MetricsState = {
   redo: string | null
 }
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
-export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[] }
+/** `waiting`: in the tools with a screen of their own, how many fonts wait for Write. */
+export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[]; waiting: Partial<Record<string, number>> }
 /** What closing the folder loses or stops: the fonts with edits that wait for Write, and a write that runs. */
-export type Unsaved = { fonts: number; writing: boolean }
+export type Unsaved = { fonts: number; writing: boolean; /** Quitting loses what waits in every tool: where. */ where?: { title: string; fonts: number }[] }
 
 declare global {
   interface Window {
@@ -578,19 +579,29 @@ declare global {
   }
 }
 
-/** Where the page calls its API in a browser: a window of its own has another. */
-let base = "/api/"
-export const callAt = (path: string) => void (base = path)
+/** The tool that was started alone by its command: its API is the only one there is. */
+let alone: string | null = null
+export const startAlone = (tool: string) => void (alone = tool)
 
 const inBrowser = () => Boolean(window.FT_BROWSER || import.meta.env.DEV)
 
-export async function call<T>(name: string, ...args: unknown[]): Promise<T> {
-  if (!inBrowser()) return (await window.pywebview!.api[name](...args)) as T
-  const response = await fetch(`${base}${name}`, { method: "POST", body: JSON.stringify(args) })
+async function post<T>(where: string, name: string, args: unknown[]): Promise<T> {
+  const response = await fetch(`/${where}/${name}`, { method: "POST", body: JSON.stringify(args) })
   const body = await response.json()
   if (!response.ok) throw new Error(body.error ?? response.statusText)
   return body as T
 }
+
+export async function call<T>(name: string, ...args: unknown[]): Promise<T> {
+  if (!inBrowser()) return (await window.pywebview!.api[name](...args)) as T
+  return post<T>(alone ?? "api", name, args)
+}
+
+/** How a tool with a screen of its own calls its API, alone or in the window of FontThings. */
+export const callOf =
+  (tool: string) =>
+  <T>(name: string, ...args: unknown[]): Promise<T> =>
+    alone ? call<T>(name, ...args) : inBrowser() ? post<T>(tool, name, args) : call<T>("tool_call", tool, name, args)
 
 /** Resolves when the Python side can be called. */
 export function ready(): Promise<void> {
@@ -699,13 +710,9 @@ export const api = {
   /** The address of the preview of a family: built when `build` (and again when its fonts change); without it only one built before and still current, else null. */
   specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
   specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
+  /** Get a tool with a screen of its own ready on its fonts of the folder, with this font shown. */
+  toolOpen: (tool: string, fontId: number | null) => call<null>("tool_open", tool, fontId),
   /** A page of the documentation, in the browser of the system (in browser mode, a new tab). */
-  /** Open OTF Stemhist in its window, with this font shown; in a browser `url` is its page. */
-  openStemhist: (fontId: number | null) => call<{ url: string | null }>("open_stemhist", fontId),
-  /** The same for Variable fonts, on those of the folder. */
-  openVariable: (fontId: number | null) => call<{ url: string | null }>("open_variable", fontId),
-  /** Goes up when OTF Stemhist or Variable fonts writes fonts of the folder. */
-  outsideWrites: () => call<number>("outside_writes"),
   openLink: (url: string) => (inBrowser() ? Promise.resolve(void window.open(url, "_blank", "noopener")) : call<{ ok: boolean }>("open_link", url).then(() => undefined)),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
     call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),

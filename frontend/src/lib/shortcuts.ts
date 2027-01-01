@@ -49,7 +49,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
   },
 ]
 
-/** The keys of OTF Stemhist, in its own window. */
+/** The keys of OTF Stemhist, on its own screen. */
 export const STEMHIST_SHORTCUTS: ShortcutGroup[] = [
   {
     title: "Everywhere",
@@ -73,7 +73,7 @@ export const STEMHIST_SHORTCUTS: ShortcutGroup[] = [
   },
 ]
 
-/** The keys of Variable fonts, in its own window. */
+/** The keys of Variable fonts, on its own screen. */
 export const VARIABLE_SHORTCUTS: ShortcutGroup[] = [
   {
     title: "Everywhere",

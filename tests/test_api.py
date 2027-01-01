@@ -255,7 +255,8 @@ def test_the_window_closes_at_once_only_when_nothing_is_lost(fonts_folder: Path)
     api.info_edit("OS/2", [0], "os2.weight", 300)
     # The page is asked, and says that it shows its question: closing again asks again.
     assert api._may_close_window() is False
-    assert api.quit_asked() == {"fonts": 1, "writing": False}
+    where = [{"title": "FontThings", "fonts": 1}]
+    assert api.quit_asked() == {"fonts": 1, "writing": False, "where": where}
     assert api._may_close_window() is False
     # A page that doesn't answer can't keep the window open.
     assert api._may_close_window() is True

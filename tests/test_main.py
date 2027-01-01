@@ -1,13 +1,13 @@
 import sys
 import threading
 import types
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from font_things import __main__ as main_module
 from font_things.api import Api
+from font_things.own import OWN_TOOLS
 
 
 @pytest.fixture(autouse=True)
@@ -97,70 +97,46 @@ def test_the_window_asks_before_closing_with_edits_that_wait(
     assert window.destroyed and on_closing() is True
 
 
-def test_stemhist_has_a_window_of_its_own(
+class Event:
+    def __iadd__(self, handler: object) -> "Event":
+        return self
+
+
+def test_the_dialogs_list_the_fonts_of_the_tool(
     fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """FontThings opens it once, and brings it to the front after."""
+    """One window: each tool with a screen of its own asks it for its kind of fonts."""
+    asked: list[str] = []
 
-    class Event:
-        def __init__(self) -> None:
-            self.handlers: list[Callable[[], object]] = []
+    def dialog(kind: object, **options: object) -> tuple[str, ...]:
+        types_ = options["file_types"]
+        assert isinstance(types_, tuple)
+        asked.append(types_[0])
+        return ()
 
-        def __iadd__(self, handler: Callable[[], object]) -> "Event":
-            self.handlers.append(handler)
-            return self
-
-    class Window:
-        def __init__(self, title: str) -> None:
-            self.title = title
-            self.events = types.SimpleNamespace(closing=Event(), closed=Event())
-            self.did: list[str] = []
-
-        def evaluate_js(self, script: str) -> None:
-            self.did.append(script)
-
-        def restore(self) -> None:
-            self.did.append("restore")
-
-        def show(self) -> None:
-            self.did.append("show")
-
-        def destroy(self) -> None:
-            self.did.append("destroy")
-
-    windows: list[Window] = []
-
-    def create_window(title: str, **_: object) -> Window:
-        windows.append(Window(title))
-        return windows[-1]
-
-    fake = types.SimpleNamespace(create_window=create_window, start=lambda: None)
+    window = types.SimpleNamespace(
+        events=types.SimpleNamespace(closing=Event(), closed=Event()),
+        create_file_dialog=dialog,
+        destroy=lambda: None,
+    )
+    fake = types.SimpleNamespace(
+        create_window=lambda *a, **k: window,
+        start=lambda: None,
+        FileDialog=types.SimpleNamespace(OPEN=1, FOLDER=2),
+    )
     monkeypatch.setitem(sys.modules, "webview", fake)
     api = Api(str(fonts_folder))
-    api.initial()
-    assert main_module._run_window(api) == 0
-    assert api.open_stemhist() == {"url": None}
-    assert [w.title for w in windows] == ["FontThings", "OTF Stemhist"]
-    api.open_stemhist()
-    assert len(windows) == 2
-    assert windows[1].did == ["restore", "show", main_module.ASK_TO_SHOW]
-    for closed in windows[1].events.closed.handlers:
-        closed()
-    api.open_stemhist()
-    assert len(windows) == 3
-    assert api._stemhist is not None
-    # Variable fonts has one too, next to it.
-    assert api.open_variable() == {"url": None}
-    assert windows[3].title == "Variable fonts"
-    for closed in windows[3].events.closed.handlers:
-        closed()
-    assert api._variable is None and api._stemhist is not None
+    main_module._open_window(api, "FontThings", "index.html")
+    for tool in OWN_TOOLS:
+        api.tool_open(tool)
+        api.tool_call(tool, "pick_fonts", [])
+    assert asked == [t.files for t in OWN_TOOLS.values()]
 
 
 @pytest.mark.parametrize(
     "command, page", [("stemhist", "stemhist.html"), ("variable", "variable.html")]
 )
-def test_a_window_alone(
+def test_a_tool_alone(
     command: str, page: str, fonts_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / page).write_text("<html></html>", encoding="utf-8")

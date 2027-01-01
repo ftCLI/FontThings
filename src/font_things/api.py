@@ -10,7 +10,7 @@ import copy
 import platform
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -53,9 +53,7 @@ from font_things.info import FontEdits
 from font_things.jobs import Job
 from font_things.naming.api import NamingApi
 from font_things.naming.reads import FontReads
-from font_things.stemhist import StemhistApi
-from font_things.variable.kept import default_path
-from font_things.variable.window import VariableApi
+from font_things.own import OWN_TOOLS, OwnApi
 from font_things.workspace import (
     CollectionFile,
     FontFile,
@@ -139,6 +137,8 @@ class Api:
         self._scan: Scan | None = None
         self._recursive = recursive
         self._folder_dialog = folder_dialog
+        #: The dialog that opens files of a kind, set by the app.
+        self._files_dialog: Callable[[str], Sequence[str] | None] | None = None
         # The window: how to close it, set by the app. Closing waits for an answer when work
         # would be lost (see :meth:`_may_close_window`).
         self._close_window: Callable[[], None] | None = None
@@ -252,18 +252,16 @@ class Api:
         #: The fonts the other apps can use, of any folder: closing the folder keeps them.
         self._active = active_fonts.ActiveFonts(active_fonts.this_system())
         threading.Thread(target=self._active.clean, daemon=True).start()
-        # OTF Stemhist and Variable fonts, in windows of their own: how to open one or bring it to
-        # the front (set by the app, None in a browser).
-        self._stemhist: StemhistApi | None = None
-        self._variable: VariableApi | None = None
-        self._own_window: Callable[[StemhistApi | VariableApi], None] | None = None
-        #: How many times another window wrote fonts of the folder.
-        self._outside_writes = 0
+        #: The tools with a screen of their own, from when each is first opened: what waits there
+        #: stays when the page goes back to FontThings, or the folder is closed.
+        self._own: dict[str, OwnApi] = {}
 
     # Folder ----------------------------------------------------------------------------------
 
     def initial(self) -> Json:
         """The folder given on the command line, if any, opened; else the start screen."""
+        for own in self._own.values():
+            own._restarted()
         if self._initial:
             folder, self._initial = self._initial, None
             return self.open(folder, self._recursive) or self.snapshot()
@@ -412,7 +410,7 @@ class Api:
             if self._quit_confirmed or self._quit_asked:
                 return True
             try:
-                unsaved = self._unsaved()
+                unsaved = self._unsaved_everywhere()
                 self._quit_asked = bool(unsaved["fonts"] or unsaved["writing"])
             except Exception:  # noqa: BLE001 - it can't be told: the page asks all the same
                 self._quit_asked = True
@@ -422,7 +420,18 @@ class Api:
         """The page shows its question about closing the window: what would be lost."""
         with self._lock:
             self._quit_asked = False
-            return self._unsaved()
+            return self._unsaved_everywhere()
+
+    def _unsaved_everywhere(self) -> Json:
+        """What closing the window loses: of FontThings and, in ``where``, of each of the tools."""
+        here = self._unsaved()
+        own = [(OWN_TOOLS[tool].title, o._waits(), o._busy()) for tool, o in self._own.items()]
+        where = [("FontThings", here["fonts"]), *((title, n) for title, n, _ in own)]
+        return {
+            "fonts": sum(n for _, n in where),
+            "writing": here["writing"] or any(busy for *_, busy in own),
+            "where": [{"title": title, "fonts": n} for title, n in where if n],
+        }
 
     def quit(self) -> None:
         """
@@ -448,6 +457,7 @@ class Api:
             naming = self._naming
             specimen.shutdown(self._specimen)
             self._specimen = None
+            own = list(self._own.values())
         deadline = time.monotonic() + QUIT_WAIT
         for job in jobs:
             job.cancel()
@@ -457,6 +467,8 @@ class Api:
             if time.monotonic() >= deadline:
                 break
             time.sleep(0.05)
+        for tool in own:
+            tool.quit()
         if close is not None:
             close()
 
@@ -910,10 +922,9 @@ class Api:
         recalculating = self._info_job is not None and not self._info_job.finished
         if self._unsaved()["writing"] or recalculating:
             return "A tool is working on the fonts: wait for it to finish."
-        if self._stemhist is not None and self._stemhist._writing():
-            return "OTF Stemhist is writing its fonts: wait for it to finish."
-        if self._variable is not None and self._variable._writing():
-            return "Variable fonts is writing its fonts: wait for it to finish."
+        for tool, own in self._own.items():
+            if own._writing():
+                return f"{OWN_TOOLS[tool].title} is writing its fonts: wait for it to finish."
         return None
 
     def _writes_travel(self, back: bool, tool: str) -> None:
@@ -4105,65 +4116,45 @@ class Api:
         # Built outside the lock: the other tools stay free meanwhile.
         return {"url": previews.page(family, fonts, build)}
 
-    def open_stemhist(self, font_id: int | None = None) -> Json:
+    # The tools with a screen of their own --------------------------------------------------------
+
+    def tool_open(self, tool: str, font_id: int | None = None) -> None:
         """
-        Open OTF Stemhist in its window on the static PostScript fonts of the folder, with this
-        font shown; ``url`` is the page to open when the app runs in a browser.
+        Get a tool with a screen of its own ready on its fonts of the folder, with this font shown:
+        the page then shows its screen, which asks it what to open (``initial``).
         """
         with self._lock:
             ws = self._workspace
             fonts = ws.fonts if ws is not None else []
-            paths = [f.path for f in fonts if f.outlines == "PostScript" and not f.variable]
+            own = self._own_tool(tool)
+            paths = [f.path for f in fonts if OWN_TOOLS[tool].takes(f)]
             shown = fonts[font_id].path if font_id is not None and font_id < len(fonts) else None
-            if self._stemhist is None:
-                self._stemhist = StemhistApi(
-                    (),
-                    lambda paths: self._own_written(paths, "OTF Stemhist"),
-                    self._own_blocked,
-                )
-            stemhist = self._stemhist
-        # Not under the lock: OTF Stemhist asks for it while it holds its own.
-        stemhist._ask(paths, shown)
-        if self._own_window is not None:
-            self._own_window(stemhist)
-            return {"url": None}
-        return {"url": "stemhist.html"}
+        # Not under the lock: the tool asks for it while it holds its own.
+        own._ask(paths, shown)
 
-    def open_variable(self, font_id: int | None = None) -> Json:
-        """Open Variable fonts in its window on those of the folder, as :meth:`open_stemhist`."""
-        with self._lock:
-            ws = self._workspace
-            fonts = ws.fonts if ws is not None else []
-            paths = [f.path for f in fonts if f.variable]
-            shown = fonts[font_id].path if font_id is not None and font_id < len(fonts) else None
-            if self._variable is None:
-                self._variable = VariableApi(
-                    (),
-                    lambda paths: self._own_written(paths, "Variable fonts"),
-                    self._own_blocked,
-                    default_path(),
-                )
-            variable = self._variable
-        variable._ask(paths, shown)
-        if self._own_window is not None:
-            self._own_window(variable)
-            return {"url": None}
-        return {"url": "variable.html"}
+    def _own_tool(self, tool: str) -> OwnApi:
+        if (own := self._own.get(tool)) is not None:
+            return own
+        made = OWN_TOOLS[tool]
+        own = made.make(lambda paths: self._own_written(paths, made.title), self._own_blocked)
+        own._folder_dialog = self.pick_output_folder
+        own._files_dialog = lambda: self._files_dialog(made.files) if self._files_dialog else None
+        self._own[tool] = own
+        return own
 
-    def outside_writes(self) -> int:
-        """
-        How many times OTF Stemhist or Variable fonts wrote fonts of the folder: the page reads
-        them again when it grows.
-        """
-        with self._lock:
-            return self._outside_writes
+    def tool_call(self, tool: str, name: str, args: list[Any]) -> Any:
+        """What the screen of a tool calls: ``name`` of its API."""
+        method = None if name.startswith("_") else getattr(self._own.get(tool), name, None)
+        if not callable(method):
+            raise ValueError(f"{tool} has no {name}")
+        return method(*args)
 
     def _own_blocked(self) -> str | None:
         with self._lock:
             return self._writes_blocked()
 
-    def _own_written(self, paths: list[Path], window: str) -> None:
-        """A window of its own wrote these fonts: those of the folder are read again."""
+    def _own_written(self, paths: list[Path], title: str) -> None:
+        """A tool with a screen of its own wrote these fonts: those of the folder are read again."""
         with self._lock:
             ws = self._workspace
             if ws is None:
@@ -4172,9 +4163,8 @@ class Api:
             written = {ids[p]: ws.fonts[ids[p]].path for p in paths if p in ids}
             if written:
                 self._fonts_rewritten(ws, written)
-                self._outside_writes += 1
                 n = len(written)
-                self._add_log("info", f"{window}: {n} font{'' if n == 1 else 's'} written")
+                self._add_log("info", f"{title}: {n} font{'' if n == 1 else 's'} written")
 
     def open_link(self, url: str) -> Json:
         """Open a page of the documentation (the Help menu) in the browser of the system."""
@@ -4312,6 +4302,9 @@ class Api:
         ws = self._workspace
         return {
             "version": __version__,
+            # Where changes wait for Write in the tools with a screen of their own, and on how
+            # many fonts.
+            "waiting": {tool: n for tool, own in self._own.items() if (n := own._waits())},
             "folder": None
             if ws is None
             else {

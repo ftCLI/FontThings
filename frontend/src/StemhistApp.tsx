@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FileDirectoryIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { StemhistIcon } from "@/components/app-icon"
+import { BackButton } from "@/components/back-button"
 import { HelpMenu } from "@/components/help"
 import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
@@ -25,10 +26,10 @@ const LEAVE: Record<"open" | "quit", LeaveWords> = {
 }
 
 /**
- * OTF Stemhist: the zones and the stem widths of PostScript fonts, in a window of its own that
- * FontThings opens, or the command `otf-stemhist`. Its fonts, its Write and its Undo are its own.
+ * OTF Stemhist: the zones and the stem widths of PostScript fonts, on a screen of its own in
+ * FontThings (`onBack` goes back to it), or alone with the command `otf-stemhist`. Its fonts, its Write and its Undo are its own.
  */
-export default function StemhistApp() {
+export default function StemhistApp({ onBack }: { onBack?: () => void }) {
   const [state, setState] = useState<Stemhist | null>(null)
   const [fontId, setFontId] = useState<number | null>(null)
   /** Goes up when the fonts are others: written, put back, opened. */
@@ -52,9 +53,9 @@ export default function StemhistApp() {
   }, [])
   const refresh = useCallback(() => void take(stemhist.state()).catch(fail), [take, fail])
 
-  // At the start, and when FontThings asks for a font while the window is open.
-  useEffect(() => {
-    const start = () =>
+  // At the start, and each time FontThings shows this screen: it can ask for another font, and have written these.
+  useEffect(
+    () =>
       void ready()
         .then(stemhist.initial)
         .then((s) => {
@@ -62,14 +63,14 @@ export default function StemhistApp() {
           setVersion((v) => v + 1)
           setNotice(s.notice)
           if (s.show !== null) setFontId(s.show)
-        }, fail)
-    start()
-    window.addEventListener("fontthings:show", start)
-    return () => window.removeEventListener("fontthings:show", start)
-  }, [fail])
+        }, fail),
+    [fail],
+  )
 
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   useEffect(() => {
+    // In FontThings the window asks, for every tool.
+    if (onBack) return
     const ask = () => {
       stemhist.quitAsked().then(
         (u) => (u.fonts || u.writing ? setLeaving({ ...u, words: LEAVE.quit, go: stemhist.quit }) : void stemhist.quit()),
@@ -78,7 +79,7 @@ export default function StemhistApp() {
     }
     window.addEventListener("fontthings:quit", ask)
     return () => window.removeEventListener("fontthings:quit", ask)
-  }, [])
+  }, [onBack])
 
   /** Other fonts in the place of these: what waits is asked about first. */
   const open = async (pick: () => Promise<Stemhist | null>) => {
@@ -151,6 +152,7 @@ export default function StemhistApp() {
   return (
     <div className="flex h-full flex-col">
       <header ref={header} className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
+        {onBack && <BackButton onBack={onBack} />}
         <StemhistIcon className="size-7 shrink-0" />
         <h1 className="shrink-0 text-base font-semibold whitespace-nowrap">OTF Stemhist</h1>
         <div className="flex-1" />

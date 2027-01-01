@@ -3,7 +3,7 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CopyIcon } from "@primer/
 import { Button } from "@/components/ui/button"
 
 /** Instead of a blank window when the page fails: what happened, and a way to go on. */
-export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+export class ErrorBoundary extends Component<{ children: ReactNode; /** The tool whose changes are in the page, and go with it. */ loses?: string }, { error: Error | null }> {
   state: { error: Error | null } = { error: null }
 
   static getDerivedStateFromError(error: Error) {
@@ -16,12 +16,12 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
 
   render() {
     const { error } = this.state
-    return error ? <ErrorPage details={String(error.stack || error)} /> : this.props.children
+    return error ? <ErrorPage details={String(error.stack || error)} loses={this.props.loses} /> : this.props.children
   }
 }
 
 /** The text of the error is for who reports it: closed, with a button that copies it. */
-function ErrorPage({ details }: { details: string }) {
+function ErrorPage({ details, loses }: { details: string; loses?: string }) {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState<boolean | null>(null)
   const copy = async () => {
@@ -38,7 +38,7 @@ function ErrorPage({ details }: { details: string }) {
     <div className="grid h-full place-items-center overflow-auto p-8">
       <div className="w-full max-w-xl" role="alert">
         <h1 className="text-xl font-semibold">Something went wrong in the window</h1>
-        <p className="mt-1 text-muted-foreground">This error wrote nothing to the fonts. Reload the window to go on: the changes that wait for Write are kept.</p>
+        <p className="mt-1 text-muted-foreground">This error wrote nothing to the fonts. Reload the window to go on: the changes that wait for Write are {loses ? `lost in ${loses}, kept elsewhere` : "kept"}.</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button variant="primary" autoFocus onClick={() => location.reload()}>
             Reload

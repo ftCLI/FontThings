@@ -1,5 +1,5 @@
 """
-What the window of the variable fonts remembers from one time to the next: what no table of a font
+What the screen of the variable fonts remembers from one time to the next: what no table of a font
 can say (which axis is a weight, the class of its values, the instances only to export).
 """
 

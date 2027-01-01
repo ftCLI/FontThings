@@ -1,4 +1,4 @@
-"""Variable fonts: its own window, opened by FontThings or alone."""
+"""Variable fonts: its own screen, opened by FontThings or alone."""
 
 import re
 import threading
@@ -83,7 +83,7 @@ def title(page: Page) -> Locator:
 
 
 def report(page: Page) -> Locator:
-    return page.locator("[data-slot=report-bar]")
+    return page.locator("[data-slot=report-bar]:visible")
 
 
 def write(page: Page) -> None:
@@ -312,12 +312,65 @@ def test_opened_by_fontthings_that_reads_again_what_it_writes(app: App) -> None:
     name = "TestVF.ttf"
     was = len(names(app.folder / name))
     app.row(name).get_by_role("rowheader").click()
-    with app.page.expect_popup() as opened:
-        app.tools.get_by_role("button", name="Variable fonts").click()
-    page = opened.value
+    app.tools.get_by_role("button", name="Variable fonts").click()
+    page = app.page
     square = page.get_by_role("gridcell").get_by_role("checkbox", checked=True).first
     square.click()
     write(page)
     expect(report(page)).to_contain_text("1 font written")
-    page.close()
     assert len(names(app.folder / name)) == was - 1
+    page.get_by_role("button", name="Back to FontThings").click()
+    # Fonts has read it again: Undo is not its own, so the log says it.
+    app.tools.get_by_role("button", name="Log").click()
+    expect(app.page.get_by_role("region", name="Log")).to_contain_text(
+        "Variable fonts: 1 font written"
+    )
+
+
+def test_back_and_forth_keeps_what_waits(app: App) -> None:
+    """One window: the screen of a tool takes the place of FontThings, and neither loses a thing."""
+    page = app.page
+    app.type_x_height("525", "530")
+    name = re.compile("^Variable fonts")
+    app.tools.get_by_role("button", name=name).click()
+    back = page.get_by_role("button", name="Back to FontThings")
+    expect(back).to_be_focused()
+    expect(app.tools).to_have_count(0)
+    square = page.get_by_role("gridcell").get_by_role("checkbox", checked=True).first
+    was = square.get_attribute("aria-label")
+    square.click()
+    expect(app.footer).to_contain_text("1 change to write")
+    back.click()
+    # The tool says that something waits, and has the keyboard again.
+    tool = app.tools.get_by_role("button", name=name)
+    expect(tool).to_be_focused()
+    expect(tool.locator(".bg-primary")).to_be_visible()
+    expect(app.command("1 value changed in 1 font")).to_be_visible()
+    # Undo is of what is in sight.
+    page.keyboard.press("ControlOrMeta+z")
+    expect(app.command("1 value changed in 1 font")).to_have_count(0)
+    app.type_x_height("525", "530")
+    # One question for the whole window.
+    page.evaluate("window.dispatchEvent(new Event('fontthings:quit'))")
+    expect(app.dialog).to_contain_text("1 font in FontThings and 1 font in Variable fonts")
+    page.keyboard.press("Escape")
+    expect(app.dialog).to_have_count(0)
+    tool.click()
+    expect(app.footer).to_contain_text("1 change to write")
+    expect(page.get_by_role("checkbox", name=was or "", exact=True)).not_to_be_checked()
+    page.keyboard.press("ControlOrMeta+z")
+    expect(page.get_by_role("checkbox", name=was or "", exact=True)).to_be_checked()
+    back.click()
+    expect(tool.locator(".bg-primary")).to_have_count(0)
+    expect(app.command("1 value changed in 1 font")).to_be_visible()
+
+
+@pytest.mark.parametrize("tool", ["OTF Stemhist", "Variable fonts"])
+def test_the_way_back_fits_in_a_narrow_window(app: App, tool: str) -> None:
+    app.page.set_viewport_size({"width": 900, "height": 560})
+    app.tools.get_by_role("button", name=tool).click()
+    expect(app.footer.get_by_role("button", name="Write…")).to_be_visible()
+    app.page.evaluate("() => new Promise(r => setTimeout(r, 150))")
+    assert not app.page.evaluate(OUTSIDE)
+    app.page.get_by_role("button", name="Back to FontThings").click()
+    expect(app.row("TestVF.ttf")).to_be_visible()

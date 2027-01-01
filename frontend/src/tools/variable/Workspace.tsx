@@ -233,7 +233,6 @@ export function Workspace(props: {
   const count = changes.instances.length + Object.values(changes.values).flat().length + (changes.order ? 1 : 0)
   useEffect(() => {
     onWaiting(family, waits)
-    return () => onWaiting(family, false)
     // The family is another object each time its fonts are read: its key is what counts.
   }, [family.key, waits, onWaiting]) // eslint-disable-line react-hooks/exhaustive-deps
   // What no table of the font keeps is remembered as soon as it is chosen.
