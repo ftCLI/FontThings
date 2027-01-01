@@ -21,12 +21,13 @@ const PARTS: { id: PendingPart; title: string; help: string; untouched: string; 
   { id: "names", title: "New names", help: "The names built with the rules of Names and style.", untouched: "You changed nothing in Build names: these are the names its rules would give.", short: "with new names" },
   { id: "instances", title: "Axes and named instances", help: "The names of the axes and the named instances of the variable fonts, from Variable fonts.", untouched: "", short: "with new named instances" },
   { id: "line", title: "New line height", help: "The line height of the families, from Metrics.", untouched: "You changed nothing in Line height: these are the values its method would give.", short: "with a new line height" },
+  { id: "stems", title: "Zones and stems", help: "The zones and the stems chosen in Hinting for the PostScript fonts.", untouched: "", short: "with zones and stems" },
 ]
 
 /** A change that Undo takes back or Redo makes again, in words. */
 function stepText(s: PendingStep | null | undefined): string | null {
   if (!s) return null
-  if (s.kind === "write" || s.kind === "names" || s.kind === "line" || s.kind === "instances") return s.title ?? ""
+  if (s.kind === "write" || s.kind === "names" || s.kind === "line" || s.kind === "instances" || s.kind === "stems") return s.title ?? ""
   const label = topicLabel(s.key ?? "") ?? s.name ?? (s.change === "recalc" ? `Recalculate ${lower(plain(s.title ?? ""))}` : s.title) ?? "Value"
   const n = plural(s.fonts ?? 0, "font")
   if (s.kind === "set") return `${label} of ${n}`
@@ -255,6 +256,8 @@ function PendingWrite(props: {
     .filter((f) => f.lines.length)
     .sort((a, b) => a.file.localeCompare(b.file))
   const collide = chosen.has("names") && state ? state.collisions : []
+  /** Zones and stems that a font can't have. */
+  const wrong = chosen.has("stems") && state ? state.stems_wrong.filter((w) => !onlySelected || selected.has(w.id)) : []
   /** Names that Word on Windows shows alike: only a warning, and not over the one of the collisions. */
   const similar = chosen.has("names") && state && !collide.length ? state.similar : []
   const problem = !chosen.size ? "Choose what to write." : review && !fonts.length ? props.scope ? `Nothing changes in ${props.scope.label}: the changes that wait are of other fonts.` : "None of the selected fonts changes." : null
@@ -275,7 +278,7 @@ function PendingWrite(props: {
               ? null
               : {
                   title: "Nothing to write",
-                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Variable fonts, Metrics and Check waits here until Write." : "The folder has no fonts.",
+                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Variable fonts, Metrics, Hinting and Check waits here until Write." : "The folder has no fonts.",
                 }
       }
       title={review && fonts.length ? `Write ${plural(fonts.length, "font")}` : "Write"}
@@ -285,7 +288,7 @@ function PendingWrite(props: {
       action="Write"
       onWrite={(outputDir, save) => {
         setTried(true)
-        if (problem || collide.length) return
+        if (problem || collide.length || wrong.length) return
         props.onWrite([...chosen], onlySelected ? [...selected] : null, outputDir, save.reorderTables, save.stamp)
       }}
       onError={props.onError}
@@ -327,6 +330,16 @@ function PendingWrite(props: {
             <ul className="mt-1.5 max-h-24 list-disc overflow-auto pl-4 text-xs">
               {collide.map((c) => (
                 <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </Banner>
+        )}
+        {wrong.length > 0 && (
+          <Banner variant={tried ? "critical" : "warning"}>
+            Some zones and stems can't be written yet: put them right in Hinting, or leave them out.
+            <ul className="mt-1.5 max-h-24 list-disc overflow-auto pl-4 text-xs">
+              {wrong.map((w) => (
+                <li key={w.id}>{w.text}</li>
               ))}
             </ul>
           </Banner>

@@ -26,6 +26,7 @@ import { MetricsTool } from "@/tools/MetricsTool"
 import { FilesTool } from "@/tools/FilesTool"
 import { FeaturesTool, type FeaturesPage } from "@/tools/features/FeaturesTool"
 import { HintingTool } from "@/tools/hinting/HintingTool"
+import { StemsPage } from "@/tools/hinting/StemsPage"
 import { OutlinesTool } from "@/tools/OutlinesTool"
 import { SpecimenTool } from "@/tools/SpecimenTool"
 import { AxisNamesPage } from "@/tools/variable/AxisNamesPage"
@@ -249,7 +250,7 @@ export default function App() {
                 ) : tool === "glyphs" ? (
                   <OutlinesTool key="glyphs" part="glyphs" focus={focusFix} {...shared!} />
                 ) : tool === "hinting" ? (
-                  <HintingTool {...shared!} />
+                  page === "stems" ? <StemsPage folder={folder} onShowLog={showLog} /> : <HintingTool {...shared!} />
                 ) : tool === "features" ? (
                   <FeaturesTool {...shared!} page={page as FeaturesPage} onPage={setPage} />
                 ) : tool === "converter" ? (

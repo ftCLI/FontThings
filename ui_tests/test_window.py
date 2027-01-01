@@ -16,7 +16,7 @@ PAGES = {
     "Outlines": [None],
     "Glyph set": [None],
     "Feature tags": ["Copy", "Set names", "Languages"],
-    "Hinting": [None],
+    "Hinting": ["Commands", "Zones and stems"],
     "Converter": [None],
     "Specimen": [None],
     "Rename and organize": [None],

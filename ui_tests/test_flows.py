@@ -137,3 +137,47 @@ def test_the_converter_makes_a_new_file(app: App) -> None:
     expect(app.main.get_by_text("1 of 1 font converted to OTF")).to_be_visible(timeout=30_000)
     assert (app.folder / "IBMPlexSans-Bold.otf").is_file()
     assert (app.folder / PLEX).read_bytes() == before
+
+
+def test_zones_and_stems_chosen_with_clicks(app: App) -> None:
+    name = "SourceSans3-Regular.otf"
+    before = (app.folder / name).read_bytes()
+    app.go("Hinting", "Zones and stems")
+    app.toolbar.get_by_role("combobox", name="Font", exact=True).select_option(label=name)
+    wide = app.main.get_by_role("group", name="Widths of the vertical stems")
+    standard = wide.get_by_role("checkbox", name="84 units")
+    expect(standard).to_be_checked()
+    # Without a standard width nothing is written, and the dialog says why.
+    standard.click()
+    expect(app.main.get_by_text("Choose the standard width of the vertical stems")).to_be_visible()
+    app.command("Write…").click()
+    app.dialog.get_by_role("button", name="Write", exact=True).click()
+    expect(app.dialog).to_contain_text("Choose the standard width of the vertical stems")
+    app.page.keyboard.press("Escape")
+    expect(app.dialog).to_have_count(0)
+    # The arrows go through the widths, Space chooses one.
+    standard.focus()
+    app.page.keyboard.press("ArrowLeft")
+    app.page.keyboard.press("ArrowLeft")
+    app.page.keyboard.press("Space")
+    expect(wide.get_by_role("checkbox", name="82 units")).to_be_checked()
+
+    app.toolbar.get_by_role("button", name="Zones", exact=True).click()
+    app.main.get_by_role("button", name="Other zone 518 to 530").click()
+    app.main.get_by_role("button", name="Remove this zone").click()
+    expect(app.main.get_by_role("button", name="Other zone 518 to 530")).to_have_count(0)
+    app.main.get_by_role("button", name="x-height 486 to 498").click()
+    heights = app.main.get_by_role("group", name="Heights where the glyphs end")
+    heights.get_by_role("checkbox", name="Height 484").click()
+    expect(app.main.get_by_role("button", name="x-height 484 to 498")).to_be_visible()
+
+    app.command("Write…").click()
+    app.dialog.get_by_role("button", name="Write", exact=True).click()
+    expect(app.main.get_by_text("Done: 1 saved")).to_be_visible(timeout=60_000)
+    with TTFont(app.folder / name) as font:
+        private = font["CFF "].cff.topDictIndex[0].Private
+        assert private.StdVW == 82
+        assert private.BlueValues[:6] == [-12, 0, 484, 498, 574, 586]
+    app.toolbar.get_by_role("button", name="Undo").click()
+    expect(app.footer).to_contain_text("1 font with zones and stems")
+    assert (app.folder / name).read_bytes() == before

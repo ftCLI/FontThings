@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Variable fonts (Instances, Axis names, Limit axes), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Variable fonts (Instances, Axis names, Limit axes), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting (Commands, Zones and stems) |
 | Export | Converter, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -22,6 +22,8 @@ ftcli: what a user wants to change says where to go.
 - The pages of a tool are tabs in the header (`PageTabs`, `pages` of the
   tool); those that don't fit go in "More". `go` of `App.tsx` opens a tool,
   a page of it and, in Check, a fix.
+- A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
+  font, or one family, has a screen of its own (Zones and stems, Glyphs): the folder only gives the fonts, in a picker.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
 - Where values are typed they wait for Write; where commands are run they
@@ -82,6 +84,8 @@ and copy its sizes, colors and states. Don't invent new styles.
     No hand-made pills. Several labels in a cell are a `LabelGroup`
     (`label-group.tsx` = LabelGroup, cut to its width): each whole or not
     shown, "+2" after them opens the others in a menu. Never cut a label.
+  - Token (`token.tsx`) = Token with its X (xlarge, 32 px): something chosen
+    that can be taken away (a stem width, a zone).
   - Dialog = Dialog: DialogHeader (title 14 px semibold, DialogDescription
     = 12 px subtitle, line under it, X), DialogBody (16 px), DialogFooter.
     A confirmation puts its text in DialogMessage, in the body.
@@ -967,7 +971,7 @@ copies in memory.
 `ttf dehint`, `otf dehint`, `otf recalc-zones`, `otf recalc-stems` and `otf fix-hintmasks` in four commands, one at a
 time as in Outlines (the one opened in the `OperationsPanel`; its name is on the button).
 
-- **Never a variable font**, in any command: ttfautohint hints the default style alone and makes no `cvar`, and
+- **Never a variable font**, in any page: ttfautohint hints the default style alone and makes no `cvar`, and
   a CFF2 font hinted by otfautohint breaks when it is subroutinized. Their rows are grey and say so; ftcli refuses them too.
 - There is no Check button: what a command does to a font is told from what was read with the folder (`hinting.read`,
   `hinting` of the row, `effectOf` of the page).
@@ -980,10 +984,25 @@ time as in Outlines (the one opened in the `OperationsPanel`; its name is on the
 - otfautohint keeps the font in its classes and starts other processes: here it runs one font at a time (`_AUTOHINT`)
   and in this process (`process_count=1`), or the app would open itself again for each on Windows and macOS.
 - Zones and stems are measured by Hint automatically when a PostScript font has none (one converted from TrueType):
-  otfautohint refuses it without. Not here: zones typed by hand, `FamilyBlues`, the other options of the two programs.
+  otfautohint refuses it without. Not here: `FamilyBlues`, the other options of the two programs.
 - ttfautohint asks for a permission for a font with a Restricted license: a box in the dialog
   (`ignore_restrictions`); without it the font is left as it is, and the bar says how many.
 - The programs `ttfautohint` and `tx` (of cffsubr) must be in the bundle: `packaging/smoke.py` hints a font of each kind.
+
+**Zones and stems** (`stems.py`, the `stems_*` methods of `api.py`, `StemsPage.tsx`): the zones and the stem widths of one
+PostScript font, chosen with a click on what its glyphs measure. They wait for Write, as the part `stems` of One Write.
+
+- No list of the files: one font at a time, with the picker and its arrows. It opens with the values of the font; the
+  measured ones are a click away (Start from) and marked △, so that nothing is changed on opening.
+- The stems are those otfautohint finds; of an italic font, on the glyphs made upright (`_deslant`), and the strip leans them
+  back. The letters and the figures are measured at first: a whole font can take 7 s.
+- What can't be written is a problem (`problems`): said next to the title, never refused on the click, as a choice goes
+  through wrong states; Write refuses it (`stems_wrong`), in the dialog. Widths less than 5 units apart are only a warning.
+- The pixels are shown with the zones alone: the stem widths mostly leave those of FreeType as they are. Not: a preview
+  under the histograms, which looked as if the choice did nothing.
+- What the drawings click is a `button` with the role of a check box and a place of its own in the keyboard (one Tab stop,
+  then the arrows), not a shape of the SVG: `Tooltips` and the focus need it.
+- A font written by another tool keeps what was chosen, over the values it has now (`_stems_fonts_changed`).
 
 ## The Feature tags tool
 
@@ -1054,12 +1073,12 @@ Feature tags, Hinting and the Converter.
 
 Names and style, Variable fonts and Metrics share one Write and one Undo
 (`components/pending.tsx`, the `pending_*` methods of `api.py`,
-`waiting.py`): what is changed in one waits with what is changed in the
+`waiting.py`), with the page Zones and stems of Hinting: what is changed in one waits with what is changed in the
 others, and each font is opened and saved once.
 
-- A write has four parts, put into the font in this order: the line height,
-  the names built, the axes and the named instances, the edits by hand. So a value typed by hand wins over one
-  that is built.
+- A write has five parts, put into the font in this order: the line height,
+  the names built, the axes and the named instances, the edits by hand, the zones and stems
+  (last: hinting the glyphs reads the font again). So a value typed by hand wins over one that is built.
 - The dialog has a check box for each part that changes some fonts, with how
   many. A part where nothing was changed (`touched`: the names the Rules would
   give, the line height its method would give) is listed unchecked, unless
@@ -1071,12 +1090,12 @@ others, and each font is opened and saved once.
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
   its part here and never has a Write of its own. Check,
-  Outlines, Glyph set, Feature tags and Hinting run commands at once: their Apply is not a part.
+  Outlines, Glyph set, Feature tags and the Commands of Hinting run at once: their Apply is not a part.
 
 ## Work that waits
 
 Edits that wait for Write live in memory (`Api._info_edits`, the line height
-of Metrics, the axes and instances `Api._vf_edits`): closing the
+of Metrics, the axes and instances `Api._vf_edits`, the zones and stems `Api._stems_edits`): closing the
 folder, opening another one or closing the window drops them. Each of the
 three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
 window, the closing event in `__main__.py` keeps it open and the page
