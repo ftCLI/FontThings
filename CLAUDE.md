@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Variable fonts (Instances, Axis names, Limit axes), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting (Commands, Zones and stems) |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Variable fonts (Instances, Axis names, Limit axes), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a window of its own) |
 | Export | Converter, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -23,7 +23,8 @@ ftcli: what a user wants to change says where to go.
   tool); those that don't fit go in "More". `go` of `App.tsx` opens a tool,
   a page of it and, in Check, a fix.
 - A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
-  font, or one family, has a screen of its own (Zones and stems, Glyphs): the folder only gives the fonts, in a picker.
+  font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. FontThings goes
+  towards tools in windows of their own, that it opens: OTF Stemhist is the first. The others move one at a time, when asked.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
 - Where values are typed they wait for Write; where commands are run they
@@ -971,7 +972,7 @@ copies in memory.
 `ttf dehint`, `otf dehint`, `otf recalc-zones`, `otf recalc-stems` and `otf fix-hintmasks` in four commands, one at a
 time as in Outlines (the one opened in the `OperationsPanel`; its name is on the button).
 
-- **Never a variable font**, in any page: ttfautohint hints the default style alone and makes no `cvar`, and
+- **Never a variable font**, in any command: ttfautohint hints the default style alone and makes no `cvar`, and
   a CFF2 font hinted by otfautohint breaks when it is subroutinized. Their rows are grey and say so; ftcli refuses them too.
 - There is no Check button: what a command does to a font is told from what was read with the folder (`hinting.read`,
   `hinting` of the row, `effectOf` of the page).
@@ -984,26 +985,38 @@ time as in Outlines (the one opened in the `OperationsPanel`; its name is on the
 - otfautohint keeps the font in its classes and starts other processes: here it runs one font at a time (`_AUTOHINT`)
   and in this process (`process_count=1`), or the app would open itself again for each on Windows and macOS.
 - Zones and stems are measured by Hint automatically when a PostScript font has none (one converted from TrueType):
-  otfautohint refuses it without. Not here: `FamilyBlues`, the other options of the two programs.
+  otfautohint refuses it without. Chosen by hand, in OTF Stemhist. Not here: `FamilyBlues`, the other options of the two programs.
 - ttfautohint asks for a permission for a font with a Restricted license: a box in the dialog
   (`ignore_restrictions`); without it the font is left as it is, and the bar says how many.
 - The programs `ttfautohint` and `tx` (of cffsubr) must be in the bundle: `packaging/smoke.py` hints a font of each kind.
 
-**Zones and stems** (`stems.py`, the `stems_*` methods of `api.py`, `StemsPage.tsx`): the zones and the stem widths of one
-PostScript font, chosen with a click on what its glyphs measure. They wait for Write, as the part `stems` of One Write.
+## OTF Stemhist
 
+The zones and the stem widths of PostScript fonts, chosen with a click on what their glyphs measure. A window and a command
+(`otf-stemhist [FONT|FOLDER...]`) of its own, in this repo for the shared components; `stems.py` measures and writes,
+`stemhist.py` is its API, `StemhistApp.tsx` and `tools/stemhist` its page (`stemhist.html`).
+
+- It knows nothing of the folder, the shared Write or the tools of FontThings: its fonts, its Write, its Undo and its question on
+  closing are its own (`StemhistApi`). Not: a page of Hinting and a part of One Write, as it was at first.
+- FontThings opens it (`open_stemhist`) on the static PostScript fonts of the folder, with the font shown, or brings it to the
+  front. It never drops what waits there: with other fonts open and choices that wait, a notice says so (`_ask`).
+- FontThings reads again what it writes (`_stemhist_written`), and its page when its window comes back to the front
+  (`stemhist_writes`). Neither writes while the other does. Never call `StemhistApi` under the lock of `Api`: it asks for it.
+- Each window has its server and its API: in a browser the page calls `/stemhist/` (`callAt`). `_open_window` of `__main__.py`
+  makes the window of both.
+- It has no log: the bar says the reason of each font not written.
 - No list of the files: one font at a time, with the picker and its arrows. It opens with the values of the font; the
   measured ones are a click away (Start from) and marked △, so that nothing is changed on opening.
 - The stems are those otfautohint finds; of an italic font, on the glyphs made upright (`_deslant`), and the strip leans them
   back. The letters and the figures are measured at first: a whole font can take 7 s.
   Only the straight stems, as `otf recalc-stems`; "Include curved stems" is its `--report-all-stems` (`curves`).
 - What can't be written is a problem (`problems`): said next to the title, never refused on the click, as a choice goes
-  through wrong states; Write refuses it (`stems_wrong`), in the dialog. Widths less than 5 units apart are only a warning.
+  through wrong states; Write refuses it (`wrong` of the state), in the dialog. Widths less than 5 units apart are only a warning.
 - The pixels are shown with the zones alone: the stem widths mostly leave those of FreeType as they are. Not: a preview
   under the histograms, which looked as if the choice did nothing.
 - What the drawings click is a `button` with the role of a check box and a place of its own in the keyboard (one Tab stop,
   then the arrows), not a shape of the SVG: `Tooltips` and the focus need it.
-- A font written by another tool keeps what was chosen, over the values it has now (`_stems_fonts_changed`).
+- A font written by another tool keeps what was chosen, over the values it has now (`stems_state`).
 
 ## The Feature tags tool
 
@@ -1074,12 +1087,12 @@ Feature tags, Hinting and the Converter.
 
 Names and style, Variable fonts and Metrics share one Write and one Undo
 (`components/pending.tsx`, the `pending_*` methods of `api.py`,
-`waiting.py`), with the page Zones and stems of Hinting: what is changed in one waits with what is changed in the
+`waiting.py`): what is changed in one waits with what is changed in the
 others, and each font is opened and saved once.
 
-- A write has five parts, put into the font in this order: the line height,
-  the names built, the axes and the named instances, the edits by hand, the zones and stems
-  (last: hinting the glyphs reads the font again). So a value typed by hand wins over one that is built.
+- A write has four parts, put into the font in this order: the line height,
+  the names built, the axes and the named instances, the edits by hand. So a value typed by hand wins over one
+  that is built.
 - The dialog has a check box for each part that changes some fonts, with how
   many. A part where nothing was changed (`touched`: the names the Rules would
   give, the line height its method would give) is listed unchecked, unless
@@ -1091,12 +1104,12 @@ others, and each font is opened and saved once.
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
   its part here and never has a Write of its own. Check,
-  Outlines, Glyph set, Feature tags and the Commands of Hinting run at once: their Apply is not a part.
+  Outlines, Glyph set, Feature tags and Hinting run commands at once: their Apply is not a part.
 
 ## Work that waits
 
 Edits that wait for Write live in memory (`Api._info_edits`, the line height
-of Metrics, the axes and instances `Api._vf_edits`, the zones and stems `Api._stems_edits`): closing the
+of Metrics, the axes and instances `Api._vf_edits`): closing the
 folder, opening another one or closing the window drops them. Each of the
 three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
 window, the closing event in `__main__.py` keeps it open and the page

@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Token } from "@/components/ui/token"
-import { api, type FontFile, type HintingPixels, type StemsGlyph, type StemsState } from "@/lib/api"
+import type { HintingPixels } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { plural } from "@/tools/features/common"
-import { Bitmap, DRAWN_BY, EverySize, SIZES, usePreview, type Sample } from "./preview"
+import { Bitmap, DRAWN_BY, EverySize, SIZES, usePreview, type Sample } from "@/tools/hinting/preview"
+import { stemhist, type StemhistFont, type StemsGlyph, type StemsState } from "./api"
 import { clickHeight, heightsOf, zoneAt, zoneName, zoneText } from "./stems"
 import { GlyphStrip, Legend, markOf, Problem, useSize, type ViewProps } from "./stems-parts"
 
@@ -21,7 +22,7 @@ const NAME = 18
 /** The height of a line of the list of the heights. */
 const LINE = 18
 
-type PreviewProps = { font: FontFile; fonts: FontFile[]; onFont: (id: number) => void; version: number; sample: Sample; onSample: (sample: Sample) => void }
+type PreviewProps = { font: StemhistFont; fonts: StemhistFont[]; onFont: (id: number) => void; version: number; sample: Sample; onSample: (sample: Sample) => void }
 
 /** Where the glyphs end: some letters with the zones over them, the heights around the one looked at, the glyphs that end there and a text at a small size. */
 export function ZonesView(props: ViewProps & PreviewProps) {
@@ -223,7 +224,7 @@ function Pixels(props: ViewProps & PreviewProps) {
   const stopped = data.problems.some((p) => p.stops)
   const sizes = large ? SIZES : [sample.size]
   const drawn = usePreview<HintingPixels & { sizes: number[] }>(String(font.id), JSON.stringify([choice, data.changed, sample.text, sizes]), props.version, props.disabled || (stopped && data.changed), async () => {
-    const d = await api.stemsPixels(font.id, sample.text, sizes)
+    const d = await stemhist.pixels(font.id, sample.text, sizes)
     return d && { ...d, sizes }
   })
   const pixels = drawn?.data

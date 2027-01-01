@@ -1,4 +1,4 @@
-import type { StemsChoice, StemsGlyph, StemsState, StemsZone } from "@/lib/api"
+import type { StemsChoice, StemsGlyph, StemsState, StemsZone } from "./api"
 
 /** Horizontal stems (the bar of H) or vertical ones (its posts). */
 export type Way = "h" | "v"

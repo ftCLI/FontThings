@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { AlertIcon } from "@primer/octicons-react"
-import type { StemsChoice, StemsGlyph, StemsProblem, StemsState } from "@/lib/api"
+import type { StemsChoice, StemsGlyph, StemsProblem, StemsState } from "./api"
 import { cn } from "@/lib/utils"
 
 /** What both views work on. */

@@ -1,5 +1,6 @@
-"""Zones and stems chosen by hand: what is measured, what can be written, the shared Write."""
+"""OTF Stemhist: what is measured, what can be written, its Write and Undo, and FontThings."""
 
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from fontTools.ttLib import TTFont
 
 from font_things import stems
 from font_things.api import Api
+from font_things.stemhist import StemhistApi
 from font_things.stems import Choice, Zone
 
 REGULAR, ITALIC = "SourceSans3-Regular.otf", "SourceSans3-It.otf"
@@ -82,71 +84,106 @@ def test_choice_of_the_page() -> None:
             stems.choice_of(wrong)
 
 
-def _open(folder: Path) -> tuple[Api, int]:
-    api = Api()
-    snap = api.open(str(folder))
-    font = next(f["id"] for f in snap["folder"]["fonts"] if f["file"] == REGULAR)
+def _open(folder: Path, **more: Any) -> tuple[StemhistApi, int]:
+    api = StemhistApi([folder], **more)
+    state = api.initial()
+    font = next(f["id"] for f in state["fonts"] if f["file"] == REGULAR)
     assert api.stems_state(font)
     return api, font
 
 
-def _write(api: Api, **more: Any) -> dict[str, Any]:
-    api.pending_write(["stems"], **more)
-    for _ in range(1200):
-        if not api.pending()["job"]["running"]:
-            return api.pending()
-        time.sleep(0.05)
-    raise AssertionError("Still running")
+def _write(api: StemhistApi, *args: Any) -> dict[str, Any]:
+    api.write(*args)
+    assert api._job is not None
+    api._job.wait(60)
+    state = api.state()
+    assert not state["job"]["running"]
+    return state
+
+
+def test_only_static_postscript_fonts_are_opened(fonts_folder: Path, tmp_path: Path) -> None:
+    (fonts_folder / "broken.otf").write_bytes(b"OTTO")
+    state = StemhistApi().open([str(fonts_folder)])
+    assert [f["file"] for f in state["fonts"]] == sorted((ITALIC, REGULAR), key=str.lower)
+    assert "broken.otf" in state["skipped"]
+    api = StemhistApi([fonts_folder / REGULAR])
+    assert [f["file"] for f in api.initial()["fonts"]] == [REGULAR]
+    # With nothing to open what was open stays, and at start the reason is said.
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    with pytest.raises(ValueError, match="No static PostScript font"):
+        api.open([str(empty)])
+    assert len(api.state()["fonts"]) == 1
+    assert "No static" in StemhistApi([empty]).initial()["notice"]
 
 
 @pytest.mark.parametrize("hint", [True, False])
 def test_write_undo_redo(fonts_folder: Path, hint: bool) -> None:
-    api, font = _open(fonts_folder)
+    told: list[list[Path]] = []
+    api, font = _open(fonts_folder, on_written=told.append)
     path = fonts_folder / REGULAR
     before = path.read_bytes()
     api.stems_choose(font, {**GOOD.json(), "hint": hint})
-    assert api.pending()["parts"]["stems"] == {"fonts": [font], "touched": True}
-    assert api.unsaved()["fonts"] == 1
-    lines = [line["label"] for f in api.pending_review() for line in f["lines"]]
+    assert api.state()["changed"] == [font]
+    assert api.unsaved() == {"fonts": 1, "writing": False}
+    (review,) = api.review()
+    lines = [line["label"] for line in review["lines"]]
     assert "Standard horizontal stem" in lines
     assert ("Glyphs hinted again" in lines) is hint
     state = _write(api)
-    assert state["report"]["saved"] == 1, api.log()
+    assert state["report"] == {"saved": 1, "failed": [], "cancelled": False, "overwrite": True}
     private = _private(path)
     assert (private.StdHW, private.StemSnapH) == (71, [65, 71])
     assert private.BlueValues == [-12, 0, 486, 498, 656, 668]
     assert not private.rawDict.get("OtherBlues")
-    assert not state["parts"]["stems"]["fonts"]
+    assert not state["changed"]
     after = path.read_bytes()
 
-    api.pending_travel()
+    state = api.travel()
     assert path.read_bytes() == before
     # It waits again, with its step.
-    assert api.pending()["parts"]["stems"]["fonts"] == [font]
-    assert api.pending()["undo"]["kind"] == "stems"
-    api.pending_travel(False)
+    assert state["changed"] == [font]
+    assert state["undo"] == f"Zones and stems of {REGULAR}"
+    state = api.travel(False)
     assert path.read_bytes() == after
-    assert not api.pending()["parts"]["stems"]["fonts"]
+    assert not state["changed"]
+    assert told == [[path.resolve()]] * 3
+
+
+def test_copies_leave_the_fonts_as_they_are(fonts_folder: Path, tmp_path: Path) -> None:
+    api, font = _open(fonts_folder)
+    before = (fonts_folder / REGULAR).read_bytes()
+    api.stems_choose(font, {**GOOD.json(), "hint": False})
+    state = _write(api, None, str(tmp_path / "copies"))
+    assert state["report"]["saved"] == 1
+    assert (fonts_folder / REGULAR).read_bytes() == before
+    assert _private(tmp_path / "copies" / REGULAR).StdHW == 71
+    # The fonts didn't change: what was chosen still waits.
+    assert state["changed"] == [font]
 
 
 def test_steps_and_what_cannot_be_written(fonts_folder: Path) -> None:
     api, font = _open(fonts_folder)
-    now = api.stems_state(font)["now"]
+    measured = api.stems_state(font)
+    assert measured is not None
+    now = measured["now"]
     assert not api.stems_choose(font, now)["changed"]
-    assert api.pending()["undo"] is None
-    state = api.stems_choose(font, {**now, "std_h": None, "snap_h": []})
-    assert state["changed"]
-    assert api.pending()["undo"]["title"] == f"Horizontal stems of {REGULAR}"
-    assert api.pending()["stems_wrong"][0]["id"] == font
+    assert api.state()["undo"] is None
+    with pytest.raises(ValueError, match="Nothing to write"):
+        api.write()
+    assert api.stems_choose(font, {**now, "std_h": None, "snap_h": []})["changed"]
+    state = api.state()
+    assert state["undo"] == f"Horizontal stems of {REGULAR}"
+    assert state["wrong"][0]["id"] == font
     with pytest.raises(ValueError, match="standard width"):
-        api.pending_write(["stems"])
+        api.write()
     assert api.stems_pixels(font, "Hx", [12]) is None
     api.stems_choose(font, now)
-    assert not api.pending()["parts"]["stems"]["fonts"]
-    api.pending_travel()
-    assert api.stems_state(font)["choice"]["std_h"] is None
-    api.pending_travel()
-    assert api.stems_state(font)["choice"] == now
+    assert not api.state()["changed"]
+    api.travel()
+    assert api.stems_state(font)["choice"]["std_h"] is None  # type: ignore[index]
+    api.travel()
+    assert api.stems_state(font)["choice"] == now  # type: ignore[index]
 
 
 def test_preview(fonts_folder: Path) -> None:
@@ -161,18 +198,89 @@ def test_preview(fonts_folder: Path) -> None:
     assert other["after"] != other["now"]
 
 
+def test_closing_the_window_asks_first(fonts_folder: Path) -> None:
+    api, font = _open(fonts_folder)
+    assert api._may_close_window()
+    api.stems_choose(font, GOOD.json())
+    assert not api._may_close_window()
+    assert api.quit_asked()["fonts"] == 1
+    closed: list[bool] = []
+    api._close_window = lambda: closed.append(True)
+    api.quit()
+    assert closed and api._may_close_window()
+
+
+def _from_fontthings(folder: Path, name: str) -> tuple[Api, StemhistApi, int]:
+    """FontThings opens OTF Stemhist with this font shown: its font there."""
+    api = Api()
+    fonts = api.open(str(folder))["folder"]["fonts"]
+    here = next(f["id"] for f in fonts if f["file"] == name)
+    assert api.open_stemhist(here) == {"url": "stemhist.html"}
+    assert api._stemhist is not None
+    state = api._stemhist.initial()
+    assert next(f["file"] for f in state["fonts"] if f["id"] == state["show"]) == name
+    assert api._stemhist.stems_state(state["show"])
+    return api, api._stemhist, state["show"]
+
+
+def test_fontthings_reads_again_what_was_written(fonts_folder: Path) -> None:
+    api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
+    assert len(stemhist.state()["fonts"]) == 2
+    assert api.stemhist_writes() == 0
+    stemhist.stems_choose(font, {**GOOD.json(), "hint": False})
+    assert _write(stemhist)["report"]["saved"] == 1
+    assert api.stemhist_writes() == 1
+    assert "OTF Stemhist: 1 font written" in [e["text"] for e in api.log()]
+    stemhist.travel()
+    assert api.stemhist_writes() == 2
+
+
+def test_fontthings_asks_again(fonts_folder: Path, tmp_path: Path) -> None:
+    api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
+    stemhist.stems_choose(font, GOOD.json())
+    # The same fonts: only another one is shown, and what was chosen waits.
+    fonts = api.snapshot()["folder"]["fonts"]
+    api.open_stemhist(next(f["id"] for f in fonts if f["file"] == ITALIC))
+    state = stemhist.initial()
+    assert state["fonts"][state["show"]]["file"] == ITALIC
+    assert state["changed"] == [font]
+    # Other fonts: what waits is never dropped without asking.
+    other = tmp_path / "other"
+    other.mkdir()
+    shutil.copy(fonts_folder / REGULAR, other / REGULAR)
+    api.open(str(other))
+    api.open_stemhist()
+    state = stemhist.initial()
+    assert "wait for Write" in state["notice"] and len(state["fonts"]) == 2
+    stemhist.travel()
+    api.open_stemhist()
+    state = stemhist.initial()
+    assert state["notice"] is None and state["folder"] == str(other.resolve())
+
+
+def test_nothing_is_written_while_fontthings_writes(
+    fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
+    stemhist.stems_choose(font, GOOD.json())
+    monkeypatch.setattr(api, "_writes_blocked", lambda: "Wait.")
+    with pytest.raises(RuntimeError, match="FontThings is writing the fonts"):
+        stemhist.write()
+
+
 def test_a_font_written_by_another_tool(fonts_folder: Path) -> None:
     """What was chosen waits over the values the font has now."""
-    api, font = _open(fonts_folder)
-    api.stems_choose(font, GOOD.json())
-    api.hinting_apply("hinting.zones", [font])
+    api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
+    stemhist.stems_choose(font, GOOD.json())
+    fonts = api.snapshot()["folder"]["fonts"]
+    api.hinting_apply("hinting.zones", [f["id"] for f in fonts if f["file"] == REGULAR])
     for _ in range(1200):
         if not api.hinting_state()["job"]["running"]:
             break
         time.sleep(0.05)
-    state = api.stems_state(font)
-    assert state["changed"]
+    state = stemhist.stems_state(font)
+    assert state is not None and state["changed"]
     assert state["choice"]["zones"] == GOOD.json()["zones"]
-    (review,) = api.pending_review()
+    (review,) = stemhist.review()
     line = next(x for x in review["lines"] if x["label"] == "Zones from the baseline up")
     assert line["old"] == " ".join(map(str, _private(fonts_folder / REGULAR).BlueValues))

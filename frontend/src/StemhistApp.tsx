@@ -1,0 +1,249 @@
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { FileDirectoryIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
+import { StemhistIcon } from "@/components/app-icon"
+import { HelpMenu } from "@/components/help"
+import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
+import { ReportBar, type ReportMessage } from "@/components/report-bar"
+import { ThemeSwitch } from "@/components/theme-switch"
+import { useFit } from "@/components/toolbar"
+import { Banner } from "@/components/ui/banner"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { WritingProgress } from "@/components/writing-progress"
+import { api, isBrowserMode, ready } from "@/lib/api"
+import { HELP_LINKS, STEMHIST_SHORTCUTS } from "@/lib/shortcuts"
+import { useWindowKeys } from "@/lib/use-window-keys"
+import { message, plural } from "@/tools/features/common"
+import { stemhist, type Stemhist } from "@/tools/stemhist/api"
+import { StemsEditor } from "@/tools/stemhist/StemsEditor"
+import { WriteStems } from "@/tools/stemhist/WriteStems"
+
+const LEAVE: Record<"open" | "quit", LeaveWords> = {
+  open: { title: "Open other fonts", doing: "opening other fonts", go: "Open other fonts", drop: "Open others and drop them" },
+  quit: { title: "Close OTF Stemhist", doing: "closing the window", go: "Close", drop: "Close and drop them", quits: true },
+}
+
+/**
+ * OTF Stemhist: the zones and the stem widths of PostScript fonts, in a window of its own that
+ * FontThings opens, or the command `otf-stemhist`. Its fonts, its Write and its Undo are its own.
+ */
+export default function StemhistApp() {
+  const [state, setState] = useState<Stemhist | null>(null)
+  const [fontId, setFontId] = useState<number | null>(null)
+  /** Goes up when the fonts are others: written, put back, opened. */
+  const [version, setVersion] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [report, setReport] = useState<ReportMessage | null>(null)
+  const [writing, setWriting] = useState(false)
+  const fail = useCallback((e: unknown) => setReport({ text: message(e), error: true }), [])
+  const setError = useCallback((text: string | null) => setReport(text === null ? null : { text, error: true }), [])
+  const refresh = useCallback(() => void stemhist.state().then(setState, fail), [fail])
+
+  // At the start, and when FontThings asks for a font while the window is open.
+  useEffect(() => {
+    const start = () =>
+      void ready()
+        .then(stemhist.initial)
+        .then((s) => {
+          setState(s)
+          setVersion((v) => v + 1)
+          setNotice(s.notice)
+          if (s.show !== null) setFontId(s.show)
+        }, fail)
+    start()
+    window.addEventListener("fontthings:show", start)
+    return () => window.removeEventListener("fontthings:show", start)
+  }, [fail])
+
+  const [leaving, setLeaving] = useState<Leaving | null>(null)
+  useEffect(() => {
+    const ask = () => {
+      stemhist.quitAsked().then(
+        (u) => (u.fonts || u.writing ? setLeaving({ ...u, words: LEAVE.quit, go: stemhist.quit }) : void stemhist.quit()),
+        () => setLeaving({ ...UNKNOWN, words: LEAVE.quit, go: stemhist.quit }),
+      )
+    }
+    window.addEventListener("fontthings:quit", ask)
+    return () => window.removeEventListener("fontthings:quit", ask)
+  }, [])
+
+  /** Other fonts in the place of these: what waits is asked about first. */
+  const open = async (pick: () => Promise<Stemhist | null>) => {
+    const go = async () => {
+      setBusy(true)
+      try {
+        const s = await pick()
+        if (!s) return
+        setState(s)
+        setFontId(null)
+        setNotice(null)
+        setReport(null)
+        setVersion((v) => v + 1)
+      } catch (e) {
+        fail(e)
+      } finally {
+        setBusy(false)
+      }
+    }
+    const u: Losing = await stemhist.unsaved().catch(() => UNKNOWN)
+    if (u.unknown || u.fonts || u.writing) setLeaving({ ...u, words: LEAVE.open, go })
+    else await go()
+  }
+  const openFonts = () => void open(stemhist.pickFonts)
+  const openFolder = () => void open(stemhist.pickFolder)
+  useWindowKeys(openFonts, busy)
+
+  const running = state?.job?.running === true
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(async () => {
+      try {
+        const s = await stemhist.state()
+        setState(s)
+        if (s.job?.running) return
+        setVersion((v) => v + 1)
+        const r = s.report
+        if (!r) return
+        const parts = [`${r.saved} saved`, r.failed.length ? `${r.failed.length} failed` : "", r.cancelled ? "stopped" : ""].filter(Boolean).join(" · ")
+        // There is no log here: each reason is said.
+        setReport(r.failed.length ? { text: `Written, with errors: ${parts}. ${r.failed.join(" ")}`, error: true } : { text: `Done: ${parts}`, undo: r.saved > 0 && r.overwrite })
+      } catch (e) {
+        fail(e)
+      }
+    }, 250)
+    return () => clearInterval(timer)
+  }, [running, fail])
+
+  const travel = useCallback(
+    (back: boolean) => {
+      setReport(null)
+      stemhist.travel(back).then((s) => {
+        setState(s)
+        setVersion((v) => v + 1)
+      }, fail)
+    },
+    [fail],
+  )
+  const fonts = useMemo(() => [...(state?.fonts ?? [])].sort((a, b) => a.family.localeCompare(b.family) || a.file.localeCompare(b.file, undefined, { numeric: true })), [state?.fonts])
+  const font = fonts.find((f) => f.id === fontId) ?? fonts[0]
+  const header = useFit<HTMLElement>()
+  const skipped = state?.skipped ?? []
+
+  return (
+    <div className="flex h-full flex-col">
+      <header ref={header} className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
+        <StemhistIcon className="size-7 shrink-0" />
+        <h1 className="shrink-0 text-base font-semibold whitespace-nowrap">OTF Stemhist</h1>
+        <div className="flex-1" />
+        <ThemeSwitch />
+        <HelpMenu shortcuts={STEMHIST_SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch(fail)} />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button disabled={busy || running}>
+              <FileDirectoryIcon /> Open <TriangleDownIcon className="text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={openFonts}>Open fonts…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={openFolder}>Open folder…</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      {notice && (
+        <Banner
+          flush
+          actions={
+            <Button variant="invisible" size="sm" className="px-1.5" onClick={() => setNotice(null)} aria-label="Close" title="Close">
+              <XIcon />
+            </Button>
+          }
+        >
+          {notice}
+        </Banner>
+      )}
+      <main className="min-h-0 flex-1">
+        {state && !font && <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => stemhist.open([path]))} />}
+        {state && font && (
+          <StemsEditor state={state} fonts={fonts} font={font} onFont={setFontId} version={version} running={running} onChanged={refresh} onTravel={travel} setError={setError}>
+            {(measuring) => (
+              <>
+                <ReportBar report={report} onClose={() => setReport(null)} onUndo={state.undo ? () => travel(true) : undefined} />
+                <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
+                  {running && state.job ? (
+                    <WritingProgress {...state.job} onStop={() => void stemhist.cancel().catch(fail)} />
+                  ) : (
+                    <>
+                      <span role="status" className="min-w-0 truncate text-muted-foreground" title={skipped.length ? `Only static PostScript fonts have zones and stems. Left out: ${skipped.slice(0, 12).join(", ")}${skipped.length > 12 ? "…" : ""}` : undefined}>
+                        {[measuring, state.changed.length ? `${plural(state.changed.length, "font")} to change` : "", skipped.length ? `${plural(skipped.length, "file")} left out: not static PostScript fonts` : ""].filter(Boolean).join(" · ")}
+                      </span>
+                      <div className="flex-1" />
+                      <Button variant="primary" onClick={() => setWriting(true)}>
+                        Write…
+                      </Button>
+                    </>
+                  )}
+                </footer>
+              </>
+            )}
+          </StemsEditor>
+        )}
+      </main>
+      {state && font && (
+        <WriteStems
+          open={writing}
+          state={state}
+          font={font}
+          onClose={() => setWriting(false)}
+          onError={setError}
+          onWrite={(...args) => {
+            setWriting(false)
+            setReport(null)
+            stemhist.write(...args).then(setState, fail)
+          }}
+        />
+      )}
+      <LeaveDialog leaving={leaving} unknown="An error keeps OTF Stemhist from telling if something waits for Write: if it does, it is dropped. To be sure, cancel and click Write: it lists the changes." onClose={() => setLeaving(null)} />
+    </div>
+  )
+}
+
+function StartScreen(props: { busy: boolean; error: string | null; onFonts: () => void; onFolder: () => void; onPath: (path: string) => void }) {
+  const [path, setPath] = useState("")
+  return (
+    <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center px-6 py-10 text-center">
+      <StemhistIcon className="mb-3 size-12" />
+      <h2 className="text-xl font-semibold">Open PostScript fonts</h2>
+      <p className="mt-2 text-muted-foreground">Choose the zones and the stem widths of static OTF fonts with a click on what their glyphs measure. Nothing is written until you click Write.</p>
+      <div className="mt-5 flex gap-2">
+        <Button variant="primary" size="lg" disabled={props.busy} onClick={props.onFonts}>
+          Open fonts…
+        </Button>
+        <Button size="lg" disabled={props.busy} onClick={props.onFolder}>
+          Open folder…
+        </Button>
+      </div>
+      {isBrowserMode() && (
+        // Browser mode has no file dialog: the path is typed.
+        <form
+          className="mt-3 flex w-[28rem] gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (path.trim()) props.onPath(path.trim())
+          }}
+        >
+          <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Font or folder path (browser mode)" />
+          <Button type="submit" disabled={props.busy || !path.trim()}>
+            Open
+          </Button>
+        </form>
+      )}
+      {props.error && (
+        <p role="alert" className="mt-3 text-destructive select-text">
+          {props.error}
+        </p>
+      )}
+    </div>
+  )
+}

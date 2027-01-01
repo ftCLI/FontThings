@@ -57,6 +57,30 @@ export const SHORTCUTS: ShortcutGroup[] = [
   },
 ]
 
+/** The keys of OTF Stemhist, in its own window. */
+export const STEMHIST_SHORTCUTS: ShortcutGroup[] = [
+  {
+    title: "Everywhere",
+    keys: [
+      ["?", "Show this list"],
+      ["Ctrl+O", "Open fonts"],
+      ["F1", "Show the tooltip of the control in use"],
+      ["F6, Shift+F6", "Go to the next or the previous part of the window"],
+      ["Ctrl+Z", "Undo the last choice, or the last write over the fonts"],
+      ["Ctrl+Y, Ctrl+Shift+Z", "Redo"],
+      ["Esc", "Close a menu or a dialog"],
+    ],
+  },
+  {
+    title: "Stems and zones",
+    keys: [
+      ["←, →", "Go through the widths; in the large drawing, the fonts"],
+      ["↑, ↓", "Go through the heights"],
+      ["Space", "Choose the width or the height, or leave it out"],
+    ],
+  },
+]
+
 export const HELP_LINKS: HelpLink[] = [
   { label: "User manual", url: "https://github.com/ftCLI/FontThings/blob/main/docs/manual.md" },
   { label: "ftcli documentation", url: "https://foundrytools-cli.readthedocs.io/en/stable/" },

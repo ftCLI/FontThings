@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, EyeIcon, FilterIcon, RowsIcon, ScreenFullIcon, SearchIcon, SidebarCollapseIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
+import { FontPicker } from "@/components/font-picker"
 import { FormField } from "@/components/form-field"
 import { useFontView } from "@/components/font-view"
 import { NumberField } from "@/components/number-field"
@@ -358,26 +359,6 @@ export function GlyphsPage({ folder, focus }: { folder: Folder; /** The glyph to
         )}
       </footer>
     </div>
-  )
-}
-
-/** The font shown, chosen among those of the folder, by family. */
-export function FontPicker(props: { fonts: FontFile[]; font: FontFile; onPick: (id: number) => void }) {
-  const families = [...new Set(props.fonts.map((f) => f.family))]
-  return (
-    <Select className="w-64 min-w-32 shrink" value={props.font.id} onChange={(e) => props.onPick(Number(e.target.value))} aria-label="Font" title={props.font.file}>
-      {families.map((family) => (
-        <optgroup key={family} label={family || "No family name"}>
-          {props.fonts
-            .filter((f) => f.family === family)
-            .map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.file}
-              </option>
-            ))}
-        </optgroup>
-      ))}
-    </Select>
   )
 }
 

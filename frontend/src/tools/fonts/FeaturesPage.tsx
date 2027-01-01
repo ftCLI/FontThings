@@ -13,7 +13,8 @@ import { api, type FeatureExample, type FeatureExamples, type FeatureText, type 
 import { cn } from "@/lib/utils"
 import { languageName, titleOf } from "@/tools/features/common"
 import type { ToolId } from "@/tools"
-import { Axes, FontPicker } from "@/tools/fonts/GlyphsPage"
+import { Axes } from "@/tools/fonts/GlyphsPage"
+import { FontPicker } from "@/components/font-picker"
 
 /** The groups of the list, by what a feature is for; what no group has is in the last one. */
 const GROUPS: { title: string; tags: RegExp }[] = [

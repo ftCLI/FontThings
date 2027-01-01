@@ -19,12 +19,13 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 - [13. Glyph set](#13-glyph-set)
 - [14. Feature tags](#14-feature-tags)
 - [15. Hinting](#15-hinting)
-- [16. Converter](#16-converter)
-- [17. Specimen](#17-specimen)
-- [18. Rename and organize](#18-rename-and-organize)
-- [19. Undo and Redo](#19-undo-and-redo)
-- [20. Keyboard shortcuts](#20-keyboard-shortcuts)
-- [21. Troubleshooting](#21-troubleshooting)
+- [16. OTF Stemhist](#16-otf-stemhist)
+- [17. Converter](#17-converter)
+- [18. Specimen](#18-specimen)
+- [19. Rename and organize](#19-rename-and-organize)
+- [20. Undo and Redo](#20-undo-and-redo)
+- [21. Keyboard shortcuts](#21-keyboard-shortcuts)
+- [22. Troubleshooting](#22-troubleshooting)
 
 ## 1. Key ideas
 
@@ -43,6 +44,7 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 | | **Glyph set** | Which glyphs there are, their names and their characters. |
 | | **Feature tags** | Small caps and stylistic sets for every app. |
 | | **Hinting** | Sharper letters at small sizes. |
+| | **OTF Stemhist** | The zones and the stem widths of PostScript fonts, in a window of its own. |
 | Export | **Converter** | OTF, TTF, web fonts. |
 | | **Specimen** | A web page and a PDF of a family. |
 | Files | **Rename and organize** | File names, folders and dates. |
@@ -51,10 +53,10 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 
 **Two ways of changing a font.** Each page follows one of them:
 
-- **Where you type values, they wait.** In Names and style, in Variable fonts, in Metrics and in Hinting › Zones and stems nothing is written until you click **Write…**. One Write saves the changes of all these pages.
+- **Where you type values, they wait.** In Names and style, in Variable fonts and in Metrics nothing is written until you click **Write…**. One Write saves the changes of all these pages.
 - **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Hinting, Converter and Rename and organize show what they will do first, then do it on the files when you click their green button.
 
-**Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 19). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
+**Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 20). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
 
 ## 2. Installing and starting the app
 
@@ -90,6 +92,8 @@ font-things [FOLDER] [-r]
 | `-r`, `--recursive` | Includes the fonts in the subfolders. |
 | `--version` | Prints the version. |
 
+`otf-stemhist [FONT or FOLDER…]` starts OTF Stemhist alone (section 16).
+
 On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview installation notes](https://pywebview.flowrl.com/guide/installation.html).
 
 ## 3. The window
@@ -98,7 +102,7 @@ On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview insta
 
 *The window, with the page Values of Fonts.*
 
-- **The sidebar**, on the left, has the tools. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
+- **The sidebar**, on the left, has the tools. OTF Stemhist, marked with an arrow, opens in a window of its own. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
 - **The header** has the pages of the tool (those that don't fit are in **More**), the theme (that of the system, light or dark), **Help**, the name of the open folder, **Close folder** and **Open folder…**.
 - **The toolbar** has the filters, Undo and Redo, and the button that shows or hides the side panel.
 - **The table** has the fonts.
@@ -419,13 +423,13 @@ The x-height, the cap height, the average width, monospaced and the underline. C
 
 ## 11. Writing the changes
 
-**Write…** is in the footer of Names and style, of Variable fonts, of Metrics and of Hinting › Zones and stems. It is the same everywhere: it writes what waits in all their pages, and saves each font once.
+**Write…** is in the footer of Names and style, of Variable fonts and of Metrics. It is the same everywhere: it writes what waits in all their pages, and saves each font once.
 
 <img src="images/write.png" alt="The Write dialog." width="480">
 
 *The Write dialog.*
 
-- **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the axes and named instances, the edits by hand, the zones and stems. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
+- **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the axes and named instances, the edits by hand. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
 - **Only the N selected fonts**, when some are selected: the others keep waiting.
 - **What changes** lists every change, font by font.
 - **Only** the fonts you are working on, in Variable fonts when the folder has others: it is checked at first.
@@ -520,10 +524,6 @@ A font can name a language and leave some features out of it: a text marked in t
 
 The hints of a font fit its letters to the pixels of the screen. They count at small sizes on Windows; macOS leaves them out.
 
-Two pages: **Commands** hints the fonts, as many as you want in one go; **Zones and stems** is for choosing by hand, one font at a time, the values the hints of a PostScript font rest on.
-
-### Commands
-
 The column **Hinting** says what each font has now: **None**, **PostScript**, **ttfautohint**, or **TrueType, other tool** when the hints of a TrueType font were made with something else, maybe by hand.
 
 The commands run **one at a time**:
@@ -545,45 +545,61 @@ The commands run **one at a time**:
 
 *Measure zones and stems: the zones over some letters, and the values now and after.*
 
-A PostScript font made from a TrueType one has no zones: Hint automatically measures them first.
+A PostScript font made from a TrueType one has no zones: Hint automatically measures them first. To choose them by hand, open OTF Stemhist (section 16).
 
 - **Variable fonts** are left as they are: the programs that make the hints work for the default style alone, or break the font. Hint the static fonts made from it.
 - **A font with a restricted license** (**Embedding: Restricted**) asks for the permission of its owner before ttfautohint changes it. The dialog has a box to say that you have it; without it the font stays as it is.
 - Hint the fonts last: most of the commands of Outlines take the hints away.
 - The drawing tells the font before from the font after. Each system uses the hints in its own way, so an app can show the letters a little differently.
 
-### Zones and stems
+## 16. OTF Stemhist
 
-<img src="images/hinting-stems.png" alt="Zones and stems: how wide the stems of the letters are, with the widths chosen in blue." width="800">
+<img src="images/stemhist-stems.png" alt="OTF Stemhist: how wide the stems of the letters are, with the widths chosen in blue." width="800">
 
-*Zones and stems: how wide the stems of the letters are, with the widths chosen in blue.*
+*OTF Stemhist: how wide the stems of the letters are, with the widths chosen in blue.*
 
-Only for static PostScript fonts. There is no list of the files: the menu at the top left, with its two arrows, chooses the font. The page opens with the values the font has; **▲** marks them in the drawings, and **△** marks the ones the app measures. What you choose waits for **Write** with the other pages.
+The hints of a PostScript font rest on a few values: the **stem widths**, how thick its strokes are, and the **zones**, the heights where its letters end. Hinting measures them by itself; OTF Stemhist shows what the glyphs measure, and you choose with a click.
 
-**Stems.** Two charts show how many strokes have each width: the horizontal ones (the bar of H) and the vertical ones (its posts). Under them are the glyphs of the bar under the pointer, with the stroke in blue.
+It has a window of its own, with its own Write and its own Undo:
+
+- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. Click it again to come back to it with another font. What you write there, FontThings reads again when you come back to its window.
+- **Alone:** run `otf-stemhist`, with some fonts or folders if you want, or click **OTF Stemhist** on the start screen of FontThings. **Open** in the header opens other fonts.
+
+Only static PostScript fonts have these values: the footer says how many files were left out, and its tooltip which ones.
+
+There is no list of the files: the menu at the top left, with its two arrows, chooses the font. It opens with the values the font has; **▲** marks them in the drawings, and **△** marks the ones the app measures. What you choose, in one font or in several, waits for **Write…**.
+
+### Stems
+
+Two charts show how many strokes have each width: the horizontal ones (the bar of H) and the vertical ones (its posts). Under them are the glyphs of the bar under the pointer, with the stroke in blue.
 
 - Click a bar to choose its width, click it again to leave it out. The ✕ next to a width does the same.
 - **Include curved stems** counts the round strokes too, as the sides of o and the top of e. At first only the strokes with straight sides are measured: they say best which widths a font is drawn with. The widths marked **△** change with it.
 - The first width is the **standard** one. Click another one, next to the title, to make it the standard.
 - The strokes within 2 units of a width chosen are light blue: choose the widths of the tallest bars, at least 5 units apart.
 
-<img src="images/hinting-stems-zones.png" alt="Zones and stems: the zones over the letters, the heights around the x-height and a text at 14 pixels." width="800">
+<img src="images/stemhist-zones.png" alt="OTF Stemhist: the zones over the letters, the heights around the x-height and a text at 14 pixels." width="800">
 
-*Zones and stems: the zones over the letters, the heights around the x-height and a text at 14 pixels.*
+*OTF Stemhist: the zones over the letters, the heights around the x-height and a text at 14 pixels.*
 
-**Zones.** A zone goes from where the flat letters end to where the round ones do: the hints bring both to the same pixel.
+### Zones
+
+A zone goes from where the flat letters end to where the round ones do: the hints bring both to the same pixel.
 
 1. Click a height in the drawing, or the name of a zone. The list on the right shows the heights around it, a line for each unit, with the glyphs that end there.
 2. Click a height in the list: out of the zones it starts one, or stretches the nearest one; in a zone it moves its nearest edge. A click on an edge takes it back. The ✕ next to the title removes the zone.
 3. The text at the bottom shows the letters at a small size, **Now** and **After**. The button next to it shows all the sizes.
+
+### Before writing
 
 - **Start from** takes the values measured, or goes back to those of the font. A font made from a TrueType one has none: a bar offers to start from the measured ones.
 - **Letters and figures** are what is measured at first, as they say how the font is drawn. **All glyphs** can take some seconds.
 - **Hint the glyphs again**: the hints were made for the old values, so Write makes them again. It is off at first in a font without hints.
 - A problem is written next to the title. In red, the font can't be written like that: a missing standard width, a zone too tall or too near to another one.
 - With the keyboard, the arrows go through the bars and the heights, and Space chooses.
+- **Write…** lists what changes, font by font. It writes over the fonts, or saves copies in a folder. **Undo** takes back the last choice; with none left, the last write over the fonts, and what you chose waits again.
 
-## 16. Converter
+## 17. Converter
 
 <img src="images/converter.png" alt="Converter, to web fonts." width="800">
 
@@ -608,7 +624,7 @@ The fonts you convert never change. Undo puts back only the files that were repl
 
 At the end of the panel, **Same as** has the command of `ftcli` that does the same thing, to use it in a script.
 
-## 17. Specimen
+## 18. Specimen
 
 <img src="images/specimen.png" alt="Specimen: the preview of the web page of a family." width="800">
 
@@ -631,7 +647,7 @@ When the fonts change after an export, a bar says that the specimen is older tha
 
 The specimen shows the font files: changes that wait for Write are not in it.
 
-## 18. Rename and organize
+## 19. Rename and organize
 
 <img src="images/rename.png" alt="Rename and organize: the new name and folder of each font." width="800">
 
@@ -643,11 +659,11 @@ The specimen shows the font files: changes that wait for Write are not in it.
 
 Nothing moves while some changes wait for Write: write them first, or take them back.
 
-## 19. Undo and Redo
+## 20. Undo and Redo
 
 **Undo** and **Redo** are in the toolbar of every tool that changes something. Their tooltips say what they take back.
 
-- In Names and style, in Variable fonts, in Metrics and in Hinting › Zones and stems, Undo takes back the last change that waits, whichever of their pages made it.
+- In Names and style, in Variable fonts and in Metrics, Undo takes back the last change that waits, whichever of their pages made it.
 - When no change is left, it takes back the last **write over the fonts**: the files are again as they were before it, and your changes wait again.
 - In Check, Outlines, Glyph set, Feature tags, Hinting and Converter, Undo takes back the last write over the fonts, whichever tool made it.
 - In Rename and organize the files go back to their names, folders or dates.
@@ -658,7 +674,7 @@ Some limits:
 - a font that another program changed after the write can't be put back: the app says which one;
 - copies saved in a folder are not taken back: delete them if you don't need them.
 
-## 20. Keyboard shortcuts
+## 21. Keyboard shortcuts
 
 **?** shows this list in the app. On macOS, use Cmd in the place of Ctrl.
 
@@ -694,7 +710,14 @@ Some limits:
 | Space | In Variable fonts: export the instance, or leave it out. |
 | ←, → | In the large drawing of Outlines and Glyph set: the previous or the next glyph. |
 
-## 21. Troubleshooting
+| Keys | In OTF Stemhist |
+| --- | --- |
+| Ctrl+O | Open fonts. |
+| ←, → | Go through the widths; in the large drawing, the fonts. |
+| ↑, ↓ | Go through the heights. |
+| Space | Choose the width or the height, or leave it out. |
+
+## 22. Troubleshooting
 
 **Some fonts are missing from the table.** A filter hides them: clear the filter field, **Format** and **Only changed**. Fonts in subfolders need **Open folder and subfolders…**. Variable fonts are not in Build names.
 

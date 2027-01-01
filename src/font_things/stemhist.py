@@ -1,0 +1,511 @@
+"""
+OTF Stemhist: the zones and the stem widths of the static PostScript fonts, chosen one font at a
+time in a window of its own. It starts alone (``otf-stemhist [FONT...]``) or from FontThings, and
+shares nothing with its tools but the code: it has its own Write and its own Undo.
+
+What is measured and written is in :mod:`font_things.stems`; here are the fonts open, what waits
+for Write, the steps of Undo and the window.
+"""
+
+import os
+import threading
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from fontTools.ttLib import TTFont
+from foundrytools_cli.lib.batch import SaveOptions
+
+from font_things import pixels, stems
+from font_things.history import Step, WriteHistory
+from font_things.jobs import Job
+from font_things.saving import change_font
+
+Json = dict[str, Any]
+SUFFIXES = (".otf", ".woff", ".woff2", ".ttf")
+#: The fonts measured that are kept, and the steps of Undo.
+KEPT, STEPS = 6, 100
+HELP_LINKS = ("https://github.com/ftCLI/", "https://foundrytools-cli.readthedocs.io/")
+#: How long closing the window waits for the font being written.
+QUIT_WAIT = 30.0
+Stamp = tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Entry:
+    path: Path
+    family: str
+
+
+@dataclass(frozen=True)
+class _Choices:
+    """What waits for Write: a step of Undo goes back to it."""
+
+    title: str
+    works: dict[Path, stems.Work]
+
+
+@dataclass(frozen=True)
+class _Before:
+    """What waited before a write: it waits again when the write is taken back."""
+
+    undo: tuple[_Choices, ...]
+    works: dict[Path, stems.Work]
+
+
+def _stamp(path: Path) -> Stamp:
+    try:
+        st = path.stat()
+    except OSError:
+        return (0, -1)
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _postscript(path: Path) -> bool:
+    """Told from the first bytes: a folder can have hundreds of other fonts."""
+    with path.open("rb") as file:
+        head = file.read(8)
+    return b"OTTO" in (head[:4], head[4:8] if head[:4] in (b"wOFF", b"wOF2") else b"")
+
+
+def read_entry(path: Path) -> Entry | None:
+    """A font that can be opened here; ``None`` for a TrueType or a variable one."""
+    if not _postscript(path):
+        return None
+    with TTFont(path, lazy=True) as font:
+        if "CFF " not in font or "fvar" in font:
+            return None
+        family = font["name"].getBestFamilyName() if "name" in font else None
+    return Entry(path, family or "")
+
+
+class StemhistApi:
+    """What the page calls. Attributes and methods with an underscore are not seen by it."""
+
+    def __init__(
+        self,
+        paths: Sequence[Path | str] = (),
+        on_written: Callable[[list[Path]], None] | None = None,
+        blocked: Callable[[], str | None] | None = None,
+    ) -> None:
+        self._paths = [str(p) for p in paths]
+        #: FontThings reads again the fonts written here, and says when it is writing them itself.
+        self._on_written = on_written
+        self._blocked = blocked
+        #: The font to show, and what to say about the fonts asked for: told once to the page.
+        self._shown: Path | None = None
+        self._notice: str | None = None
+        # Of the window, set when it opens.
+        self._files_dialog: Callable[[], Sequence[str] | None] | None = None
+        self._folder_dialog: Callable[[], str | None] | None = None
+        self._close_window: Callable[[], None] | None = None
+        self._quit_asked = self._quit_confirmed = False
+        self._lock = threading.RLock()
+        #: Measuring and hinting use the same programs: one at a time.
+        self._measuring = threading.Lock()
+        self._fonts: list[Entry] = []
+        self._skipped: list[str] = []
+        self._measured: dict[tuple[Any, ...], stems.Measured] = {}
+        self._asked = self._asked_pixels = 0
+        self._works: dict[Path, stems.Work] = {}
+        self._undo: list[_Choices] = []
+        self._redo: list[_Choices] = []
+        self._writes = WriteHistory()
+        self._job: Job | None = None
+        self._report: Json | None = None
+
+    # The fonts -------------------------------------------------------------------------------
+
+    def initial(self) -> Json:
+        """
+        The page has started, or FontThings has asked for other fonts: those given at start are
+        opened, and the page is told once which font to show (``show``) and what to say.
+        """
+        paths, self._paths = self._paths, []
+        shown, self._shown = self._shown, None
+        notice, self._notice = self._notice, None
+        if paths:
+            try:
+                self.open(paths)
+            except (ValueError, OSError) as e:
+                notice = str(e)
+        state = self.state()
+        ids = [i for i, f in enumerate(self._fonts) if f.path == shown]
+        return {**state, "show": ids[0] if ids else None, "notice": notice}
+
+    def _ask(self, paths: Sequence[Path], shown: Path | None) -> None:
+        """
+        FontThings asks for these fonts: the next :meth:`initial` opens them. With choices that
+        wait the fonts open stay, and the page says so.
+        """
+        with self._lock:
+            paths = [p.resolve() for p in paths]
+            self._shown = shown.resolve() if shown is not None else None
+            if not paths or set(paths) <= {f.path for f in self._fonts}:
+                return
+            if self._works or self._writing():
+                n = len(self._works)
+                self._notice = (
+                    f"The fonts of FontThings are not open here: {n} font{'' if n == 1 else 's'} "
+                    "of before wait for Write. Write them, or take back what you chose, and open "
+                    "OTF Stemhist again."
+                )
+                return
+            self._paths = [str(p) for p in paths]
+
+    def pick_fonts(self) -> Json | None:
+        picked = self._files_dialog() if self._files_dialog is not None else None
+        return self.open([str(p) for p in picked]) if picked else None
+
+    def pick_folder(self) -> Json | None:
+        picked = self._folder_dialog() if self._folder_dialog is not None else None
+        return self.open([picked]) if picked else None
+
+    def pick_output_folder(self) -> str | None:
+        return self._folder_dialog() if self._folder_dialog is not None else None
+
+    def open(self, paths: list[str]) -> Json:
+        """
+        Open these fonts, and those of these folders, in the place of the ones open. Nothing is
+        written. With none that can be opened, what was open stays.
+        """
+        files: list[Path] = []
+        for given in paths:
+            path = Path(given).expanduser().resolve()
+            if path.is_dir():
+                found = (p for p in path.iterdir() if p.suffix.lower() in SUFFIXES)
+                files += sorted((p for p in found if p.is_file()), key=lambda p: p.name.lower())
+            elif path.is_file():
+                files.append(path)
+            else:
+                raise ValueError(f"Not found: {path}")
+        fonts: list[Entry] = []
+        skipped: list[str] = []
+        for path in dict.fromkeys(files):
+            try:
+                entry = read_entry(path)
+            except Exception:  # noqa: BLE001 - a broken font is left out as the others
+                entry = None
+            if entry is None:
+                skipped.append(path.name)
+            else:
+                fonts.append(entry)
+        if not fonts:
+            raise ValueError("No static PostScript font here: only they have zones and stems.")
+        with self._lock:
+            self._check_idle()
+            self._fonts, self._skipped = fonts, skipped
+            self._measured, self._works = {}, {}
+            self._undo, self._redo = [], []
+            self._writes = WriteHistory()
+            self._job = self._report = None
+            return self.state()
+
+    def _folder(self) -> Path:
+        """The folder that holds all the fonts: copies keep the subfolders from there."""
+        return Path(os.path.commonpath([f.path.parent for f in self._fonts]))
+
+    def _entry(self, font_id: int) -> Entry:
+        if not 0 <= font_id < len(self._fonts):
+            raise ValueError("This font is no longer open.")
+        return self._fonts[font_id]
+
+    def state(self) -> Json:
+        """The fonts open, what waits, what Undo and Redo do next, and how a write goes."""
+        with self._lock:
+            folder = self._folder() if self._fonts else None
+            return {
+                "folder": str(folder) if folder else "",
+                "fonts": [
+                    {
+                        "id": i,
+                        "file": f.path.relative_to(folder).as_posix() if folder else "",
+                        "family": f.family,
+                    }
+                    for i, f in enumerate(self._fonts)
+                ],
+                "skipped": self._skipped,
+                "changed": [i for i, f in enumerate(self._fonts) if f.path in self._works],
+                "wrong": [
+                    {"id": i, "text": f"{f.path.name}: {text}"}
+                    for i, f in enumerate(self._fonts)
+                    if (text := self._problem(f.path))
+                ],
+                "undo": self._undo[-1].title if self._undo else self._writes.undo_title,
+                "redo": self._redo[-1].title if self._redo else self._writes.redo_title,
+                "job": self._job.progress() if self._job is not None else None,
+                "report": self._report,
+            }
+
+    def _problem(self, path: Path) -> str | None:
+        """Why what was chosen can't be written."""
+        work = self._works.get(path)
+        return next((p["text"] for p in work.problems() if p["stops"]), None) if work else None
+
+    # What is chosen --------------------------------------------------------------------------
+
+    def stems_state(self, font_id: int, whole: bool = False, curves: bool = False) -> Json | None:
+        """
+        What is measured on a font (its letters and figures, or its ``whole`` glyph set; with
+        ``curves`` the round strokes too), the values it has, those foundrytools-cli would choose
+        and those chosen here; ``None`` when another font was asked for meanwhile.
+        """
+        with self._lock:
+            path = self._entry(font_id).path
+            self._asked += 1
+            asked = self._asked
+        key = (path, _stamp(path), whole, curves)
+        with self._measuring:
+            if key not in self._measured:
+                if asked != self._asked:
+                    return None
+                measured = stems.measure(path, whole, curves)
+                while len(self._measured) >= KEPT:
+                    self._measured.pop(next(iter(self._measured)))
+                self._measured[key] = measured
+            measured = self._measured[key]
+        with self._lock:
+            work = self._works.get(path)
+            if work is not None and work.now != measured.now:
+                # Another program wrote the font: what was chosen waits over the values of now.
+                self._put(path, measured, work.choice)
+            return {**measured.json(), **self._chosen(path, measured)}
+
+    def stems_choose(
+        self, font_id: int, choice: Json, whole: bool = False, curves: bool = False
+    ) -> Json:
+        """Choose the zones and the stems of a font: one step of Undo, that waits for Write."""
+        with self._lock:
+            self._check_idle()
+            path = self._entry(font_id).path
+            measured = self._measured.get((path, _stamp(path), whole, curves))
+            if measured is None:
+                raise RuntimeError("The font has changed: it is measured again.")
+            chosen = stems.choice_of(choice)
+            before = dict(self._works)
+            old = before[path].choice if path in before else measured.now
+            self._put(path, measured, chosen)
+            if chosen != old or (path in before and chosen.hint != old.hint):
+                title = f"{stems.step_title(old, chosen)} of {path.name}"
+                self._undo.append(_Choices(title, before))
+                del self._undo[:-STEPS]
+                self._redo = []
+            return self._chosen(path, measured)
+
+    def _put(self, path: Path, measured: stems.Measured, choice: stems.Choice) -> None:
+        if choice == measured.now:
+            self._works.pop(path, None)
+        else:
+            self._works[path] = stems.work_of(measured, choice)
+
+    def _chosen(self, path: Path, measured: stems.Measured) -> Json:
+        work = self._works.get(path)
+        shown = work or stems.work_of(measured, measured.now)
+        return {
+            "choice": shown.choice.json(),
+            "changed": work is not None,
+            "problems": shown.problems(),
+        }
+
+    def stems_pixels(self, font_id: int, text: str, sizes: list[int]) -> Json | None:
+        """
+        A text pixel by pixel, now and with what was chosen, at each size; ``None`` when another
+        preview was asked for meanwhile, or nothing was chosen that can be written.
+        """
+        sizes = [size for size in sizes if size in pixels.SIZES]
+        with self._lock:
+            path = self._entry(font_id).path
+            work = self._works.get(path)
+            if self._problem(path):
+                return None
+            self._asked_pixels += 1
+            asked = self._asked_pixels
+        with self._measuring:
+            if asked != self._asked_pixels:
+                return None
+            tried = stems.try_choice(path, work, text)
+        now = pixels.draw(tried.before, tried.glyphs, sizes)
+        after = now if work is None else pixels.draw(tried.after, tried.glyphs, sizes)
+        return {"own": tried.own, "messages": [], "now": now, "after": after}
+
+    # Undo, Redo and Write --------------------------------------------------------------------
+
+    def travel(self, back: bool = True) -> Json:
+        """Undo or Redo the last choice; with none left, the last write over the fonts."""
+        written: list[Path] = []
+        with self._lock:
+            self._check_idle()
+            source, target = (self._undo, self._redo) if back else (self._redo, self._undo)
+            if source:
+                step = source.pop()
+                target.append(replace(step, works=dict(self._works)))
+                self._works = step.works
+            elif (write := self._travel_write(back)) is not None:
+                written = [f.path for f in write.fonts]
+                before: _Before = write.extra
+                if back:
+                    self._undo = [] if self._works else list(before.undo)
+                    self._works = {**before.works, **self._works}
+                else:
+                    for path, work in before.works.items():
+                        now = self._works.get(path)
+                        if path in written and now is not None and now.choice == work.choice:
+                            del self._works[path]
+                    self._undo = []
+                self._redo = []
+        self._tell(written)
+        return self.state()
+
+    def _travel_write(self, back: bool) -> Step | None:
+        self._check_blocked()
+        return self._writes.travel(back)
+
+    def review(self) -> list[Json]:
+        """What each font gets from a write: a line for each value, now and after."""
+        with self._lock:
+            found = []
+            for i, font in enumerate(self._fonts):
+                if (work := self._works.get(font.path)) is None:
+                    continue
+                lines: list[Json] = [
+                    {"label": label, "old": old, "new": new} for label, old, new in work.lines()
+                ]
+                if work.choice.hint:
+                    lines.append({"label": "Glyphs hinted again", "old": None, "new": None})
+                found.append({"id": i, "file": font.path.name, "lines": lines})
+            return found
+
+    def write(
+        self,
+        font_ids: list[int] | None = None,
+        output_dir: str | None = None,
+        reorder_tables: bool = True,
+        stamp: bool = False,
+    ) -> Json:
+        """
+        Write what waits into the fonts, all of them or only ``font_ids``, in a thread: over the
+        originals, as one step of Undo, or as copies in ``output_dir``.
+        """
+        with self._lock:
+            self._check_idle()
+            self._check_blocked()
+            chosen = range(len(self._fonts)) if font_ids is None else sorted(set(font_ids))
+            paths = [p for i in chosen if (p := self._entry(i).path) in self._works]
+            if not paths:
+                raise ValueError("Nothing to write: no font changes.")
+            if wrong := [f"{p.name}: {text}" for p in paths if (text := self._problem(p))]:
+                raise ValueError("Nothing was written: " + "; ".join(wrong))
+            works = {p: self._works[p] for p in paths}
+            before = _Before(tuple(self._undo), dict(works))
+            folder = self._folder()
+
+            def do(path: Path) -> Json:
+                out = Path(output_dir).expanduser() if output_dir else None
+                if out is not None:
+                    out = out / path.parent.relative_to(folder)
+
+                def change(font: Any) -> list[str]:
+                    messages: list[str] = []
+                    stems.apply(font, works[path], messages)
+                    return [*messages, "Zones and stems written"]
+
+                save = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
+                with self._measuring:
+                    return {
+                        "path": path,
+                        "file": path.name,
+                        **change_font(path, change, save, stamp),
+                    }
+
+            self._report = None
+            self._job = Job(
+                "write",
+                paths,
+                do,
+                lambda job: self._written(job, output_dir, before),
+                name=lambda p: str(p.name),
+            ).start()
+        return self.state()
+
+    def _written(self, job: Job, output_dir: str | None, before: _Before) -> None:
+        saved = [r for r in job.results if r["status"] == "saved"]
+        failed = [r for r in job.results if r["status"] == "failed"]
+        with self._lock:
+            self._report = {
+                "saved": len(saved),
+                "failed": [f"{r['file']}: {r['messages'][-1]}" for r in failed],
+                "cancelled": job.cancelled,
+                "overwrite": output_dir is None,
+            }
+            if output_dir is not None or not saved:
+                return
+            for r in saved:
+                self._works.pop(r["path"], None)
+            self._undo, self._redo = [], []
+            self._writes.record(
+                lambda n: f"Write on {n} font{'' if n == 1 else 's'}",
+                {r["path"]: r["before"] for r in saved if "before" in r},
+                before,
+            )
+        self._tell([r["path"] for r in saved])
+
+    def _tell(self, paths: list[Path]) -> None:
+        if paths and self._on_written is not None:
+            self._on_written(paths)
+
+    def cancel(self) -> Json:
+        """Stop the write after the font it is on."""
+        if self._job is not None:
+            self._job.cancel()
+        return self.state()
+
+    def _writing(self) -> bool:
+        return self._job is not None and not self._job.finished
+
+    def _check_idle(self) -> None:
+        if self._writing():
+            raise RuntimeError("Wait for the write to finish.")
+
+    def _check_blocked(self) -> None:
+        if self._blocked is not None and (reason := self._blocked()):
+            raise RuntimeError(f"FontThings is writing the fonts. {reason}")
+
+    # The window ------------------------------------------------------------------------------
+
+    def unsaved(self) -> Json:
+        """What opening other fonts or closing the window loses or stops."""
+        with self._lock:
+            return {"fonts": len(self._works), "writing": self._writing()}
+
+    def _may_close_window(self) -> bool:
+        """As the one of FontThings (:class:`font_things.api.Api`): the page asks first."""
+        with self._lock:
+            if self._quit_confirmed or self._quit_asked:
+                return True
+            self._quit_asked = bool(self._works or self._writing())
+            return not self._quit_asked
+
+    def quit_asked(self) -> Json:
+        """The page shows its question about closing the window: what would be lost."""
+        with self._lock:
+            self._quit_asked = False
+            return self.unsaved()
+
+    def quit(self) -> None:
+        """Close the window, whatever waits: the user said so. The font in hand is finished."""
+        self._quit_confirmed = True
+        if self._job is not None:
+            self._job.cancel()
+            self._job.wait(QUIT_WAIT)
+        if self._close_window is not None:
+            self._close_window()
+
+    def open_link(self, url: str) -> Json:
+        """Open a page of the documentation (the Help menu) in the browser of the system."""
+        if not url.startswith(HELP_LINKS):
+            raise ValueError("Not a page of the documentation")
+        import webbrowser  # noqa: PLC0415
+
+        webbrowser.open(url)
+        return {"ok": True}

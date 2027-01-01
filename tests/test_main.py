@@ -1,6 +1,7 @@
 import sys
 import threading
 import types
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -67,7 +68,7 @@ def test_the_window_asks_before_closing_with_edits_that_wait(
 
     class Window:
         def __init__(self) -> None:
-            self.events = types.SimpleNamespace(closing=Closing())
+            self.events = types.SimpleNamespace(closing=Closing(), closed=Closing())
             self.scripts: list[str] = []
             self.destroyed = False
 
@@ -94,3 +95,69 @@ def test_the_window_asks_before_closing_with_edits_that_wait(
     api.quit_asked()
     api.quit()
     assert window.destroyed and on_closing() is True
+
+
+def test_stemhist_has_a_window_of_its_own(
+    fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FontThings opens it once, and brings it to the front after."""
+
+    class Event:
+        def __init__(self) -> None:
+            self.handlers: list[Callable[[], object]] = []
+
+        def __iadd__(self, handler: Callable[[], object]) -> "Event":
+            self.handlers.append(handler)
+            return self
+
+    class Window:
+        def __init__(self, title: str) -> None:
+            self.title = title
+            self.events = types.SimpleNamespace(closing=Event(), closed=Event())
+            self.did: list[str] = []
+
+        def evaluate_js(self, script: str) -> None:
+            self.did.append(script)
+
+        def restore(self) -> None:
+            self.did.append("restore")
+
+        def show(self) -> None:
+            self.did.append("show")
+
+        def destroy(self) -> None:
+            self.did.append("destroy")
+
+    windows: list[Window] = []
+
+    def create_window(title: str, **_: object) -> Window:
+        windows.append(Window(title))
+        return windows[-1]
+
+    fake = types.SimpleNamespace(create_window=create_window, start=lambda: None)
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    api = Api(str(fonts_folder))
+    api.initial()
+    assert main_module._run_window(api) == 0
+    assert api.open_stemhist() == {"url": None}
+    assert [w.title for w in windows] == ["FontThings", "OTF Stemhist"]
+    api.open_stemhist()
+    assert len(windows) == 2
+    assert windows[1].did == ["restore", "show", main_module.ASK_TO_SHOW]
+    for closed in windows[1].events.closed.handlers:
+        closed()
+    api.open_stemhist()
+    assert len(windows) == 3
+    assert api._stemhist is not None
+
+
+def test_stemhist_alone(
+    fonts_folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "stemhist.html").write_text("<html></html>", encoding="utf-8")
+    monkeypatch.setattr(main_module, "WEB", tmp_path)
+    assert main_module.stemhist([str(tmp_path / "missing.otf")]) == 2
+    served: list[object] = []
+    monkeypatch.setattr(main_module, "serve", lambda *args: served.append(args[2]))
+    assert main_module.stemhist([str(fonts_folder), "--browser"]) == 0
+    assert served == ["stemhist.html"]

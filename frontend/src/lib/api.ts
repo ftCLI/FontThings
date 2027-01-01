@@ -46,29 +46,6 @@ export type HintingZones = {
   stems: { name: string; field: string; now: number | null; after: number }[]
   same: boolean
 }
-/** A zone of the hints: two heights they bring to the same pixel. */
-export type StemsZone = { low: number; high: number; kind: "baseline" | "top" | "bottom" }
-/** The zones and the stems of a font, as chosen in the page. `hint`: a write hints the glyphs again. */
-export type StemsChoice = { std_h: number | null; snap_h: number[]; std_v: number | null; snap_v: number[]; zones: StemsZone[]; hint: boolean }
-/** `stops`: it can't be written like this. */
-export type StemsProblem = { about: "horizontal" | "vertical" | "zones"; text: string; stops: boolean }
-export type StemsChosen = { choice: StemsChoice; /** It waits for Write. */ changed: boolean; problems: StemsProblem[] }
-/** A glyph measured: where it ends, and where each of its stems starts and ends (`v`: with the glyph made upright). */
-export type StemsGlyph = { name: string; code: number | null; width: number; d: string; low: number; high: number; h: [number, number][]; v: [number, number][] }
-export type StemsState = StemsChosen & {
-  now: StemsChoice
-  /** What ftcli would choose; null when it can't, and why. */
-  found: StemsChoice | null
-  why: string
-  max_zone: number
-  hinted: boolean
-  upm: number
-  angle: number
-  glyphs: StemsGlyph[]
-  total: number
-  /** The whole glyph set was measured, not only the letters and the figures. */
-  whole: boolean
-}
 /** The glyph view: the glyphs of a font, [name, code points, width, block, kind] by index. */
 export type GlyphEntry = [name: string, codes: number[], width: number, block: string, kind: string]
 export type GlyphAxis = { tag: string; name: string; min: number; default: number; max: number }
@@ -406,7 +383,7 @@ export type InfoState = {
   outcome?: { changed: number; total: number; /** Of the slope: fonts without an H to measure, and upright ones with Italic on. */ failed?: number; upright?: number } | null
 }
 /** What a write does, by part: the values changed by hand, the names built, the line height. */
-export type PendingPart = "edits" | "names" | "line" | "instances" | "stems"
+export type PendingPart = "edits" | "names" | "line" | "instances"
 /** A change of any page, or the last write over the fonts (`write`). */
 /** Variable fonts: a value of an axis with its name, from STAT and the changes that wait. */
 export type VariableValue = { value: number; name: string; elidable: boolean; cls: number | null; linked: number | null; change: "" | "new" | "renamed" | "changed" | "removed"; was: string | null }
@@ -526,8 +503,6 @@ export type Pending = {
   /** The fonts a write changes, and whether something was changed there. */
   parts: Record<PendingPart, { fonts: number[]; touched: boolean }>
   collisions: string[]
-  /** The fonts whose zones and stems can't be written, and why. */
-  stems_wrong: { id: number; text: string }[]
   /** The names Word on Windows shows for several fonts, with their files: they can be written. */
   similar: string[]
   /** Every font is measured: `line` is known. */
@@ -716,11 +691,15 @@ declare global {
   }
 }
 
+/** Where the page calls its API in a browser: OTF Stemhist has its own. */
+let base = "/api/"
+export const callAt = (path: string) => void (base = path)
+
 const inBrowser = () => Boolean(window.FT_BROWSER || import.meta.env.DEV)
 
 export async function call<T>(name: string, ...args: unknown[]): Promise<T> {
   if (!inBrowser()) return (await window.pywebview!.api[name](...args)) as T
-  const response = await fetch(`/api/${name}`, { method: "POST", body: JSON.stringify(args) })
+  const response = await fetch(`${base}${name}`, { method: "POST", body: JSON.stringify(args) })
   const body = await response.json()
   if (!response.ok) throw new Error(body.error ?? response.statusText)
   return body as T
@@ -793,10 +772,6 @@ export const api = {
   hintingZones: (fontId: number) => call<HintingZones | null>("hinting_zones", fontId),
   hintingApply: (command: string, fontIds: number[], ignoreRestrictions: boolean, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<HintingState>("hinting_apply", command, fontIds, ignoreRestrictions, outputDir, reorderTables, stamp),
-  /** Null when another font was asked for meanwhile. */
-  stemsState: (fontId: number, whole: boolean, curves: boolean) => call<StemsState | null>("stems_state", fontId, whole, curves),
-  stemsChoose: (fontId: number, choice: StemsChoice, whole: boolean, curves: boolean) => call<StemsChosen>("stems_choose", fontId, choice, whole, curves),
-  stemsPixels: (fontId: number, text: string, sizes: number[]) => call<HintingPixels | null>("stems_pixels", fontId, text, sizes),
   hintingUndo: () => call<HintingState>("hinting_undo"),
   hintingRedo: () => call<HintingState>("hinting_redo"),
   hintingPause: (paused: boolean) => call<HintingState>("hinting_pause", paused),
@@ -839,6 +814,10 @@ export const api = {
   specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
   specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
   /** A page of the documentation, in the browser of the system (in browser mode, a new tab). */
+  /** Open OTF Stemhist in its window, with this font shown; in a browser `url` is its page. */
+  openStemhist: (fontId: number | null) => call<{ url: string | null }>("open_stemhist", fontId),
+  /** Goes up when OTF Stemhist writes fonts of the folder. */
+  stemhistWrites: () => call<number>("stemhist_writes"),
   openLink: (url: string) => (inBrowser() ? Promise.resolve(void window.open(url, "_blank", "noopener")) : call<{ ok: boolean }>("open_link", url).then(() => undefined)),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
     call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),

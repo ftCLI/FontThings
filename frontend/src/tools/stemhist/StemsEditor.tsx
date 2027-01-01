@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronLeftIcon, ChevronRightIcon, TriangleDownIcon } from "@primer/octicons-react"
-import { useFontView } from "@/components/font-view"
-import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
-import { ReportBar } from "@/components/report-bar"
+import { FontPicker } from "@/components/font-picker"
 import { Toolbar } from "@/components/toolbar"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
@@ -10,10 +8,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Select } from "@/components/ui/select"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
-import { api, type Folder, type StemsChoice, type StemsState } from "@/lib/api"
+import { UndoRedo } from "@/components/undo-redo"
 import { message } from "@/tools/features/common"
-import { FontPicker } from "@/tools/fonts/GlyphsPage"
-import type { Sample } from "./preview"
+import type { Sample } from "@/tools/hinting/preview"
+import { stemhist, type Stemhist, type StemhistFont, type StemsChoice, type StemsState } from "./api"
 import { StemsView } from "./StemsView"
 import { startFrom } from "./stems"
 import { ZonesView } from "./ZonesView"
@@ -24,20 +22,24 @@ const TAB = "fontthings.stems.tab"
 type Loaded = { id: number; whole: boolean; curves: boolean; data: StemsState }
 
 /**
- * Zones and stems of a PostScript font, chosen with a click on what its glyphs measure: how wide
- * their stems are (two histograms) and where they end (the zones). A font at a time, with no list
- * of the files. It opens with the values of the font; what is chosen waits for the shared Write.
+ * One font at a time, with no list of the files: how wide its stems are (two histograms) and where
+ * its glyphs end (the zones). It opens with the values of the font; what is chosen waits for Write.
  */
-export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
-  const { folder } = props
-  const view = useFontView()
-  const waiting = usePending()
-  const { version, refresh: readPending } = waiting
-  const fonts = useMemo(
-    () => folder.fonts.filter((f) => f.outlines === "PostScript" && !f.variable).sort((a, b) => a.family.localeCompare(b.family) || a.file.localeCompare(b.file, undefined, { numeric: true })),
-    [folder.fonts],
-  )
-  const font = fonts.find((f) => f.id === view.focusId) ?? fonts[0] ?? null
+export function StemsEditor(props: {
+  state: Stemhist
+  fonts: StemhistFont[]
+  font: StemhistFont
+  onFont: (id: number) => void
+  version: number
+  running: boolean
+  /** What waits is other than before. */
+  onChanged: () => void
+  onTravel: (back: boolean) => void
+  setError: (text: string | null) => void
+  /** The bars at the bottom, with what is being measured. */
+  children: (measuring: string) => ReactNode
+}) {
+  const { state, fonts, font, onFont, version, onChanged, setError } = props
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(TAB) === "zones" ? "zones" : "stems"))
   const [whole, setWhole] = useState(false)
   const [curves, setCurves] = useState(false)
@@ -45,55 +47,50 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
   const [hint, setHint] = useState<boolean | null>(null)
   const [sample, setSample] = useState<Sample>({ text: "Hamburgefonstiv", size: 14 })
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const id = font?.id
+  const id = font.id
+  // The ids of other fonts opened are the same numbers: nothing of those before is shown.
+  const opened = state.folder + state.fonts.map((f) => f.file).join("|")
+  const was = useRef(opened)
+  if (was.current !== opened) {
+    was.current = opened
+    if (loaded) setLoaded(null)
+  }
 
   useEffect(() => {
-    if (id === undefined) return
     let live = true
-    api.stemsState(id, whole, curves).then(
+    stemhist.stems(id, whole, curves).then(
       (data) => live && data && setLoaded({ id, whole, curves, data }),
       (e) => live && setError(message(e)),
     )
     return () => {
       live = false
     }
-  }, [id, whole, curves, version, folder])
+  }, [id, whole, curves, version, setError])
 
   const data = loaded && loaded.id === id ? loaded.data : null
   const measuring = Boolean(loaded && loaded.id === id && (loaded.whole !== whole || loaded.curves !== curves))
-  const busy = waiting.running || measuring
+  const busy = props.running || measuring
   const again = data ? (data.changed ? data.choice.hint : (hint ?? data.choice.hint)) : true
 
   const choose = useCallback(
     (choice: StemsChoice) => {
-      if (id === undefined || busy) return
+      if (busy) return
       setError(null)
       // Drawn at once; what it means (the problems, what waits) comes with the answer.
       setLoaded((l) => (l && l.id === id ? { ...l, data: { ...l.data, choice } } : l))
-      api.stemsChoose(id, choice, whole, curves).then(
+      stemhist.choose(id, choice, whole, curves).then(
         (chosen) => {
           setLoaded((l) => (l && l.id === id ? { ...l, data: { ...l.data, ...chosen } } : l))
-          readPending()
+          onChanged()
         },
         (e) => setError(message(e)),
       )
     },
-    [id, whole, curves, busy, readPending],
+    [id, whole, curves, busy, onChanged, setError],
   )
 
-  if (!font)
-    return (
-      <div className="grid h-full place-items-center p-8">
-        <div className="grid max-w-lg justify-items-center gap-2 text-center">
-          <h2 className="text-base font-semibold">No static PostScript font in this folder</h2>
-          <p className="text-muted-foreground">Zones and stems are values of the PostScript fonts (OTF, and the WOFF and WOFF2 made from them). The TrueType ones are hinted by Commands, which needs none. Make static fonts from a variable one with Variable fonts.</p>
-        </div>
-      </div>
-    )
-
   const at = fonts.indexOf(font)
-  const go = (by: number) => view.setFocusId(fonts[at + by].id)
+  const go = (by: number) => onFont(fonts[at + by].id)
   const pick = (next: StemsChoice) => choose({ ...next, hint: again })
   const from = (values: StemsChoice | null, what: Tab | "both") => data && pick(startFrom(data.choice, values, what))
   const pickTab = (t: Tab) => {
@@ -101,14 +98,13 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
     localStorage.setItem(TAB, t)
   }
   const empty = data && !data.changed && data.now.std_h === null && data.now.std_v === null && !data.now.zones.length
-  const left = folder.fonts.length - fonts.length
   // What is wrong in the font itself is no mistake of who looks at it, and a font with nothing has a notice of its own.
   const problems = !data || empty ? [] : data.problems.map((p) => ({ ...p, stops: p.stops && data.changed }))
   const sharedProps = data && { data, problems, choice: data.choice, disabled: busy, onChoose: pick }
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Toolbar>
-        <FontPicker fonts={fonts} font={font} onPick={view.setFocusId} />
+        <FontPicker fonts={fonts} font={font} onPick={onFont} />
         <div className="-ml-1 flex">
           <Button variant="invisible" className="px-2" disabled={at === 0} aria-label="Previous font" title="Previous font" onClick={() => go(-1)}>
             <ChevronLeftIcon />
@@ -162,7 +158,7 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
           Hint the glyphs again
         </ToggleSwitch>
         <div className="flex-1" />
-        <PendingUndoRedo disabled={measuring} />
+        <UndoRedo undo={state.undo} redo={state.redo} disabled={busy} onTravel={props.onTravel} />
       </Toolbar>
       {empty && (
         <Banner
@@ -184,16 +180,10 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
         ) : tab === "stems" ? (
           <StemsView key={font.id} {...sharedProps} curves={curves} onCurves={setCurves} />
         ) : (
-          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={view.setFocusId} version={version} sample={sample} onSample={setSample} />
+          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} />
         )}
       </div>
-      <ReportBar report={error ? { text: error, error: true } : waiting.report} onClose={() => (error ? setError(null) : waiting.closeReport())} onUndo={waiting.undo ? () => waiting.travel(true) : undefined} onShowLog={props.onShowLog} />
-      <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        <span className="min-w-0 truncate text-muted-foreground" role="status" title={left > 0 ? "The TrueType fonts have none, and the values of a variable font aren't changed here" : undefined}>
-          {measuring ? whole ? "Measuring every glyph…" : "Measuring the glyphs…" : left > 0 ? `${fonts.length} of ${folder.fonts.length} fonts: only the static PostScript ones have zones and stems` : ""}
-        </span>
-        <PendingFooter part="stems" />
-      </footer>
+      {props.children(measuring ? (whole ? "Measuring every glyph…" : "Measuring the glyphs…") : "")}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, SquareCircleIcon } from "@primer/octicons-react"
+import { ChangesList } from "@/components/changes-list"
 import { useFontView } from "@/components/font-view"
 import { ChoiceField } from "@/components/form-field"
 import type { ReportMessage } from "@/components/report-bar"
@@ -8,6 +8,7 @@ import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { UndoRedo } from "@/components/undo-redo"
+import { WritingProgress } from "@/components/writing-progress"
 import { WriteDialog } from "@/components/write-dialog"
 import { api, type Folder, type Pending, type PendingPart, type PendingReview, type PendingStep } from "@/lib/api"
 import { lower, plain, topicLabel } from "@/tools/info/pages"
@@ -21,13 +22,12 @@ const PARTS: { id: PendingPart; title: string; help: string; untouched: string; 
   { id: "names", title: "New names", help: "The names built with the rules of Names and style.", untouched: "You changed nothing in Build names: these are the names its rules would give.", short: "with new names" },
   { id: "instances", title: "Axes and named instances", help: "The names of the axes and the named instances of the variable fonts, from Variable fonts.", untouched: "", short: "with new named instances" },
   { id: "line", title: "New line height", help: "The line height of the families, from Metrics.", untouched: "You changed nothing in Line height: these are the values its method would give.", short: "with a new line height" },
-  { id: "stems", title: "Zones and stems", help: "The zones and the stems chosen in Hinting for the PostScript fonts.", untouched: "", short: "with zones and stems" },
 ]
 
 /** A change that Undo takes back or Redo makes again, in words. */
 function stepText(s: PendingStep | null | undefined): string | null {
   if (!s) return null
-  if (s.kind === "write" || s.kind === "names" || s.kind === "line" || s.kind === "instances" || s.kind === "stems") return s.title ?? ""
+  if (s.kind === "write" || s.kind === "names" || s.kind === "line" || s.kind === "instances") return s.title ?? ""
   const label = topicLabel(s.key ?? "") ?? s.name ?? (s.change === "recalc" ? `Recalculate ${lower(plain(s.title ?? ""))}` : s.title) ?? "Value"
   const n = plural(s.fonts ?? 0, "font")
   if (s.kind === "set") return `${label} of ${n}`
@@ -169,21 +169,7 @@ export function PendingUndoRedo(props: { disabled?: boolean; keys?: boolean }) {
 export function PendingFooter(props: { part: PendingPart; /** Another command of the page, before Write. */ children?: ReactNode; /** The fonts the page works on. */ scope?: WriteScope; disabled?: boolean; /** The page says what waits of its own part itself. */ without?: PendingPart }) {
   const { state, running, write, report } = usePending()
   if (running && state?.job) {
-    const { done, total, current } = state.job
-    return (
-      <>
-        <span className="shrink-0">Writing…</span>
-        <div className="h-1.5 max-w-80 min-w-20 flex-1 overflow-hidden rounded-full bg-muted" title={current}>
-          <div className="h-full bg-primary transition-[width]" style={{ width: `${(100 * done) / Math.max(1, total)}%` }} />
-        </div>
-        <span className="shrink-0 text-muted-foreground tabular-nums">
-          {done} of {plural(total, "font")}
-        </span>
-        <Button variant="invisible" onClick={() => void api.infoCancel("OS/2").catch(() => {})}>
-          <SquareCircleIcon /> Stop
-        </Button>
-      </>
-    )
+    return <WritingProgress {...state.job} onStop={() => void api.infoCancel("OS/2").catch(() => {})} />
   }
   // Only what was changed, and what the page is about: names the rules would give are no change made.
   const waits = state ? PARTS.filter((p) => p.id !== props.without && state.parts[p.id].fonts.length && (state.parts[p.id].touched || p.id === props.part)) : []
@@ -204,8 +190,6 @@ export function PendingFooter(props: { part: PendingPart; /** Another command of
     </>
   )
 }
-
-const valueText = (v: unknown) => (v === null || v === undefined || v === "" ? "none" : typeof v === "boolean" ? (v ? "On" : "Off") : Array.isArray(v) ? plural(v.length, "value") : String(v))
 
 /** The dialog of Write: which of the changes, in which fonts, what each font gets, and where. */
 function PendingWrite(props: {
@@ -228,7 +212,6 @@ function PendingWrite(props: {
   const [chosen, setChosen] = useState<Set<PendingPart>>(new Set())
   const [onlySelected, setOnlySelected] = useState(false)
   const [review, setReview] = useState<PendingReview[] | null>(null)
-  const [open, setOpen] = useState<Set<number>>(new Set())
   const [tried, setTried] = useState(false)
   const has = (id: PendingPart) => (state?.parts[id].fonts.length ?? 0) > 0
   const now = useRef(state)
@@ -244,7 +227,6 @@ function PendingWrite(props: {
     api.pendingReview().then((r) => {
       if (!live) return
       setReview(r)
-      setOpen(new Set(r.length <= 2 ? r.map((f) => f.id) : []))
     }, () => {})
     return () => {
       live = false
@@ -256,8 +238,6 @@ function PendingWrite(props: {
     .filter((f) => f.lines.length)
     .sort((a, b) => a.file.localeCompare(b.file))
   const collide = chosen.has("names") && state ? state.collisions : []
-  /** Zones and stems that a font can't have. */
-  const wrong = chosen.has("stems") && state ? state.stems_wrong.filter((w) => !onlySelected || selected.has(w.id)) : []
   /** Names that Word on Windows shows alike: only a warning, and not over the one of the collisions. */
   const similar = chosen.has("names") && state && !collide.length ? state.similar : []
   const problem = !chosen.size ? "Choose what to write." : review && !fonts.length ? props.scope ? `Nothing changes in ${props.scope.label}: the changes that wait are of other fonts.` : "None of the selected fonts changes." : null
@@ -278,7 +258,7 @@ function PendingWrite(props: {
               ? null
               : {
                   title: "Nothing to write",
-                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Variable fonts, Metrics, Hinting and Check waits here until Write." : "The folder has no fonts.",
+                  text: folder.fonts.length ? "No font has changes waiting. What you change in Names and style, Variable fonts, Metrics and Check waits here until Write." : "The folder has no fonts.",
                 }
       }
       title={review && fonts.length ? `Write ${plural(fonts.length, "font")}` : "Write"}
@@ -288,7 +268,7 @@ function PendingWrite(props: {
       action="Write"
       onWrite={(outputDir, save) => {
         setTried(true)
-        if (problem || collide.length || wrong.length) return
+        if (problem || collide.length) return
         props.onWrite([...chosen], onlySelected ? [...selected] : null, outputDir, save.reorderTables, save.stamp)
       }}
       onError={props.onError}
@@ -334,74 +314,13 @@ function PendingWrite(props: {
             </ul>
           </Banner>
         )}
-        {wrong.length > 0 && (
-          <Banner variant={tried ? "critical" : "warning"}>
-            Some zones and stems can't be written yet: put them right in Hinting, or leave them out.
-            <ul className="mt-1.5 max-h-24 list-disc overflow-auto pl-4 text-xs">
-              {wrong.map((w) => (
-                <li key={w.id}>{w.text}</li>
-              ))}
-            </ul>
-          </Banner>
-        )}
         {similar.length > 0 && (
           <Banner variant="warning">
             <SimilarNames names={similar} />
           </Banner>
         )}
       </div>
-      <div className="grid gap-2 border-b pb-4">
-        <h3 className="text-xs font-semibold">What changes</h3>
-        <div className="max-h-56 overflow-y-auto rounded-md border">
-          {!review && <p className="px-3 py-2 text-muted-foreground">Reading the changes…</p>}
-          {review && !fonts.length && <p className="px-3 py-2 text-muted-foreground">Nothing chosen.</p>}
-          {fonts.map((f) => {
-            const isOpen = open.has(f.id)
-            return (
-              <div key={f.id} className="border-b last:border-b-0">
-                <button
-                  className="flex min-h-10 w-full items-center gap-1.5 px-2 py-1 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
-                  aria-expanded={isOpen}
-                  onClick={() =>
-                    setOpen((s) => {
-                      const n = new Set(s)
-                      if (!n.delete(f.id)) n.add(f.id)
-                      return n
-                    })
-                  }
-                >
-                  {isOpen ? <ChevronDownIcon className="shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="shrink-0 text-muted-foreground" />}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{f.file}</span>
-                    {!isOpen && <span className="block truncate text-xs text-muted-foreground">{f.lines.map((l) => l.label).join(", ")}</span>}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{plural(f.lines.length, "change")}</span>
-                </button>
-                {isOpen && (
-                  <div className="pb-2">
-                    {f.lines.map((l, i) => (
-                      <div key={i} className="flex min-h-7 items-center gap-3 pr-3 pl-8">
-                        <span className="w-[36%] shrink-0 truncate text-muted-foreground" title={l.label}>
-                          {l.label}
-                        </span>
-                        {(l.old !== null || l.new !== null) && (
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate text-muted-foreground">{valueText(l.old)}</span>
-                            <ArrowRightIcon className="shrink-0 text-muted-foreground" />
-                            <span className="truncate font-semibold text-primary" title={valueText(l.new)}>
-                              {valueText(l.new)}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </div>
+      <ChangesList key={part} fonts={review && fonts} closed={(review?.length ?? 0) > 2} />
     </WriteDialog>
   )
 }
