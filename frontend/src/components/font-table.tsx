@@ -3,7 +3,7 @@ import { XIcon } from "@primer/octicons-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { HeaderCell, gridColumns, headerRowClass, useColumnWidths } from "@/components/ui/data-table"
-import { useFontView } from "@/components/font-view"
+import { useFontSelection, type FontSelection } from "@/components/font-view"
 import { Rows, type RowItem, type RowsHandle } from "@/components/rows"
 import { cn } from "@/lib/utils"
 
@@ -53,11 +53,11 @@ export function FontCell({ header, ...props }: React.ComponentProps<"span"> & { 
  * `all` are the fonts the tool knows (a selected font that a filter hides stays selected), `rows`
  * the ones shown, in the order of the table; `selectable` says which fonts can be selected at all.
  */
-export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[]; selectable?: (id: number) => boolean }) {
+export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[]; selectable?: (id: number) => boolean; /** The selection of a tool with a screen of its own. */ selection?: FontSelection }) {
   const { all, rows } = p
   const can = p.selectable ?? yes
   // Shared by the tools: the fonts selected in one are selected in the others.
-  const { selected, setSelected, focusId, setFocusId } = useFontView()
+  const { selected, setSelected, focusId, setFocusId } = useFontSelection(p.selection)
   const list = useRef<HTMLDivElement>(null)
   const shown = useRef<RowsHandle>(null)
   // Where a range starts, and whether the check box was clicked with Shift.
@@ -102,6 +102,8 @@ export function useFontTable<F extends { id: number }>(p: { all: F[]; rows: F[];
   return { all, rows, selected, setSelected, selectAll, selectedIds, isSelected, focused, setFocusId, select, clear, between, move, can, list, shown, anchor, ranged }
 }
 const yes = () => true
+/** The height of a row of two lines (`h-13`). */
+const TALL = 52
 
 export type FontTableState<F extends { id: number }> = ReturnType<typeof useFontTable<F>>
 
@@ -133,6 +135,10 @@ export function FontTable<F extends { id: number }>(props: {
   onOpen?: () => void
   /** Esc with nothing selected: true when the tool did something with it. */
   onEscape?: () => boolean
+  /** Rows of two lines: the file, and under it what the tool says of it. */
+  tall?: boolean
+  /** The titles of the columns stay with fonts selected: the tool counts them, and has their commands, over the table. */
+  titlesStay?: boolean
 }) {
   const t = props.table
   const { rows, selectedIds, focused } = t
@@ -209,7 +215,8 @@ export function FontTable<F extends { id: number }>(props: {
           }
         }}
         className={cn(
-          "group relative grid h-9 items-center border-b hover:bg-accent",
+          "group relative grid items-center border-b hover:bg-accent",
+          props.tall ? "h-13" : "h-9",
           on && "bg-selection hover:bg-selection",
           focused?.id === f.id && "before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
           focused?.id === f.id &&
@@ -258,7 +265,7 @@ export function FontTable<F extends { id: number }>(props: {
     )
   }
 
-  const ofFont = (f: F) => ({ key: String(f.id), font: f.id, draw: (index: number) => row(f, index) })
+  const ofFont = (f: F) => ({ key: String(f.id), font: f.id, height: props.tall ? TALL : undefined, draw: (index: number) => row(f, index) })
   const items: (RowItem & { draw: (index: number) => React.ReactNode })[] = props.groups
     ? props.groups.flatMap((g) => [{ key: `g-${g.key}`, draw: (index: number) => groupRow(g, index) }, ...g.fonts.map(ofFont)])
     : rows.map(ofFont)
@@ -285,7 +292,7 @@ export function FontTable<F extends { id: number }>(props: {
               aria-label="Select all fonts shown"
             />
           </div>
-          {selectedIds.length ? (
+          {selectedIds.length && !props.titlesStay ? (
             // The commands of the selection take the place of the column titles.
             <div role="gridcell" aria-colspan={columns.length} className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
               <span className="font-semibold whitespace-nowrap">{selectedIds.length} selected</span>

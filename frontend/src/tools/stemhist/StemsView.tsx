@@ -125,7 +125,7 @@ function Histogram(props: ViewProps & { way: Way; look: number | null; onLook: (
               >
                 <span className="absolute inset-x-0 top-6 bottom-7 flex items-end justify-center">
                   {(n > 0 || on) && (
-                    <span className={cn("relative w-[calc(100%-2px)] max-w-8 rounded-t-sm", on ? "bg-primary" : close ? "bg-primary/50" : "bg-muted-foreground/45")} style={{ height: n ? `max(2px, ${(100 * n) / most}%)` : 0 }}>
+                    <span className={cn("relative w-[calc(100%-2px)] max-w-8 rounded-t-sm", on ? "bg-done-emphasis" : close ? "bg-done-emphasis/50" : "bg-muted-foreground/45")} style={{ height: n ? `max(2px, ${(100 * n) / most}%)` : 0 }}>
                       {on && <span className={cn("absolute bottom-full left-1/2 z-10 -translate-x-1/2 rounded-sm bg-background/80 px-0.5 tabular-nums", w === std ? "text-sm font-bold" : "text-xs")}>{w}</span>}
                     </span>
                   )}

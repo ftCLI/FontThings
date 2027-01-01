@@ -530,9 +530,9 @@ A PostScript font made from a TrueType one has no zones: Hint automatically meas
 
 ## 16. OTF Stemhist
 
-<img src="images/stemhist-stems.png" alt="OTF Stemhist: how wide the stems of the letters are, with the widths chosen in blue." width="800">
+<img src="images/stemhist-stems.png" alt="OTF Stemhist: how wide the stems of the letters are, with the widths chosen in purple, and the values of every font on the left." width="800">
 
-*OTF Stemhist: how wide the stems of the letters are, with the widths chosen in blue.*
+*OTF Stemhist: how wide the stems of the letters are, with the widths chosen in purple, and the values of every font on the left.*
 
 The hints of a PostScript font rest on a few values: the **stem widths**, how thick its strokes are, and the **zones**, the heights where its letters end. Hinting measures them by itself; OTF Stemhist shows what the glyphs measure, and you choose with a click.
 
@@ -543,16 +543,49 @@ It has a screen of its own, with its own Write and its own Undo:
 
 Only static PostScript fonts have these values: the footer says how many fonts were left out.
 
-There is no list of the files: the menu at the top left, with its two arrows, chooses the font. It opens with the values the font has; **▲** marks them in the drawings, and **△** marks the ones the app measures. What you choose, in one font or in several, waits for **Write…**.
+The list on the left has the fonts, family by family, from the lightest: click one to see it. It opens with the values the font has; **▲** marks them in the drawings, and **△** marks the ones the app measures. What you choose, in one font or in several, waits for **Write…**.
+
+### The list of the fonts
+
+Under each file are its values: in **Stems** the horizontal (H) and the vertical (V) widths, the standard ones in bold; in **Zones** the edge where the flat letters end, with the zone you are looking at in bold. **+2** says how many don't fit: drag the edge of the list to make it larger, or keep the pointer on the values to read them all. A blue dot says that the changes of a font wait for Write.
+
+- The button at the top left hides the list, to leave more room to the drawings: a menu with two arrows chooses the font then, and the button next to it brings the list back.
+- **Compare** shows the values of every font side by side, on the whole page: a column for each zone, with both its edges, or the widths of the stems. **Close**, or Enter, goes back to the font chosen in the table.
+
+<img src="images/stemhist-compare.png" alt="Compare: a column for each zone, and a row for each font." width="800">
+
+*Compare: a column for each zone, and a row for each font.*
+
+### Recalculate several fonts
+
+**Recalculate…** measures again the zones, the stems or both: of the selected fonts or, with none selected, of all. Each font gets what its own glyphs measure. Nothing is written: the new values wait for Write, and one **Undo** takes them all back.
+
+<img src="images/stemhist-recalculate.png" alt="The Recalculate dialog." width="560">
+
+*The Recalculate dialog.*
+
+| Option | What it does |
+| --- | --- |
+| **Keep the other zones** | The zones of the font that are not among those measured stay, such as the one of the small caps. |
+| **Family zones too** | The font nearest to Regular gives its zones to the others of its family, so that at small sizes their letters have the same height (FamilyBlues). Only the fonts recalculated count: select the whole family. |
+| **Include curved stems** | The sides of the round letters are measured too. |
+| **Horizontal widths**, **Vertical widths** | How many widths each font gets at most. |
+| **Measure on** | Some sample letters, or every glyph, which takes longer. |
+| **Zones typed by hand** | In **More options**: the two edges of a zone, the same in every font. The empty ones are measured. |
+| **Group widths within** | In **More options**: widths that differ by so many units count as one. |
+| **Italic angle** | In **More options**: the angle the letters are made upright with. Empty, it is the one of each font. |
+| **Sample letters** | In **More options**: other letters to measure the widths on. |
+
+They are the options of `ftcli otf recalc-zones` and `ftcli otf recalc-stems`.
 
 ### Stems
 
-Two charts show how many strokes have each width: the horizontal ones (the bar of H) and the vertical ones (its posts). Under them are the glyphs of the bar under the pointer, with the stroke in blue.
+Two charts show how many strokes have each width: the horizontal ones (the bar of H) and the vertical ones (its posts). Under them are the glyphs of the bar under the pointer, with the stroke in purple.
 
 - Click a bar to choose its width, click it again to leave it out. The ✕ next to a width does the same.
 - **Include curved stems** counts the round strokes too, as the sides of o and the top of e. At first only the strokes with straight sides are measured: they say best which widths a font is drawn with. The widths marked **△** change with it.
 - The first width is the **standard** one. Click another one, next to the title, to make it the standard.
-- The strokes within 2 units of a width chosen are light blue: choose the widths of the tallest bars, at least 5 units apart.
+- The strokes within 2 units of a width chosen are light purple: choose the widths of the tallest bars, at least 5 units apart.
 
 <img src="images/stemhist-zones.png" alt="OTF Stemhist: the zones over the letters, the heights around the x-height and a text at 14 pixels." width="800">
 
@@ -568,7 +601,7 @@ A zone goes from where the flat letters end to where the round ones do: the hint
 
 ### Before writing
 
-- **Start from** takes the values measured, or goes back to those of the font. A font made from a TrueType one has none: a bar offers to start from the measured ones.
+- **Start from** takes the values measured of the font you are looking at, or goes back to those of the font. A font made from a TrueType one has none: a bar offers to start from the measured ones.
 - **Letters and figures** are what is measured at first, as they say how the font is drawn. **All glyphs** can take some seconds.
 - **Hint the glyphs again**: the hints were made for the old values, so Write makes them again. It is off at first in a font without hints.
 - A problem is written next to the title. In red, the font can't be written like that: a missing standard width, a zone too tall or too near to another one.
@@ -689,6 +722,7 @@ Some limits:
 | ←, → | Go through the widths; in the large drawing, the fonts. |
 | ↑, ↓ | Go through the heights. |
 | Space | Choose the width or the height, or leave it out. |
+| Enter, Esc | In Compare: go back to the font chosen. |
 
 | Keys | In Variable fonts |
 | --- | --- |

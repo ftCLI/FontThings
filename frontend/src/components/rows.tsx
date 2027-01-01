@@ -1,6 +1,6 @@
 import { Fragment, useImperativeHandle, useLayoutEffect, useRef, useState } from "react"
 
-/** The height of every row of a table of fonts (`h-9`), of a font and of a group. */
+/** The height of a row of a table of fonts (`h-9`), of a font and of a group, unless it says another. */
 const ROW = 36
 /** The rows are drawn, or left out, this many at a time. */
 const CHUNK = 20
@@ -10,7 +10,7 @@ const AROUND = 500
 const ALL = 100
 
 /** A row of a table of fonts: `font` is the id of the font, a group has none. */
-export type RowItem = { key: string; font?: number }
+export type RowItem = { key: string; font?: number; /** In px: a row of two lines. */ height?: number }
 
 export type RowsHandle = {
   /** Bring the row of a font in sight, drawn or not: as little as needed, or in the middle. */
@@ -27,6 +27,14 @@ export type RowsHandle = {
 export function Rows<T extends RowItem>(props: { items: T[]; row: (item: T, index: number) => React.ReactNode; current?: number | null; handle?: React.Ref<RowsHandle> }) {
   const { items } = props
   const root = useRef<HTMLDivElement>(null)
+  // Where each row starts, and where the last one ends.
+  const tops = [0]
+  for (const r of items) tops.push(tops[tops.length - 1] + (r.height ?? ROW))
+  const chunkAt = (y: number) => {
+    let n = 0
+    while ((n + 1) * CHUNK < items.length && tops[(n + 1) * CHUNK] <= y) n++
+    return n
+  }
   // The first and the last chunk in sight, and the one with the keyboard in it.
   const [at, setAt] = useState({ from: 0, to: 0, held: -1 })
 
@@ -35,24 +43,26 @@ export function Rows<T extends RowItem>(props: { items: T[]; row: (item: T, inde
     const grid = el?.closest<HTMLElement>("[role=grid]")
     if (!el || !grid) return
     const top = grid.getBoundingClientRect().top - el.getBoundingClientRect().top
-    const size = ROW * CHUNK
-    const from = Math.max(0, Math.floor((top - AROUND) / size))
-    const to = Math.max(from, Math.floor((top + grid.clientHeight + AROUND) / size))
+    const from = chunkAt(top - AROUND)
+    const to = chunkAt(top + grid.clientHeight + AROUND)
     const typed = el.contains(document.activeElement) ? document.activeElement?.closest<HTMLElement>("[data-chunk]") : null
     const held = typed ? Number(typed.dataset.chunk) : -1
     setAt((a) => (a.from === from && a.to === to && a.held === held ? a : { from, to, held }))
   }
   // After each drawing too: a filter, or a banner over the table, changes what is in sight.
   useLayoutEffect(measure)
+  const measureNow = useRef(measure)
+  measureNow.current = measure
   useLayoutEffect(() => {
     const grid = root.current?.closest<HTMLElement>("[role=grid]")
     if (!grid) return
-    const sized = new ResizeObserver(() => measure())
+    const again = () => measureNow.current()
+    const sized = new ResizeObserver(again)
     sized.observe(grid)
-    grid.addEventListener("scroll", measure, { passive: true })
+    grid.addEventListener("scroll", again, { passive: true })
     return () => {
       sized.disconnect()
-      grid.removeEventListener("scroll", measure)
+      grid.removeEventListener("scroll", again)
     }
   }, [])
 
@@ -64,11 +74,12 @@ export function Rows<T extends RowItem>(props: { items: T[]; row: (item: T, inde
       if (!el || !grid || index < 0) return
       // The titles stay at the top of the table, over the rows: what is under them is not in sight.
       const before = el.getBoundingClientRect().top - grid.getBoundingClientRect().top + grid.scrollTop
-      const top = index * ROW
+      const top = tops[index]
+      const end = tops[index + 1]
       const room = grid.clientHeight - before
-      if (block === "center") grid.scrollTop = top - (room - ROW) / 2
+      if (block === "center") grid.scrollTop = top - (room - (end - top)) / 2
       else if (top < grid.scrollTop) grid.scrollTop = top
-      else if (top + ROW > grid.scrollTop + room) grid.scrollTop = top + ROW - room
+      else if (end > grid.scrollTop + room) grid.scrollTop = end - room
     },
   }))
 
@@ -80,7 +91,7 @@ export function Rows<T extends RowItem>(props: { items: T[]; row: (item: T, inde
     const some = items.slice(start, start + CHUNK)
     const drawn = every || (n >= at.from && n <= at.to) || n === at.held || n === current
     chunks.push(
-      <div key={n} role="presentation" data-chunk={n} style={drawn ? undefined : { height: some.length * ROW }}>
+      <div key={n} role="presentation" data-chunk={n} style={drawn ? undefined : { height: tops[start + some.length] - tops[start] }}>
         {drawn && some.map((r, i) => <Fragment key={r.key}>{props.row(r, start + i)}</Fragment>)}
       </div>,
     )

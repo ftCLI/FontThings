@@ -1,4 +1,4 @@
-import type { StemsChoice, StemsGlyph, StemsState, StemsZone } from "./api"
+import type { Ends, StemhistFont, StemsChoice, StemsGlyph, StemsState, StemsZone } from "./api"
 
 /** Horizontal stems (the bar of H) or vertical ones (its posts). */
 export type Way = "h" | "v"
@@ -44,16 +44,77 @@ export function heightsOf(glyphs: StemsGlyph[]): Map<number, StemsGlyph[]> {
 export const zoneAt = (zones: StemsZone[], y: number) => zones.find((z) => y >= z.low && y <= z.high)
 export const zoneText = (z: StemsZone) => (z.low === z.high ? String(z.low) : `${z.low} to ${z.high}`)
 
-/** What a zone is for, by the letters that end in it. */
-export function zoneName(z: StemsZone, glyphs: StemsGlyph[]): string {
+/** Where the letters end, as `zoneName` needs them. */
+export const endsOf = (glyphs: StemsGlyph[]): Ends => Object.fromEntries(glyphs.flatMap((g) => (g.code !== null && g.code < 128 ? [[String.fromCharCode(g.code), [g.low, g.high]]] : [])))
+
+const OTHER = "Other zone"
+/** What a zone is for, by the letters that end in it: those of `NAMING` in stems.py. */
+export function zoneName(z: StemsZone, ends: Ends): string {
   if (z.kind === "baseline") return "Baseline"
-  const ends = (letters: string, side: "low" | "high") => glyphs.some((g) => g.code !== null && g.code < 128 && letters.includes(String.fromCharCode(g.code)) && g[side] >= z.low && g[side] <= z.high)
-  if (z.kind === "bottom") return ends("gpqy", "low") ? "Descender" : "Other zone"
-  if (ends("xzo", "high")) return "x-height"
-  if (ends("HIO", "high")) return ends("170", "high") ? "Caps, figures" : "Cap height"
-  if (ends("170", "high")) return "Figures"
-  if (ends("bdhl", "high")) return "Ascender"
-  return "Other zone"
+  const some = (letters: string, side: 0 | 1) => [...letters].some((c) => ends[c] && ends[c][side] >= z.low && ends[c][side] <= z.high)
+  if (z.kind === "bottom") return some("gpqy", 0) ? "Descender" : OTHER
+  if (some("xzo", 1)) return "x-height"
+  if (some("HIO", 1)) return some("170", 1) ? "Caps, figures" : "Cap height"
+  if (some("170", 1)) return "Figures"
+  if (some("bdhl", 1)) return "Ascender"
+  return OTHER
+}
+
+/** The edge where the flat glyphs end: the round ones go past it. */
+export const flatOf = (z: StemsZone) => (z.kind === "top" ? z.low : z.high)
+
+/** A zone of several fonts, each at its own height. */
+export type ZoneColumn = { name: string; /** About where it is, in ems. */ at: number; zones: Map<number, StemsZone> }
+export type EndsOf = Map<number, { upm: number; ends: Ends }>
+/** Two zones without a name are the same one in two fonts when they are this near, in ems. */
+const SAME = 0.025
+
+/**
+ * The zones of some fonts side by side, from the lowest: those with one name in one column, the
+ * others with the nearest ones. A font without a zone has no place in its column.
+ */
+export function zoneColumns(fonts: StemhistFont[], ends: EndsOf): ZoneColumn[] {
+  const columns: ZoneColumn[] = []
+  for (const font of fonts) {
+    const known = ends.get(font.id)
+    const upm = known?.upm ?? 1000
+    for (const z of font.values.zones) {
+      const at = flatOf(z) / upm
+      // The figures as tall as the capitals have no zone of their own.
+      const name = zoneName(z, known?.ends ?? {}).replace("Caps, figures", "Cap height")
+      const free = columns.filter((c) => c.name === name && !c.zones.has(font.id))
+      const near = name === OTHER ? free.filter((c) => Math.abs(c.at - at) <= SAME && [...c.zones.values()][0].kind === z.kind).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0] : free[0]
+      if (near) {
+        near.at = (near.at * near.zones.size + at) / (near.zones.size + 1)
+        near.zones.set(font.id, z)
+      } else columns.push({ name, at, zones: new Map([[font.id, z]]) })
+    }
+  }
+  return columns.sort((a, b) => a.at - b.at)
+}
+
+/** The columns there is room for: those without a name are left out first, from the highest. */
+export function columnsIn(columns: ZoneColumn[], room: number): ZoneColumn[] {
+  if (columns.length <= room) return columns
+  const left = [...columns]
+  while (left.length > Math.max(1, room)) {
+    const other = left.map((c) => c.name).lastIndexOf(OTHER)
+    left.splice(other < 0 ? left.length - 1 : other, 1)
+  }
+  return left
+}
+
+/** The widths of a font one way, the standard one among them. */
+export const widthsOf = (v: StemsChoice, way: "h" | "v"): number[] => [...new Set([...v[`snap_${way}`], ...(v[`std_${way}`] === null ? [] : [v[`std_${way}`]!])])].sort((a, b) => a - b)
+
+/** The widths there is room for, in px, the standard one always among them, and how many are left out. */
+export function widthsIn(snap: number[], std: number | null, room: number): { shown: number[]; more: number } {
+  const size = (w: number) => String(w).length * 7 + 6
+  const total = (list: number[]) => list.reduce((n, w) => n + size(w), 0)
+  if (total(snap) <= room) return { shown: snap, more: 0 }
+  const shown = [...snap]
+  while (shown.length > 1 && total(shown) + 24 > room) shown.splice(shown[shown.length - 1] === std ? shown.length - 2 : shown.length - 1, 1)
+  return { shown, more: snap.length - shown.length }
 }
 
 /**

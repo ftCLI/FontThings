@@ -7,14 +7,16 @@ from typing import Any
 
 import pytest
 from fontTools.ttLib import TTFont
+from foundrytools_cli.__main__ import cli
 
-from font_things import stems
+from font_things import stems, stems_recalc
 from font_things.api import Api
 from font_things.stemhist import StemhistApi
 from font_things.stems import Choice, Zone
 
 REGULAR, ITALIC = "SourceSans3-Regular.otf", "SourceSans3-It.otf"
 BASE, X, CAPS = Zone(-12, 0, "baseline"), Zone(486, 498, "top"), Zone(656, 668, "top")
+STEMS = ["-all", "--max-h-stems", "4", "--max-v-stems", "3"]
 GOOD = Choice(71, (65, 71), 82, (82,), (BASE, X, CAPS))
 
 
@@ -131,7 +133,13 @@ def test_write_undo_redo(fonts_folder: Path, hint: bool) -> None:
     assert "Standard horizontal stem" in lines
     assert ("Glyphs hinted again" in lines) is hint
     state = _write(api)
-    assert state["report"] == {"saved": 1, "failed": [], "cancelled": False, "overwrite": True}
+    assert state["report"] == {
+        "kind": "write",
+        "saved": 1,
+        "failed": [],
+        "cancelled": False,
+        "overwrite": True,
+    }
     private = _private(path)
     assert (private.StdHW, private.StemSnapH) == (71, [65, 71])
     assert private.BlueValues == [-12, 0, 486, 498, 656, 668]
@@ -208,6 +216,122 @@ def test_closing_the_window_asks_first(fonts_folder: Path) -> None:
     api._close_window = lambda: closed.append(True)
     api.quit()
     assert closed and api._may_close_window()
+
+
+def _recalculate(api: StemhistApi, ids: list[int] | None, **options: Any) -> dict[str, Any]:
+    api.recalculate(ids, options)
+    assert api._job is not None
+    api._job.wait(60)
+    return api.state()
+
+
+def _values(state: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(f["values"] for f in state["fonts"] if f["file"] == name)  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize(
+    ("options", "zones", "stem_args"),
+    [
+        ({}, [], []),
+        ({"keep": False, "stems": False}, ["--replace"], None),
+        ({"zones": False, "curves": True, "max_h": 4, "max_v": 3}, None, STEMS),
+        (
+            {"family": True, "by_hand": {"x-height": [480, 490]}, "angle": 0, "distance": 2},
+            ["--family", "-z", "x-height=480,490"],
+            ["--italic-angle", "0", "--max-distance", "2"],
+        ),
+        ({"zones": False, "letters": {"std_h": "E F H T"}}, None, ["--std-h-sample", "EFHT"]),
+        ({"zones": False, "samples": False}, None, ["--all-glyphs"]),
+    ],
+)
+def test_recalculate_as_ftcli(
+    fonts_folder: Path, tmp_path: Path, options: Any, zones: Any, stem_args: Any
+) -> None:
+    """The same options give the values that the two commands write."""
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    for name in (REGULAR, ITALIC):
+        shutil.copy(fonts_folder / name, copies / name)
+    for command, args in (("recalc-zones", zones), ("recalc-stems", stem_args)):
+        if args is not None:
+            cli.main(["otf", command, str(copies), *args], standalone_mode=False)
+    state = _recalculate(_open(fonts_folder)[0], None, **options)
+    assert not state["report"]["failed"]
+    for name in (REGULAR, ITALIC):
+        with TTFont(copies / name) as ttfont:
+            wanted = stems.read_now(ttfont).json()
+        found = _values(state, name)
+        assert {**found, "hint": True} == wanted
+
+
+def test_recalculate_waits_as_one_step(fonts_folder: Path) -> None:
+    api, font = _open(fonts_folder)
+    other = next(f["id"] for f in api.state()["fonts"] if f["file"] == ITALIC)
+    before = {p.name: p.read_bytes() for p in fonts_folder.glob("*.otf")}
+    api.stems_choose(font, {**GOOD.json(), "std_v": 90, "snap_v": [90]})
+    # Only the zones of one font: its stems stay as they were chosen, the other font as it was.
+    state = _recalculate(api, [font], stems=False, keep=False)
+    assert _values(state, REGULAR)["std_v"] == 90
+    assert state["changed"] == [font]
+    state = _recalculate(api, None)
+    assert state["changed"] == [font, other] or state["changed"] == [other, font]
+    assert state["undo"] == "Recalculated zones and stems of 2 fonts"
+    assert state["report"]["changed"] == state["report"]["total"] == 2
+    # A font shown has what was recalculated, and hints its glyphs again as it did.
+    shown = api.stems_state(other)
+    assert shown is not None and shown["changed"]
+    assert shown["choice"]["std_v"] == _values(state, ITALIC)["std_v"]
+    # Again: nothing to change, and no step.
+    again = _recalculate(api, None)
+    assert again["report"]["changed"] == 0 and again["undo"] == state["undo"]
+    state = api.travel()
+    assert state["changed"] == [font] and _values(state, REGULAR)["std_v"] == 90
+    assert before == {p.name: p.read_bytes() for p in fonts_folder.glob("*.otf")}
+    api.travel(False)
+    written = _write(api)
+    assert written["report"]["saved"] == 2 and not written["changed"]
+    assert _private(fonts_folder / ITALIC).StdVW == _values(written, ITALIC)["std_v"]
+
+
+def test_recalculate_stopped_or_wrong(fonts_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    api, font = _open(fonts_folder)
+    for wrong in (
+        {"zones": False, "stems": False},
+        {"max_h": 13},
+        {"angle": 90},
+        {"by_hand": {"waist": [1, 2]}},
+    ):
+        with pytest.raises(ValueError):
+            api.recalculate(None, wrong)
+    real = stems_recalc.recalculate
+
+    def first_fails(path: Path, *args: Any) -> Any:
+        if path.name == REGULAR:
+            raise ValueError("No horizontal stems found")
+        return real(path, *args)
+
+    monkeypatch.setattr(stems_recalc, "recalculate", first_fails)
+    state = _recalculate(api, None)
+    assert state["report"]["failed"] == [f"{REGULAR}: No horizontal stems found"]
+    assert state["report"]["changed"] == 1
+    api.travel()
+
+    def stops(path: Path, *args: Any) -> Any:
+        api.cancel()
+        return real(path, *args)
+
+    monkeypatch.setattr(stems_recalc, "recalculate", stops)
+    state = _recalculate(api, None)
+    assert state["report"]["cancelled"] and not state["changed"] and state["undo"] is None
+
+
+def test_values_and_edges_of_every_font(fonts_folder: Path) -> None:
+    api, font = _open(fonts_folder)
+    state = api.state()
+    assert _values(state, REGULAR)["std_v"] == _private(fonts_folder / REGULAR).StdVW
+    edges = api.edges([f["id"] for f in state["fonts"]])
+    assert edges[str(font)]["ends"]["H"] == [0, 656]
+    assert set(edges[str(font)]["ends"]) == set(stems.NAMING)
 
 
 def _from_fontthings(folder: Path, name: str) -> tuple[Api, StemhistApi, int]:

@@ -71,6 +71,17 @@ export const STEMHIST_SHORTCUTS: ShortcutGroup[] = [
       ["Space", "Choose the width or the height, or leave it out"],
     ],
   },
+  {
+    title: "List of the fonts, Compare",
+    keys: [
+      ["↑, ↓, Home, End", "Show another font"],
+      ["Shift+↑, Shift+↓", "Select the fonts on the way"],
+      ["Space", "Select or deselect the font shown"],
+      ["Ctrl+A", "Select all the fonts"],
+      ["Enter", "In Compare: go back to the font"],
+      ["Esc", "Clear the selection; in Compare, go back"],
+    ],
+  },
 ]
 
 /** The keys of Variable fonts, on its own screen. */

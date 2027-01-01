@@ -17,7 +17,7 @@ from typing import Any
 from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.batch import SaveOptions
 
-from font_things import pixels, stems
+from font_things import pixels, stems, stems_recalc
 from font_things.history import Step, WriteHistory
 from font_things.jobs import Job
 from font_things.saving import change_font
@@ -39,6 +39,11 @@ Stamp = tuple[int, int]
 class Entry:
     path: Path
     family: str
+    #: The values it has, and the stamp of the file they were read from.
+    now: stems.Choice = stems.Choice()
+    stamp: Stamp = (0, -1)
+    #: The place in its family: from the lightest, an upright one before its italic.
+    place: tuple[int, bool] = (400, False)
 
 
 @dataclass(frozen=True)
@@ -76,11 +81,14 @@ def read_entry(path: Path) -> Entry | None:
     """A font that can be opened here; ``None`` for a TrueType or a variable one."""
     if not _postscript(path):
         return None
+    stamp = _stamp(path)
     with TTFont(path, lazy=True) as font:
         if "CFF " not in font or "fvar" in font:
             return None
         family = font["name"].getBestFamilyName() if "name" in font else None
-    return Entry(path, family or "")
+        os2 = font.get("OS/2")
+        place = (os2.usWeightClass, bool(os2.fsSelection & 0x201)) if os2 else (400, False)
+        return Entry(path, family or "", stems.read_now(font), stamp, place)
 
 
 class StemhistApi:
@@ -111,6 +119,7 @@ class StemhistApi:
         self._fonts: list[Entry] = []
         self._skipped: list[str] = []
         self._measured: dict[tuple[Any, ...], stems.Measured] = {}
+        self._edges: dict[tuple[Path, Stamp], Json] = {}
         self._asked = self._asked_pixels = 0
         self._works: dict[Path, stems.Work] = {}
         self._undo: list[_Choices] = []
@@ -129,6 +138,8 @@ class StemhistApi:
         paths, self._paths = self._paths, []
         shown, self._shown = self._shown, None
         notice = self._take()
+        # FontThings may have written them meanwhile.
+        self._read_again()
         if paths:
             try:
                 self.open(paths)
@@ -152,7 +163,7 @@ class StemhistApi:
         with self._lock:
             if self._given is None or set(self._given) == {f.path for f in self._fonts}:
                 return None
-            if self._works or self._writing():
+            if self._works or self._busy():
                 return OTHERS.format("OTF Stemhist")
             paths, self._given = self._given, None
             self._fonts, self._skipped = [], []
@@ -211,6 +222,35 @@ class StemhistApi:
             self._job = self._report = None
             return self.state()
 
+    def _read_again(self) -> None:
+        """The values of the fonts whose file is another one now."""
+        with self._lock:
+            for i, font in enumerate(self._fonts):
+                if _stamp(font.path) == font.stamp:
+                    continue
+                try:
+                    self._fonts[i] = read_entry(font.path) or font
+                except Exception:  # noqa: BLE001 - what is wrong with it is said when it is shown
+                    continue
+
+    def edges(self, font_ids: list[int]) -> Json:
+        """
+        Where some letters of these fonts end, by font id: the page names their zones with them.
+        It is no part of opening the fonts, as the glyphs have to be drawn.
+        """
+        found: Json = {}
+        for i in font_ids:
+            with self._lock:
+                font = self._entry(i)
+            key = (font.path, font.stamp)
+            if key not in self._edges:
+                try:
+                    self._edges[key] = stems.read_edges(font.path)
+                except Exception:  # noqa: BLE001 - its zones have no name
+                    self._edges[key] = {"upm": 1000, "ends": {}}
+            found[str(i)] = self._edges[key]
+        return found
+
     def _folder(self) -> Path:
         """The folder that holds all the fonts: copies keep the subfolders from there."""
         return Path(os.path.commonpath([f.path.parent for f in self._fonts]))
@@ -231,6 +271,8 @@ class StemhistApi:
                         "id": i,
                         "file": f.path.relative_to(folder).as_posix() if folder else "",
                         "family": f.family,
+                        "place": list(f.place),
+                        "values": (w.choice if (w := self._works.get(f.path)) else f.now).json(),
                     }
                     for i, f in enumerate(self._fonts)
                 ],
@@ -302,6 +344,72 @@ class StemhistApi:
                 self._redo = []
             return self._chosen(path, measured)
 
+    def recalculate(self, font_ids: list[int] | None, options: Json) -> Json:
+        """
+        Measure the zones, the stems or both of all the fonts, or only of ``font_ids``, in a thread,
+        with the options of ftcli. What changes waits for Write, as one step of Undo; stopped, none
+        changes.
+        """
+        asked = stems_recalc.options_of(options)
+        with self._lock:
+            self._check_idle()
+            chosen = range(len(self._fonts)) if font_ids is None else sorted(set(font_ids))
+            paths = [self._entry(i).path for i in chosen]
+            if not paths:
+                raise ValueError("No font to recalculate.")
+            before = dict(self._works)
+
+            def do(path: Path) -> Json:
+                waiting = before[path].choice if path in before else None
+                try:
+                    with self._measuring:
+                        found = stems_recalc.recalculate(path, waiting, asked)
+                except Exception as e:  # noqa: BLE001 - the others go on, and the page says why
+                    return {"path": path, "error": str(e) or type(e).__name__}
+                return {"path": path, "found": found}
+
+            self._report = None
+            self._job = Job(
+                "recalculate",
+                paths,
+                do,
+                lambda job: self._recalculated(job, asked, before),
+                name=lambda p: str(p.name),
+            ).start()
+            return self.state()
+
+    def _recalculated(
+        self, job: Job, asked: stems_recalc.Options, before: dict[Path, stems.Work]
+    ) -> None:
+        good = [] if job.cancelled else [r for r in job.results if "found" in r]
+        works = [r["found"].work for r in good]
+        if asked.zones and asked.family:
+            works = stems_recalc.with_families(r["found"] for r in good)
+        with self._lock:
+            changed = 0
+            for path, work in zip([r["path"] for r in good], works, strict=True):
+                old = before[path].choice if path in before else work.now
+                changed += work.choice != old
+                if work.choice == work.now:
+                    self._works.pop(path, None)
+                else:
+                    self._works[path] = work
+            if changed:
+                what = " and ".join(
+                    name for name, on in (("zones", asked.zones), ("stems", asked.stems)) if on
+                )
+                fonts = f"{changed} font{'' if changed == 1 else 's'}"
+                self._undo.append(_Choices(f"Recalculated {what} of {fonts}", before))
+                del self._undo[:-STEPS]
+                self._redo = []
+            self._report = {
+                "kind": "recalculate",
+                "changed": changed,
+                "total": len(job.items),
+                "failed": [f"{r['path'].name}: {r['error']}" for r in job.results if "error" in r],
+                "cancelled": job.cancelled,
+            }
+
     def _put(self, path: Path, measured: stems.Measured, choice: stems.Choice) -> None:
         if choice == measured.now:
             self._works.pop(path, None)
@@ -363,6 +471,8 @@ class StemhistApi:
                             del self._works[path]
                     self._undo = []
                 self._redo = []
+        if written:
+            self._read_again()
         self._tell(written)
         return self.state()
 
@@ -443,6 +553,7 @@ class StemhistApi:
         failed = [r for r in job.results if r["status"] == "failed"]
         with self._lock:
             self._report = {
+                "kind": "write",
                 "saved": len(saved),
                 "failed": [f"{r['file']}: {r['messages'][-1]}" for r in failed],
                 "cancelled": job.cancelled,
@@ -458,6 +569,7 @@ class StemhistApi:
                 {r["path"]: r["before"] for r in saved if "before" in r},
                 before,
             )
+        self._read_again()
         self._tell([r["path"] for r in saved])
 
     def _tell(self, paths: list[Path]) -> None:
@@ -483,14 +595,16 @@ class StemhistApi:
         """The page was loaded again: what waits is here, and stays."""
 
     def _busy(self) -> bool:
-        return self._writing()
-
-    def _writing(self) -> bool:
+        """Whether its fonts are being written or measured."""
         return self._job is not None and not self._job.finished
 
+    def _writing(self) -> bool:
+        return self._busy() and self._job is not None and self._job.kind == "write"
+
     def _check_idle(self) -> None:
-        if self._writing():
-            raise RuntimeError("Wait for the write to finish.")
+        if self._busy():
+            work = "write" if self._writing() else "recalculation"
+            raise RuntimeError(f"Wait for the {work} to finish.")
 
     def _check_blocked(self) -> None:
         if self._blocked is not None and (reason := self._blocked()):

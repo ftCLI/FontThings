@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent, type MouseEvent } from "react"
+import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react"
 import { ScreenFullIcon } from "@primer/octicons-react"
 import { FormField } from "@/components/form-field"
 import { StepsDialog } from "@/components/steps-dialog"
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { plural } from "@/tools/features/common"
 import { Bitmap, DRAWN_BY, EverySize, SIZES, usePreview, type Sample } from "@/tools/hinting/preview"
 import { stemhist, type StemhistFont, type StemsGlyph, type StemsState } from "./api"
-import { clickHeight, heightsOf, zoneAt, zoneName, zoneText } from "./stems"
+import { clickHeight, endsOf, flatOf, heightsOf, zoneAt, zoneName, zoneText } from "./stems"
 import { GlyphStrip, Legend, markOf, Problem, useSize, type ViewProps } from "./stems-parts"
 
 /** The letters of the drawing: what ends at the baseline, the x-height, the capitals, the ascenders and the descenders. */
@@ -24,11 +24,19 @@ const LINE = 18
 
 type PreviewProps = { font: StemhistFont; fonts: StemhistFont[]; onFont: (id: number) => void; version: number; sample: Sample; onSample: (sample: Sample) => void }
 
+/** The height looked at, and the name of its zone. */
+export type Looked = { height: number; name: string }
+
 /** Where the glyphs end: some letters with the zones over them, the heights around the one looked at, the glyphs that end there and a text at a small size. */
-export function ZonesView(props: ViewProps & PreviewProps) {
-  const { data, choice, disabled } = props
+export function ZonesView(props: ViewProps & PreviewProps & { /** What was looked at in the font before: this one opens on the same zone. */ looked: Looked | null; onLooked: (looked: Looked) => void }) {
+  const { data, choice, disabled, onLooked } = props
   const heights = useMemo(() => heightsOf(data.glyphs), [data.glyphs])
-  const [focus, setFocus] = useState(() => choice.zones.find((z) => zoneName(z, data.glyphs) === "x-height")?.low ?? choice.zones[0]?.low ?? 0)
+  const letters = useMemo(() => endsOf(data.glyphs), [data.glyphs])
+  const [focus, setFocus] = useState(() => {
+    const named = (name?: string) => choice.zones.find((z) => zoneName(z, letters) === name)
+    const z = named(props.looked?.name) ?? named("x-height") ?? choice.zones[0]
+    return z ? flatOf(z) : 0
+  })
   /** The height in the middle of the list: it stays while its lines are clicked. */
   const [middle, setMiddle] = useState(focus)
   const look = (y: number) => {
@@ -36,6 +44,8 @@ export function ZonesView(props: ViewProps & PreviewProps) {
     setMiddle(y)
   }
   const zone = zoneAt(choice.zones, focus)
+  const name = zone && zoneName(zone, letters)
+  useEffect(() => onLooked({ height: focus, name: name ?? "" }), [focus, name, onLooked])
   const click = (y: number) => {
     setFocus(y)
     if (!disabled) props.onChoose(clickHeight(choice, y, data))
@@ -55,7 +65,7 @@ export function ZonesView(props: ViewProps & PreviewProps) {
         </section>
         <section className="flex min-h-0 flex-col" aria-label="Heights">
           <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 className="text-base font-semibold">{zone ? zoneName(zone, data.glyphs) : `Height ${focus}`}</h2>
+            <h2 className="text-base font-semibold">{zone ? zoneName(zone, letters) : `Height ${focus}`}</h2>
             {zone ? (
               <Token
                 disabled={disabled}
@@ -82,6 +92,7 @@ export function ZonesView(props: ViewProps & PreviewProps) {
 /** Some letters with the zones over them, and on the right how many glyphs end at each height. A click looks at the nearest height where some do. */
 function Overview(props: { data: StemsState; zones: StemsState["choice"]["zones"]; heights: Map<number, StemsGlyph[]>; focus: number; onLook: (y: number) => void }) {
   const { data, zones, heights, focus } = props
+  const ends = useMemo(() => endsOf(data.glyphs), [data.glyphs])
   const [box, { w, h }] = useSize()
   const letters = [...WORD].flatMap((c) => data.glyphs.find((g) => g.code === c.codePointAt(0)) ?? [])
   const drawn = letters.length ? letters : data.glyphs.slice(0, WORD.length)
@@ -124,7 +135,7 @@ function Overview(props: { data: StemsState; zones: StemsState["choice"]["zones"
             <rect key={at} x={w - counts} y={Y((at * 4) / k) - 1.5} width={Math.max(2, Math.sqrt(n / most) * counts)} height={3} rx={1.5} className="fill-muted-foreground" fillOpacity={0.45} />
           ))}
           {zones.map((z) => (
-            <rect key={z.low} x={names - 10} width={Math.max(0, w - names + 10)} y={Y(z.high)} height={Math.max(2, (z.high - z.low) * k)} className="fill-primary" fillOpacity={focus >= z.low && focus <= z.high ? 0.8 : 0.35} />
+            <rect key={z.low} x={names - 10} width={Math.max(0, w - names + 10)} y={Y(z.high)} height={Math.max(2, (z.high - z.low) * k)} className="fill-done-emphasis" fillOpacity={focus >= z.low && focus <= z.high ? 0.8 : 0.35} />
           ))}
           {labels.map(({ zone: z, at, y }) => (
             <path key={`${z.low} ${z.high}`} d={`M${names - 30} ${y}L${names - 12} ${at}`} className="stroke-muted-foreground" strokeOpacity={0.6} fill="none" />
@@ -149,7 +160,7 @@ function Overview(props: { data: StemsState; zones: StemsState["choice"]["zones"
                 props.onLook(z.low)
               }}
             >
-              {zoneName(z, data.glyphs)} {zoneText(z)}
+              {zoneName(z, ends)} {zoneText(z)}
             </button>
           )
         })}
@@ -160,6 +171,7 @@ function Overview(props: { data: StemsState; zones: StemsState["choice"]["zones"
 /** The heights around the one looked at, a line for each unit: how many glyphs end there, and which. A click moves the zones. */
 function Heights(props: { data: StemsState; zones: StemsState["choice"]["zones"]; heights: Map<number, StemsGlyph[]>; focus: number; middle: number; disabled: boolean; onMiddle: (y: number) => void; onFocus: (y: number) => void; onClick: (y: number) => void }) {
   const { data, zones, heights, focus, middle } = props
+  const ends = useMemo(() => endsOf(data.glyphs), [data.glyphs])
   const [box, { h }] = useSize()
   const n = Math.max(0, Math.floor(h / LINE))
   const highest = middle + Math.floor(n / 2)
@@ -194,12 +206,12 @@ function Heights(props: { data: StemsState; zones: StemsState["choice"]["zones"]
             role="checkbox"
             aria-checked={edge}
             aria-disabled={props.disabled}
-            aria-label={`Height ${y}, ${plural(there.length, "glyph")}${zone ? `, in the zone ${zoneName(zone, data.glyphs)}` : ""}`}
+            aria-label={`Height ${y}, ${plural(there.length, "glyph")}${zone ? `, in the zone ${zoneName(zone, ends)}` : ""}`}
             data-height={y}
             tabIndex={y === entry ? 0 : -1}
             className={cn(
               "flex w-full items-center gap-2 text-left text-xs outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
-              zone && "bg-selection",
+              zone && "bg-done-muted",
             )}
             style={{ height: LINE }}
             onClick={() => props.onClick(y)}
@@ -208,7 +220,7 @@ function Heights(props: { data: StemsState; zones: StemsState["choice"]["zones"]
             <span className="w-3 shrink-0 text-center text-foreground" aria-hidden>
               {mark}
             </span>
-            <span className={cn("h-3 shrink-0 rounded-r-sm", edge ? "bg-primary" : "bg-muted-foreground/45")} style={{ width: there.length || edge ? `max(3px, ${(40 * there.length) / most}%)` : 0 }} />
+            <span className={cn("h-3 shrink-0 rounded-r-sm", edge ? "bg-done-emphasis" : "bg-muted-foreground/45")} style={{ width: there.length || edge ? `max(3px, ${(40 * there.length) / most}%)` : 0 }} />
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{letters || (there.length ? there.map((g) => g.name).join(" ") : "")}</span>
           </button>
         )

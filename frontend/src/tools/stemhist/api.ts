@@ -3,7 +3,7 @@ import { callOf, type HintingPixels, type Unsaved } from "@/lib/api"
 /** A zone of the hints: two heights they bring to the same pixel. */
 export type StemsZone = { low: number; high: number; kind: "baseline" | "top" | "bottom" }
 /** The zones and the stems of a font, as chosen in the page. `hint`: a write hints the glyphs again. */
-export type StemsChoice = { std_h: number | null; snap_h: number[]; std_v: number | null; snap_v: number[]; zones: StemsZone[]; hint: boolean }
+export type StemsChoice = { std_h: number | null; snap_h: number[]; std_v: number | null; snap_v: number[]; zones: StemsZone[]; hint: boolean; /** FamilyBlues and FamilyOtherBlues: only Recalculate changes them. */ family: number[]; family_other: number[] }
 /** `stops`: it can't be written like this. */
 export type StemsProblem = { about: "horizontal" | "vertical" | "zones"; text: string; stops: boolean }
 export type StemsChosen = { choice: StemsChoice; /** It waits for Write. */ changed: boolean; problems: StemsProblem[] }
@@ -24,7 +24,28 @@ export type StemsState = StemsChosen & {
   whole: boolean
 }
 /** A static PostScript font open in the window: `file` is its path in the folder of them all. */
-export type StemhistFont = { id: number; file: string; family: string }
+export type StemhistFont = { id: number; file: string; family: string; /** Its weight and if it leans: its place in the family. */ place: [number, boolean]; /** The values it has, or those that wait for Write. */ values: StemsChoice }
+/** Where the letters that name the zones end, at the bottom and at the top. */
+export type Ends = Record<string, [number, number]>
+/** What to recalculate, with the options of `ftcli otf recalc-zones` and `otf recalc-stems`. */
+export type RecalculateOptions = {
+  zones: boolean
+  stems: boolean
+  keep: boolean
+  family: boolean
+  single_family: boolean
+  /** The zones typed: the flat edge and the overshoot. */
+  by_hand: Record<string, [number, number]>
+  curves: boolean
+  max_h: number
+  max_v: number
+  /** Measure some letters, or every glyph. */
+  samples: boolean
+  letters: Record<"std_h" | "std_v" | "snap_h" | "snap_v", string>
+  distance: number
+  /** Null: the one of each font. */
+  angle: number | null
+}
 export type Stemhist = {
   folder: string
   fonts: StemhistFont[]
@@ -35,8 +56,8 @@ export type Stemhist = {
   wrong: { id: number; text: string }[]
   undo: string | null
   redo: string | null
-  job: { done: number; total: number; running: boolean; current: string; step: string } | null
-  report: { saved: number; failed: string[]; cancelled: boolean; overwrite: boolean } | null
+  job: { kind: "write" | "recalculate"; done: number; total: number; running: boolean; current: string; step: string } | null
+  report: ({ failed: string[]; cancelled: boolean } & ({ kind: "write"; saved: number; overwrite: boolean } | { kind: "recalculate"; changed: number; total: number })) | null
 }
 /** At the start, or asked by FontThings: the font to show and what to say, told once. */
 export type StemhistStart = Stemhist & { show: number | null; notice: string | null }
@@ -55,6 +76,8 @@ export const stemhist = {
   stems: (fontId: number, whole: boolean, curves: boolean) => call<StemsState | null>("stems_state", fontId, whole, curves),
   choose: (fontId: number, choice: StemsChoice, whole: boolean, curves: boolean) => call<StemsChosen>("stems_choose", fontId, choice, whole, curves),
   pixels: (fontId: number, text: string, sizes: number[]) => call<HintingPixels | null>("stems_pixels", fontId, text, sizes),
+  edges: (fontIds: number[]) => call<Record<string, { upm: number; ends: Ends }>>("edges", fontIds),
+  recalculate: (fontIds: number[] | null, options: RecalculateOptions) => call<Stemhist>("recalculate", fontIds, options),
   travel: (back: boolean) => call<Stemhist>("travel", back),
   review: () => call<StemhistReview[]>("review"),
   write: (fontIds: number[] | null, outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<Stemhist>("write", fontIds, outputDir, reorderTables, stamp),

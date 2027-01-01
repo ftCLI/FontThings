@@ -87,6 +87,7 @@ and copy its sizes, colors and states. Don't invent new styles.
   taken from @primer/primitives. No hex values and no Tailwind palette
   colors (amber-*, emerald-*) in components. If a token is missing,
   add it with the Primer value for both themes.
+- `done-emphasis` and `done-muted` (purple) are only for what is measured and chosen in the drawings of OTF Stemhist.
 - Status colors are tokens too: `success`, `attention` (with `-muted`,
   `-border`, `-emphasis`) and `danger-muted`, `danger-border`.
 - `accent` (hover) and dark `selection` are translucent, as in Primer.
@@ -238,7 +239,7 @@ check goes in `tests/test_ui_rules.py`.
   of its footer. It is the only green button of the page (Primer: one primary
   button); Check, in the toolbar, is a default one.
 - Side panels are resized by dragging their edge (`PanelResizer`,
-  `usePanelWidth` with a key of their own; double click resets).
+  `usePanelWidth` with a key of their own; double click resets; `right` and `sizes` for one on the left of the page).
 - What a click shows, a second click in the same place hides, and the
   control looks pressed meanwhile (`aria-pressed`). A menu item says what
   its click does now ("Show details", "Hide details" when they are in sight).
@@ -357,11 +358,12 @@ hand. Each proposal lists the components it reuses.
   check boxes, the keyboard and the commands of the selection in the
   header (`commands`). A tool gives its columns and never builds the rows
   by hand; each cell it gives is a `FontCell` (`header` on the one with the
-  file). The last column (`end`) takes the room the others leave.
+  file). On a screen of its own it takes the selection of the tool (`selection` of `useFontTable`), rows of two lines
+  (`tall`) and leaves its titles with fonts selected (`titlesStay`), when the tool counts them over the table. The last column (`end`) takes the room the others leave.
   The pages of the values (`FontsTool`) and Build names keep a table of their own
   for now.
 - `Rows` (`rows.tsx`): the rows of every table of fonts, also of `FontsTool` and `NamingTool`. Over 100 rows only those in
-  sight and around it are in the page, with the font the keys are on and a row being typed in: every row is 36 px high, and a row
+  sight and around it are in the page, with the font the keys are on and a row being typed in: a row is 36 px high unless it says another height (`height`), and a row
   is brought in sight with `show` of its handle, never found in the page. What a font needs when it is shown is asked for
   that font alone, once the keys stop on it (`info_state` with `alone`). A page is tried with 800 fonts too. Not: a request
   about every font for each font shown (an arrow held down kept the other tools waiting for half a minute).
@@ -956,8 +958,19 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
 - It knows nothing of the folder, the shared Write or the tools of FontThings. Not: a page of Hinting and a part of One Write, as
   it was at first.
 - It has no log: the bar says the reason of each font not written.
-- No list of the files: one font at a time, with the picker and its arrows. It opens with the values of the font; the
-  measured ones are a click away (Start from) and marked △, so that nothing is changed on opening.
+- It opens with the values of the font; the measured ones are a click away (Start from) and marked △, so that nothing is
+  changed on opening.
+- The fonts are always in sight on the left (`FontsList`: `FontTable` with rows of two lines, `tall`), each with **all** its values: a
+  family has from one zone to eight, so they are tried on a font with many. What doesn't fit is counted ("+2"), the zones without a
+  name first. The list closes; then the picker and its arrows come back, never both. Compare (`Compare.tsx`) is the same
+  fonts on the whole page, a column per zone. Not: a list with only two values, as the first drawing of it had.
+- The zones of several fonts are side by side by their name, and those without one by their height (`zoneColumns`). Where
+  the letters that name them end is asked apart, some fonts at a time (`edges`, `use-ends.ts`): the folder opens without it.
+- Recalculate… (`stems_recalc.py`) has the options of `ftcli otf recalc-zones` and `otf recalc-stems`, on the selected fonts or on
+  all; what comes out waits for Write, as one step. `test_recalculate_as_ftcli` keeps it as the command: an option changed there
+  changes here. Not: a button named "Apply to" (nothing of the font shown goes to the others).
+- Zones and stems are purple (`done-emphasis`, `done-muted`) in the drawings alone: blue is the commands, the selection and the
+  current row.
 - The stems are those otfautohint finds; of an italic font, on the glyphs made upright (`_deslant`), and the strip leans them
   back. The letters and the figures are measured at first: a whole font can take 7 s.
   Only the straight stems, as `otf recalc-stems`; "Include curved stems" is its `--report-all-stems` (`curves`).
