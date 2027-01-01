@@ -12,8 +12,8 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Axes and instances, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
-| Export | Converter, Instancer (Static fonts, Variable fonts), Specimen |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Variable fonts (Instances, Axis names, Limit axes), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
+| Export | Converter, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
 - A value is changed in one tool only. Fonts shows them all and changes
@@ -26,7 +26,8 @@ ftcli: what a user wants to change says where to go.
   on the start screen.
 - Where values are typed they wait for Write; where commands are run they
   apply at once, with Undo. A page does one of the two, never both: Check
-  fixes the files at once, the pages of the values never do.
+  fixes the files at once, the pages of the values never do. Variable fonts has both commands on
+  purpose: an instance is written in the font and made a static font from the same list (Write, Export).
 - The weight, the width and the slope of a static font (`chosenInBuild` of `info/pages.ts`) are chosen
   in Build names, which makes the names from them: All names shows them in grey, with a button that goes
   there. Of a variable font, which Build names doesn't have, they are typed in All names (`placeFor`), and
@@ -398,7 +399,7 @@ hand. Each proposal lists the components it reuses.
 - `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes of the
   pages of the values, Compare families of Fonts), with the fonts of each line.
 - `PendingProvider`, `PendingUndoRedo` and `PendingFooter` (`pending.tsx`):
-  the shared Write and Undo (see One Write).
+  the shared Write and Undo (see One Write). With `scope` (`WriteScope`) a page writes only the fonts it works on.
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
   with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
   typing in a field or under a dialog). A tool gives what each takes back
@@ -718,14 +719,14 @@ What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
 ## The names of the instances
 
 The names of the instances of variable fonts (`instancer/`, experimental, only in the app: no
-port to ftcli yet). They are for the page Names and style › Axes and instances (the named
-instances and the axis names of the variable fonts, a part of One Write) and for the Instancer of
-Export (new static files). Neither reads the styles mapping nor the options of Names.
+port to ftcli yet). They are for the tool Variable fonts: the named instances and the axis names, a
+part of One Write, and the new fonts it exports. It doesn't read the styles mapping nor the options
+of Names.
 
 - The font comes first: the words of the values, their order (AxisOrdering) and the elidable ones
   come from STAT; usWeightClass from `wght`, usWidthClass from `wdth` (the table of the
   specification). `ftCLI_files/axis_names.json` only adds what STAT lacks or the user changed
-  (`with_edits`); `ftCLI_files/instances.json` keeps the instances to export (the Instancer).
+  (`with_edits`); `ftCLI_files/instances.json` keeps what is exported.
   Both have `"version": 1`.
 - Nothing is guessed: a value without a name (`missing`) or a value of a custom weight or width
   axis without its class (`problems`) keeps the instance from being named, and is asked for where
@@ -735,78 +736,79 @@ Export (new static files). Neither reads the styles mapping nor the options of N
 - The PostScript name is made from the others and corrected by itself (`postscript_name`): without what it can't have, accents as plain
   letters, the minus kept (-100 and 100 are two names). A problem only when nothing is left of a name or it is over 63 characters.
   Not: an error to put right by hand for a name nobody typed.
-- The files find a group by the families of its fonts, never by their files: a family that
+- The files find a group by the families of its fonts, not by their files (but those worked on alone): a family that
   FontThings writes in a font takes its new name in them (`rename_family`), and another group
   with that name is a conflict, never a merge.
 - A named instance of fvar keeps its name until "Rename from the axis names" (`rename`); its words
   all go in the style (`instance_names`), whatever the super family of the static fonts.
 
-### Axes and instances
+## The Variable fonts tool
 
-The page of Names and style (`tools/naming/AxesPage.tsx`, `instancer/edits.py`, `variable_state`
-and `variable_edit` of `api.py`): what a variable font says of its axes and its named instances.
+All that is about variable fonts, in one place (`tools/variable`, `variable_*`, `instancer_*` and `limited_*` of `api.py`):
+Instances, Axis names, Limit axes. Not: the same instances in two tools, one that writes them in the font and one that exports
+them, with a walk from one to the other to do both.
 
-- Always by family (`families`), as Line height: the fonts of a family (Inter and Inter Italic) have
-  the same axes and the same instances, and a change goes to all of them. The rows show the names
-  of the upright font; the panel those of each font.
-- A group can hold several families (`group_keys`): an italic family of its own with the same axes
-  (Exposure VAR Italic, also Oblique, Slanted) is in the group of the upright one by itself; others
-  are joined by hand ("Join with…" in the menu of the group row, `variable_join`) and separated
-  (`variable_separate`). Those made by hand are kept in `axis_names.json` (`"chosen": true`) and are
-  steps of Undo; two groups that both have changes waiting are not joined.
-- Two views: Named instances (fvar: those of the font, those added, removed, renamed) and Axis names
-  (the values of STAT: name, Left out = elidable, the role of the axis and its place among the words,
-  the OS/2 class of a custom axis).
-- The counter of a view is how many it lists; what waits is in the footer. An axis of Axis names opens and
-  closes: with over two, those with nothing changed nor missing start closed.
-- With little room (`useRoom`) the PostScript name goes first, as the panel has it, then the column Change,
-  whose label goes after the name. Not: a table that scrolls sideways at 900 px with the panel open.
+**The groups.** One at a time, the same in the three pages (`useVariableScope` and `VariablePicker` of `variable-picker.tsx`).
+
+- A group is a family with the same axes and the same limits (`told_apart`, `group_keys` of `instancer/edits.py`): a folder
+  can have the whole fonts of a family and its parts with fewer axes (Muoto VAR). Where a family has several, the name of a
+  group says the axes ("Muoto VAR · wght, wdth"), and with the same axes their limits. Not: fonts of a family with other axes in
+  one group (an instance at a width that half of them don't have, files with the same name).
+- An italic family of its own with the same axes (Exposure VAR Italic, also Oblique, Slanted) is in the group of the upright
+  one by itself; others are joined by hand ("Join with…" in the menu of the group row of Axis names, `variable_join`) and separated
+  (`variable_separate`): steps of Undo. Two groups that both have changes waiting are not joined.
+- A file can be worked on alone (`variable_alone`: each file of the group gets a copy of what waits and of what is exported) and
+  together again (`variable_together`, refused when what waits differs). Choosing what to work on is no step of Undo; the steps
+  keep the groups they were made in, so Undo finds them.
+- The groups made by hand are in `axis_names.json` (`"chosen": true`). As the name of a group changes with the other fonts of the
+  folder, the files are read with `resolved`, and a write (`_vf_renamed`) or a file moved (`follow_moves`) gives them the new names.
+- The menu is not shown with one group. The table, Export and Write are about the group chosen (`writeScope`: the box "Only" of the
+  Write dialog, checked at first), and the footer counts the other fonts that wait.
+
+**Instances** (`InstancesPage.tsx`, `instancer/static.py`): one list, two columns of boxes.
+
+- In the font: a named instance (fvar), at the next Write. Export: a static font. One doesn't change the other (`variable_put`, one step).
+- An instance added goes in the font, unless it is unchecked there; then it is only exported. In the list an instance is `fvar` (of the
+  fonts), `waiting` (for Write) or `added` (only exported). `instances.json` keeps only what is not as at first.
+  Not: a box "In the font too" to remember when adding.
+- "Export this instance" makes one at once, also before any Write (`only` of `instancer_run`).
+- Two fonts with the same name are a clash only inside a group: the groups are exported one at a time.
+- Instances are added in one place, the last row: one typed in place (Insert opens it), or "Several at once…" (per axis one value, a
+  range or the named values: every combination, one step with the names typed there). The place of an added one is typed in its row (`place`).
+  Not: four ways to add (a button of the group, the last row, the menu of a row, a key that opened a dialog).
+- An instance with a value without a name is neither written nor exported. The value is asked for once, in a row under the row of the
+  family ("Name opsz 32…" with how many wait for it, `MissingRow`). Over three (`FEW`) they are named all together in a table
+  (`NamesDialog`, kind `names`: one step): typed, pasted or with their numbers. Not: a button and a dialog for each of 20 values.
+- The class of a custom weight or width axis is asked for there too (`waitedBy`): a static font needs it, fvar has none.
+- A named instance of the font whose values have no name keeps the name it has (`names_of`).
+- The choices of the export are steps of the same Undo (`_vf_step`), but nothing that waits. Their options are in the Export dialog.
+- An export uses the job of the Converter (`_convert_job`, kind `static`): one of the two at a time. The files replaced are a step of the
+  writes. No hinting here: the Hinting tool does it on the static fonts.
+- With little room (`useRoom`) the location and the file names go, as the panel has them. Not: a table that scrolls sideways at 900 px
+  with the panel open.
+- The panel draws a text in each font at the place of the instance (`glyphs_line`, HarfBuzz, from the file).
+- Not: a dialog opened from another one that loses the keyboard to the button of the first (`OPENERS` of `ui/dialog.tsx`).
+
+**Axis names** (`AxisNamesPage.tsx`): the values of STAT: name, Left out = elidable, the role of the axis and its place among the words,
+the OS/2 class of a custom axis.
+
+- An axis opens and closes: with over two, those with nothing changed nor missing start closed. What waits is in the footer.
 - The changes wait in memory (`Api._vf_edits`, `FamilyEdits` per family) for the shared Write, as its
   part `instances`; each is one step of its Undo. A write puts them in STAT (formats 1 and 3,
   `_write_stat`: those of format 2 and 4 stay) and in fvar, then drops the names no table uses.
   What no table keeps (the role, the class) stays in `axis_names.json` (`kept_in_file`).
-- An instance with a value without a name is not written. The value is asked for once, in a row under the
-  row of the family ("Name opsz 32…" with how many wait for it, `missingRow`); the instances say they wait for it. Over three (`FEW`) they are
-  named all together in a table (`NamesDialog`, kind `names`: one step): typed, pasted or with their numbers.
-  The class of a custom axis is never asked for a named instance: fvar has none, only a static font needs it.
-  Not: a button and a dialog for each of 20 values.
-- Named instances are added in one place, the last row of a family: one typed in place (Insert opens it), or
-  "Several at once…" (per axis one value, a range or the named values: every combination, one step with the
-  names typed there). The place of an added one is typed in its row (`place`).
-- Not: four ways to add (a button of the group, the last row, the menu of a row, a key that opened a dialog);
-  the same missing name asked in every row that needs it.
-- The panel draws a text in each font at the place of the instance (`glyphs_line`, HarfBuzz, from the file).
-- Not: a PostScript name shown for an instance not named yet (it was the one of another instance).
 
-### The Instancer
+**Limit axes** (`LimitsPage.tsx`, `instancer/limited.py`): new variable fonts with less of their axes, each whole, a range or one value.
 
-Export › Instancer, two pages by family as Axes and instances. It only makes new files; what the pages share is in
-`tools/instancer/common.tsx` and `Api._export`.
-
-**Static fonts** (`tools/InstancerTool.tsx`, `instancer/static.py`, the `instancer_*` methods of `api.py`): one per instance.
-
-- An instance of the list is `fvar` (of the fonts), `waiting` (added in Axes and instances) or `added` (only to
-  export). The check box is what is exported, not a selection. `instances.json` keeps only what is not as at first.
-- What it shares with Axes and instances is in `components/instances.tsx` (`AddRow`, `AddDialog`, `MissingRow`,
-  `NamesDialog`, `LocationFields`, `Sample`, `useRoom`), with the Converter in `new-files-output.tsx`.
-- Names and classes typed here are changes of Axes and instances (`variable_edit`): used at once, written by the
-  shared Write. The choices of the export are steps of the same Undo (`_vf_step`), but nothing that waits.
-- A named instance of the font whose values have no name keeps the name it has (`names_of`).
-- The class of a custom weight or width axis is asked for here (`waitedBy`), in the table of the names: a static font needs it.
-- An export uses the job of the Converter (`_convert_job`, kind `static`): one of the two at a time. The files replaced are a step of the writes.
-- No hinting here: the Hinting tool does it on the static fonts.
-- Not: a dialog opened from another one that loses the keyboard to the button of the first (`OPENERS` of `ui/dialog.tsx`).
-
-**Variable fonts** (`tools/instancer/VariablePage.tsx`, `instancer/limited.py`, the `limited_*` methods of `api.py`): the
-fonts with less of their axes, each whole, a range or one value.
-
-- What is kept is of the family (`limits` of `instances.json`), a step of the same Undo. The command goes to the fonts selected, or shown,
+- What is kept is of the group (`limits` of `instances.json`), a step of the same Undo. The command goes to the fonts selected, or shown,
   that change; the others are grey.
-- The names are made again only when the default moves (`_default_names`): then its values need a name, asked for as in Static fonts.
-- What waits in Axes and instances (names, instances) is in the exported fonts, as in the static ones.
+- The names are made again only when the default moves (`_default_names`): then its values need a name, asked for as in Instances.
+- What waits (names, instances) is in the exported fonts, as in the static ones.
 - Every axis at one value is refused: it is a static font.
 - Not: a page called "Smaller variable fonts". A default moved inside an axis needs more masters, and the file can
   grow (Source Sans 3 from 111 to 155 KB): the bar says the sizes, the panel warns.
+
+What the pages share is in `tools/variable/common.tsx`, `components/instances.tsx` and, with the Converter, `new-files-output.tsx`.
 
 ## The Rename and organize tool
 
@@ -1050,7 +1052,7 @@ Feature tags, Hinting and the Converter.
 
 ## One Write
 
-Names and style and Metrics share one Write and one Undo
+Names and style, Variable fonts and Metrics share one Write and one Undo
 (`components/pending.tsx`, the `pending_*` methods of `api.py`,
 `waiting.py`): what is changed in one waits with what is changed in the
 others, and each font is opened and saved once.

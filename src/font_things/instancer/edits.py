@@ -1,6 +1,6 @@
 """
 What waits for Write in the axes and the named instances of the variable fonts of a family
-(Names and style › Axes and instances): the names of the values of the axes and their order,
+(the pages of the tool Variable fonts): the names of the values of the axes and their order,
 which go into STAT, and the named instances added, removed or named again, which go into fvar.
 
 The role of an axis and the class of a value of a custom weight or width axis are not in the font:
@@ -8,8 +8,9 @@ they stay in ``axis_names.json`` and only change the names composed.
 """
 
 import copy
+import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from fontTools.otlLib.builder import buildStatTable
@@ -17,7 +18,7 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._f_v_a_r import NamedInstance as FvarInstance
 
 from font_things.instancer import names
-from font_things.instancer.files import InstanceEntry
+from font_things.instancer.files import SEP, InstanceEntry
 from font_things.instancer.names import Axis, AxisEdit, AxisValue, ValueEdit, VariableFont, same
 
 Json = dict[str, Any]
@@ -189,7 +190,7 @@ def family_json(
     its named instances (named as in its upright font, the first; each font has its own names in
     ``fonts``).
     """
-    key = key if key is not None else fonts[0][1].family
+    key = key if key is not None else fonts[0][1].id
     fonts = upright_first(fonts, key)
     first = fonts[0][1]
     axes = names.with_edits(first, edits.axes)
@@ -257,7 +258,9 @@ def family_json(
     found.sort(key=lambda i: [i["at"][t] for t in tags])
     return {
         "family": key,
-        "families": list(dict.fromkeys([key] + [vf.family for _, vf in fonts])),
+        "title": family_in(key),
+        "alone": len(fonts) == 1 and _FILE.search(key) is not None,
+        "families": list(dict.fromkeys([key] + [vf.id for _, vf in fonts])),
         "tags": list(tags_of(first)),
         "fonts": [i for i, _ in fonts],
         "axes": axes_json,
@@ -411,6 +414,85 @@ def tags_of(vf: VariableFont) -> tuple[str, ...]:
     return tuple(sorted(a.tag for a in vf.axes))
 
 
+#: Between the family, its axes and its file in the name of a group.
+_FILE = re.compile(SEP + r".*\.(ttf|otf|woff2?)$", re.IGNORECASE)
+
+
+def told_apart(
+    read: Sequence[tuple[int, VariableFont, str]], chosen: Sequence[Sequence[str]] = ()
+) -> list[tuple[int, VariableFont]]:
+    """
+    The fonts (each with its file) with the name that groups them (``told``): the family, with the
+    axes where the fonts of a family have different ones ("Acme · wght, wdth"), or their limits
+    where only these differ, and with the file where it is worked on alone (one of ``chosen``).
+    """
+
+    def design(vf: VariableFont) -> tuple[tuple[str, float, float], ...]:
+        return tuple(sorted((a.tag, a.minimum, a.maximum) for a in vf.axes))
+
+    designs: dict[str, list[tuple[tuple[str, float, float], ...]]] = {}
+    for _, vf, _ in read:
+        if design(vf) not in (known := designs.setdefault(vf.family, [])):
+            known.append(design(vf))
+    alone = {f for g in chosen for f in g}
+    out: list[tuple[int, VariableFont]] = []
+    for i, vf, file in read:
+        told = vf.family
+        mine, others = design(vf), designs[vf.family]
+        if len(others) > 1:
+            same_tags = [o for o in others if [t for t, _, _ in o] == [t for t, _, _ in mine]]
+            limits = len(same_tags) > 1
+            # In the order of the first font: two of a group can have their axes in another one.
+            first = next(v for _, v, _ in read if v.family == vf.family and design(v) == mine)
+            axes = (f"{a.tag} {a.minimum:g}–{a.maximum:g}" if limits else a.tag for a in first.axes)
+            told += SEP + ", ".join(axes)
+        if f"{told}{SEP}{file}" in alone:
+            told += SEP + file
+        out.append((i, replace(vf, told=told)))
+    return out
+
+
+def resolved(
+    families: Sequence[str], fonts: Sequence[tuple[int, VariableFont, str]]
+) -> list[list[str]]:
+    """
+    A group of ``axis_names.json`` or ``instances.json`` with the names its fonts have now
+    (``fonts`` as in :func:`told_apart`). The name of a group says its axes only while the folder
+    has other fonts of its family, and these come and go: "Acme · wght, wdth" is "Acme" without
+    them, and "Acme" is each of its groups with them. Fonts with other axes are never in one
+    group: one list each. A family the folder doesn't have stays as it is.
+    """
+    now = [(vf, file) for (_, vf), (_, _, file) in zip(told_apart(fonts), fonts, strict=True)]
+    found: dict[tuple[str, ...], list[str]] = {}
+    absent: list[str] = []
+    for name in families:
+        family, *rest = name.split(SEP)
+        file = rest.pop() if _FILE.search(name) else None
+        mine = [(vf, f) for vf, f in now if name == (vf.id if file is None else vf.id + SEP + f)]
+        if not mine:
+            tags = tuple(sorted(p.split(" ")[0] for p in rest[0].split(", "))) if rest else None
+            mine = [
+                (vf, f)
+                for vf, f in now
+                if vf.family == family and file in (None, f) and tags in (None, tags_of(vf))
+            ]
+        for vf, f in mine:
+            ids = found.setdefault(tags_of(vf), [])
+            new = vf.id if file is None else vf.id + SEP + f
+            if new not in ids:
+                ids.append(new)
+        if not mine:
+            absent.append(name)
+    out = list(found.values()) or [[]]
+    out[0] += absent
+    return out
+
+
+def family_in(key: str) -> str:
+    """The family in the name of a group."""
+    return key.split(SEP)[0]
+
+
 def group_keys(
     read: Iterable[tuple[int, VariableFont]], chosen: Sequence[Sequence[str]] = ()
 ) -> dict[str, str]:
@@ -421,7 +503,7 @@ def group_keys(
     """
     tags: dict[str, tuple[str, ...]] = {}
     for _, vf in read:
-        tags.setdefault(vf.family, tags_of(vf))
+        tags.setdefault(vf.id, tags_of(vf))
     keys: dict[str, str] = {}
     for family in tags:
         group = next((g for g in chosen if family in g), None)
@@ -430,9 +512,10 @@ def group_keys(
             continue
         keys[family] = family
         for word in SLOPE_WORDS:
-            if not family.endswith(f" {word}"):
+            own, _, rest = family.partition(SEP)
+            if not own.endswith(f" {word}"):
                 continue
-            base = family[: -len(word) - 1].rstrip()
+            base = own[: -len(word) - 1].rstrip() + (SEP + rest if rest else "")
             if tags.get(base) == tags[family] and not any(base in g for g in chosen):
                 keys[family] = base
                 break
@@ -447,7 +530,7 @@ def families(
     keys = group_keys(fonts, chosen)
     out: dict[str, list[tuple[int, VariableFont]]] = {}
     for font_id, vf in fonts:
-        out.setdefault(keys[vf.family], []).append((font_id, vf))
+        out.setdefault(keys[vf.id], []).append((font_id, vf))
     return out
 
 
@@ -455,4 +538,4 @@ def upright_first(
     fonts: Sequence[tuple[int, VariableFont]], key: str
 ) -> list[tuple[int, VariableFont]]:
     """The fonts of a group with the upright one of its first family first."""
-    return sorted(fonts, key=lambda f: (f[1].italic, f[1].family != key))
+    return sorted(fonts, key=lambda f: (f[1].italic, f[1].id != key))

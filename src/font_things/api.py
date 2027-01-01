@@ -236,7 +236,7 @@ class Api:
         self._metrics_redo: list[_MetricsStep] = []
         # The number of the last change, whatever page it was made in: the order of Undo.
         self._steps = 0
-        # Names and style › Axes and instances: the axes and named instances of the variable
+        # Variable fonts: the axes and named instances of the variable
         # fonts, read with the folder, and the changes that wait, by family.
         self._vf_read: dict[Path, tuple[Stamp, vf_names.VariableFont]] = {}
         self._vf_edits: dict[str, vf_edits.FamilyEdits] = {}
@@ -244,7 +244,7 @@ class Api:
         self._vf_chosen: list[list[str]] = []
         self._vf_undo: list[_VariableStep] = []
         self._vf_redo: list[_VariableStep] = []
-        # Instancer: what instances.json keeps of the folder, and the report of the last export.
+        # What instances.json keeps of the folder, and the report of the last export.
         self._static = vf_files.InstancesFile()
         #: The file is of a version that can't be read: it is never written over.
         self._static_locked = False
@@ -985,18 +985,15 @@ class Api:
             if step.extra.instances is not None:
                 if back:
                     self._vf_undo = list(step.extra.instances[0])
-                    self._vf_edits = copy.deepcopy(step.extra.instances[1])
+                    # The groups too: files can be worked on alone or together since.
+                    now = copy.deepcopy(step.extra.instances[1])
+                    self._vf_edits, self._vf_chosen, self._static.groups = now
                     renamed = [(new, old) for old, new in step.extra.vf_renamed]
-                    if renamed:
-                        for old, new in renamed:
-                            self._vf_chosen = [
-                                [new if f == old else f for f in g] for g in self._vf_chosen
-                            ]
-                        self._vf_save_file(ws, {old for _, old in renamed}, renamed)
-                        self._static_renamed(ws, renamed)
+                    self._vf_save_file(ws, set(), renamed, chosen=True)
+                    self._static_save(ws)
                 else:
                     self._vf_undo = []
-                    self._vf_written(ws, set(paths))
+                    self._vf_written(ws, set(paths), step.extra.vf_renamed)
                 self._vf_redo = []
         # The names wait again in Naming (its project keeps them), with the steps of the
         # changes made before the write; made again, the write ends them as it did.
@@ -1120,7 +1117,7 @@ class Api:
             return self._glyph_font(font_id).paths(gids, location)
 
     def glyphs_line(self, font_id: int, text: str, location: dict[str, float]) -> Json:
-        """A line of text at a location of the axes (the sample of Axes and instances)."""
+        """A line of text at a location of the axes (the sample of Variable fonts)."""
         with self._glyph_lock:
             return self._glyph_font(font_id).line(text, location)
 
@@ -1998,6 +1995,17 @@ class Api:
                 self._add_log("info", "The names project follows the new file names")
         except Exception as e:  # noqa: BLE001 - the project is Naming's: it can be rebuilt
             self._add_log("warning", f"The names project could not follow the files: {e}")
+        try:
+            vf_files.follow_moves(
+                ws.folder,
+                [
+                    (_rel(s, ws.folder), _rel(t, ws.folder))
+                    for s, t in moves
+                    if t.is_relative_to(ws.folder)
+                ],
+            )
+        except (vf_files.FileProblem, OSError) as e:
+            self._add_log("warning", f"The variable fonts worked on alone are grouped again: {e}")
         # Fonts moved into subfolders stay in sight: the folder is read with its subfolders.
         recursive = ws.recursive or any(
             t.parent != ws.folder and t.is_relative_to(ws.folder) for _, t in moves
@@ -2007,6 +2015,8 @@ class Api:
         self._reset_tools()
         self._files_undo, self._files_redo, self._files_report = undo, redo, report
         self._workspace = workspace
+        self._vf_edits = self._vf_from_file(workspace)
+        self._static_from_file(workspace)
         if recursive and not ws.recursive:
             self._add_log("info", "The folder is now read with its subfolders")
 
@@ -2536,7 +2546,7 @@ class Api:
         before: dict[Path, bytes] | None = None,
     ) -> None:
         """
-        The report of a conversion, or of an export of the Instancer, in the log too; then the
+        The report of a conversion, or of an export of Variable fonts, in the log too; then the
         new fonts that are in the open folder are read and added to it, and a font written over
         is read again.
         """
@@ -2573,7 +2583,7 @@ class Api:
             wrote = {Path(p) for r in converted for p in r["out_files"]} | set(map(Path, css or []))
             step = self._writes.record(
                 lambda n: (
-                    f"{'Instancer' if exported else 'Converter'}: "
+                    f"{'Variable fonts' if exported else 'Converter'}: "
                     f"{n} file{'s' if n != 1 else ''} replaced"
                 ),
                 {p: data for p, data in (before or {}).items() if p in wrote},
@@ -3545,7 +3555,7 @@ class Api:
             for i, plan in plans.items()
         }
 
-    # Axes and instances ------------------------------------------------------------------------
+    # Variable fonts: the axis names and the named instances --------------------------------------
 
     def _vf_from_file(self, ws: Workspace) -> dict[str, vf_edits.FamilyEdits]:
         """
@@ -3559,11 +3569,13 @@ class Api:
             return {}
         for problem in read.problems:
             self._add_log("warning", problem)
-        self._vf_chosen = [list(g.families) for g in read.groups if g.chosen]
+        fonts = [(i, vf, ws.fonts[i].file) for i, vf in self._vf_fonts(ws)]
+        groups = [(g, of) for g in read.groups for of in vf_edits.resolved(g.families, fonts)]
+        self._vf_chosen = [of for g, of in groups if g.chosen]
         keys = self._vf_keys(ws)
         out: dict[str, vf_edits.FamilyEdits] = {}
-        for group in read.groups:
-            for family in group.families:
+        for group, families in groups:
+            for family in families:
                 key = keys.get(family, family)
                 if key not in out and group.axes:
                     out[key] = vf_edits.FamilyEdits(axes=copy.deepcopy(group.axes))
@@ -3592,53 +3604,69 @@ class Api:
                     self._vf_read[entry.path] = kept
             if kept is not None:
                 found.append((i, kept[1]))
-        return found
+        return vf_edits.told_apart([(i, vf, ws.fonts[i].file) for i, vf in found], self._vf_chosen)
 
     def _vf_waiting(self, ws: Workspace) -> dict[int, list[vf_edits.Change]]:
         """The variable fonts a write would change, with what it changes (lock held)."""
         found: dict[int, list[vf_edits.Change]] = {}
         keys = self._vf_keys(ws)
         for i, vf in self._vf_fonts(ws):
-            edits = self._vf_edits.get(keys[vf.family])
+            edits = self._vf_edits.get(keys[vf.id])
             if edits is not None and (said := vf_edits.changes(vf, edits)):
                 found[i] = said
         return found
 
     def _vf_edits_of(self, ws: Workspace, font_id: int) -> vf_edits.FamilyEdits | None:
-        family = next((vf.family for i, vf in self._vf_fonts(ws) if i == font_id), None)
+        family = next((vf.id for i, vf in self._vf_fonts(ws) if i == font_id), None)
         edits = self._vf_edits.get(self._vf_keys(ws)[family]) if family is not None else None
         return copy.deepcopy(edits) if edits is not None else None
 
-    def _vf_written(self, ws: Workspace, font_ids: set[int]) -> list[tuple[str, str]]:
+    def _vf_written(
+        self, ws: Workspace, font_ids: set[int], again: list[tuple[str, str]] | None = None
+    ) -> list[tuple[str, str]]:
         """
         A write put the changes into these fonts (lock held): of their families only what no
-        table keeps stays (the roles, the classes), in ``axis_names.json`` too. A family the write
-        changed takes its new name there. The families renamed, (old, new).
+        table keeps stays (the roles, the classes), in ``axis_names.json`` too. A group whose name
+        the write changed takes its new one there. The groups renamed, (old, new); ``again``:
+        those of a write made again, whose fonts are read already.
         """
-        renamed: list[tuple[str, str]] = []
-        families: set[str] = set()
-        keys = self._vf_keys(ws)
-        for i, vf in self._vf_fonts(ws):
-            if i not in font_ids:
-                continue
-            families.add(keys[vf.family])
-            try:
-                with TTFont(ws.fonts[i].path, lazy=True) as font:
-                    now = vf_names.read(font).family
-            except (TTLibError, OSError, AssertionError, KeyError):
-                continue
-            if now != vf.family and (vf.family, now) not in renamed:
-                renamed.append((vf.family, now))
-        for family in families:
-            if family in self._vf_edits:
-                self._vf_edits[family] = vf_edits.kept_in_file(self._vf_edits[family])
+        renamed = again if again is not None else self._vf_renamed(ws, font_ids)
         for old, new in renamed:
             if old in self._vf_edits and new not in self._vf_edits:
                 self._vf_edits[new] = self._vf_edits.pop(old)
             self._vf_chosen = [[new if f == old else f for f in g] for g in self._vf_chosen]
+        keys = self._vf_keys(ws)
+        families = {keys[vf.id] for i, vf in self._vf_fonts(ws) if i in font_ids}
+        for family in families:
+            if family in self._vf_edits:
+                self._vf_edits[family] = vf_edits.kept_in_file(self._vf_edits[family])
         self._vf_save_file(ws, families, renamed)
         self._static_renamed(ws, renamed)
         return renamed
+
+    def _vf_renamed(self, ws: Workspace, font_ids: set[int]) -> list[tuple[str, str]]:
+        """
+        Reads again the variable fonts written (lock held): the names of groups that changed with
+        them, (old, new). Also of fonts not written: the axes leave the name of a group when the
+        other fonts of its family took another one.
+        """
+        before = self._vf_fonts(ws)
+        for i, _ in before:
+            if i in font_ids:
+                path = ws.fonts[i].path
+                try:
+                    with TTFont(path, lazy=True) as font:
+                        self._vf_read[path] = (_stamp(path), vf_names.read(font))
+                except (TTLibError, OSError, AssertionError, KeyError):
+                    continue
+        after = vf_edits.told_apart(
+            [(i, self._vf_read[ws.fonts[i].path][1], ws.fonts[i].file) for i, _ in before]
+        )
+        names: dict[str, list[str]] = {}
+        for (i, was), (_, now) in zip(before, after, strict=True):
+            file = vf_edits.SEP + ws.fonts[i].file
+            names.setdefault(was.id, []).append(now.id + (file if was.id.endswith(file) else ""))
+        return [(old, new[0]) for old, new in names.items() if old not in new]
 
     def _vf_save_file(
         self,
@@ -3662,8 +3690,6 @@ class Api:
                 vf_files.rename_family(read.groups, old, new)
             except vf_files.FamilyConflict as e:
                 self._add_log("warning", str(e))
-            families.discard(old)
-            families.add(new)
         changed = bool(renamed) or chosen
         if chosen:
             _vf_put_chosen(read.groups, self._vf_chosen)
@@ -3695,11 +3721,15 @@ class Api:
         with self._lock:
             ws = self._require()
             groups = vf_edits.families(self._vf_fonts(ws), self._vf_chosen)
+            whole = self._vf_whole(ws)
             return {
                 "families": [
-                    vf_edits.family_json(
-                        fonts, self._vf_edits.get(family, vf_edits.FamilyEdits()), family
-                    )
+                    {
+                        **vf_edits.family_json(
+                            fonts, self._vf_edits.get(family, vf_edits.FamilyEdits()), family
+                        ),
+                        "design": whole[fonts[0][1].id][0],
+                    }
                     for family, fonts in groups.items()
                 ],
             }
@@ -3717,7 +3747,7 @@ class Api:
           names);
         * ``add`` (``at``: a list of locations): new named instances;
         * ``instance`` (``at``, ``fvar``: ``remove``, ``rename`` or None, which takes back an
-          instance added).
+          instance added), and ``rename`` (``at``: a list of locations), several in one step.
         """
         with self._lock:
             ws = self._require()
@@ -3734,10 +3764,13 @@ class Api:
             self._vf_step(f"{title} ({family})", before)
         return self.variable_state()
 
-    # Instancer: the static fonts ----------------------------------------------------------------
+    # Variable fonts: the static fonts ------------------------------------------------------------
 
     def _static_from_file(self, ws: Workspace) -> None:
-        """What ``instances.json`` keeps of the folder (the lock is held)."""
+        """
+        What ``instances.json`` keeps of the folder (the lock is held), with the names its groups
+        have now.
+        """
         try:
             self._static = vf_files.read_instances(ws.folder)
         except vf_files.FileProblem as e:
@@ -3746,6 +3779,22 @@ class Api:
             return
         for problem in self._static.problems:
             self._add_log("warning", problem)
+        read = self._vf_fonts(ws)
+        fonts = [(i, vf, ws.fonts[i].file) for i, vf in read]
+        tags = {vf.id: set(vf_edits.tags_of(vf)) for _, vf in read}
+        groups = []
+        for g in self._static.groups:
+            named = vf_edits.resolved(g.families, fonts)
+            for families in named:
+                own = copy.deepcopy(g)
+                own.families = families
+                if len(named) > 1:
+                    # Each group takes what is about its own axes.
+                    axes = tags.get(families[0], set())
+                    own.instances = [e for e in own.instances if set(e.at) == axes]
+                    own.limits = {t: v for t, v in own.limits.items() if t in axes}
+                groups.append(own)
+        self._static.groups = groups
 
     def _static_save(self, ws: Workspace) -> None:
         if self._static_locked:
@@ -3767,7 +3816,7 @@ class Api:
             self._static_save(ws)
 
     def _static_group(self, families: list[str]) -> vf_files.InstancesGroup:
-        """What is kept of a group of families (lock held); a new one is not added."""
+        """What is exported of a group of families (lock held); a new one is not added."""
         for family in families:
             group = vf_files.group_of(self._static.groups, family)
             if group is not None:
@@ -3787,7 +3836,7 @@ class Api:
         """The groups of variable fonts with what names them and what is exported (lock held)."""
         found = {}
         for key, fonts in vf_edits.families(self._vf_fonts(ws), self._vf_chosen).items():
-            members = list(dict.fromkeys([key] + [vf.family for _, vf in fonts]))
+            members = list(dict.fromkeys([key] + [vf.id for _, vf in fonts]))
             edits = self._vf_edits.get(key, vf_edits.FamilyEdits())
             found[key] = (vf_edits.upright_first(fonts, key), edits, self._static_group(members))
         return found
@@ -3802,7 +3851,9 @@ class Api:
             ws = self._require()
             out = Path(output_dir).expanduser().resolve() if output_dir else ws.folder / "static"
             groups = []
-            files: dict[str, list[Json]] = {}
+            whole = self._vf_whole(ws)
+            # The groups are exported one at a time: two of them can have files of the same name.
+            files: dict[tuple[str, str], list[Json]] = {}
             for key, (fonts, edits, group) in self._static_groups(ws).items():
                 shown = static_fonts.group_json(fonts, edits, group, key)
                 for i in shown["instances"]:
@@ -3812,8 +3863,14 @@ class Api:
                         )
                         o["path"], o["exists"], o["clash"] = str(path), path.exists(), False
                         if i["export"] and not i["missing"]:
-                            files.setdefault(str(path).lower(), []).append(o)
-                groups.append({**vf_edits.family_json(fonts, edits, key), "static": shown})
+                            files.setdefault((key, str(path).lower()), []).append(o)
+                groups.append(
+                    {
+                        **vf_edits.family_json(fonts, edits, key),
+                        "design": whole[fonts[0][1].id][0],
+                        "static": shown,
+                    }
+                )
             for same in files.values():
                 for o in same if len(same) > 1 else ():
                     o["clash"] = True
@@ -3840,7 +3897,7 @@ class Api:
     def instancer_edit(self, family: str, change: Json) -> None:
         """
         Change what is exported of a group of families (see :func:`static.change` and
-        :func:`limited.change`): one step of Undo, with those of Axes and instances.
+        :func:`limited.change`): one step of Undo, with those of the named instances.
         """
         with self._lock:
             ws = self._require()
@@ -3855,16 +3912,48 @@ class Api:
             else:
                 listed = static_fonts.instances(fonts, edits, group)
                 title = static_fonts.change(group, listed, change)
-            if not any(g is group for g in self._static.groups):
-                self._static.groups.append(group)
-            members = [vf.family for _, vf in fonts]
-            group.families = list(dict.fromkeys(group.families + members))
-            for other in self._static.groups:
-                if other is not group:
-                    other.families = [f for f in other.families if f not in members]
-            self._static.groups = [g for g in self._static.groups if g.families]
-            self._static_save(ws)
+            self._static_keep(ws, group, [vf.id for _, vf in fonts])
             self._vf_step(f"{title} ({family})", before)
+
+    def variable_put(
+        self, family: str, at: list[dict[str, float]], on: bool, listed: bool = True
+    ) -> None:
+        """
+        Puts instances in the variable fonts of a group at the next Write, or takes them out (one
+        step of Undo): out of the fonts they are still in the list, to be exported, unless not
+        ``listed``.
+        """
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            self._check_convert_idle()
+            groups = self._static_groups(ws)
+            if family not in groups:
+                raise ValueError(f"No variable font of the family {family}.")
+            before = self._vf_now()
+            fonts, _, group = groups[family]
+            edits = self._vf_edits.setdefault(family, vf_edits.FamilyEdits())
+            for raw in at:
+                title = static_fonts.put(fonts, edits, group, raw, on, listed)
+            if edits.empty():
+                del self._vf_edits[family]
+            self._static_keep(ws, group, [vf.id for _, vf in fonts])
+            if len(at) > 1:
+                title = title.replace("an instance", f"{len(at)} instances")
+            self._vf_step(f"{title} ({family})", before)
+
+    def _static_keep(
+        self, ws: Workspace, group: vf_files.InstancesGroup, members: list[str]
+    ) -> None:
+        """Keeps what is exported of a group, the only one of its families (lock held)."""
+        if not any(g is group for g in self._static.groups):
+            self._static.groups.append(group)
+        group.families = list(dict.fromkeys(group.families + members))
+        for other in self._static.groups:
+            if other is not group:
+                other.families = [f for f in other.families if f not in members]
+        self._static.groups = [g for g in self._static.groups if g.families]
+        self._static_save(ws)
 
     def instancer_set_option(self, name: str, value: Any) -> None:
         """An option of the export (``overlaps``: ``keep`` or ``remove``)."""
@@ -3882,6 +3971,7 @@ class Api:
         reorder_tables: bool = True,
         stamp: bool = False,
         families: list[str] | None = None,
+        only: Json | None = None,
     ) -> Json:
         """
         Make the static fonts of the instances chosen (of ``families``, or of all), one at a
@@ -3900,7 +3990,7 @@ class Api:
                 if families is not None and key not in families:
                     continue
                 for i in static_fonts.instances(fonts, edits, group):
-                    if i.export:
+                    if i.export if only is None else static_fonts.same_location(i.at, only):
                         wanted += [
                             (ws.fonts[o.font_id], o)
                             for o in static_fonts.outputs(fonts, edits, group, key, i.at)
@@ -4012,7 +4102,13 @@ class Api:
                         o["file"], ws.fonts[o["id"]].outlines, out, overwrite
                     )
                     o["path"], o["exists"] = str(path), path.exists()
-                groups.append({**vf_edits.family_json(fonts, edits, key), "limited": shown})
+                groups.append(
+                    {
+                        **vf_edits.family_json(fonts, edits, key),
+                        "design": self._vf_whole(ws)[fonts[0][1].id][0],
+                        "limited": shown,
+                    }
+                )
             return {"groups": groups, **self._instancer_job("limited")}
 
     def limited_job(self) -> Json:
@@ -4120,6 +4216,89 @@ class Api:
             self._vf_step(f"Separate {', '.join(members)}", before)
         return self.variable_state()
 
+    def _vf_whole(self, ws: Workspace) -> dict[str, tuple[str, str]]:
+        """
+        Of each variable font, by its name here: the group it is in when no file is worked on
+        alone, and its name there (lock held).
+        """
+        fonts = self._vf_fonts(ws)
+        alone = self._vf_alone(ws)
+        kept = [g for g in self._vf_chosen if not set(g) & alone]
+        whole = vf_edits.told_apart([(i, vf, ws.fonts[i].file) for i, vf in fonts], kept)
+        keys = vf_edits.group_keys(whole, kept)
+        return {
+            vf.id: (keys[new.id], new.id) for (_, vf), (_, new) in zip(fonts, whole, strict=True)
+        }
+
+    def _vf_alone(self, ws: Workspace) -> set[str]:
+        """The variable fonts worked on alone, by their names (lock held)."""
+        return {
+            vf.id for i, vf in self._vf_fonts(ws) if vf.id.endswith(vf_edits.SEP + ws.fonts[i].file)
+        }
+
+    def variable_alone(self, family: str) -> Json:
+        """
+        Each file of a group in a group of its own, with a copy of the changes that wait and of
+        what is exported. It changes nothing of the fonts: no step of Undo.
+        """
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            groups = self._static_groups(ws)
+            if family not in groups or len(groups[family][0]) < 2:
+                raise ValueError(f"{family} has one font.")
+            fonts, edits, group = groups[family]
+            members = {vf.id for _, vf in fonts}
+            alone = [f"{vf.id}{vf_edits.SEP}{ws.fonts[i].file}" for i, vf in fonts]
+            self._vf_chosen = [g for g in self._vf_chosen if not set(g) & members]
+            self._vf_chosen += [[f] for f in alone]
+            self._vf_edits.pop(family, None)
+            for name in alone:
+                if not edits.empty():
+                    self._vf_edits[name] = copy.deepcopy(edits)
+                own = copy.deepcopy(group)
+                own.families = [name]
+                self._static.groups.append(own)
+            self._static_save(ws)
+            self._vf_save_file(ws, set(), [], chosen=True)
+        return self.variable_state()
+
+    def variable_together(self, family: str) -> Json:
+        """
+        The files of a group worked on alone, in one group again (no step of Undo): only when
+        what waits is the same in all of them.
+        """
+        with self._lock:
+            ws = self._require()
+            self._check_info_idle()
+            groups = self._static_groups(ws)
+            now = self._vf_whole(ws)
+            alone = self._vf_alone(ws)
+            if family not in now:
+                raise ValueError(f"No variable font named {family}.")
+            key = now[family][0]
+            members = [f for f in now if now[f][0] == key and f in alone]
+            edits = [self._vf_edits.get(f, vf_edits.FamilyEdits()) for f in members]
+            if any(e != edits[0] for e in edits[1:]):
+                raise ValueError(
+                    "The files have different changes that wait: write them, or take back those of"
+                    " one, before working on them together."
+                )
+            group = copy.deepcopy(groups[family][2])
+            self._vf_chosen = [g for g in self._vf_chosen if not set(g) & set(members)]
+            for f in members:
+                self._vf_edits.pop(f, None)
+            if not edits[0].empty():
+                self._vf_edits[key] = edits[0]
+            self._static.groups = [
+                g for g in self._static.groups if not set(g.families) & {*members, key}
+            ]
+            group.families = list(dict.fromkeys(now[f][1] for f in members))
+            self._static.groups.append(group)
+            self._static_save(ws)
+            self._vf_save_file(ws, set(), [], chosen=True)
+        return self.variable_state()
+
     def _vf_now(self) -> "_VariableState":
         return (
             copy.deepcopy(self._vf_edits),
@@ -4129,7 +4308,7 @@ class Api:
 
     def _vf_step(self, title: str, before: "_VariableState") -> None:
         """
-        A change of Axes and instances, or of what the Instancer exports, made (lock held): one
+        A change of Variable fonts, of the fonts or of what is exported, made (lock held): one
         step of Undo, if it changed something.
         """
         if self._vf_now() == before:
@@ -4340,9 +4519,7 @@ class Api:
                 ),
                 names=naming.steps()[0] if naming is not None and "names" in parts else None,
                 line=list(self._metrics_undo) if "line" in parts else None,
-                instances=(list(self._vf_undo), copy.deepcopy(self._vf_edits))
-                if "instances" in parts
-                else None,
+                instances=(list(self._vf_undo), self._vf_now()) if "instances" in parts else None,
             )
 
             def do(item: tuple[int, FontFile, waiting.FontWork]) -> Json:
@@ -5122,6 +5299,11 @@ def _vf_change(vf: vf_names.VariableFont, edits: vf_edits.FamilyEdits, change: J
         if fvar == "rename":
             return f"Rename the named instance at {where} from the axis names"
         return f"Take back the change of the named instance at {where}"
+    if kind == "rename":
+        places = [dict(at) for at in change.get("at", [])]
+        for at in places:
+            _vf_change(vf, edits, {"kind": "instance", "at": at, "fvar": "rename"})
+        return f"Rename {len(places)} named instance{'s' if len(places) != 1 else ''}"
     raise ValueError(f"{kind!r} is no change.")
 
 
@@ -5149,18 +5331,18 @@ class _InfoWrite:
 _MetricsStep = tuple[str, int, metrics.Options, dict[str, dict[str, int | None]]]
 
 
-#: What waits in Axes and instances: the changes of every group, the groups chosen by hand; and
-#: what the Instancer exports of each.
+#: What waits in Variable fonts: the changes of every group, the groups chosen by hand; and what
+#: is exported of each.
 _VariableState = tuple[
     dict[str, vf_edits.FamilyEdits], list[list[str]], list[vf_files.InstancesGroup]
 ]
-#: A change of Axes and instances: what it did, its number, what waited before.
+#: A change of Variable fonts: what it did, its number, what waited before.
 _VariableStep = tuple[str, int, _VariableState]
 
 
 def _vf_members(groups: Mapping[str, Sequence[tuple[int, Any]]], key: str) -> list[str]:
     """The families of a group, its first one first."""
-    return list(dict.fromkeys([key] + [vf.family for _, vf in groups[key]]))
+    return list(dict.fromkeys([key] + [vf.id for _, vf in groups[key]]))
 
 
 def _vf_put_chosen(groups: list[vf_files.AxisNamesGroup], chosen: list[list[str]]) -> None:
@@ -5193,8 +5375,8 @@ class _PendingWrite:
     #: The steps of Names and of the line height before it; ``None`` when they were not written.
     names: list[Any] | None
     line: list[_MetricsStep] | None
-    #: The steps and the changes of Axes and instances before it.
-    instances: "tuple[list[_VariableStep], dict[str, vf_edits.FamilyEdits]] | None" = None
+    #: The steps of Variable fonts and what waited there before it.
+    instances: "tuple[list[_VariableStep], _VariableState] | None" = None
     #: The families the write renamed, (old, new): Undo gives the axis names their old name.
     vf_renamed: list[tuple[str, str]] = field(default_factory=list)
 

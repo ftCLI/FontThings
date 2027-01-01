@@ -12,14 +12,14 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 - [6. Fonts](#6-fonts)
 - [7. Check](#7-check)
 - [8. Names and style](#8-names-and-style)
-- [9. Metrics](#9-metrics)
-- [10. Writing the changes](#10-writing-the-changes)
-- [11. Outlines](#11-outlines)
-- [12. Glyph set](#12-glyph-set)
-- [13. Feature tags](#13-feature-tags)
-- [14. Hinting](#14-hinting)
-- [15. Converter](#15-converter)
-- [16. Instancer](#16-instancer)
+- [9. Variable fonts](#9-variable-fonts)
+- [10. Metrics](#10-metrics)
+- [11. Writing the changes](#11-writing-the-changes)
+- [12. Outlines](#12-outlines)
+- [13. Glyph set](#13-glyph-set)
+- [14. Feature tags](#14-feature-tags)
+- [15. Hinting](#15-hinting)
+- [16. Converter](#16-converter)
 - [17. Specimen](#17-specimen)
 - [18. Rename and organize](#18-rename-and-organize)
 - [19. Undo and Redo](#19-undo-and-redo)
@@ -37,13 +37,13 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 | Overview | **Fonts** | Look at the values, the glyphs and the features. It changes nothing. |
 | | **Check** | Find what is wrong in the fonts, and fix it. |
 | Edit | **Names and style** | Names, weight, width, italic, credits and license. |
+| | **Variable fonts** | The instances of variable fonts, in them or as static fonts, the names of their axes, fonts with fewer axes. |
 | | **Metrics** | Line height, heights of the letters, underline. |
 | | **Outlines** | Contours, units per em and subroutines. |
 | | **Glyph set** | Which glyphs there are, their names and their characters. |
 | | **Feature tags** | Small caps and stylistic sets for every app. |
 | | **Hinting** | Sharper letters at small sizes. |
 | Export | **Converter** | OTF, TTF, web fonts. |
-| | **Instancer** | Static fonts from variable ones, or variable fonts with fewer axes. |
 | | **Specimen** | A web page and a PDF of a family. |
 | Files | **Rename and organize** | File names, folders and dates. |
 
@@ -51,7 +51,7 @@ FontThings puts the font tools of [ftCLI](https://github.com/ftCLI/FoundryTools-
 
 **Two ways of changing a font.** Each page follows one of them:
 
-- **Where you type values, they wait.** In Names and style and in Metrics nothing is written until you click **Write…**. One Write saves the changes of all these pages.
+- **Where you type values, they wait.** In Names and style, in Variable fonts and in Metrics nothing is written until you click **Write…**. One Write saves the changes of all these pages.
 - **Where you run commands, they apply at once.** Check, Outlines, Glyph set, Feature tags, Hinting, Converter and Rename and organize show what they will do first, then do it on the files when you click their green button.
 
 **Everything can be taken back.** Undo works for a value just typed and for a write over the fonts (section 19). It works while the folder is open: for fonts you have no other copy of, keep a backup, or save copies in a folder.
@@ -226,7 +226,7 @@ Check reads the files. If some of your changes still wait for Write, a bar says 
 
 ## 8. Names and style
 
-This tool has five pages. Build names and Rules make the names from the style of each font; in All names and in Info and license you type the values yourself. Axes and instances names the axes and the named instances of the variable fonts.
+This tool has four pages. Build names and Rules make the names from the style of each font; in All names and in Info and license you type the values yourself.
 
 ### Build names
 
@@ -292,39 +292,6 @@ The names as they are in the font, to type them by hand. The table has the main 
 
 A value that waits for Write is shown with the old one: *700 → 500*. The button next to it takes it back.
 
-### Axes and instances
-
-<img src="images/axes-instances.png" alt="Axes and instances: the named instances of a family, one waiting for a name." width="800">
-
-*Axes and instances: the named instances of a family, one waiting for a name.*
-
-The named instances of the variable fonts, the styles an app lists for them (Thin, Regular, Bold...), and the names of the values of their axes, which the named instances are made from. The fonts of a family are together: Inter and Inter Italic have the same instances, and a change goes to both. So is an italic family of its own with the same axes: *Exposure Italic* (or Oblique, Slanted) goes with *Exposure*, and the row of the group says *with Exposure Italic*.
-
-- **Join with…**, in the menu of the row of a group (right click, or **⋯**), puts another family with the same axes in it, when its name doesn't say it is the italic of this one. **Separate**, in the same menu, gives each family its own named instances again, starting from those of now. Both are kept in `ftCLI_files/axis_names.json`, and Undo takes them back.
-
-**Named instances** lists those of each family, with their place on the axes and their PostScript name.
-
-- **Add a named instance**, in the last row of a family, types one in the table, starting from the one you were on: its value on each axis, then **Enter** or **Add**; **Esc** leaves it. **Insert** opens the same row.
-- **Several at once…**, in the same row, adds many: for each axis **One value**, a **Range** (from, to and step) or some **Named values**. Every combination of the values is a named instance: weights 100 to 900 by 100 at optical sizes 14 and 32 are 18. For one named instance, a value without a name can be named in the same dialog; for several, **Use the numbers as names** calls them by their values (-100, -90…).
-- The names come from the axis names: *Display Bold* at optical size 32 and weight 700. A value that has no name yet is asked for once, in a row over the named instances of the family: **Name opsz 32…**, with how many wait for it. With more than three there is one button, **Name 20 values…**: a table with all of them, where **Enter** goes to the next and a column copied from a spreadsheet can be pasted. **Use the numbers** gives the empty ones their value as a name. Until then those named instances say *Waits for opsz 32* and are not written.
-- The panel draws a text in each font at the place of the named instance, as the file has it. Type your own text in the field at its top.
-- **Remove from the fonts**, in the menu of a row, takes a named instance out.
-- A named instance of the font keeps its name, even when the axis names would give another one: the row says so, and **Rename from the axis names** gives it the new one.
-
-<img src="images/axis-names.png" alt="Axis names: the words of the values of each axis." width="800">
-
-*Axis names: the words of the values of each axis.*
-
-**Axis names** has the axes of each family, with the words of their values. A click on an axis shows or hides its values.
-
-- Click a name to change it, or **Name a value…** for a new one. **Name 20 values…** has those that the named instances wait for, all together.
-- **Left out** leaves the word out of the names: *Inter Bold*, not *Inter 14pt Bold*.
-- **In the names as** says what the axis is: a weight, a width, an optical size, a slope, another word, or none (a parametric axis, such as the grade).
-- **Word 1 of 2**, with its arrows, is the place of the word in the names.
-- **OS/2 class** is the weight or width class of the static fonts made at that value. It comes from the axis; for an axis of your own you type it. The named instances don't need it.
-
-The names are read from the font (its STAT table). What you change waits for **Write** with the other pages. What no table of the font keeps, such as the role of an axis, is saved in `ftCLI_files`.
-
 ### Info and license
 
 <img src="images/info-license.png" alt="Info and license." width="800">
@@ -333,7 +300,100 @@ The names are read from the font (its STAT table). What you change waits for **W
 
 Copyright, trademark, manufacturer, designer, their addresses, description and license. The tab **Version and embedding** has the version, the vendor ID and what the license lets apps do with the font (**Embedding**). Select several fonts, or use the row of a family, to type a value once for all of them.
 
-## 9. Metrics
+## 9. Variable fonts
+
+<img src="images/variable-instances.png" alt="Instances: those in the variable fonts and those to export, in one list." width="800">
+
+*Instances: those in the variable fonts and those to export, in one list.*
+
+All that is about variable fonts: their instances, the words of their axes, and new fonts with less of their axes.
+
+### One group at a time
+
+The fonts of a family with the same axes are a group: Inter and Inter Italic have the same instances, and a change goes to both. So is an italic family of its own with the same axes: *Exposure Italic* (or Oblique, Slanted) goes with *Exposure*, and the row of the group says *with Exposure Italic*.
+
+<img src="images/variable-group.png" alt="The menu of the groups: the whole fonts, those with the weight only, and each file." width="800">
+
+*The menu of the groups: the whole fonts, those with the weight only, and each file.*
+
+When the folder has several groups, as a family and its parts with fewer axes, the menu at the top left chooses which one you work on. The table, **Export** and **Write** are about that one only, and the footer says how many other fonts wait for Write.
+
+- **One file alone.** Choose a file in the menu to change only that one: an instance that only the italic has, for example. Choose the name of the group to work on its files together again. That is possible when they have the same changes waiting: else write them first.
+- **Join with…**, in the menu of the row of the group in **Axis names** (right click, or **⋯**), puts another family with the same axes in it, when its name doesn't say it is the italic of this one. **Separate**, in the same menu, gives each family its own instances again, starting from those of now.
+
+The groups you make are kept in `ftCLI_files/axis_names.json`.
+
+### Instances
+
+One list has all the instances of the group, with two boxes for each:
+
+- **In the font**: it is a named instance of the variable fonts, one of the styles an app lists (Thin, Regular, Bold...). Check or uncheck it, and the fonts change at the next **Write**: **New** and **Removed** say what waits.
+- **Export**: a static font is made of it when you click **Export**, from each font of the group (the **+1** after the file name is the italic). At first all are checked.
+
+The two don't depend on each other: an instance can be only in the font, only exported, or both.
+
+**Add instances** in the last row of the list. They go in the variable fonts at the next Write, and can be exported at once. Uncheck **In the font** for one you only want to export.
+
+- **Add an instance** types one in the table, starting from the one you were on: its value on each axis, then **Enter** or **Add**; **Esc** leaves it. **Insert** opens the same row.
+- **Several at once…** adds many: for each axis **One value**, a **Range** (from, to and step) or some **Named values**. Every combination of the values is an instance: weights 100 to 900 by 100 at optical sizes 14 and 32 are 18. For one instance, a value without a name can be named in the same dialog; for several, **Use the numbers as names** calls them by their values (-100, -90…).
+- **Remove from the list**, in the menu of the row, takes away one you added.
+
+**The names** come from the axis names: *Display Bold* at optical size 32 and weight 700. A value that has no name yet is asked for once, in a row over the instances: **Name opsz 32…**, with how many wait for it. With more than three there is one button, **Name 20 values…**: a table with all of them, where **Enter** goes to the next and a column copied from a spreadsheet can be pasted. **Use the numbers** gives the empty ones their value as a name. Until then those instances are neither written nor exported.
+
+An instance of the font keeps its name, even when the axis names would give another one. **Rename from the axis names**, in the menu of its row or of the group, gives it the new one.
+
+**Export one instance.** **Export this instance**, in the menu of its row and in the panel, makes only its static fonts. It works also for one you have just added, before any Write.
+
+**Export them all.** **Export…** makes those with the box checked: the dialog asks for the folder (`static`, in the open folder, at first), what to do when a name is taken, and whether to keep the **overlapping contours**, as in the variable font, or to remove them, which takes longer. A long export has **Pause** and **Stop**. The variable fonts stay as they are. After an export, Undo in the bar puts back the files that were replaced; the new files stay.
+
+The panel on the right draws a text in each font at the place of the instance, with the names and the file of its static font, and has two choices for the static fonts:
+
+- **Family name**: another family, if you want one.
+- The words of width, optical size and the other axes go **in the style** (one family) or **in the family name** (a family for each).
+
+A name can have characters that a PostScript name can't, such as brackets, **%** or accents: the PostScript name, and so the file, is written without them or with the plain letter. *[-100]* stays the style, and the file is `Exposure--100.ttf`; the panel says what was left out. An instance has to be renamed only when nothing is left of its name (all in Cyrillic, for example) or when the PostScript name has more than 63 characters: a red icon says why.
+
+What you choose is kept in `ftCLI_files/instances.json`, next to the fonts. Each choice is a step of Undo.
+
+### Axis names
+
+<img src="images/variable-axis-names.png" alt="Axis names: the words of the values of each axis." width="800">
+
+*Axis names: the words of the values of each axis.*
+
+**Axis names** has the axes of the group, with the words of their values. A click on an axis shows or hides its values.
+
+- Click a name to change it, or **Name a value…** for a new one. **Name 20 values…** has those that the instances wait for, all together.
+- **Left out** leaves the word out of the names: *Inter Bold*, not *Inter 14pt Bold*.
+- **In the names as** says what the axis is: a weight, a width, an optical size, a slope, another word, or none (a parametric axis, such as the grade).
+- **Word 1 of 2**, with its arrows, is the place of the word in the names.
+- **OS/2 class** is the weight or width class of the static fonts made at that value. It comes from the axis; for an axis of your own you type it. An instance that is only in the variable fonts doesn't need it: a static font does, and the table of **Instances** that names the values asks for it too: type the first and the last, and **Fill between** works out the others.
+
+The names are read from the font (its STAT table). What you change waits for **Write** with the other pages. What no table of the font keeps, such as the role of an axis, is saved in `ftCLI_files`.
+
+### Limit axes
+
+<img src="images/variable-limits.png" alt="Limit axes: Inter without its optical size and with fewer weights." width="800">
+
+*Limit axes: Inter without its optical size and with fewer weights.*
+
+Makes new variable fonts that keep only a part of their axes: a family without its optical size, for example, or with the weights from 300 to 700. The fonts of the folder stay as they are.
+
+1. **Click a font.** The panel has the axes of the group. A choice goes to all its fonts, upright and italic.
+2. **Choose what to keep of each axis**: **Whole**, as it is; **Range**, only from a value to another; **One value**, and the axis goes from the font. The column **Becomes** shows the name of the new file, and **Axes** what it keeps.
+3. **Export.** With no font selected, all those of the group that change are made. The bar at the end says how large the files were and are.
+
+**The default** of an axis is the style the font has before anything is chosen in an app. In a range it can be another one; when the range leaves the old default out, the nearest value takes its place. The new font takes its style name from it, so a default without a name has to be named first: a banner in the panel asks for it.
+
+**The size.** Taking an axis away, or a side of it, makes the file smaller. Moving the default inside an axis can make it larger than the original, because the font needs more outlines to draw both sides.
+
+**Named instances.** Those out of what is kept are marked **Dropped**. When none is left, add some in **Instances**: those that wait for Write are in the exported fonts too.
+
+**Family name.** With another name the new fonts can be installed next to the originals; with the same one, one takes the place of the other.
+
+The files go in `variable`, in the open folder, unless you choose another one. To keep one value of every axis, export an instance in **Instances**: a font without axes isn't variable.
+
+## 10. Metrics
 
 ### Line height
 
@@ -357,9 +417,9 @@ The families are found by their name. **All the fonts are one family** treats th
 
 The x-height, the cap height, the average width, monospaced and the underline. Click a value to type it, or use **Recalculate** in the panel to measure it on the glyphs.
 
-## 10. Writing the changes
+## 11. Writing the changes
 
-**Write…** is in the footer of Names and style and of Metrics. It is the same everywhere: it writes what waits in all their pages, and saves each font once.
+**Write…** is in the footer of Names and style, of Variable fonts and of Metrics. It is the same everywhere: it writes what waits in all their pages, and saves each font once.
 
 <img src="images/write.png" alt="The Write dialog." width="480">
 
@@ -368,12 +428,13 @@ The x-height, the cap height, the average width, monospaced and the underline. C
 - **What to write.** There is a box for each part that changes some fonts: the new names, the new line height, the axes and named instances, the edits by hand. A part where you changed nothing, but whose rules would change the fonts, is there too: it is chosen only if you clicked Write in its tool.
 - **Only the N selected fonts**, when some are selected: the others keep waiting.
 - **What changes** lists every change, font by font.
+- **Only** the fonts you are working on, in Variable fonts when the folder has others: it is checked at first.
 - **Overwrite the fonts** or **Save copies in a folder**. The copies leave the fonts of the folder as they are.
 - **Update the modified date** also changes the date written in the font.
 
 A value typed by hand wins over the one that the rules would give.
 
-## 11. Outlines
+## 12. Outlines
 
 <img src="images/outlines.png" alt="Outlines: what Decompose components changes, now and after." width="800">
 
@@ -398,7 +459,7 @@ The commands on the contours and on how the font keeps them, **one at a time**:
 3. Click a font: the panel shows its glyphs **Now** and **After**, with the new points in color. A double click on a drawing shows it large; the left and right arrows go through the glyphs.
 4. **Apply** writes the fonts. A dialog asks whether to write over them or to save copies.
 
-Most of these commands take away the hinting of the glyphs they change: the dialog says so, and Hinting (section 14) puts it back. After an Apply, what was checked before is checked again on the new outlines.
+Most of these commands take away the hinting of the glyphs they change: the dialog says so, and Hinting (section 15) puts it back. After an Apply, what was checked before is checked again on the new outlines.
 
 **Subroutines.** Adding or removing them changes neither the outlines nor the hints, only the size. The table says the size of the outlines in each font, now and after, once it is checked. **Remove subroutines** is checked only when it is open. A font that would not get smaller is left alone. A WOFF2 is the other way round: its own compression often does better on a font without subroutines, so remove them before you convert.
 
@@ -406,7 +467,7 @@ Most of these commands take away the hinting of the glyphs they change: the dial
 
 *Add subroutines: the size of the outlines of each font, now and after.*
 
-## 12. Glyph set
+## 13. Glyph set
 
 <img src="images/glyph-set.png" alt="Glyph set, with the command Production names checked." width="800">
 
@@ -423,7 +484,7 @@ It works as Outlines, but here you can choose several commands: check their boxe
 | **Sort glyphs** | Changes the order of the glyphs. |
 | **Unicode ranges**, **Code page ranges** | Works out again what the font says it covers. A font may declare on purpose a range it covers only in part: look before you apply. |
 
-## 13. Feature tags
+## 14. Feature tags
 
 ### Copy
 
@@ -451,7 +512,7 @@ The names that apps such as InDesign show in the place of *Stylistic set 1*. The
 
 A font can name a language and leave some features out of it: a text marked in that language then loses them. This page lists those languages. Some fonts do it on purpose, so none is chosen: look at the preview, check the languages to complete, then **Add features…**.
 
-## 14. Hinting
+## 15. Hinting
 
 <img src="images/hinting.png" alt="Hinting: a text at 14 pixels, now and after Hint automatically." width="800">
 
@@ -487,7 +548,7 @@ A PostScript font made from a TrueType one has no zones: Hint automatically meas
 - Hint the fonts last: most of the commands of Outlines take the hints away.
 - The drawing tells the font before from the font after. Each system uses the hints in its own way, so an app can show the letters a little differently.
 
-## 15. Converter
+## 16. Converter
 
 <img src="images/converter.png" alt="Converter, to web fonts." width="800">
 
@@ -511,59 +572,6 @@ Choose what the new files are; the column **Becomes** shows their names.
 The fonts you convert never change. Undo puts back only the files that were replaced; the new files stay.
 
 At the end of the panel, **Same as** has the command of `ftcli` that does the same thing, to use it in a script.
-
-## 16. Instancer
-
-<img src="images/instancer.png" alt="Instancer: the instances of a family, some to export." width="800">
-
-*Instancer: the instances of a family, some to export.*
-
-Makes new fonts from the variable fonts of the folder: **Static fonts**, one for each instance, or **Variable fonts** with less of their axes. The fonts of the folder stay as they are.
-
-### Static fonts
-
-The list has the instances of each family; a family with an upright and an italic variable font gets both from each instance (the **+1** after the file name).
-
-1. **Choose the instances.** Those of the fonts are all checked at first: uncheck what you don't need. The box of the family checks or unchecks all of them.
-2. **Add others**, if you want, in the last row of the family: **Add an instance** for one, **Several at once…** for a range of values or for every combination of the named ones. They are only for the export: the variable fonts stay as they are. To put one in the fonts too, choose **Add it to the variable fonts too** in its menu.
-3. **Export.** The button says how many static fonts are made. A long export has **Pause** and **Stop**.
-
-**The names** come from the axis names, as in *Axes and instances* (section 8), also those you have not written yet. When a value has no name, the row under the family asks for it; over three are named in one table. The names typed here go to the variable fonts at the next **Write**.
-
-A name can have characters that a PostScript name can't, such as brackets, **%** or accents: the PostScript name, and so the file, is written without them or with the plain letter. *[-100]* stays the style, and the file is `Exposure--100.ttf`; the panel says what was left out. An instance has to be renamed only when nothing is left of its name (all in Cyrillic, for example) or when the PostScript name has more than 63 characters: a red icon says why.
-
-**Weight and width class.** They are taken from the Weight and Width axes. An axis of the designer's own can be made a weight in *Axes and instances* › **Axis names**: then the table asks for the class of each value too. Type the first and the last, and **Fill between** works out the others.
-
-The panel on the right shows how the static fonts of an instance look, their names and their files, and the options:
-
-- **Family name**: another family for the static fonts, if you want one.
-- The words of width, optical size and the other axes go **in the style** (one family) or **in the family name** (a family for each).
-- **Overlapping contours**: keep them, as in the variable font, or remove them, which takes longer.
-- **Output**: the folder (`static`, in the open folder, at first), and what to do when a name is taken.
-
-What you choose is kept in `ftCLI_files/instances.json`, next to the fonts. Each choice is a step of Undo. After an export, Undo in the bar puts back the files that were replaced; the new files stay.
-
-### Variable fonts
-
-<img src="images/instancer-variable.png" alt="Variable fonts of the Instancer: Inter without its optical size and with fewer weights." width="800">
-
-*Variable fonts of the Instancer: Inter without its optical size and with fewer weights.*
-
-Makes variable fonts that keep only a part of their axes: a family without its optical size, for example, or with the weights from 300 to 700.
-
-1. **Click a font.** The panel has the axes of its family. A choice goes to all the fonts of the family, upright and italic.
-2. **Choose what to keep of each axis**: **Whole**, as it is; **Range**, only from a value to another; **One value**, and the axis goes from the font. The column **Becomes** shows the name of the new file, and **Axes** what it keeps.
-3. **Export.** With no font selected, all the ones shown that change are made. The bar at the end says how large the files were and are.
-
-**The default** of an axis is the style the font has before anything is chosen in an app. In a range it can be another one; when the range leaves the old default out, the nearest value takes its place. The new font takes its style name from it, so a default without a name has to be named first: a banner in the panel asks for it.
-
-**The size.** Taking an axis away, or a side of it, makes the file smaller. Moving the default inside an axis can make it larger than the original, because the font needs more outlines to draw both sides.
-
-**Named instances.** Those out of what is kept are marked **Dropped**. When none is left, add some in *Axes and instances* (section 8): those that wait for Write are in the exported fonts too.
-
-**Family name.** With another name the new fonts can be installed next to the originals; with the same one, one takes the place of the other.
-
-The files go in `variable`, in the open folder, unless you choose another one. To keep one value of every axis, use **Static fonts**: a font without axes isn't variable.
 
 ## 17. Specimen
 
@@ -604,7 +612,7 @@ Nothing moves while some changes wait for Write: write them first, or take them 
 
 **Undo** and **Redo** are in the toolbar of every tool that changes something. Their tooltips say what they take back.
 
-- In Names and style and in Metrics, Undo takes back the last change that waits, whichever of their pages made it.
+- In Names and style, in Variable fonts and in Metrics, Undo takes back the last change that waits, whichever of their pages made it.
 - When no change is left, it takes back the last **write over the fonts**: the files are again as they were before it, and your changes wait again.
 - In Check, Outlines, Glyph set, Feature tags, Hinting and Converter, Undo takes back the last write over the fonts, whichever tool made it.
 - In Rename and organize the files go back to their names, folders or dates.
@@ -646,9 +654,9 @@ Some limits:
 | Enter, Esc | In a field: set the value typed, or leave it as it was. |
 | Ctrl+F | In Build names: go to the filter. |
 | Ctrl+I | In Build names: show or hide the panel. |
-| Insert | In Axes and instances and in Instancer: add an instance, from the one the keys are on. |
-| Delete | In Axes and instances: remove the named instance, or take back one you added. In Instancer: remove one you added. |
-| Space | In Instancer: export the instance, or leave it out. |
+| Insert | In Variable fonts: add an instance, from the one the keys are on. |
+| Delete | In Variable fonts: remove an instance you added, or one only exported, from the list. |
+| Space | In Variable fonts: export the instance, or leave it out. |
 | ←, → | In the large drawing of Outlines and Glyph set: the previous or the next glyph. |
 
 ## 21. Troubleshooting

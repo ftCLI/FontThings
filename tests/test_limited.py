@@ -1,4 +1,4 @@
-"""The Instancer: limited variable fonts, with less of the axes."""
+"""Variable fonts: limited variable fonts, with less of the axes."""
 
 import json
 import time

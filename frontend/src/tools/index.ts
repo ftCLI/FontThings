@@ -1,7 +1,7 @@
 import type { Icon } from "@primer/octicons-react"
 import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, SparkleIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
-export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "converter" | "instancer" | "specimen" | "files" | "recipes"
+export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "converter" | "variable" | "specimen" | "files" | "recipes"
 
 export type Tool = {
   id: ToolId
@@ -59,10 +59,22 @@ export const SECTIONS: Section[] = [
           { id: "names", title: "Build names" },
           { id: "rules", title: "Rules" },
           { id: "all", title: "All names" },
-          { id: "axes", title: "Axes and instances" },
           { id: "info", title: "Info and license" },
         ],
         commands: ["assistant", "name", "cff"],
+        ready: true,
+      },
+      {
+        id: "variable",
+        title: "Variable fonts",
+        summary: "Instances, axis names, static fonts",
+        icon: SlidersIcon,
+        pages: [
+          { id: "instances", title: "Instances" },
+          { id: "axes", title: "Axis names" },
+          { id: "limits", title: "Limit axes" },
+        ],
+        commands: ["converter vf2i"],
         ready: true,
       },
       {
@@ -106,18 +118,6 @@ export const SECTIONS: Section[] = [
     title: "Export",
     tools: [
       { id: "converter", title: "Converter", summary: "OTF, TTF, web and desktop", icon: ArrowSwitchIcon, commands: ["converter ttf2otf", "converter otf2ttf"], ready: true },
-      {
-        id: "instancer",
-        title: "Instancer",
-        summary: "Static fonts, or fewer axes",
-        icon: SlidersIcon,
-        pages: [
-          { id: "static", title: "Static fonts" },
-          { id: "variable", title: "Variable fonts" },
-        ],
-        commands: ["converter vf2i"],
-        ready: true,
-      },
       { id: "specimen", title: "Specimen", summary: "A web page and a PDF of the family", icon: BrowserIcon, commands: ["utils build-specimen"], ready: true },
     ],
   },
