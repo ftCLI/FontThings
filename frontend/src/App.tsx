@@ -102,10 +102,13 @@ export default function App({ onTool }: { onTool: (id: OwnToolId, fontId: number
     else void go()
   }
   /** Opens a folder, on Fonts; with a tool, that tool is shown once the folder is open. */
-  const open = (recursive: boolean, then?: ToolId) =>
+  const open = (recursive: boolean, then?: ToolId | OwnToolId) =>
     leave("open", async () => {
       const s = await run(() => api.pickFolder(recursive))
-      if (s?.folder) opened(then)
+      if (!s?.folder) return
+      const own = OWN_TOOLS.find((t) => t.id === then)
+      opened(own ? undefined : (then as ToolId | undefined))
+      if (own) openTool(own.id, null)
     })
   const openPath = async (path: string, recursive: boolean) => {
     const s = await run(() => api.open(path, recursive))
@@ -113,7 +116,7 @@ export default function App({ onTool }: { onTool: (id: OwnToolId, fontId: number
   }
   useWindowKeys(() => void open(false), busy)
   const shown = useRef<number | null>(null)
-  const openTool = (id: OwnToolId) => void onTool(id, folder ? shown.current : null).catch((e) => setError(e instanceof Error ? e.message : String(e)))
+  const openTool = (id: OwnToolId, fontId = shown.current) => void onTool(id, fontId).catch((e) => setError(e instanceof Error ? e.message : String(e)))
   const showLog = useCallback(() => setLogOpen(true), [])
 
   const folder = snap?.folder ?? null
@@ -173,7 +176,7 @@ export default function App({ onTool }: { onTool: (id: OwnToolId, fontId: number
       {folder && opening && <OpeningProgress opening={opening} strip />}
       {!folder ? (
         <div className="min-h-0 flex-1 overflow-auto">
-          {(!loading || opening) && <StartScreen busy={busy} opening={opening} error={error} onOpen={open} onOpenPath={openPath} waiting={snap?.waiting ?? {}} onTool={openTool} />}
+          {(!loading || opening) && <StartScreen busy={busy} opening={opening} error={error} onOpen={open} onOpenPath={openPath} />}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
@@ -266,11 +269,8 @@ function StartScreen(props: {
   busy: boolean
   opening: Opening | null
   error: string | null
-  onOpen: (recursive: boolean, then?: ToolId) => void
+  onOpen: (recursive: boolean, then?: ToolId | OwnToolId) => void
   onOpenPath: (path: string, recursive: boolean) => void
-  /** In the tools with a screen of their own, how many fonts wait for Write. */
-  waiting: Snapshot["waiting"]
-  onTool: (id: OwnToolId) => void
 }) {
   const [path, setPath] = useState("")
   return (
@@ -311,7 +311,7 @@ function StartScreen(props: {
       )}
       {props.error && <p className="mt-3 text-destructive select-text">{props.error}</p>}
       <div className="mt-8 grid w-full grid-cols-5 gap-3 text-left">
-        {TOOLS.filter((t) => t.ready).map((t) => (
+        {[...TOOLS.filter((t) => t.ready), ...OWN_TOOLS].map((t) => (
           <button
             key={t.id}
             disabled={props.busy}
@@ -325,22 +325,6 @@ function StartScreen(props: {
             </div>
             <div className="mt-1 text-xs text-muted-foreground">{t.summary}</div>
           </button>
-        ))}
-        {OWN_TOOLS.map((w) => (
-        <button
-          key={w.id}
-          disabled={props.busy}
-          onClick={() => props.onTool(w.id)}
-          title={waits(props.waiting[w.id]) ?? "It needs no folder"}
-          className="rounded-md border px-3.5 py-3 text-left outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
-        >
-          <div className="flex items-center gap-2 font-medium">
-            <w.icon className="size-4 shrink-0" />
-            {w.title}
-            {props.waiting[w.id] && <span className="ml-auto size-2 shrink-0 rounded-full bg-primary" />}
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">{w.summary}</div>
-        </button>
         ))}
         {/* The tools not built yet come last and open nothing: what the app will do, not what it does. */}
         {TOOLS.filter((t) => !t.ready).map((t) => (

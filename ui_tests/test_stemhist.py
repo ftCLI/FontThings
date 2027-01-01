@@ -125,3 +125,14 @@ def test_chosen_with_clicks_written_and_taken_back(app: App) -> None:
     expect(app.page.get_by_role("region", name="Log")).to_contain_text(
         re.compile("OTF Stemhist: 1 font written")
     )
+
+
+def test_chosen_on_the_start_screen(started: App) -> None:
+    """As the other tools: a folder is opened first, and then the tool on its fonts."""
+    started.api._folder_dialog = lambda: str(started.folder)
+    started.page.get_by_role("button", name="OTF Stemhist").click()
+    font = started.page.get_by_role("combobox", name="Font", exact=True)
+    expect(font.locator("option")).to_have_text([ITALIC, REGULAR])
+    expect(started.footer).to_contain_text("2 fonts left out")
+    started.page.get_by_role("button", name="Back to FontThings").click()
+    expect(started.row(REGULAR)).to_be_visible()

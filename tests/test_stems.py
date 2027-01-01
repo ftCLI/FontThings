@@ -244,18 +244,40 @@ def test_fontthings_asks_again(fonts_folder: Path, tmp_path: Path) -> None:
     state = stemhist.initial()
     assert state["fonts"][state["show"]]["file"] == ITALIC
     assert state["changed"] == [font]
-    # Other fonts: what waits is never dropped without asking.
-    other = tmp_path / "other"
-    other.mkdir()
-    shutil.copy(fonts_folder / REGULAR, other / REGULAR)
-    api.open(str(other))
+    # A font is added to the folder: it is there when nothing waits for Write.
+    shutil.copy(fonts_folder / REGULAR, fonts_folder / "Another.otf")
+    api.reload()
+    assert api._own["stemhist"] is stemhist and api.snapshot()["waiting"] == {"stemhist": 1}
     api.tool_open("stemhist")
     state = stemhist.initial()
-    assert "wait for Write" in state["notice"] and len(state["fonts"]) == 2
+    assert "Fonts were added" in state["notice"] and len(state["fonts"]) == 2
     stemhist.travel()
     api.tool_open("stemhist")
     state = stemhist.initial()
-    assert state["notice"] is None and state["folder"] == str(other.resolve())
+    assert state["notice"] is None and len(state["fonts"]) == 3
+
+
+def test_the_fonts_are_those_of_the_folder(fonts_folder: Path, tmp_path: Path) -> None:
+    api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
+    made = api.tool_open("stemhist")["made"]
+    stemhist.stems_choose(font, GOOD.json())
+    # Leaving the folder leaves them too: it is asked about first.
+    asked = {"fonts": 1, "writing": False, "where": [{"title": "OTF Stemhist", "fonts": 1}]}
+    assert api.unsaved() == asked
+    assert "OTF Stemhist has changes waiting for 1 font" in (api._files_blocked() or "")
+    other = tmp_path / "other"
+    other.mkdir()
+    shutil.copy(fonts_folder / "IBMPlexSans-Bold.ttf", other / "IBMPlexSans-Bold.ttf")
+    api.open(str(other))
+    assert api.snapshot()["waiting"] == {} and api.unsaved()["fonts"] == 0
+    # None for it there: it opens with none.
+    given = api.tool_open("stemhist", 0)
+    assert given == {"made": made + 1, "folder": {"name": "other", "fonts": 1}}
+    state = api.tool_call("stemhist", "initial", [])
+    assert state["fonts"] == [] and state["notice"] is None
+    api.close()
+    with pytest.raises(Exception, match="No folder is open"):
+        api.tool_open("stemhist")
 
 
 def test_nothing_is_written_while_fontthings_writes(

@@ -93,7 +93,7 @@ def _on_quit(run: Callable[[], None]) -> None:
 def _open_window(api: Api | OwnApi, title: str, page: str, files: str = "") -> Any:
     """
     The window, on its page, which asks before it is closed with work to lose. ``files``: what the
-    dialog of a tool alone lists; FontThings says it each time, for the tool that asks.
+    dialog of a tool alone lists (FontThings opens folders, and gives the tools their fonts).
     """
     import webview  # noqa: PLC0415 - only the app window needs it
 
@@ -115,11 +115,11 @@ def _open_window(api: Api | OwnApi, title: str, page: str, files: str = "") -> A
         picked = window.create_file_dialog(webview.FileDialog.FOLDER)
         return str(picked[0]) if picked else None
 
-    def choose_files(kind: str = files) -> Sequence[str] | None:
+    def choose_files() -> Sequence[str] | None:
         return window.create_file_dialog(
             webview.FileDialog.OPEN,
             allow_multiple=True,
-            file_types=(kind, "All files (*.*)"),
+            file_types=(files, "All files (*.*)"),
         )
 
     def on_closing() -> bool:
@@ -133,7 +133,8 @@ def _open_window(api: Api | OwnApi, title: str, page: str, files: str = "") -> A
         return False
 
     api._folder_dialog = choose_folder
-    api._files_dialog = choose_files
+    if not isinstance(api, Api):
+        api._files_dialog = choose_files
     api._close_window = window.destroy
     window.events.closing += on_closing
     return window

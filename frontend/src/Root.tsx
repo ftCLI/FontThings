@@ -2,7 +2,7 @@ import { Activity, Suspense, lazy, useCallback, useEffect, useRef, useState } fr
 import App from "./App"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords } from "@/components/leave-dialog"
-import { api } from "@/lib/api"
+import { api, type Given } from "@/lib/api"
 import type { OwnToolId } from "@/tools"
 
 /** Read when first opened: FontThings starts without them. */
@@ -15,17 +15,18 @@ const QUIT: LeaveWords = { title: "Quit FontThings", doing: "quitting", go: "Qui
 /**
  * The window: the page of FontThings or, in its place, a tool with a screen of its own. What was
  * opened stays as it was while it is hidden (its changes too); its effects stop, and with them
- * its keys and its questions to Python, and start again when it is shown.
+ * its keys and its questions to Python, and start again when it is shown. The fonts are those of
+ * the folder open in FontThings: with another folder a tool starts again.
  */
 export default function Root() {
   const [screen, setScreen] = useState<OwnToolId | null>(null)
-  const [opened, setOpened] = useState<OwnToolId[]>([])
+  const [opened, setOpened] = useState<Partial<Record<OwnToolId, Given>>>({})
   const from = useRef<Element | null>(null)
   const open = useCallback(async (id: OwnToolId, fontId: number | null) => {
     const clicked = document.activeElement
-    await api.toolOpen(id, fontId)
+    const given = await api.toolOpen(id, fontId)
     from.current = clicked
-    setOpened((o) => (o.includes(id) ? o : [...o, id]))
+    setOpened((o) => ({ ...o, [id]: given }))
     setScreen(id)
   }, [])
   const back = useCallback(() => setScreen(null), [])
@@ -53,13 +54,13 @@ export default function Root() {
       <Activity mode={screen === null ? "visible" : "hidden"}>
         <App onTool={open} />
       </Activity>
-      {opened.map((id) => {
+      {(Object.entries(opened) as [OwnToolId, Given][]).map(([id, given]) => {
         const Screen = SCREENS[id]
         return (
-          <Activity key={id} mode={screen === id ? "visible" : "hidden"}>
+          <Activity key={`${id}-${given.made}`} mode={screen === id ? "visible" : "hidden"}>
             <ErrorBoundary loses={id === "variable" ? "Variable fonts" : undefined}>
               <Suspense>
-                <Screen onBack={back} />
+                <Screen from={{ folder: given.folder, onBack: back }} />
               </Suspense>
             </ErrorBoundary>
           </Activity>

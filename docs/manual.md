@@ -121,12 +121,12 @@ After a command, a bar over the footer says how it went (*8 of 14 fonts changed*
 
 *The start screen.*
 
-**Open folder…** opens the fonts of a folder, **Open folder and subfolders…** also those in its subfolders. The folder opens in Fonts; click a tool on the start screen to choose the folder and open it in that tool.
+**Open folder…** opens the fonts of a folder, **Open folder and subfolders…** also those in its subfolders. The folder opens in Fonts; click a tool on the start screen to choose the folder and open it in that tool. Fonts are opened only here: every tool works on those of the open folder.
 
 - The app reads OTF, TTF, WOFF and WOFF2 fonts, static and variable, and the fonts in TTC and OTC collections.
 - A large folder shows how many files were read, with **Cancel**.
 - To read the files again after another program changed them, use **Reload** in the pages that have it, or open the folder again.
-- Closing the folder, or the window, while some changes wait for Write asks you first. What waits in OTF Stemhist or in Variable fonts stays when you close the folder: only closing the window drops it.
+- Closing the folder, or the window, while some changes wait for Write asks you first, and says in which tools they are: OTF Stemhist and Variable fonts too.
 
 ## 5. The table of the fonts
 
@@ -312,8 +312,8 @@ Copyright, trademark, manufacturer, designer, their addresses, description and l
 
 See how every place between the axes of a variable font looks, choose which ones are instances, name them, and make new fonts from them. It has a screen of its own, as OTF Stemhist:
 
-- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. **Back to FontThings** takes you back, and what you changed stays for the next time you open it. What you write there, FontThings reads again; fonts exported in the folder are in its list once you open the folder again.
-- **Alone:** run `variable-fonts`, with some fonts or folders if you want, or click **Variable fonts** on the start screen of FontThings. **Open** in the header opens other fonts.
+- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. **Back to FontThings** takes you back, and what you changed stays for the next time you open it, until you close the folder. If the folder has no variable font, it says so and takes you back. What you write there, FontThings reads again; fonts exported in the folder are in its list once you open the folder again.
+- **Alone:** run `variable-fonts`, with some fonts or folders if you want. Only then it has **Open** in its header, to open other fonts.
 
 What waits here isn't seen in the other tools, nor the other way round: write first what waits in FontThings for those fonts, or take it back.
 
@@ -538,10 +538,10 @@ The hints of a PostScript font rest on a few values: the **stem widths**, how th
 
 It has a screen of its own, with its own Write and its own Undo:
 
-- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. **Back to FontThings** takes you back, and what you chose stays: open it again to go on, also with another font. What you write there, FontThings reads again.
-- **Alone:** run `otf-stemhist`, with some fonts or folders if you want, or click **OTF Stemhist** on the start screen of FontThings. **Open** in the header opens other fonts.
+- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. **Back to FontThings** takes you back, and what you chose stays until you close the folder: open it again to go on, also with another font. If the folder has no static PostScript font, such as one with only TTF files, it says so and takes you back. What you write there, FontThings reads again.
+- **Alone:** run `otf-stemhist`, with some fonts or folders if you want. Only then it has **Open** in its header, to open other fonts.
 
-Only static PostScript fonts have these values: the footer says how many files were left out, and its tooltip which ones.
+Only static PostScript fonts have these values: the footer says how many fonts were left out.
 
 There is no list of the files: the menu at the top left, with its two arrows, chooses the font. It opens with the values the font has; **▲** marks them in the drawings, and **△** marks the ones the app measures. What you choose, in one font or in several, waits for **Write…**.
 

@@ -4,6 +4,7 @@ import { StemhistIcon } from "@/components/app-icon"
 import { BackButton } from "@/components/back-button"
 import { HelpMenu } from "@/components/help"
 import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
+import { NoFonts } from "@/components/no-fonts"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { ThemeSwitch } from "@/components/theme-switch"
 import { useFit } from "@/components/toolbar"
@@ -12,8 +13,8 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { WritingProgress } from "@/components/writing-progress"
-import { api, isBrowserMode, ready } from "@/lib/api"
-import { HELP_LINKS, STEMHIST_SHORTCUTS } from "@/lib/shortcuts"
+import { api, isBrowserMode, ready, type From } from "@/lib/api"
+import { HELP_LINKS, STEMHIST_SHORTCUTS, withoutOpen } from "@/lib/shortcuts"
 import { useWindowKeys } from "@/lib/use-window-keys"
 import { message, plural } from "@/tools/features/common"
 import { stemhist, type Stemhist } from "@/tools/stemhist/api"
@@ -27,9 +28,9 @@ const LEAVE: Record<"open" | "quit", LeaveWords> = {
 
 /**
  * OTF Stemhist: the zones and the stem widths of PostScript fonts, on a screen of its own in
- * FontThings (`onBack` goes back to it), or alone with the command `otf-stemhist`. Its fonts, its Write and its Undo are its own.
+ * FontThings (`from`: its folder, whose fonts it works on, and the way back), or alone with the command `otf-stemhist`. Its fonts, its Write and its Undo are its own.
  */
-export default function StemhistApp({ onBack }: { onBack?: () => void }) {
+export default function StemhistApp({ from }: { from?: From }) {
   const [state, setState] = useState<Stemhist | null>(null)
   const [fontId, setFontId] = useState<number | null>(null)
   /** Goes up when the fonts are others: written, put back, opened. */
@@ -67,10 +68,11 @@ export default function StemhistApp({ onBack }: { onBack?: () => void }) {
     [fail],
   )
 
+  const inside = !!from
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   useEffect(() => {
     // In FontThings the window asks, for every tool.
-    if (onBack) return
+    if (inside) return
     const ask = () => {
       stemhist.quitAsked().then(
         (u) => (u.fonts || u.writing ? setLeaving({ ...u, words: LEAVE.quit, go: stemhist.quit }) : void stemhist.quit()),
@@ -79,7 +81,7 @@ export default function StemhistApp({ onBack }: { onBack?: () => void }) {
     }
     window.addEventListener("fontthings:quit", ask)
     return () => window.removeEventListener("fontthings:quit", ask)
-  }, [onBack])
+  }, [inside])
 
   /** Other fonts in the place of these: what waits is asked about first. */
   const open = async (pick: () => Promise<Stemhist | null>) => {
@@ -105,7 +107,7 @@ export default function StemhistApp({ onBack }: { onBack?: () => void }) {
   }
   const openFonts = () => void open(stemhist.pickFonts)
   const openFolder = () => void open(stemhist.pickFolder)
-  useWindowKeys(openFonts, busy)
+  useWindowKeys(from ? null : openFonts, busy)
 
   const running = state?.job?.running === true
   useEffect(() => {
@@ -148,27 +150,31 @@ export default function StemhistApp({ onBack }: { onBack?: () => void }) {
   const font = fonts.find((f) => f.id === fontId) ?? fonts[0]
   const header = useFit<HTMLElement>()
   const skipped = state?.skipped ?? []
+  /** In FontThings, the others of its folder. */
+  const left = from ? from.folder.fonts - fonts.length : skipped.length
 
   return (
     <div className="flex h-full flex-col">
       <header ref={header} className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
-        {onBack && <BackButton onBack={onBack} />}
+        {from && <BackButton onBack={from.onBack} />}
         <StemhistIcon className="size-7 shrink-0" />
         <h1 className="shrink-0 text-base font-semibold whitespace-nowrap">OTF Stemhist</h1>
         <div className="flex-1" />
         <ThemeSwitch />
-        <HelpMenu shortcuts={STEMHIST_SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch(fail)} />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button disabled={busy || running}>
-              <FileDirectoryIcon /> Open <TriangleDownIcon className="text-muted-foreground" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={openFonts}>Open fonts…</DropdownMenuItem>
-            <DropdownMenuItem onSelect={openFolder}>Open folder…</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <HelpMenu shortcuts={from ? withoutOpen(STEMHIST_SHORTCUTS) : STEMHIST_SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch(fail)} />
+        {!from && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button disabled={busy || running}>
+                <FileDirectoryIcon /> Open <TriangleDownIcon className="text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={openFonts}>Open fonts…</DropdownMenuItem>
+              <DropdownMenuItem onSelect={openFolder}>Open folder…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </header>
       {notice && (
         <Banner
@@ -183,7 +189,7 @@ export default function StemhistApp({ onBack }: { onBack?: () => void }) {
         </Banner>
       )}
       <main className="min-h-0 flex-1">
-        {state && !font && <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => stemhist.open([path]))} />}
+        {state && !font && (from ? <NoFonts icon={<StemhistIcon className="mb-3 size-12" />} folder={from.folder} none="No static PostScript font" needs="OTF Stemhist works on static fonts with PostScript outlines, as in most OTF files." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => stemhist.open([path]))} />)}
         {state && font && (
           <StemsEditor state={state} fonts={fonts} font={font} onFont={setFontId} version={version} running={running} onChanged={refresh} onTravel={travel} setError={setError}>
             {(measuring) => (
@@ -194,8 +200,8 @@ export default function StemhistApp({ onBack }: { onBack?: () => void }) {
                     <WritingProgress {...state.job} onStop={() => void stemhist.cancel().catch(fail)} />
                   ) : (
                     <>
-                      <span role="status" className="min-w-0 truncate text-muted-foreground" title={skipped.length ? `Only static PostScript fonts have zones and stems. Left out: ${skipped.slice(0, 12).join(", ")}${skipped.length > 12 ? "…" : ""}` : undefined}>
-                        {[measuring, state.changed.length ? `${plural(state.changed.length, "font")} to change` : "", skipped.length ? `${plural(skipped.length, "file")} left out: not static PostScript fonts` : ""].filter(Boolean).join(" · ")}
+                      <span role="status" className="min-w-0 truncate text-muted-foreground" title={left ? `Only static PostScript fonts have zones and stems.${skipped.length ? ` Left out: ${skipped.slice(0, 12).join(", ")}${skipped.length > 12 ? "…" : ""}` : ""}` : undefined}>
+                        {[measuring, state.changed.length ? `${plural(state.changed.length, "font")} to change` : "", left ? `${plural(left, from ? "font" : "file")} left out: not static PostScript fonts` : ""].filter(Boolean).join(" · ")}
                       </span>
                       <div className="flex-1" />
                       <Button variant="primary" onClick={() => setWriting(true)}>

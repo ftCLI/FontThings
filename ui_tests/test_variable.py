@@ -1,6 +1,7 @@
 """Variable fonts: its own screen, opened by FontThings or alone."""
 
 import re
+import shutil
 import threading
 from collections.abc import Iterator
 from http.server import ThreadingHTTPServer
@@ -374,3 +375,34 @@ def test_the_way_back_fits_in_a_narrow_window(app: App, tool: str) -> None:
     assert not app.page.evaluate(OUTSIDE)
     app.page.get_by_role("button", name="Back to FontThings").click()
     expect(app.row("TestVF.ttf")).to_be_visible()
+
+
+def test_the_fonts_come_from_the_folder(app: App, tmp_path: Path) -> None:
+    """A tool opens no fonts, says when the folder has none for it, and leaves with the folder."""
+    page = app.page
+    ttf = tmp_path / "ttf"
+    ttf.mkdir()
+    shutil.copy(app.folder / "IBMPlexSans-Bold.ttf", ttf / "IBMPlexSans-Bold.ttf")
+    back = page.get_by_role("button", name="Back to FontThings")
+    app.tools.get_by_role("button", name="Variable fonts").click()
+    expect(back).to_be_focused()
+    expect(page.locator("header:visible").get_by_role("button", name="Open")).to_have_count(0)
+    page.get_by_role("gridcell").get_by_role("checkbox", checked=True).first.click()
+    expect(app.footer).to_contain_text("1 change to write")
+    back.click()
+    # What waits there goes with the folder: it is asked about.
+    page.get_by_role("button", name="Close folder").click()
+    expect(app.dialog).to_contain_text("The changes of 1 font in Variable fonts wait for Write")
+    app.dialog.get_by_role("button", name="Close and drop them").click()
+    page.get_by_placeholder("Folder path").fill(str(ttf))
+    page.keyboard.press("Enter")
+    expect(app.row("IBMPlexSans-Bold.ttf")).to_be_visible()
+    for tool, none in (
+        ("Variable fonts", "No variable font in ttf"),
+        ("OTF Stemhist", "No static PostScript font in ttf"),
+    ):
+        app.tools.get_by_role("button", name=tool).click()
+        expect(page.get_by_role("heading", name=none)).to_be_visible()
+        assert not page.evaluate(OUTSIDE)
+        page.locator("main:visible").get_by_role("button", name="Back to FontThings").click()
+        expect(app.row("IBMPlexSans-Bold.ttf")).to_be_visible()

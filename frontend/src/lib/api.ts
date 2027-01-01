@@ -570,7 +570,11 @@ export type LogEntry = { time: string; level: "info" | "warning" | "error"; text
 /** `waiting`: in the tools with a screen of their own, how many fonts wait for Write. */
 export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[]; waiting: Partial<Record<string, number>> }
 /** What closing the folder loses or stops: the fonts with edits that wait for Write, and a write that runs. */
-export type Unsaved = { fonts: number; writing: boolean; /** Quitting loses what waits in every tool: where. */ where?: { title: string; fonts: number }[] }
+/** What a tool with a screen of its own is opened on: `made` changes when another folder was opened since. */
+export type Given = { made: number; folder: { name: string; fonts: number } }
+/** How FontThings shows a tool with a screen of its own; one started alone by its command has none, and opens fonts itself. */
+export type From = { folder: Given["folder"]; onBack: () => void }
+export type Unsaved = { fonts: number; writing: boolean; /** In which tools, as the folder is the one of all. */ where?: { title: string; fonts: number }[] }
 
 declare global {
   interface Window {
@@ -710,8 +714,8 @@ export const api = {
   /** The address of the preview of a family: built when `build` (and again when its fonts change); without it only one built before and still current, else null. */
   specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
   specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
-  /** Get a tool with a screen of its own ready on its fonts of the folder, with this font shown. */
-  toolOpen: (tool: string, fontId: number | null) => call<null>("tool_open", tool, fontId),
+  /** Get a tool with a screen of its own ready on its fonts of the open folder, with this font shown. */
+  toolOpen: (tool: string, fontId: number | null) => call<Given>("tool_open", tool, fontId),
   /** A page of the documentation, in the browser of the system (in browser mode, a new tab). */
   openLink: (url: string) => (inBrowser() ? Promise.resolve(void window.open(url, "_blank", "noopener")) : call<{ ok: boolean }>("open_link", url).then(() => undefined)),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>

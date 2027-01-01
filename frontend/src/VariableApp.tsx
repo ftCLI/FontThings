@@ -5,6 +5,7 @@ import { BackButton } from "@/components/back-button"
 import { HelpMenu } from "@/components/help"
 import { JobBar } from "@/components/job-bar"
 import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
+import { NoFonts } from "@/components/no-fonts"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { ThemeSwitch } from "@/components/theme-switch"
 import { useFit } from "@/components/toolbar"
@@ -13,8 +14,8 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { api, isBrowserMode, ready } from "@/lib/api"
-import { HELP_LINKS, VARIABLE_SHORTCUTS } from "@/lib/shortcuts"
+import { api, isBrowserMode, ready, type From } from "@/lib/api"
+import { HELP_LINKS, VARIABLE_SHORTCUTS, withoutOpen } from "@/lib/shortcuts"
 import { useWindowKeys } from "@/lib/use-window-keys"
 import { message, plural } from "@/tools/features/common"
 import { variable, type Font, type Groups, type Job, type Kept, type KeptFamily, type Opened } from "@/tools/variable/api"
@@ -34,6 +35,8 @@ function useFaces(fonts: Font[], onRefused: (text: string) => void): Record<numb
   const given = useRef(new Map<number, { stamp: string; face?: FontFace }>())
   useEffect(() => {
     const all = given.current
+    // Those of a folder left: this screen was made again, and its ids start again with it.
+    if (!all.size) for (const face of [...document.fonts]) if (/^"?variable-\d/.test(face.family)) document.fonts.delete(face)
     for (const [id, old] of all) {
       if (fonts.some((f) => f.id === id)) continue
       if (old.face) document.fonts.delete(old.face)
@@ -70,10 +73,10 @@ function outcome(job: Job): ReportMessage {
 
 /**
  * Variable fonts: the axes and the instances of variable fonts, and the fonts made from them, on a
- * screen of its own in FontThings (`onBack` goes back to it), or alone with the command
+ * screen of its own in FontThings (`from`: its folder, whose fonts it works on, and the way back), or alone with the command
  * `variable-fonts`. Its fonts, its Write and its Undo are its own.
  */
-export default function VariableApp({ onBack }: { onBack?: () => void }) {
+export default function VariableApp({ from }: { from?: From }) {
   const [fonts, setFonts] = useState<Font[] | null>(null)
   const [shown, setShown] = useState<string | null>(null)
   const [problems, setProblems] = useState<string[]>([])
@@ -147,10 +150,11 @@ export default function VariableApp({ onBack }: { onBack?: () => void }) {
     else waiting.current.delete(f.key)
     void variable.waiting([...waiting.current.values()].flat()).catch(() => {})
   }, [])
+  const inside = !!from
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   useEffect(() => {
     // In FontThings the window asks, for every tool.
-    if (onBack) return
+    if (inside) return
     const ask = () => {
       variable.quitAsked().then(
         (u) => (u.fonts || u.writing ? setLeaving({ ...u, words: LEAVE.quit, go: variable.quit }) : void variable.quit()),
@@ -159,7 +163,7 @@ export default function VariableApp({ onBack }: { onBack?: () => void }) {
     }
     window.addEventListener("fontthings:quit", ask)
     return () => window.removeEventListener("fontthings:quit", ask)
-  }, [onBack])
+  }, [inside])
 
   /** Other fonts in the place of these: what waits is asked about first. */
   const open = async (pick: () => Promise<Opened | null>) => {
@@ -185,7 +189,7 @@ export default function VariableApp({ onBack }: { onBack?: () => void }) {
   const openFonts = () => void open(variable.pickFonts)
   const openFolder = () => void open(variable.pickFolder)
   const running = job?.running === true
-  useWindowKeys(openFonts, busy || running)
+  useWindowKeys(from ? null : openFonts, busy || running)
 
   const run: Run = useCallback(async (started) => {
     setJob(await started)
@@ -270,23 +274,25 @@ export default function VariableApp({ onBack }: { onBack?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <header ref={header} className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
-        {onBack && <BackButton onBack={onBack} />}
+        {from && <BackButton onBack={from.onBack} />}
         <VariableIcon className="size-7 shrink-0" />
         <h1 className="shrink-0 text-base font-semibold whitespace-nowrap">Variable fonts</h1>
         <div className="flex-1" />
         <ThemeSwitch />
-        <HelpMenu shortcuts={VARIABLE_SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch(fail)} />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button disabled={busy || running}>
-              <FileDirectoryIcon /> Open <TriangleDownIcon className="text-muted-foreground" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={openFonts}>Open fonts…</DropdownMenuItem>
-            <DropdownMenuItem onSelect={openFolder}>Open folder…</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <HelpMenu shortcuts={from ? withoutOpen(VARIABLE_SHORTCUTS) : VARIABLE_SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch(fail)} />
+        {!from && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button disabled={busy || running}>
+                <FileDirectoryIcon /> Open <TriangleDownIcon className="text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={openFonts}>Open fonts…</DropdownMenuItem>
+              <DropdownMenuItem onSelect={openFolder}>Open folder…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </header>
       {[notice, ...problems].map(
         (text, n) =>
@@ -315,7 +321,7 @@ export default function VariableApp({ onBack }: { onBack?: () => void }) {
         />
       )}
       <main className="flex min-h-0 flex-1 flex-col">
-        {fonts && !family && <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => variable.open([path]))} />}
+        {fonts && !family && (from ? <NoFonts icon={<VariableIcon className="mb-3 size-12" />} folder={from.folder} none="No variable font" needs="This tool works on the axes and the instances of variable fonts." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => variable.open([path]))} />)}
         {all.map((f) => (
           <Workspace
             key={f.key}

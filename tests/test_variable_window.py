@@ -1,6 +1,7 @@
 """The window of the variable fonts: what it reads, its Write and Undo, the exports, FontThings."""
 
 import base64
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -367,6 +368,17 @@ def test_the_files_replaced_can_be_put_back(tmp_path: Path) -> None:
     assert there.read_bytes() == b"mine"
 
 
+def test_an_export_that_ends_at_once_is_said_to_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page waits for the end of one that runs, and then says how it went."""
+    api = VariableApi([family(tmp_path)])
+    item = {"id": api.initial()["fonts"][0]["id"], "at": BOLD, "family": "New", "style": "Bold"}
+    monkeypatch.setattr(threading.Thread, "start", lambda thread: thread.run())
+    assert api.export_static([item], ["desktop"], str(tmp_path), False)["running"]
+    assert not api.job()["running"]
+
+
 def test_an_export_is_paused_and_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     api = VariableApi([family(tmp_path)])
     font_id = api.initial()["fonts"][0]["id"]
@@ -396,7 +408,8 @@ def test_closing_asks_for_what_waits() -> None:
     closed: list[bool] = []
     api._close_window = lambda: closed.append(api._may_close_window())
     assert api._may_close_window()
-    api.waiting([1, 2])
+    api._fonts = {1: (Path("a.ttf"), {}, (0, 0)), 2: (Path("b.ttf"), {}, (0, 0))}
+    api.waiting([1, 2, 3])
     assert not api._may_close_window()
     assert api.quit_asked() == {"fonts": 2, "writing": False}
     api.quit()
@@ -437,11 +450,13 @@ def test_what_waits_is_not_dropped_by_fontthings(variable_folder: Path, tmp_path
     other = make(tmp_path / "other.ttf")
     window._ask([other], other)
     state = window.initial()
-    assert "1 font of before wait for Write" in state["notice"] and len(state["fonts"]) >= 1
+    assert "Fonts were added" in state["notice"] and len(state["fonts"]) >= 1
     window.waiting([])
     window._ask([other], other)
     state = window.initial()
     assert [f["file"] for f in state["fonts"]] == ["other.ttf"] and not state["notice"]
+    window._ask([], None)
+    assert window.initial()["fonts"] == []
 
 
 def test_one_writes_at_a_time(variable_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -469,8 +484,8 @@ def test_what_waits_in_a_tool_is_said_by_fontthings(variable_folder: Path) -> No
     assert api._may_close_window() and api.snapshot()["waiting"] == {}
     window.waiting([font["id"]])
     assert api.snapshot()["waiting"] == {"variable": 1}
-    # Closing the folder drops nothing of it: only closing the window does.
-    assert api.unsaved()["fonts"] == 0
+    # Closing the folder would drop it too.
+    assert api.unsaved()["fonts"] == 1
     assert not api._may_close_window()
     where = [{"title": "Variable fonts", "fonts": 1}]
     assert api.quit_asked() == {"fonts": 1, "writing": False, "where": where}

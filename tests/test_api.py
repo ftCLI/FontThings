@@ -237,14 +237,15 @@ def test_fix_results_cleared_on_open(fonts_folder: Path) -> None:
 def test_the_edits_that_wait_are_told_before_the_folder_goes(fonts_folder: Path) -> None:
     api = Api(str(fonts_folder))
     api.initial()
-    assert api.unsaved() == {"fonts": 0, "writing": False}
+    assert api.unsaved() == {"fonts": 0, "writing": False, "where": []}
     api.info_edit("OS/2", [0, 1], "os2.weight", 300)
-    assert api.unsaved() == {"fonts": 2, "writing": False}
+    where = [{"title": "FontThings", "fonts": 2}]
+    assert api.unsaved() == {"fonts": 2, "writing": False, "where": where}
     api.info_reset("OS/2", [0])
     assert api.unsaved()["fonts"] == 1
     assert api.info_waiting() == [api._require().fonts[1].file]
     api.close()
-    assert api.unsaved() == {"fonts": 0, "writing": False}
+    assert api.unsaved() == {"fonts": 0, "writing": False, "where": []}
     assert api.info_waiting() == []
 
 

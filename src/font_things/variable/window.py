@@ -18,6 +18,7 @@ from font_things.variable import edit, export, files
 from font_things.variable.files import NotWritten, Written
 from font_things.variable.font import NotReadable, read, variable_in
 from font_things.variable.kept import Kept
+from font_things.workspace import OTHERS
 
 Json = dict[str, Any]
 Stamp = tuple[int, int]
@@ -52,9 +53,9 @@ class VariableApi:
         #: FontThings reads again the fonts written here, and says when it is writing them itself.
         self._on_written = on_written
         self._blocked = blocked
-        #: The font to show, and what to say about the fonts asked for: told once to the page.
+        #: In FontThings, its variable fonts (when they have to be taken) and the one to show.
+        self._given: list[Path] | None = None
         self._shown: Path | None = None
-        self._notice: str | None = None
         # Of the window, set when it opens.
         self._files_dialog: Callable[[], Sequence[str] | None] | None = None
         self._folder_dialog: Callable[[], str | None] | None = None
@@ -82,13 +83,12 @@ class VariableApi:
 
     def initial(self) -> Json:
         """
-        The page has started, or FontThings has asked for other fonts: they are opened, and the
-        page is told once which one to show (``show``) and what to say (``notice``).
+        The page has started, or FontThings shows it again: the fonts given are opened, and the
+        page is told once which one to show (``show``) and what went wrong (``notice``).
         """
         paths, self._asked = self._asked, []
         shown, self._shown = self._shown, None
-        notice, self._notice = self._notice, None
-        problems: list[str] = []
+        notice, problems = self._take()
         if paths:
             try:
                 problems = self.open(paths)["problems"]
@@ -99,29 +99,30 @@ class VariableApi:
         return {**self._state(problems, show), "notice": notice, "kept": self._kept.all()}
 
     def _ask(self, paths: Sequence[Path], shown: Path | None) -> None:
-        """
-        FontThings asks for these fonts: the next :meth:`initial` opens them. With changes that
-        wait the fonts open stay, and the page says so.
-        """
-        paths = [p.resolve() for p in paths]
+        """FontThings gives the variable fonts of its folder, and the one to show."""
         with self._lock:
+            self._given = [p.resolve() for p in paths]
             self._shown = shown.resolve() if shown is not None else None
-            if not paths or set(paths) <= {p for p, *_ in self._fonts.values()}:
-                return
+
+    def _take(self) -> tuple[str | None, list[str]]:
+        """
+        Open the fonts FontThings gave, in the place of those open; none, when it has no variable
+        one. While something waits for Write those open stay. Gives what to say: of that, and of
+        the fonts that can't be opened.
+        """
+        with self._lock:
+            if self._given is None or set(self._given) == {p for p, *_ in self._fonts.values()}:
+                return None, []
             if self._waiting or self._busy():
-                n = len(self._waiting)
-                why = (
-                    f"{n} font{'' if n == 1 else 's'} of before wait for Write. Write them, or "
-                    "take the changes back"
-                    if n
-                    else "an export is running. Wait for it"
-                )
-                self._notice = (
-                    f"The fonts of FontThings are not open here: {why}, and open Variable fonts "
-                    "again."
-                )
-                return
-            self._asked = [str(p) for p in paths]
+                return OTHERS.format("Variable fonts"), []
+            paths, self._given = self._given, None
+            self._fonts = {}
+        if not paths:
+            return None, []
+        try:
+            return None, self.open([str(p) for p in paths])["problems"]
+        except ValueError as e:
+            return str(e), []
 
     def open(self, paths: list[str]) -> Json:
         """
@@ -200,7 +201,7 @@ class VariableApi:
 
     def waiting(self, font_ids: list[int]) -> None:
         """The page says which fonts have changes that wait for Write."""
-        self._waiting = set(font_ids)
+        self._waiting = set(font_ids) & self._fonts.keys()
 
     def _restarted(self) -> None:
         """The page was loaded again: what waited was in it."""
@@ -387,6 +388,10 @@ class VariableApi:
         with self._lock:
             return {**self._job}
 
+    def _leave(self) -> None:
+        """FontThings leaves the folder: an export stops after the font being made."""
+        self.stop()
+
     def stop(self) -> None:
         """Stop the export after the font being made; the files made stay."""
         self._stop.set()
@@ -486,8 +491,11 @@ class VariableApi:
                     sizes=[was, now] if was else None,
                 )
 
+        # Taken before it starts: a small export can end first, and the page waits for the end only
+        # of one that it was told is running.
+        started = self.job()
         threading.Thread(target=run, daemon=True).start()
-        return self.job()
+        return started
 
     def _tell(self, **now: Any) -> None:
         with self._lock:

@@ -29,6 +29,12 @@ TTFAUTOHINT_FPGM = bytes.fromhex("b0002c20b000555845592020")
 #: fix-nonhinting``, Google Fonts).
 SMOOTH_PREP = bytes.fromhex("b801ff85b0048d")
 
+#: What a tool with a screen of its own says when the folder has other fonts than those open there.
+OTHERS = (
+    "Fonts were added to the folder, or taken away. They are shown here when the changes that wait "
+    "are written or taken back, and {} is opened again."
+)
+
 
 @dataclass(frozen=True)
 class FontFile:

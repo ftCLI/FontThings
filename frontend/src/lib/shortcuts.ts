@@ -97,6 +97,9 @@ export const VARIABLE_SHORTCUTS: ShortcutGroup[] = [
   },
 ]
 
+/** In FontThings a tool opens no fonts: it has those of the folder. */
+export const withoutOpen = (groups: ShortcutGroup[]): ShortcutGroup[] => groups.map((g) => ({ ...g, keys: g.keys.filter(([key]) => key !== "Ctrl+O") }))
+
 export const HELP_LINKS: HelpLink[] = [
   { label: "User manual", url: "https://github.com/ftCLI/FontThings/blob/main/docs/manual.md" },
   { label: "ftcli documentation", url: "https://foundrytools-cli.readthedocs.io/en/stable/" },

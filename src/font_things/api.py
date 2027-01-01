@@ -10,7 +10,7 @@ import copy
 import platform
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -138,7 +138,6 @@ class Api:
         self._recursive = recursive
         self._folder_dialog = folder_dialog
         #: The dialog that opens files of a kind, set by the app.
-        self._files_dialog: Callable[[str], Sequence[str] | None] | None = None
         # The window: how to close it, set by the app. Closing waits for an answer when work
         # would be lost (see :meth:`_may_close_window`).
         self._close_window: Callable[[], None] | None = None
@@ -255,6 +254,8 @@ class Api:
         #: The tools with a screen of their own, from when each is first opened: what waits there
         #: stays when the page goes back to FontThings, or the folder is closed.
         self._own: dict[str, OwnApi] = {}
+        #: Which one each is: a tool is made again for another folder, and its screen with it.
+        self._own_made: dict[str, int] = {}
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -277,6 +278,13 @@ class Api:
         Open a fonts folder: every tool works on its fonts. Nothing is written. ``None`` when it
         was stopped (:meth:`stop_opening`): what was open stays open.
         """
+        opened = self._open(folder, recursive)
+        if opened is None:
+            return None
+        self._own_leave()
+        return self.snapshot()
+
+    def _open(self, folder: str, recursive: bool) -> Json | None:
         scan = Scan(Path(folder).expanduser().resolve())
         read: dict[tuple[int, str], tuple[Stamp, Json]] = {}
         names = FontReads(scan.folder, _stamp)
@@ -336,14 +344,18 @@ class Api:
             scan.stopped = True
 
     def reload(self) -> Json | None:
-        """Read the open folder again: fonts changed, added or removed outside the app."""
+        """
+        Read the open folder again: fonts changed, added or removed outside the app. The tools
+        with a screen of their own keep what waits there.
+        """
         with self._lock:
             ws = self._require()
             folder, recursive = ws.folder, ws.recursive
-        return self.open(str(folder), recursive)
+        return self._open(str(folder), recursive)
 
     def close(self) -> Json:
         """Close the folder, back to the start screen."""
+        self._own_leave()
         with self._lock:
             if self._workspace is not None:
                 self._add_log("info", f"Closed {self._workspace.folder}")
@@ -354,11 +366,12 @@ class Api:
     def unsaved(self) -> Json:
         """
         What closing the folder loses or stops: ``fonts``, how many have edits that wait for
-        Write in the Fonts tool, and ``writing``, whether fonts are being written now. (Naming
-        saves its project as it goes, and a check only reads.)
+        Write, here and (``where``) in each tool with a screen of its own, and ``writing``,
+        whether fonts are being written now. (Naming saves its project as it goes, and a check
+        only reads.)
         """
         with self._lock:
-            return self._unsaved()
+            return self._unsaved_everywhere()
 
     def info_waiting(self) -> list[str]:
         """
@@ -423,7 +436,7 @@ class Api:
             return self._unsaved_everywhere()
 
     def _unsaved_everywhere(self) -> Json:
-        """What closing the window loses: of FontThings and, in ``where``, of each of the tools."""
+        """What waits or runs: in FontThings and, in ``where``, in each of the tools."""
         here = self._unsaved()
         own = [(OWN_TOOLS[tool].title, o._waits(), o._busy()) for tool, o in self._own.items()]
         where = [("FontThings", here["fonts"]), *((title, n) for title, n, _ in own)]
@@ -1796,6 +1809,15 @@ class Api:
                 f"Fonts has edits waiting for {n} font{'s' if n != 1 else ''}: "
                 "write them or drop them first"
             )
+        for tool, own in self._own.items():
+            title = OWN_TOOLS[tool].title
+            if n := own._waits():
+                return (
+                    f"{title} has changes waiting for {n} font{'s' if n != 1 else ''}: "
+                    "write them or take them back first"
+                )
+            if own._busy():
+                return f"{title} is working on its fonts: wait for it to finish"
         busy = (
             self._fix_job,
             self._info_job,
@@ -4118,19 +4140,31 @@ class Api:
 
     # The tools with a screen of their own --------------------------------------------------------
 
-    def tool_open(self, tool: str, font_id: int | None = None) -> None:
+    def tool_open(self, tool: str, font_id: int | None = None) -> Json:
         """
-        Get a tool with a screen of its own ready on its fonts of the folder, with this font shown:
-        the page then shows its screen, which asks it what to open (``initial``).
+        Get a tool with a screen of its own ready on its fonts of the folder (none, when it has
+        none for it), with this font shown: the page then shows its screen, which takes them
+        (``initial``). Fonts are opened only here, never there: it is told the folder, and how
+        many fonts it has.
         """
         with self._lock:
-            ws = self._workspace
-            fonts = ws.fonts if ws is not None else []
+            ws = self._require()
             own = self._own_tool(tool)
-            paths = [f.path for f in fonts if OWN_TOOLS[tool].takes(f)]
-            shown = fonts[font_id].path if font_id is not None and font_id < len(fonts) else None
+            paths = [f.path for f in ws.fonts if OWN_TOOLS[tool].takes(f)]
+            shown = None if font_id is None or font_id >= len(ws.fonts) else ws.fonts[font_id].path
+            made = self._own_made[tool]
+            folder = {"name": ws.folder.name or str(ws.folder), "fonts": len(ws.fonts)}
         # Not under the lock: the tool asks for it while it holds its own.
         own._ask(paths, shown)
+        return {"made": made, "folder": folder}
+
+    def _own_leave(self) -> None:
+        """Another folder, or none: the tools are made again when opened, with its fonts."""
+        with self._lock:
+            left = list(self._own.values())
+            self._own = {}
+        for own in left:
+            own._leave()
 
     def _own_tool(self, tool: str) -> OwnApi:
         if (own := self._own.get(tool)) is not None:
@@ -4138,8 +4172,8 @@ class Api:
         made = OWN_TOOLS[tool]
         own = made.make(lambda paths: self._own_written(paths, made.title), self._own_blocked)
         own._folder_dialog = self.pick_output_folder
-        own._files_dialog = lambda: self._files_dialog(made.files) if self._files_dialog else None
         self._own[tool] = own
+        self._own_made[tool] = self._own_made.get(tool, 0) + 1
         return own
 
     def tool_call(self, tool: str, name: str, args: list[Any]) -> Any:

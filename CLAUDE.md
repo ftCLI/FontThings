@@ -59,16 +59,23 @@ The screen of a tool takes the place of the page of FontThings in the same windo
 closed one by one and kept in step).
 
 - A tool with a screen of its own is a line of `OWN_TOOLS` in `own.py` and in `tools/index.ts`, and of `SCREENS` in `Root.tsx`: an API
-  class of its own, its fonts, its Write, its Undo. It is opened on its fonts of the folder with the font shown (`tool_open`, `_ask`),
-  never drops what waits there, and FontThings reads again what it writes (`_own_written`).
+  class of its own, its fonts, its Write, its Undo. FontThings reads again what it writes (`_own_written`).
+- Fonts are opened only in FontThings, and given to the tools: `tool_open` gives those of the folder that are for the tool (`takes`)
+  and the one shown, and the tool takes them when its screen is shown (`_ask`, `_take`). In FontThings (`from`) it has no Open, no
+  Ctrl+O, no start screen; with no font for it, it says which ones it needs, with a button back (`NoFonts`). Not: a tool that
+  opens fonts of its own from FontThings, so that the folder open there was not the one worked on.
+- Another folder, or none, drops what waits in the tools as in FontThings, after one question (`unsaved`, with `where`): the tools
+  are made again (`_own_leave`, `made`) and their screens with them. Read again, the folder keeps it; fonts added meanwhile
+  are shown when nothing waits, and the tool says so (`OTHERS`). No file is moved while something waits in a tool.
 - `Root.tsx` keeps what was opened, hidden (`<Activity>`): its state stays; its effects stop, so its keys and its questions to
   Python do too, and start again when it is shown. So an effect may run again on the same state, and its cleanup must not say
   that something is gone (`onWaiting`). A key of the window is added in an effect, never at the top of a module.
 - What waits in a tool is a blue dot next to it in the sidebar (`waiting` of the snapshot, `_waits`). Closing the window asks once for
-  all (`_unsaved_everywhere`), and says where; closing the folder drops nothing of theirs.
+  all (`_unsaved_everywhere`), and says where.
 - The page has one API in the window: a tool calls its own with `callOf`, through `tool_call`. Neither writes while the other does.
   Never call the API of a tool under the lock of `Api`, but `_waits`, `_busy` and `_writing`, which take none: it asks for it.
-- Its command (`otf-stemhist`, `variable-fonts`) starts it alone, with a page of its own and no way back (`startAlone`, no `onBack`).
+- Its command (`otf-stemhist`, `variable-fonts`) starts it alone, with a page of its own and no way back (`startAlone`, no `from`): only
+  there it opens fonts, as it has no page of FontThings.
 
 ## UI follows GitHub Primer
 

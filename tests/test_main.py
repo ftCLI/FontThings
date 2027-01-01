@@ -105,7 +105,7 @@ class Event:
 def test_the_dialogs_list_the_fonts_of_the_tool(
     fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """One window: each tool with a screen of its own asks it for its kind of fonts."""
+    """Alone: in FontThings a tool opens none, and has those of the folder."""
     asked: list[str] = []
 
     def dialog(kind: object, **options: object) -> tuple[str, ...]:
@@ -125,11 +125,10 @@ def test_the_dialogs_list_the_fonts_of_the_tool(
         FileDialog=types.SimpleNamespace(OPEN=1, FOLDER=2),
     )
     monkeypatch.setitem(sys.modules, "webview", fake)
-    api = Api(str(fonts_folder))
-    main_module._open_window(api, "FontThings", "index.html")
-    for tool in OWN_TOOLS:
-        api.tool_open(tool)
-        api.tool_call(tool, "pick_fonts", [])
+    for tool in OWN_TOOLS.values():
+        api = tool.make(lambda _: None, lambda: None)
+        main_module._open_window(api, tool.title, tool.page, tool.files)
+        assert api.pick_fonts() is None
     assert asked == [t.files for t in OWN_TOOLS.values()]
 
 

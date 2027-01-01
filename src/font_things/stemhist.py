@@ -21,6 +21,7 @@ from font_things import pixels, stems
 from font_things.history import Step, WriteHistory
 from font_things.jobs import Job
 from font_things.saving import change_font
+from font_things.workspace import OTHERS
 
 Json = dict[str, Any]
 #: What the dialog that opens fonts lists.
@@ -95,9 +96,10 @@ class StemhistApi:
         #: FontThings reads again the fonts written here, and says when it is writing them itself.
         self._on_written = on_written
         self._blocked = blocked
-        #: The font to show, and what to say about the fonts asked for: told once to the page.
+        #: In FontThings, its fonts that are for this tool (when they have to be taken) and the one
+        #: to show.
+        self._given: list[Path] | None = None
         self._shown: Path | None = None
-        self._notice: str | None = None
         # Of the window, set when it opens.
         self._files_dialog: Callable[[], Sequence[str] | None] | None = None
         self._folder_dialog: Callable[[], str | None] | None = None
@@ -121,12 +123,12 @@ class StemhistApi:
 
     def initial(self) -> Json:
         """
-        The page has started, or FontThings has asked for other fonts: those given at start are
-        opened, and the page is told once which font to show (``show``) and what to say.
+        The page has started, or FontThings shows it again: the fonts given are opened, and the
+        page is told once which one to show (``show``) and what went wrong (``notice``).
         """
         paths, self._paths = self._paths, []
         shown, self._shown = self._shown, None
-        notice, self._notice = self._notice, None
+        notice = self._take()
         if paths:
             try:
                 self.open(paths)
@@ -137,24 +139,29 @@ class StemhistApi:
         return {**state, "show": ids[0] if ids else None, "notice": notice}
 
     def _ask(self, paths: Sequence[Path], shown: Path | None) -> None:
+        """FontThings gives the fonts of its folder that are for this tool, and the one to show."""
+        with self._lock:
+            self._given = [p.resolve() for p in paths]
+            self._shown = shown.resolve() if shown is not None else None
+
+    def _take(self) -> str | None:
         """
-        FontThings asks for these fonts: the next :meth:`initial` opens them. With choices that
-        wait the fonts open stay, and the page says so.
+        Open the fonts FontThings gave, in the place of those open; none, when it has none for
+        this tool. While something waits for Write those open stay, and this says so.
         """
         with self._lock:
-            paths = [p.resolve() for p in paths]
-            self._shown = shown.resolve() if shown is not None else None
-            if not paths or set(paths) <= {f.path for f in self._fonts}:
-                return
+            if self._given is None or set(self._given) == {f.path for f in self._fonts}:
+                return None
             if self._works or self._writing():
-                n = len(self._works)
-                self._notice = (
-                    f"The fonts of FontThings are not open here: {n} font{'' if n == 1 else 's'} "
-                    "of before wait for Write. Write them, or take back what you chose, and open "
-                    "OTF Stemhist again."
-                )
-                return
-            self._paths = [str(p) for p in paths]
+                return OTHERS.format("OTF Stemhist")
+            paths, self._given = self._given, None
+            self._fonts, self._skipped = [], []
+            if paths:
+                try:
+                    self.open([str(p) for p in paths])
+                except (ValueError, OSError) as e:
+                    return str(e)
+            return None
 
     def pick_fonts(self) -> Json | None:
         picked = self._files_dialog() if self._files_dialog is not None else None
@@ -428,7 +435,8 @@ class StemhistApi:
                 lambda job: self._written(job, output_dir, before),
                 name=lambda p: str(p.name),
             ).start()
-        return self.state()
+            # Under the lock, which its end waits for: the page has to be told that it runs.
+            return self.state()
 
     def _written(self, job: Job, output_dir: str | None, before: _Before) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
@@ -455,6 +463,11 @@ class StemhistApi:
     def _tell(self, paths: list[Path]) -> None:
         if paths and self._on_written is not None:
             self._on_written(paths)
+
+    def _leave(self) -> None:
+        """FontThings leaves the folder: what runs stops after the font it is on."""
+        if self._job is not None:
+            self._job.cancel()
 
     def cancel(self) -> Json:
         """Stop the write after the font it is on."""
