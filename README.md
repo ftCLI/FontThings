@@ -31,6 +31,10 @@ uv sync --group dev
 uv run font-things [FOLDER]                       # the app window
 uv run font-things --browser [FOLDER]             # or the page on http://127.0.0.1:8765
 uv run pytest
+
+# the tests of the interface, in a browser
+uv sync --group ui && uv run playwright install chromium
+uv run pytest ui_tests --no-cov
 ```
 
 Each pull request's CI builds a wheel with the interface already built (artifact `font-things-wheel`): `pip install font_things-*.whl`, then `font-things`.

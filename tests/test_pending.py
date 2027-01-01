@@ -267,3 +267,15 @@ def test_a_line_height_upgrades_an_old_os2_table_in_what_is_shown(fonts_folder: 
     shown = _shown(api, "OS/2", i)
     _write(api, ["line"])
     assert api.info_state("OS/2")["rows"][i]["values"] == shown
+
+
+def test_what_waits_is_told_while_a_write_changes_the_files(
+    fonts_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A font written between two looks at the files: the page asking how far it is got an error."""
+    api = _open(fonts_folder)
+    api.metrics_set_option("method", "bbox")
+    measured = iter([api._metrics_current(api._require())])
+    monkeypatch.setattr(api, "_metrics_current", lambda _: next(measured, None))
+    with api._lock:
+        assert api._line_waiting(api._require())

@@ -43,6 +43,35 @@ jobs:
           path: dist/*.whl
           retention-days: 14
 
+  browser:
+    name: Interface in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --no-default-groups --group ui
+      - run: uv run --no-sync playwright install --with-deps --only-shell chromium
+      - run: uv run --no-sync pytest ui_tests --no-cov
+      - name: The windows of the tests that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-windows
+          path: ui_tests/failed
+          if-no-files-found: ignore
+          retention-days: 14
+
   checks:
     name: Lint, type check and security
     runs-on: ubuntu-latest

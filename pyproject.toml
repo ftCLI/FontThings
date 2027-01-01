@@ -51,6 +51,11 @@ dev = [
     "pip-audit>=2.9",
 ]
 build = ["pyinstaller>=6"]
+# The tests of the interface, in a browser (ui_tests).
+ui = [
+    { include-group = "test" },
+    "playwright>=1.63",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
