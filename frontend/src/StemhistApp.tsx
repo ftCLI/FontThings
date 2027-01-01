@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FileDirectoryIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { StemhistIcon } from "@/components/app-icon"
 import { HelpMenu } from "@/components/help"
@@ -39,7 +39,18 @@ export default function StemhistApp() {
   const [writing, setWriting] = useState(false)
   const fail = useCallback((e: unknown) => setReport({ text: message(e), error: true }), [])
   const setError = useCallback((text: string | null) => setReport(text === null ? null : { text, error: true }), [])
-  const refresh = useCallback(() => void stemhist.state().then(setState, fail), [fail])
+  /** The answers in the order they were asked: one that comes late would put back what was there before an Undo. */
+  const asked = useRef(0)
+  const last = useRef(0)
+  const take = useCallback(async (answer: Promise<Stemhist>): Promise<Stemhist | null> => {
+    const mine = ++asked.current
+    const s = await answer
+    if (mine < last.current) return null
+    last.current = mine
+    setState(s)
+    return s
+  }, [])
+  const refresh = useCallback(() => void take(stemhist.state()).catch(fail), [take, fail])
 
   // At the start, and when FontThings asks for a font while the window is open.
   useEffect(() => {
@@ -98,11 +109,14 @@ export default function StemhistApp() {
   const running = state?.job?.running === true
   useEffect(() => {
     if (!running) return
-    const timer = setInterval(async () => {
+    // One question at a time.
+    let timer = 0
+    let live = true
+    const ask = async () => {
       try {
-        const s = await stemhist.state()
-        setState(s)
-        if (s.job?.running) return
+        const s = await take(stemhist.state())
+        if (!live) return
+        if (!s || s.job?.running) return void (timer = window.setTimeout(ask, 250))
         setVersion((v) => v + 1)
         const r = s.report
         if (!r) return
@@ -110,21 +124,24 @@ export default function StemhistApp() {
         // There is no log here: each reason is said.
         setReport(r.failed.length ? { text: `Written, with errors: ${parts}. ${r.failed.join(" ")}`, error: true } : { text: `Done: ${parts}`, undo: r.saved > 0 && r.overwrite })
       } catch (e) {
+        if (!live) return
         fail(e)
+        timer = window.setTimeout(ask, 250)
       }
-    }, 250)
-    return () => clearInterval(timer)
-  }, [running, fail])
+    }
+    timer = window.setTimeout(ask, 250)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [running, take, fail])
 
   const travel = useCallback(
     (back: boolean) => {
       setReport(null)
-      stemhist.travel(back).then((s) => {
-        setState(s)
-        setVersion((v) => v + 1)
-      }, fail)
+      take(stemhist.travel(back)).then(() => setVersion((v) => v + 1), fail)
     },
-    [fail],
+    [take, fail],
   )
   const fonts = useMemo(() => [...(state?.fonts ?? [])].sort((a, b) => a.family.localeCompare(b.family) || a.file.localeCompare(b.file, undefined, { numeric: true })), [state?.fonts])
   const font = fonts.find((f) => f.id === fontId) ?? fonts[0]
@@ -200,7 +217,7 @@ export default function StemhistApp() {
           onWrite={(...args) => {
             setWriting(false)
             setReport(null)
-            stemhist.write(...args).then(setState, fail)
+            take(stemhist.write(...args)).catch(fail)
           }}
         />
       )}
