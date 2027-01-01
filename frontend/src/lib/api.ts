@@ -691,11 +691,15 @@ declare global {
   }
 }
 
+/** Where the page calls its API in a browser: OTF Stemhist has its own. */
+let base = "/api/"
+export const callAt = (path: string) => void (base = path)
+
 const inBrowser = () => Boolean(window.FT_BROWSER || import.meta.env.DEV)
 
 export async function call<T>(name: string, ...args: unknown[]): Promise<T> {
   if (!inBrowser()) return (await window.pywebview!.api[name](...args)) as T
-  const response = await fetch(`/api/${name}`, { method: "POST", body: JSON.stringify(args) })
+  const response = await fetch(`${base}${name}`, { method: "POST", body: JSON.stringify(args) })
   const body = await response.json()
   if (!response.ok) throw new Error(body.error ?? response.statusText)
   return body as T
@@ -810,6 +814,10 @@ export const api = {
   specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
   specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
   /** A page of the documentation, in the browser of the system (in browser mode, a new tab). */
+  /** Open OTF Stemhist in its window, with this font shown; in a browser `url` is its page. */
+  openStemhist: (fontId: number | null) => call<{ url: string | null }>("open_stemhist", fontId),
+  /** Goes up when OTF Stemhist writes fonts of the folder. */
+  stemhistWrites: () => call<number>("stemhist_writes"),
   openLink: (url: string) => (inBrowser() ? Promise.resolve(void window.open(url, "_blank", "noopener")) : call<{ ok: boolean }>("open_link", url).then(() => undefined)),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
     call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),

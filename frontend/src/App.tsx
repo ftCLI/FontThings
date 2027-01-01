@@ -1,25 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { DeviceDesktopIcon, FileDirectoryIcon, FileDirectoryOpenFillIcon, MoonIcon, SidebarCollapseIcon, SidebarExpandIcon, SunIcon, TerminalIcon, TrashIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
+import { FileDirectoryIcon, FileDirectoryOpenFillIcon, LinkExternalIcon, SidebarCollapseIcon, SidebarExpandIcon, TerminalIcon, TrashIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogMessage, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { SegmentedControl } from "@/components/ui/segmented-control"
 import { AppIcon } from "@/components/app-icon"
-import { api, isBrowserMode, ready, type Folder, type LogEntry, type Opening, type Snapshot, type Unsaved } from "@/lib/api"
-import { setThemeMode, themeMode, type ThemeMode } from "@/lib/theme"
+import { api, isBrowserMode, ready, type Folder, type LogEntry, type Opening, type Snapshot } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { ActiveFontsButton, ActiveFontsProvider } from "@/components/active-fonts"
 import { PendingProvider } from "@/components/pending"
+import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
+import { ThemeSwitch } from "@/components/theme-switch"
 import { OpeningProgress, useOpening } from "@/components/progress"
 import { FontViewProvider } from "@/components/font-view"
 import { useFit } from "@/components/toolbar"
 import { HelpMenu } from "@/components/help"
-import { layerOpen, nextRegion } from "@/lib/keys"
+import { useWindowKeys } from "@/lib/use-window-keys"
 import { HELP_LINKS, SHORTCUTS } from "@/lib/shortcuts"
-import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
+import { SECTIONS, STEMHIST, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
 import { MetricsTool } from "@/tools/MetricsTool"
@@ -93,15 +92,15 @@ export default function App() {
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   const leave = async (how: Leave, go: () => void | Promise<unknown>) => {
     const u: Losing = await api.unsaved().catch(() => UNKNOWN)
-    if (u.unknown || u.fonts || u.writing) setLeaving({ ...u, how, go })
+    if (u.unknown || u.fonts || u.writing) setLeaving({ ...u, words: LEAVE[how], go })
     else void go()
   }
   useEffect(() => {
     // The window was asked to close while work would be lost: it stays open, and this asks.
     const ask = () => {
       api.quitAsked().then(
-        (u) => (u.fonts || u.writing ? setLeaving({ ...u, how: "quit", go: api.quit }) : void api.quit()),
-        () => setLeaving({ ...UNKNOWN, how: "quit", go: api.quit }),
+        (u) => (u.fonts || u.writing ? setLeaving({ ...u, words: LEAVE.quit, go: api.quit }) : void api.quit()),
+        () => setLeaving({ ...UNKNOWN, words: LEAVE.quit, go: api.quit }),
       )
     }
     window.addEventListener("fontthings:quit", ask)
@@ -118,26 +117,29 @@ export default function App() {
     const s = await run(() => api.open(path, recursive))
     if (s?.folder) opened()
   }
-  // The keys of the whole window: Ctrl+O opens a folder, F6 goes to the next part of the window.
-  const openRef = useRef(open)
-  openRef.current = open
-  const busyRef = useRef(busy)
-  busyRef.current = busy
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (layerOpen()) return
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "o") {
-        e.preventDefault()
-        if (!busyRef.current) void openRef.current(false)
-      } else if (e.key === "F6" && nextRegion(e.shiftKey)) e.preventDefault()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  useWindowKeys(() => void open(false), busy)
   // For the tools: the folder changed (fonts written), or something failed.
   const refresh = useCallback(() => {
     api.snapshot().then(setSnap, (e) => setError(String(e)))
   }, [])
+  // OTF Stemhist writes fonts of the folder from its own window: back in this one they are read again.
+  const writes = useRef(0)
+  useEffect(() => {
+    const back = () => {
+      api.stemhistWrites().then((n) => {
+        if (n !== writes.current) refresh()
+        writes.current = n
+      }, () => {})
+    }
+    window.addEventListener("focus", back)
+    return () => window.removeEventListener("focus", back)
+  }, [refresh])
+  const shown = useRef<number | null>(null)
+  const openStemhist = () =>
+    void api.openStemhist(shown.current).then(
+      ({ url }) => url && window.open(url, "stemhist"),
+      (e) => setError(e instanceof Error ? e.message : String(e)),
+    )
   const showLog = useCallback(() => setLogOpen(true), [])
 
   const folder = snap?.folder ?? null
@@ -197,11 +199,11 @@ export default function App() {
       {folder && opening && <OpeningProgress opening={opening} strip />}
       {!folder ? (
         <div className="min-h-0 flex-1 overflow-auto">
-          {(!loading || opening) && <StartScreen busy={busy} opening={opening} error={error} onOpen={open} onOpenPath={openPath} />}
+          {(!loading || opening) && <StartScreen busy={busy} opening={opening} error={error} onOpen={open} onOpenPath={openPath} onStemhist={openStemhist} />}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <Sidebar current={tool} badges={{ check: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={(id) => go({ tool: id })} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
+          <Sidebar current={tool} badges={{ check: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={(id) => go({ tool: id })} onStemhist={openStemhist} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
           <main className="flex min-w-0 flex-1 flex-col">
             {error && (
               <Banner
@@ -230,7 +232,7 @@ export default function App() {
             )}
             <div className="min-h-0 flex-1">
               {/* What the tools share about the fonts: the filters, the groups, the selection. */}
-              <FontViewProvider key={folder.path} folder={folder}>
+              <FontViewProvider key={folder.path} folder={folder} shown={shown}>
                 <PendingProvider folder={folder} onChanged={refresh} onShowLog={showLog}>
                 {tool === "fonts" ? (
                   page === "glyphs" ? <GlyphsPage folder={folder} focus={focusFix} /> : page === "features" ? <FontFeatures {...shared!} onGo={go} /> : values("values")
@@ -270,7 +272,7 @@ export default function App() {
           </main>
         </div>
       )}
-      <LeaveDialog leaving={leaving} onClose={() => setLeaving(null)} />
+      <LeaveDialog leaving={leaving} unknown="An error keeps FontThings from telling if some changes wait for Write: if there are, they are dropped. To be sure, cancel and click Write in Names and style: it lists them." onClose={() => setLeaving(null)} />
     </div>
     </ActiveFontsProvider>
   )
@@ -278,76 +280,10 @@ export default function App() {
 
 /** How the open folder is left. */
 type Leave = "close" | "open" | "quit"
-const LEAVE: Record<Leave, { title: string; go: string; drop: string }> = {
-  close: { title: "Close the folder", go: "Close the folder", drop: "Close and drop them" },
-  open: { title: "Open another folder", go: "Open another folder", drop: "Open another and drop them" },
-  quit: { title: "Quit FontThings", go: "Quit", drop: "Quit and drop them" },
-}
-
-/** What would be lost; `unknown` when it couldn't be told: it is asked all the same. */
-type Losing = Unsaved & { unknown?: boolean }
-type Leaving = Losing & { how: Leave; go: () => void | Promise<unknown> }
-const UNKNOWN: Losing = { fonts: 0, writing: false, unknown: true }
-
-/** Asked before the folder is left with edits that wait for Write, or while fonts are written. */
-function LeaveDialog(props: { leaving: Leaving | null; onClose: () => void }) {
-  // Quitting waits for the font that is being written: until then the dialog stays, and says so.
-  const [going, setGoing] = useState(false)
-  // The last question stays while the dialog closes, so that its text doesn't go first.
-  const last = useRef(props.leaving)
-  if (props.leaving) last.current = props.leaving
-  const l = last.current
-  if (!l) return null
-  const words = LEAVE[l.how]
-  return (
-    <Dialog open={!!props.leaving} onOpenChange={(o) => !o && !going && props.onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {words.title}
-            {l.unknown ? "?" : l.fonts ? " and drop the changes?" : " while fonts are written?"}
-          </DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <DialogMessage>
-            {l.unknown && "An error keeps FontThings from telling if some changes wait for Write: if there are, they are dropped. To be sure, cancel and click Write in Names and style: it lists them."}
-            {l.fonts > 0 && (
-              <>
-                The changes of {countFonts(l.fonts)} wait for Write: {l.how === "open" ? "opening another folder" : l.how === "quit" ? "quitting" : "closing the folder"} drops them. The fonts are not touched.
-              </>
-            )}
-            {l.fonts > 0 && l.writing && " "}
-            {l.writing && "Fonts are being written now: the writing stops after the font it is on, and the fonts not yet written stay as they are."}
-          </DialogMessage>
-        </DialogBody>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button disabled={going}>Cancel</Button>
-          </DialogClose>
-          <Button
-            variant="danger"
-            disabled={going}
-            onClick={() => {
-              // Only quitting takes a while (the font being written): the rest goes on at once.
-              if (l.how !== "quit") {
-                props.onClose()
-                return void l.go()
-              }
-              setGoing(true)
-              Promise.resolve(l.go())
-                .catch(() => {})
-                .finally(() => {
-                  setGoing(false)
-                  props.onClose()
-                })
-            }}
-          >
-            {going && l.writing ? "Finishing the font…" : l.fonts ? words.drop : words.go}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
+const LEAVE: Record<Leave, LeaveWords> = {
+  close: { title: "Close the folder", doing: "closing the folder", go: "Close the folder", drop: "Close and drop them" },
+  open: { title: "Open another folder", doing: "opening another folder", go: "Open another folder", drop: "Open another and drop them" },
+  quit: { title: "Quit FontThings", doing: "quitting", go: "Quit", drop: "Quit and drop them", quits: true },
 }
 
 const countFonts = (n: number) => `${n} font${n === 1 ? "" : "s"}`
@@ -358,6 +294,7 @@ function StartScreen(props: {
   error: string | null
   onOpen: (recursive: boolean, then?: ToolId) => void
   onOpenPath: (path: string, recursive: boolean) => void
+  onStemhist: () => void
 }) {
   const [path, setPath] = useState("")
   return (
@@ -413,6 +350,19 @@ function StartScreen(props: {
             <div className="mt-1 text-xs text-muted-foreground">{t.summary}</div>
           </button>
         ))}
+        <button
+          disabled={props.busy}
+          onClick={props.onStemhist}
+          title="Opens in its own window: it needs no folder"
+          className="rounded-md border px-3.5 py-3 text-left outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <STEMHIST.icon className="size-4 shrink-0" />
+            {STEMHIST.title}
+            <LinkExternalIcon className="ml-auto text-muted-foreground" />
+          </div>
+          <div className="mt-1 text-xs text-muted-foreground">{STEMHIST.summary}</div>
+        </button>
         {/* The tools not built yet come last and open nothing: what the app will do, not what it does. */}
         {TOOLS.filter((t) => !t.ready).map((t) => (
           <div key={t.id} className="flex flex-col justify-center rounded-md border border-dashed px-3.5 py-3 text-muted-foreground">
@@ -436,6 +386,7 @@ function Sidebar(props: {
   collapsed: boolean
   logOpen: boolean
   onPick: (id: ToolId) => void
+  onStemhist: () => void
   onCollapse: () => void
   onLog: () => void
 }) {
@@ -474,6 +425,13 @@ function Sidebar(props: {
                   ))}
               </button>
             ))}
+            {s.stemhist && (
+              <button onClick={props.onStemhist} title={collapsed ? `${STEMHIST.title} (its own window)` : "Opens in its own window"} aria-label={collapsed ? STEMHIST.title : undefined} className={cn(item, collapsed && "justify-center px-0")}>
+                <STEMHIST.icon className="size-4 shrink-0" />
+                {!collapsed && <span className="flex-1 truncate text-left">{STEMHIST.title}</span>}
+                {!collapsed && <LinkExternalIcon className="shrink-0" />}
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -570,30 +528,5 @@ function LogPanel(props: { log: LogEntry[]; onClear: () => void; onClose: () => 
         ))}
       </div>
     </section>
-  )
-}
-
-const THEMES = (
-  [
-    ["system", "System", DeviceDesktopIcon],
-    ["light", "Light", SunIcon],
-    ["dark", "Dark", MoonIcon],
-  ] as [ThemeMode, string, typeof SunIcon][]
-).map(([value, label, icon]) => ({ value, label, icon, name: `${label} theme`, title: `${label} theme` }))
-
-/** Light, dark or as the system: Primer's segmented control, with icons. */
-function ThemeSwitch() {
-  const [mode, setMode] = useState<ThemeMode>(themeMode)
-  return (
-    <SegmentedControl
-      aria-label="Theme"
-      iconOnly
-      value={mode}
-      segments={THEMES}
-      onChange={(value) => {
-        setThemeMode(value)
-        setMode(value)
-      }}
-    />
   )
 }

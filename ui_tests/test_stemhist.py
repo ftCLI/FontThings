@@ -1,0 +1,129 @@
+"""OTF Stemhist: its own window, opened by FontThings or alone."""
+
+import re
+import threading
+from collections.abc import Iterator
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from fontTools.ttLib import TTFont
+from playwright.sync_api import Browser, Page, expect
+
+from font_things.server import make_handler
+from font_things.stemhist import StemhistApi
+from ui_tests.conftest import App
+from ui_tests.test_window import OUTSIDE
+
+REGULAR, ITALIC = "SourceSans3-Regular.otf", "SourceSans3-It.otf"
+
+
+@pytest.fixture
+def alone(browser: Browser, fonts_folder: Path) -> Iterator[Page]:
+    """The window of ``otf-stemhist`` with no font, at the narrowest it gets."""
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), make_handler(StemhistApi(), home="stemhist.html")
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    context = browser.new_context(viewport={"width": 900, "height": 640})
+    page = context.new_page()
+    page.set_default_timeout(10_000)
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(f"http://127.0.0.1:{server.server_port}")
+    yield page
+    context.close()
+    server.shutdown()
+    server.server_close()
+    assert not errors, errors
+
+
+def test_alone(alone: Page, fonts_folder: Path) -> None:
+    path = alone.get_by_placeholder("Font or folder path")
+    path.fill(str(fonts_folder / "TestVF.ttf"))
+    alone.keyboard.press("Enter")
+    expect(alone.get_by_role("alert")).to_contain_text("No static PostScript font here")
+    path.fill(str(fonts_folder))
+    alone.keyboard.press("Enter")
+    font = alone.get_by_role("combobox", name="Font", exact=True)
+    expect(font.locator("option")).to_have_text([ITALIC, REGULAR])
+    expect(alone.locator("footer")).to_contain_text("2 files left out")
+    for tab in ("Zones", "Stems"):
+        alone.get_by_role("button", name=tab, exact=True).click()
+        expect(alone.get_by_role("group").first).to_be_visible()
+        alone.evaluate("() => new Promise(r => setTimeout(r, 150))")
+        assert not alone.evaluate(OUTSIDE), tab
+    # What waits is asked about before other fonts take the place of these.
+    wide = alone.get_by_role("group", name="Widths of the vertical stems")
+    wide.get_by_role("checkbox", checked=True).first.click()
+    expect(alone.locator("footer")).to_contain_text("1 font to change")
+    alone.get_by_role("button", name="Open", exact=True).click()
+    alone.get_by_role("menuitem", name="Open folder…").click()
+    expect(alone.get_by_role("dialog")).to_contain_text("The changes of 1 font wait for Write")
+    alone.keyboard.press("Escape")
+    expect(alone.locator("footer")).to_contain_text("1 font to change")
+
+
+def test_chosen_with_clicks_written_and_taken_back(app: App) -> None:
+    name = REGULAR
+    before = (app.folder / name).read_bytes()
+    app.row(name).get_by_role("rowheader").click()
+    with app.page.expect_popup() as opened:
+        app.tools.get_by_role("button", name="OTF Stemhist").click()
+    page = opened.value
+    main, footer, dialog = page.locator("main"), page.locator("footer"), page.get_by_role("dialog")
+    # It opens on the font shown in FontThings.
+    expect(page.get_by_role("combobox", name="Font", exact=True)).to_have_attribute("title", name)
+    page.get_by_role("button", name="Stems", exact=True).click()
+    wide = main.get_by_role("group", name="Widths of the vertical stems")
+    standard = wide.get_by_role("checkbox", name="84 units")
+    expect(standard).to_be_checked()
+    # The sides of the round letters are counted when asked, and the choice stays.
+    curves = main.get_by_role("button", name="Include curved stems")
+    curves.click()
+    expect(wide.get_by_role("checkbox", name="86 units, 5 stems")).to_be_visible()
+    expect(standard).to_be_checked()
+    curves.click()
+    expect(wide.get_by_role("checkbox", name="86 units, 0 stems")).to_be_visible()
+    # Without a standard width nothing is written, and the dialog says why.
+    write = footer.get_by_role("button", name="Write…")
+    standard.click()
+    expect(main.get_by_text("Choose the standard width of the vertical stems")).to_be_visible()
+    write.click()
+    dialog.get_by_role("button", name="Write", exact=True).click()
+    expect(dialog).to_contain_text("Choose the standard width of the vertical stems")
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    # The arrows go through the widths, Space chooses one.
+    standard.focus()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Space")
+    expect(wide.get_by_role("checkbox", name="82 units")).to_be_checked()
+
+    page.get_by_role("button", name="Zones", exact=True).click()
+    main.get_by_role("button", name="Other zone 518 to 530").click()
+    main.get_by_role("button", name="Remove this zone").click()
+    expect(main.get_by_role("button", name="Other zone 518 to 530")).to_have_count(0)
+    main.get_by_role("button", name="x-height 486 to 498").click()
+    heights = main.get_by_role("group", name="Heights where the glyphs end")
+    heights.get_by_role("checkbox", name="Height 484").click()
+    expect(main.get_by_role("button", name="x-height 484 to 498")).to_be_visible()
+
+    write.click()
+    dialog.get_by_role("button", name="Write", exact=True).click()
+    expect(main.get_by_text("Done: 1 saved")).to_be_visible(timeout=60_000)
+    with TTFont(app.folder / name) as font:
+        private = font["CFF "].cff.topDictIndex[0].Private
+        assert private.StdVW == 82
+        assert private.BlueValues[:6] == [-12, 0, 484, 498, 574, 586]
+    page.get_by_role("button", name="Undo", exact=True).first.click()
+    expect(footer).to_contain_text("1 font to change")
+    assert (app.folder / name).read_bytes() == before
+    # FontThings has read the font again.
+    app.page.evaluate("window.dispatchEvent(new Event('focus'))")
+    app.tools.get_by_role("button", name="Log").click()
+    expect(app.page.get_by_role("region", name="Log")).to_contain_text(
+        re.compile("OTF Stemhist: 1 font written")
+    )
+    page.close()

@@ -58,6 +58,7 @@ from font_things.instancer import static as static_fonts
 from font_things.jobs import Job
 from font_things.naming.api import NamingApi
 from font_things.naming.reads import FontReads
+from font_things.stemhist import StemhistApi
 from font_things.workspace import (
     CollectionFile,
     FontFile,
@@ -268,6 +269,11 @@ class Api:
         #: The fonts the other apps can use, of any folder: closing the folder keeps them.
         self._active = active_fonts.ActiveFonts(active_fonts.this_system())
         threading.Thread(target=self._active.clean, daemon=True).start()
+        # OTF Stemhist, in a window of its own: how to open it or bring it to the front (set by the
+        # app, None in a browser) and how many times it wrote fonts of the folder.
+        self._stemhist: StemhistApi | None = None
+        self._stemhist_window: Callable[[StemhistApi], None] | None = None
+        self._stemhist_writes = 0
 
     # Folder ----------------------------------------------------------------------------------
 
@@ -934,6 +940,8 @@ class Api:
         recalculating = self._info_job is not None and not self._info_job.finished
         if self._unsaved()["writing"] or recalculating:
             return "A tool is working on the fonts: wait for it to finish."
+        if self._stemhist is not None and self._stemhist._writing():
+            return "OTF Stemhist is writing its fonts: wait for it to finish."
         return None
 
     def _writes_travel(self, back: bool, tool: str) -> None:
@@ -4964,6 +4972,48 @@ class Api:
             previews = self._specimen
         # Built outside the lock: the other tools stay free meanwhile.
         return {"url": previews.page(family, fonts, build)}
+
+    def open_stemhist(self, font_id: int | None = None) -> Json:
+        """
+        Open OTF Stemhist in its window on the static PostScript fonts of the folder, with this
+        font shown; ``url`` is the page to open when the app runs in a browser.
+        """
+        with self._lock:
+            ws = self._workspace
+            fonts = ws.fonts if ws is not None else []
+            paths = [f.path for f in fonts if f.outlines == "PostScript" and not f.variable]
+            shown = fonts[font_id].path if font_id is not None and font_id < len(fonts) else None
+            if self._stemhist is None:
+                self._stemhist = StemhistApi((), self._stemhist_written, self._stemhist_blocked)
+            stemhist = self._stemhist
+        # Not under the lock: OTF Stemhist asks for it while it holds its own.
+        stemhist._ask(paths, shown)
+        if self._stemhist_window is not None:
+            self._stemhist_window(stemhist)
+            return {"url": None}
+        return {"url": "stemhist.html"}
+
+    def stemhist_writes(self) -> int:
+        """How many times OTF Stemhist wrote the fonts: the page reads them again when it grows."""
+        return self._stemhist_writes
+
+    def _stemhist_blocked(self) -> str | None:
+        with self._lock:
+            return self._writes_blocked()
+
+    def _stemhist_written(self, paths: list[Path]) -> None:
+        """OTF Stemhist wrote these fonts: those of the folder are read again."""
+        with self._lock:
+            ws = self._workspace
+            if ws is None:
+                return
+            ids = {f.path.resolve(): i for i, f in enumerate(ws.fonts)}
+            written = {ids[p]: ws.fonts[ids[p]].path for p in paths if p in ids}
+            if written:
+                self._fonts_rewritten(ws, written)
+                self._stemhist_writes += 1
+                n = len(written)
+                self._add_log("info", f"OTF Stemhist: {n} font{'' if n == 1 else 's'} written")
 
     def open_link(self, url: str) -> Json:
         """Open a page of the documentation (the Help menu) in the browser of the system."""

@@ -7,6 +7,11 @@ export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
-  build: { outDir: "../src/font_things/web", emptyOutDir: true },
-  server: { proxy: { "/api": "http://127.0.0.1:8765" } },
+  build: {
+    outDir: "../src/font_things/web",
+    emptyOutDir: true,
+    // FontThings and OTF Stemhist, each the page of a window.
+    rollupOptions: { input: ["index.html", "stemhist.html"].map((page) => path.resolve(import.meta.dirname, page)) },
+  },
+  server: { proxy: { "/api": "http://127.0.0.1:8765", "/stemhist/": "http://127.0.0.1:8765" } },
 })

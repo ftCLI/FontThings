@@ -1,7 +1,7 @@
 """
 Browser mode, for working on the interface: the page is served from ``web/`` and calls the
 :class:`~font_things.api.Api` with ``POST /api/<method>`` (the arguments as a JSON
-list). It listens on 127.0.0.1 only.
+list), the one of OTF Stemhist with ``POST /stemhist/<method>``. It listens on 127.0.0.1 only.
 """
 
 import contextlib
@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from font_things.api import Api
+from font_things.stemhist import StemhistApi
 
 #: The built interface (``npm run build`` in ``frontend/``).
 WEB = Path(__file__).with_name("web")
@@ -19,8 +20,17 @@ WEB = Path(__file__).with_name("web")
 BROWSER_FLAG = "<script>window.FT_BROWSER=1</script>"
 
 
-def make_handler(api: Api, web: Path = WEB) -> type[BaseHTTPRequestHandler]:
+def make_handler(
+    api: Api | StemhistApi, web: Path = WEB, home: str = "index.html"
+) -> type[BaseHTTPRequestHandler]:
+    """``home`` is the page at the address alone: the one of the app that was started."""
     root = web.resolve()
+
+    def called(path: str) -> Any:
+        """The API a page calls: that of OTF Stemhist also when FontThings has opened it."""
+        if path.startswith("/stemhist/"):
+            return api if isinstance(api, StemhistApi) else api._stemhist
+        return api if path.startswith("/api/") and isinstance(api, Api) else None
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -34,7 +44,7 @@ def make_handler(api: Api, web: Path = WEB) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(body)
 
         def do_GET(self) -> None:  # noqa: N802
-            path = self.path.split("?", 1)[0].lstrip("/") or "index.html"
+            path = self.path.split("?", 1)[0].lstrip("/") or home
             file = (root / path).resolve()
             if not file.is_relative_to(root) or not file.is_file():
                 self.send_error(404)
@@ -49,8 +59,9 @@ def make_handler(api: Api, web: Path = WEB) -> type[BaseHTTPRequestHandler]:
             self._send(200, file.read_bytes(), kind)
 
         def do_POST(self) -> None:  # noqa: N802
-            name = self.path.removeprefix("/api/")
-            method = getattr(api, name, None) if not name.startswith("_") else None
+            name = self.path.rpartition("/")[2]
+            found = called(self.path)
+            method = getattr(found, name, None) if not name.startswith("_") else None
             if not callable(method):
                 self.send_error(404)
                 return
@@ -66,8 +77,10 @@ def make_handler(api: Api, web: Path = WEB) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def serve(api: Api, port: int) -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(api))
-    print(f"FontThings: http://127.0.0.1:{port}")
+def serve(
+    api: Api | StemhistApi, port: int, home: str = "index.html", name: str = "FontThings"
+) -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(api, home=home))
+    print(f"{name}: http://127.0.0.1:{port}")
     with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()

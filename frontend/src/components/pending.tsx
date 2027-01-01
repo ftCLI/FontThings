@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, SquareCircleIcon } from "@primer/octicons-react"
+import { ChangesList } from "@/components/changes-list"
 import { useFontView } from "@/components/font-view"
 import { ChoiceField } from "@/components/form-field"
 import type { ReportMessage } from "@/components/report-bar"
@@ -8,6 +8,7 @@ import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { UndoRedo } from "@/components/undo-redo"
+import { WritingProgress } from "@/components/writing-progress"
 import { WriteDialog } from "@/components/write-dialog"
 import { api, type Folder, type Pending, type PendingPart, type PendingReview, type PendingStep } from "@/lib/api"
 import { lower, plain, topicLabel } from "@/tools/info/pages"
@@ -168,21 +169,7 @@ export function PendingUndoRedo(props: { disabled?: boolean; keys?: boolean }) {
 export function PendingFooter(props: { part: PendingPart; /** Another command of the page, before Write. */ children?: ReactNode; /** The fonts the page works on. */ scope?: WriteScope; disabled?: boolean; /** The page says what waits of its own part itself. */ without?: PendingPart }) {
   const { state, running, write, report } = usePending()
   if (running && state?.job) {
-    const { done, total, current } = state.job
-    return (
-      <>
-        <span className="shrink-0">Writing…</span>
-        <div className="h-1.5 max-w-80 min-w-20 flex-1 overflow-hidden rounded-full bg-muted" title={current}>
-          <div className="h-full bg-primary transition-[width]" style={{ width: `${(100 * done) / Math.max(1, total)}%` }} />
-        </div>
-        <span className="shrink-0 text-muted-foreground tabular-nums">
-          {done} of {plural(total, "font")}
-        </span>
-        <Button variant="invisible" onClick={() => void api.infoCancel("OS/2").catch(() => {})}>
-          <SquareCircleIcon /> Stop
-        </Button>
-      </>
-    )
+    return <WritingProgress {...state.job} onStop={() => void api.infoCancel("OS/2").catch(() => {})} />
   }
   // Only what was changed, and what the page is about: names the rules would give are no change made.
   const waits = state ? PARTS.filter((p) => p.id !== props.without && state.parts[p.id].fonts.length && (state.parts[p.id].touched || p.id === props.part)) : []
@@ -203,8 +190,6 @@ export function PendingFooter(props: { part: PendingPart; /** Another command of
     </>
   )
 }
-
-const valueText = (v: unknown) => (v === null || v === undefined || v === "" ? "none" : typeof v === "boolean" ? (v ? "On" : "Off") : Array.isArray(v) ? plural(v.length, "value") : String(v))
 
 /** The dialog of Write: which of the changes, in which fonts, what each font gets, and where. */
 function PendingWrite(props: {
@@ -227,7 +212,6 @@ function PendingWrite(props: {
   const [chosen, setChosen] = useState<Set<PendingPart>>(new Set())
   const [onlySelected, setOnlySelected] = useState(false)
   const [review, setReview] = useState<PendingReview[] | null>(null)
-  const [open, setOpen] = useState<Set<number>>(new Set())
   const [tried, setTried] = useState(false)
   const has = (id: PendingPart) => (state?.parts[id].fonts.length ?? 0) > 0
   const now = useRef(state)
@@ -243,7 +227,6 @@ function PendingWrite(props: {
     api.pendingReview().then((r) => {
       if (!live) return
       setReview(r)
-      setOpen(new Set(r.length <= 2 ? r.map((f) => f.id) : []))
     }, () => {})
     return () => {
       live = false
@@ -337,58 +320,7 @@ function PendingWrite(props: {
           </Banner>
         )}
       </div>
-      <div className="grid gap-2 border-b pb-4">
-        <h3 className="text-xs font-semibold">What changes</h3>
-        <div className="max-h-56 overflow-y-auto rounded-md border">
-          {!review && <p className="px-3 py-2 text-muted-foreground">Reading the changes…</p>}
-          {review && !fonts.length && <p className="px-3 py-2 text-muted-foreground">Nothing chosen.</p>}
-          {fonts.map((f) => {
-            const isOpen = open.has(f.id)
-            return (
-              <div key={f.id} className="border-b last:border-b-0">
-                <button
-                  className="flex min-h-10 w-full items-center gap-1.5 px-2 py-1 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
-                  aria-expanded={isOpen}
-                  onClick={() =>
-                    setOpen((s) => {
-                      const n = new Set(s)
-                      if (!n.delete(f.id)) n.add(f.id)
-                      return n
-                    })
-                  }
-                >
-                  {isOpen ? <ChevronDownIcon className="shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="shrink-0 text-muted-foreground" />}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{f.file}</span>
-                    {!isOpen && <span className="block truncate text-xs text-muted-foreground">{f.lines.map((l) => l.label).join(", ")}</span>}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{plural(f.lines.length, "change")}</span>
-                </button>
-                {isOpen && (
-                  <div className="pb-2">
-                    {f.lines.map((l, i) => (
-                      <div key={i} className="flex min-h-7 items-center gap-3 pr-3 pl-8">
-                        <span className="w-[36%] shrink-0 truncate text-muted-foreground" title={l.label}>
-                          {l.label}
-                        </span>
-                        {(l.old !== null || l.new !== null) && (
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate text-muted-foreground">{valueText(l.old)}</span>
-                            <ArrowRightIcon className="shrink-0 text-muted-foreground" />
-                            <span className="truncate font-semibold text-primary" title={valueText(l.new)}>
-                              {valueText(l.new)}
-                            </span>
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </div>
+      <ChangesList key={part} fonts={review && fonts} closed={(review?.length ?? 0) > 2} />
     </WriteDialog>
   )
 }

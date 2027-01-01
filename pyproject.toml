@@ -33,6 +33,7 @@ classifiers = [
 
 [project.gui-scripts]
 font-things = "font_things.__main__:main"
+otf-stemhist = "font_things.__main__:stemhist"
 
 [project.urls]
 Homepage = "https://github.com/ftCLI/FontThings"

@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Variable fonts (Instances, Axis names, Limit axes), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Variable fonts (Instances, Axis names, Limit axes), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a window of its own) |
 | Export | Converter, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -22,6 +22,9 @@ ftcli: what a user wants to change says where to go.
 - The pages of a tool are tabs in the header (`PageTabs`, `pages` of the
   tool); those that don't fit go in "More". `go` of `App.tsx` opens a tool,
   a page of it and, in Check, a fix.
+- A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
+  font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. FontThings goes
+  towards tools in windows of their own, that it opens: OTF Stemhist is the first. The others move one at a time, when asked.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
 - Where values are typed they wait for Write; where commands are run they
@@ -82,6 +85,8 @@ and copy its sizes, colors and states. Don't invent new styles.
     No hand-made pills. Several labels in a cell are a `LabelGroup`
     (`label-group.tsx` = LabelGroup, cut to its width): each whole or not
     shown, "+2" after them opens the others in a menu. Never cut a label.
+  - Token (`token.tsx`) = Token with its X (xlarge, 32 px): something chosen
+    that can be taken away (a stem width, a zone).
   - Dialog = Dialog: DialogHeader (title 14 px semibold, DialogDescription
     = 12 px subtitle, line under it, X), DialogBody (16 px), DialogFooter.
     A confirmation puts its text in DialogMessage, in the body.
@@ -980,10 +985,38 @@ time as in Outlines (the one opened in the `OperationsPanel`; its name is on the
 - otfautohint keeps the font in its classes and starts other processes: here it runs one font at a time (`_AUTOHINT`)
   and in this process (`process_count=1`), or the app would open itself again for each on Windows and macOS.
 - Zones and stems are measured by Hint automatically when a PostScript font has none (one converted from TrueType):
-  otfautohint refuses it without. Not here: zones typed by hand, `FamilyBlues`, the other options of the two programs.
+  otfautohint refuses it without. Chosen by hand, in OTF Stemhist. Not here: `FamilyBlues`, the other options of the two programs.
 - ttfautohint asks for a permission for a font with a Restricted license: a box in the dialog
   (`ignore_restrictions`); without it the font is left as it is, and the bar says how many.
 - The programs `ttfautohint` and `tx` (of cffsubr) must be in the bundle: `packaging/smoke.py` hints a font of each kind.
+
+## OTF Stemhist
+
+The zones and the stem widths of PostScript fonts, chosen with a click on what their glyphs measure. A window and a command
+(`otf-stemhist [FONT|FOLDER...]`) of its own, in this repo for the shared components; `stems.py` measures and writes,
+`stemhist.py` is its API, `StemhistApp.tsx` and `tools/stemhist` its page (`stemhist.html`).
+
+- It knows nothing of the folder, the shared Write or the tools of FontThings: its fonts, its Write, its Undo and its question on
+  closing are its own (`StemhistApi`). Not: a page of Hinting and a part of One Write, as it was at first.
+- FontThings opens it (`open_stemhist`) on the static PostScript fonts of the folder, with the font shown, or brings it to the
+  front. It never drops what waits there: with other fonts open and choices that wait, a notice says so (`_ask`).
+- FontThings reads again what it writes (`_stemhist_written`), and its page when its window comes back to the front
+  (`stemhist_writes`). Neither writes while the other does. Never call `StemhistApi` under the lock of `Api`: it asks for it.
+- Each window has its server and its API: in a browser the page calls `/stemhist/` (`callAt`). `_open_window` of `__main__.py`
+  makes the window of both.
+- It has no log: the bar says the reason of each font not written.
+- No list of the files: one font at a time, with the picker and its arrows. It opens with the values of the font; the
+  measured ones are a click away (Start from) and marked △, so that nothing is changed on opening.
+- The stems are those otfautohint finds; of an italic font, on the glyphs made upright (`_deslant`), and the strip leans them
+  back. The letters and the figures are measured at first: a whole font can take 7 s.
+  Only the straight stems, as `otf recalc-stems`; "Include curved stems" is its `--report-all-stems` (`curves`).
+- What can't be written is a problem (`problems`): said next to the title, never refused on the click, as a choice goes
+  through wrong states; Write refuses it (`wrong` of the state), in the dialog. Widths less than 5 units apart are only a warning.
+- The pixels are shown with the zones alone: the stem widths mostly leave those of FreeType as they are. Not: a preview
+  under the histograms, which looked as if the choice did nothing.
+- What the drawings click is a `button` with the role of a check box and a place of its own in the keyboard (one Tab stop,
+  then the arrows), not a shape of the SVG: `Tooltips` and the focus need it.
+- A font written by another tool keeps what was chosen, over the values it has now (`stems_state`).
 
 ## The Feature tags tool
 

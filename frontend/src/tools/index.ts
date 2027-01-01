@@ -1,5 +1,5 @@
 import type { Icon } from "@primer/octicons-react"
-import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, HashIcon, PencilIcon, SlidersIcon, SparkleIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
+import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, GraphIcon, HashIcon, PencilIcon, SlidersIcon, SparkleIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
 
 export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "converter" | "variable" | "specimen" | "files" | "recipes"
 
@@ -17,7 +17,11 @@ export type Tool = {
   ready: boolean
 }
 
-export type Section = { title: string; tools: Tool[] }
+/** `stemhist`: OTF Stemhist is listed after its tools. */
+export type Section = { title: string; tools: Tool[]; stemhist?: boolean }
+
+/** Not a tool of the window: it has one of its own (`tools/stemhist`). */
+export const STEMHIST = { title: "OTF Stemhist", summary: "Zones and stems of OTF fonts", icon: GraphIcon }
 
 /** The sidebar, by topic of the font: look at it, change it, export it, and its files. The order is the one of the start screen. */
 export const SECTIONS: Section[] = [
@@ -49,6 +53,7 @@ export const SECTIONS: Section[] = [
   },
   {
     title: "Edit",
+    stemhist: true,
     tools: [
       {
         id: "names",

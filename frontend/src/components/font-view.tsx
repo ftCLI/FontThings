@@ -71,13 +71,16 @@ type FontView = {
 const Context = createContext<FontView | null>(null)
 
 /** Around the tools of a folder: give it the path of the folder as `key`, so another folder starts anew. */
-export function FontViewProvider({ folder, children }: { folder: Folder; children: React.ReactNode }) {
+export function FontViewProvider({ folder, shown, children }: { folder: Folder; /** Kept at the font shown, for what opens it in another window. */ shown?: React.RefObject<number | null>; children: React.ReactNode }) {
   const [filter, setFilter] = useState("")
   const [kinds, setKinds] = useState<Set<string>>(new Set())
   const [axes, setAxes] = useState<"variable" | "static" | null>(null)
   const [chosenGroup, setChosenGroup] = useState(() => GROUP_BY.find((g) => g.id === localStorage.getItem(GROUP_KEY))?.id ?? null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [focusId, setFocusId] = useState<number | null>(null)
+  useEffect(() => {
+    if (shown) shown.current = focusId
+  }, [shown, focusId])
 
   // Until one is chosen: by folder when the fonts are in subfolders, else by family.
   const subfolders = useMemo(() => folder.fonts.some((f) => f.file.includes("/")), [folder.fonts])
