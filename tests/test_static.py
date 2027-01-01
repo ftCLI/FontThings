@@ -1,4 +1,4 @@
-"""The Instancer: the static fonts of the instances of variable fonts."""
+"""Variable fonts: the static fonts of the instances of variable fonts."""
 
 import json
 import time
@@ -138,7 +138,7 @@ def test_files_replaced_by_an_export_come_back(tmp_path: Path) -> None:
     api.instancer_run()
     state = _wait(api)
     assert state["report"]["replaced"] == 1
-    assert state["undo"] == "Instancer: 1 file replaced"
+    assert state["undo"] == "Variable fonts: 1 file replaced"
     api.instancer_travel(True)
     assert (out / "Acme-Bold.ttf").read_bytes() == b"mine"
     # Next to it, with a number.
@@ -161,7 +161,7 @@ def test_an_added_instance_is_moved_and_removed(tmp_path: Path) -> None:
     assert [i["export"] for i in listed] == [False]
     api.instancer_edit("Acme", {"kind": "remove", "at": [second]})
     assert api.instancer_state()["groups"][0]["static"]["instances"] == []
-    # Each change is a step of Undo, with those of Axes and instances.
+    # Each change is a step of Undo, with those of the named instances.
     assert api.pending()["undo"]["title"] == "Remove an instance (Acme)"
     api.pending_travel(True)
     listed = api.instancer_state()["groups"][0]["static"]["instances"]

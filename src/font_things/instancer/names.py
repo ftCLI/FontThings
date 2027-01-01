@@ -113,6 +113,15 @@ class VariableFont:
     instances: list[NamedInstance]
     #: Whether the font has a STAT table.
     has_stat: bool
+    #: What tells it from the other fonts of its family with other axes ("Muoto VAR · wght, wdth"),
+    #: or the file when it is worked on alone; empty when the family is enough
+    #: (`edits.told_apart`).
+    told: str = ""
+
+    @property
+    def id(self) -> str:
+        """The family, with what tells it from the others of the same name."""
+        return self.told or self.family
 
     def axis(self, tag: str) -> Axis | None:
         return next((a for a in self.axes if a.tag == tag), None)

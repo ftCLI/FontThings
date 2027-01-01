@@ -17,7 +17,7 @@ said (``problems``), and the rest is read.
 
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, get_args
@@ -28,6 +28,8 @@ FOLDER = "ftCLI_files"
 AXIS_NAMES = "axis_names.json"
 INSTANCES = "instances.json"
 VERSION = 1
+#: Between the family, the axes and the file in the name of a group (``edits.told_apart``).
+SEP = " · "
 
 Fvar = Literal["add", "remove", "rename"]
 FVAR: tuple[Fvar, ...] = get_args(Fvar)
@@ -406,3 +408,27 @@ def write_instances(folder: Path, data: InstancesFile) -> Path:
     if data.options:
         out["options"] = data.options
     return _write(folder, INSTANCES, out)
+
+
+def follow_moves(folder: Path, moves: Sequence[tuple[str, str]]) -> None:
+    """
+    Files renamed or moved (their paths in the folder, before and after): a variable font worked
+    on alone has the path of its file in the name of its group.
+    """
+    to = {f"{SEP}{old}": f"{SEP}{new}" for old, new in moves}
+
+    def followed(name: str) -> str:
+        end = next((e for e in to if name.endswith(e)), None)
+        return name if end is None else name[: -len(end)] + to[end]
+
+    def follow(groups: Sequence[AxisNamesGroup] | Sequence[InstancesGroup]) -> bool:
+        before = [g.families for g in groups]
+        for g in groups:
+            g.families = [followed(f) for f in g.families]
+        return before != [g.families for g in groups]
+
+    names, instances = read_axis_names(folder), read_instances(folder)
+    if follow(names.groups):
+        write_axis_names(folder, names)
+    if follow(instances.groups):
+        write_instances(folder, instances)

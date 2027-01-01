@@ -4,7 +4,7 @@ import { Radio } from "@/components/ui/radio"
 import { api, isBrowserMode } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
-/** The folder of the new files of a tool (Converter, Instancer), typed or chosen. */
+/** The folder of the new files of a tool (Converter, Variable fonts), typed or chosen. */
 export function OutputFolder(props: { value: string; disabled?: boolean; className?: string; onChange: (folder: string) => void; onError: (message: string) => void }) {
   const browse = async () => {
     try {

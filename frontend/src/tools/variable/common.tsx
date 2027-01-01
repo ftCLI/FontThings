@@ -1,4 +1,4 @@
-// What the two pages of the Instancer share: where the new fonts go, their family, how an export went.
+// What Instances and Limit axes share: where the new fonts go, their family, how an export went.
 import { useState, type ReactNode } from "react"
 import type { ReportMessage } from "@/components/report-bar"
 import { FormField } from "@/components/form-field"

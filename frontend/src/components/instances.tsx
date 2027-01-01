@@ -1,4 +1,4 @@
-// What Axes and instances (Names and style) and the Instancer share: the places of the instances,
+// What the pages of Variable fonts share: the places of the instances,
 // the values without a name, the row that adds an instance and the dialogs of several.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { AlertIcon, PlusIcon, XIcon } from "@primer/octicons-react"
@@ -43,7 +43,7 @@ export function useRoom() {
 /** What the columns of a table take together. */
 export const sum = (widths: Record<string, number>) => Object.values(widths).reduce((a, b) => a + b, 0)
 
-/** A value of an axis that some instances wait for: its name or, of a custom axis in the Instancer, the class of OS/2 (`cls`). */
+/** A value of an axis that some instances wait for: its name or, of a custom axis, the class of OS/2 (`cls`). */
 export type MissingValue = { tag: string; value: number; count: number; /** The name it has: only its class is missing. */ name?: string; cls?: "weight" | "width" }
 
 /** The values without a name that some instances need, by axis and value; of one axis with `tag`. */
@@ -121,17 +121,13 @@ export function AddDialog(props: {
   family: VariableFamily
   /** Those there already. */
   taken: At[]
-  /** "named instance" of the fonts, or "instance" of the Instancer. */
-  noun: string
   /** Where they go, under the title. */
   into: string
-  /** Those there already, in words: "The fonts have". */
-  have: string
   start: At | null
   onClose: () => void
   onAdd: (at: At[], names: ValueName[]) => Promise<string | null>
 }) {
-  const { family, noun } = props
+  const { family } = props
   const [picks, setPicks] = useState<Record<string, AxisPick>>(() =>
     Object.fromEntries(
       family.axes.map((a) => [a.tag, { mode: "one", value: props.start?.[a.tag] ?? a.default, from: a.min, to: a.max, step: a.tag === "wght" ? 100 : Math.max(1, Math.round((a.max - a.min) / 4)), named: [] }]),
@@ -173,8 +169,8 @@ export function AddDialog(props: {
       ? "An axis has no value: choose at least one."
       : !fresh.length
         ? single
-          ? `${props.have} this ${noun} already.`
-          : `${props.have} all ${combos.length} of these ${noun}s already.`
+          ? "The list has this instance already."
+          : `The list has all ${combos.length} of these instances already.`
         : null
   const add = async () => {
     setTried(true)
@@ -184,12 +180,12 @@ export function AddDialog(props: {
     if (why) setRefused(why)
     else props.onClose()
   }
-  const label = fresh.length > 1 ? `Add ${plural(fresh.length, noun)}` : "Add"
+  const label = fresh.length > 1 ? `Add ${plural(fresh.length, "instance")}` : "Add"
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent className="max-w-140">
         <DialogHeader>
-          <DialogTitle>Add {noun}s</DialogTitle>
+          <DialogTitle>Add instances</DialogTitle>
           <DialogDescription>{props.into}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-5">
@@ -259,9 +255,9 @@ export function AddDialog(props: {
             </Banner>
           )}
           {combos.length > 1 && (
-            <Banner variant={unnamed && !numbers ? "warning" : "info"} title={`${plural(combos.length, noun)}${family.axes.length > 1 ? `: ${lists.map((l) => l.length).join(" × ")} values` : ""}`}>
-              Every combination of the values is {noun === "instance" ? "an" : "a"} {noun}.
-              {combos.length > fresh.length && ` ${props.have} ${combos.length - fresh.length} of them already.`}
+            <Banner variant={unnamed && !numbers ? "warning" : "info"} title={`${plural(combos.length, "instance")}${family.axes.length > 1 ? `: ${lists.map((l) => l.length).join(" × ")} values` : ""}`}>
+              Every combination of the values is an instance.
+              {combos.length > fresh.length && ` The list has ${combos.length - fresh.length} of them already.`}
               {unnamed > 0 && !numbers && ` ${unnamed} ${unnamed === 1 ? "has" : "have"} a value without a name: you can name the values after adding them, in one table.`}
               {nameless.length > 0 && (
                 <ChoiceField
@@ -291,7 +287,7 @@ export function AddDialog(props: {
  * column pasted from a spreadsheet fills the rows from the one it is pasted in. A value of a custom
  * weight or width axis that needs its class (`cls`) has a second field for it.
  */
-export function NamesDialog(props: { family: VariableFamily; rows: MissingValue[]; noun: string; /** More to know, under the title. */ note?: string; onClose: () => void; onName: (names: ValueName[]) => Promise<string | null> }) {
+export function NamesDialog(props: { family: VariableFamily; rows: MissingValue[]; /** More to know, under the title. */ note?: string; onClose: () => void; onName: (names: ValueName[]) => Promise<string | null> }) {
   const [rows] = useState(props.rows)
   const [names, setNames] = useState<string[]>(() => rows.map((r) => r.name ?? ""))
   const [classes, setClasses] = useState<(number | null)[]>(() => rows.map(() => null))
@@ -399,7 +395,7 @@ export function NamesDialog(props: { family: VariableFamily; rows: MissingValue[
               return (
                 <Fragment key={`${r.tag}=${r.value}`}>
                   {several && rows[k - 1]?.tag !== r.tag && <span className="col-span-full mt-1 text-xs font-semibold">{axisOf(r.tag)?.name ?? r.tag}</span>}
-                  <span className="text-right tabular-nums" title={`${plural(r.count, props.noun)} ${r.count === 1 ? "waits" : "wait"} for it`}>
+                  <span className="text-right tabular-nums" title={`${plural(r.count, "instance")} ${r.count === 1 ? "waits" : "wait"} for it`}>
                     {r.tag} {num(r.value)}
                   </span>
                   <span data-cell={`name:${k}`} onPaste={(e) => paste(e, k, "name")}>
@@ -468,7 +464,7 @@ export function NamesDialog(props: { family: VariableFamily; rows: MissingValue[
 const maxOf = (r: MissingValue) => (r.cls === "width" ? 9 : 1000)
 
 /** Under the row of a family: the values without a name, once for all the instances that wait for them, each named there; several of them in one table. */
-export function MissingRow(props: { family: VariableFamily; /** How many columns the table has. */ columns: number; found: MissingValue[]; noun: string; onName: (tag: string, value: number, name: string) => Promise<string | null>; onAll: () => void }) {
+export function MissingRow(props: { family: VariableFamily; /** How many columns the table has. */ columns: number; found: MissingValue[]; onName: (tag: string, value: number, name: string) => Promise<string | null>; onAll: () => void }) {
   const { found } = props
   const [editing, setEditing] = useState<string | null>(null)
   if (!found.length) return null
@@ -494,7 +490,7 @@ export function MissingRow(props: { family: VariableFamily; /** How many columns
         {(many ? [] : found).map((m) => {
           const axis = props.family.axes.find((a) => a.tag === m.tag)
           const id = `${m.tag}=${m.value}`
-          const waits = `${plural(m.count, props.noun)} ${m.count === 1 ? "waits" : "wait"} for it`
+          const waits = `${plural(m.count, "instance")} ${m.count === 1 ? "waits" : "wait"} for it`
           if (editing === id)
             return (
               <span key={id} className="flex items-center gap-2">
@@ -532,7 +528,6 @@ export function MissingRow(props: { family: VariableFamily; /** How many columns
 /** The last row of a family: an instance typed in place (`start`: where it begins, while it is typed), or several at once. */
 export function AddRow(props: {
   family: VariableFamily
-  noun: string
   columns: number
   start: At | null
   onStart: (open: boolean) => void
@@ -542,14 +537,14 @@ export function AddRow(props: {
   onAdd: (at: At) => Promise<string | null>
   onSeveral: (start: At | null) => void
 }) {
-  const { family: f, noun, start } = props
-  const every = `Per axis one value, a range or the named values: every combination is ${noun === "instance" ? "an" : "a"} ${noun}`
+  const { family: f, start } = props
+  const every = `Per axis one value, a range or the named values: every combination is an instance`
   if (!start)
     return (
       <div role="row" className="col-span-full grid h-9 grid-cols-subgrid items-center border-b">
         <div role="gridcell" aria-colspan={props.columns} className="col-span-full flex items-center gap-2 px-2">
           <Button variant="invisible" size="sm" className="text-muted-foreground" onClick={() => props.onStart(true)}>
-            <PlusIcon /> Add {noun === "instance" ? "an" : "a"} {noun}
+            <PlusIcon /> Add an instance
           </Button>
           <Button variant="invisible" size="sm" className="text-muted-foreground" title={every} onClick={() => props.onSeveral(null)}>
             Several at once…
@@ -561,16 +556,17 @@ export function AddRow(props: {
 }
 
 function DraftRow(props: Parameters<typeof AddRow>[0] & { start: At; every: string }) {
-  const { family: f, noun } = props
+  const { family: f } = props
   const [at, setAt] = useState<Record<string, number | null>>(props.start)
   const [why, setWhy] = useState<string | null>(null)
   const [wrong, setWrong] = useState<Set<string>>(new Set())
-  const whole = f.axes.every((a) => at[a.tag] !== null)
-  const taken = whole && !wrong.size ? props.taken(at as At) : null
-  const add = async () => {
-    if (!whole || wrong.size) return setWhy("Type a value for every axis, within its limits.")
-    if (taken !== null) return
-    const refused = await props.onAdd(at as At)
+  // Enter gives the value just typed, which `at` doesn't have yet.
+  const add = async (typed: Record<string, number | null> = {}) => {
+    const to = { ...at, ...typed }
+    if (f.axes.some((a) => to[a.tag] === null) || wrong.size) return setWhy("Type a value for every axis, within its limits.")
+    const taken = props.taken(to as At)
+    if (taken !== null) return setWhy(`Already an instance${taken ? `: ${taken}` : ""}`)
+    const refused = await props.onAdd(to as At)
     if (refused) setWhy(refused)
     else props.onStart(false)
   }
@@ -586,8 +582,8 @@ function DraftRow(props: Parameters<typeof AddRow>[0] & { start: At; every: stri
         }
       }}
     >
-      <div role="gridcell" className={cn("min-w-44 truncate px-4", taken !== null || why ? "text-destructive" : "text-muted-foreground")} title={why ?? undefined}>
-        {taken !== null ? `Already ${noun === "instance" ? "an" : "a"} ${noun}${taken ? `: ${taken}` : ""}` : (why ?? `New ${noun}`)}
+      <div role="gridcell" className={cn("min-w-44 truncate px-4", why ? "text-destructive" : "text-muted-foreground")} title={why ?? undefined}>
+        {why ?? "New instance"}
       </div>
       <div role="gridcell" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3">
         {f.axes.map((a, k) => (
@@ -613,7 +609,7 @@ function DraftRow(props: Parameters<typeof AddRow>[0] & { start: At; every: stri
                     return n
                   })
                 }
-                onEnter={() => void add()}
+                onEnter={(v) => void add({ [a.tag]: v })}
               />
             </span>
           </label>

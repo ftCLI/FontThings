@@ -385,7 +385,7 @@ export type InfoState = {
 /** What a write does, by part: the values changed by hand, the names built, the line height. */
 export type PendingPart = "edits" | "names" | "line" | "instances"
 /** A change of any page, or the last write over the fonts (`write`). */
-/** Names and style › Axes and instances: a value of an axis with its name, from STAT and the changes that wait. */
+/** Variable fonts: a value of an axis with its name, from STAT and the changes that wait. */
 export type VariableValue = { value: number; name: string; elidable: boolean; cls: number | null; linked: number | null; change: "" | "new" | "renamed" | "changed" | "removed"; was: string | null }
 export type VariableRole = "weight" | "width" | "optical" | "slope" | "other" | "none"
 export type VariableAxis = { tag: string; name: string; min: number; default: number; max: number; role: VariableRole; order: number | null; role_changed: boolean; values: VariableValue[] }
@@ -405,7 +405,15 @@ export type VariableInstance = {
   problems: string[]
   fonts: VariableInstanceFont[]
 }
-export type VariableFamily = { family: string; /** The families of the group, its first one first. */ families: string[]; tags: string[]; fonts: number[]; axes: VariableAxis[]; order: string[]; instances: VariableInstance[]; waiting: number[] }
+export type VariableFamily = {
+  /** The name of the group: its family, with its axes when other fonts of the family have others. */
+  family: string
+  /** The family alone. */
+  title: string
+  /** One file worked on alone, and the group it is in otherwise. */
+  alone: boolean
+  design: string
+  /** The families of the group, its first one first. */ families: string[]; tags: string[]; fonts: number[]; axes: VariableAxis[]; order: string[]; instances: VariableInstance[]; waiting: number[] }
 export type VariableState = { families: VariableFamily[] }
 /** A value with its name, the class of OS/2 of a custom axis, or both. */
 export type ValueName = { tag: string; value: number; name?: string; cls?: number }
@@ -418,6 +426,7 @@ export type VariableChange =
   | { kind: "move"; tag: string; by: -1 | 1 }
   | { kind: "add"; at: Record<string, number>[]; names?: ValueName[] }
   | { kind: "instance"; at: Record<string, number>; fvar: "remove" | "rename" | null }
+  | { kind: "rename"; at: Record<string, number>[] }
   | { kind: "place"; at: Record<string, number>; to: Record<string, number> }
 
 /** A static font to make: its names and its file. */
@@ -547,7 +556,7 @@ export type ConvertOption = {
 export type ConvertTarget = { id: string; title: string; command: string; summary: string; options: ConvertOption[] }
 /** What a font becomes: its files (two for the web in both formats), those there already (`taken`, the CSS file too), the CSS file written with them. */
 export type ConvertPlan = { status: "ok"; out_file: string; out_files: string[]; exists: boolean; taken: string[]; css_file: string } | { status: "n/a"; reason: string }
-export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[]; /** Of the Instancer: the bytes of the font it comes from, and its own. */ sizes?: [number, number] }
+export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[]; /** Of Variable fonts: the bytes of the font it comes from, and its own. */ sizes?: [number, number] }
 /** `replaced`: how many files that were there already it wrote over (Undo puts them back). */
 export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[]; css_files: string[]; replaced: number }
 export type ConvertState = {
@@ -840,14 +849,19 @@ export const api = {
   variableState: () => call<VariableState>("variable_state"),
   variableEdit: (family: string, change: VariableChange) => call<VariableState>("variable_edit", family, change),
   variableJoin: (family: string, other: string) => call<VariableState>("variable_join", family, other),
+  /** Instances in the variable fonts at the next Write, or out of them: then still in the list, unless not `listed`. */
+  variablePut: (family: string, at: Record<string, number>[], on: boolean, listed: boolean) => call<null>("variable_put", family, at, on, listed),
+  /** Each file of a group in one of its own, and back. */
+  variableAlone: (family: string) => call<VariableState>("variable_alone", family),
+  variableTogether: (family: string) => call<VariableState>("variable_together", family),
   variableSeparate: (family: string) => call<VariableState>("variable_separate", family),
-  /** The static fonts the Instancer makes, in `outputDir` (`static` in the open folder). */
+  /** The static fonts of the instances, in `outputDir` (`static` in the open folder). */
   instancerState: (outputDir: string | null, overwrite: boolean) => call<StaticState>("instancer_state", outputDir, overwrite),
   instancerJob: () => call<StaticJob>("instancer_job"),
   instancerEdit: (family: string, change: StaticChange) => call<null>("instancer_edit", family, change),
   instancerSetOption: (name: string, value: string) => call<null>("instancer_set_option", name, value),
-  instancerRun: (outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean, families: string[] | null) =>
-    call<StaticJob>("instancer_run", outputDir, overwrite, reorderTables, stamp, families),
+  instancerRun: (outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean, families: string[] | null, only: Record<string, number> | null = null) =>
+    call<StaticJob>("instancer_run", outputDir, overwrite, reorderTables, stamp, families, only),
   limitedState: (outputDir: string | null, overwrite: boolean) => call<LimitedState>("limited_state", outputDir, overwrite),
   limitedJob: () => call<StaticJob>("limited_job"),
   limitedRun: (ids: number[], outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean) =>

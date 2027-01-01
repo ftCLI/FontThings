@@ -18,7 +18,7 @@ from foundrytools_cli.lib.core.font import Font
 
 from font_things.instancer import edits as vf_edits
 from font_things.instancer import names
-from font_things.instancer.edits import SLOPE_WORDS, FamilyEdits, upright_first
+from font_things.instancer.edits import SLOPE_WORDS, FamilyEdits, family_in, upright_first
 from font_things.instancer.files import InstancesGroup, Limit
 from font_things.instancer.names import AxisValue, Names, VariableFont
 from font_things.instancer.static import named, set_names
@@ -83,9 +83,10 @@ def family_of(vf: VariableFont, key: str, group: InstancesGroup) -> str:
     new = group.limited_name
     if not new:
         return vf.family
-    if vf.family.startswith(f"{key} "):
-        return new + vf.family[len(key) :]
-    return f"{new} Italic" if vf.family != key and vf.italic else new
+    base = family_in(key)
+    if vf.family.startswith(f"{base} "):
+        return new + vf.family[len(base) :]
+    return f"{new} Italic" if vf.family != base and vf.italic else new
 
 
 def _default_names(

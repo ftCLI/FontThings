@@ -1,9 +1,9 @@
 """
-The static fonts of the instances of variable fonts: the Instancer of Export.
+The static fonts of the instances of variable fonts: the page Instances of Variable fonts.
 
 Which instances and with which names (:func:`outputs`): the named instances of the fonts, those
-that wait for Write in Axes and instances and those added only to export them, named by the axis
-names. What the Instancer keeps of a group of families is an :class:`~.files.InstancesGroup`.
+that wait for Write and those only exported, named by the axis names. What is kept of a group of
+families is an :class:`~.files.InstancesGroup`.
 :func:`make` makes one static font; the variable font is never changed.
 """
 
@@ -24,6 +24,7 @@ from font_things.instancer import names
 from font_things.instancer.edits import (
     SLOPE_WORDS,
     FamilyEdits,
+    family_in,
     key_of,
     same_location,
     upright_first,
@@ -121,8 +122,9 @@ def family_of(vf: VariableFont, key: str, group: InstancesGroup) -> str:
     """
     if group.family_name:
         return group.family_name
-    if any(vf.family == f"{key} {word}" for word in SLOPE_WORDS):
-        return key
+    base = family_in(key)
+    if any(vf.family == f"{base} {word}" for word in SLOPE_WORDS):
+        return base
     return vf.family
 
 
@@ -241,6 +243,36 @@ def change(group: InstancesGroup, listed: Iterable[Instance], what: Json) -> str
         group.super_family = bool(what["on"])
         return f"Widths and other words in the {'style' if group.super_family else 'family'}"
     raise ValueError(f"Unknown change: {kind}")
+
+
+def put(
+    fonts: Sequence[tuple[int, VariableFont]],
+    edits: FamilyEdits,
+    group: InstancesGroup,
+    raw: Mapping[str, float],
+    on: bool,
+    listed: bool = True,
+) -> str:
+    """
+    Puts an instance in the variable fonts at the next Write, or takes it out: then it stays in
+    the list, only exported, unless not ``listed``. What it did, in words.
+    """
+    at = fonts[0][1].location(raw)
+    has = any(same_location(vf.location(i.at), at) for _, vf in fonts for i in vf.instances)
+    entry, kept = edits.entry(at), _entry(group, at)
+    if entry is not None:
+        edits.instances.remove(entry)
+    if on and not has:
+        edits.instances.append(InstanceEntry(at, fvar="add"))
+    elif has and not on:
+        edits.instances.append(InstanceEntry(at, fvar="remove"))
+    if kept is not None and (on and kept.export or not listed):
+        group.instances.remove(kept)
+    if not on and listed and kept is None:
+        group.instances.append(InstanceEntry(at))
+    if on:
+        return "Put an instance in the fonts"
+    return "Take an instance out of the fonts" if listed else "Remove an instance"
 
 
 def _count(n: int) -> str:

@@ -19,7 +19,6 @@ import { HelpMenu } from "@/components/help"
 import { layerOpen, nextRegion } from "@/lib/keys"
 import { HELP_LINKS, SHORTCUTS } from "@/lib/shortcuts"
 import { SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
-import { InstancerTool } from "@/tools/InstancerTool"
 import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
 import { MetricsTool } from "@/tools/MetricsTool"
@@ -28,12 +27,14 @@ import { FeaturesTool, type FeaturesPage } from "@/tools/features/FeaturesTool"
 import { HintingTool } from "@/tools/hinting/HintingTool"
 import { OutlinesTool } from "@/tools/OutlinesTool"
 import { SpecimenTool } from "@/tools/SpecimenTool"
+import { AxisNamesPage } from "@/tools/variable/AxisNamesPage"
+import { InstancesPage } from "@/tools/variable/InstancesPage"
+import { LimitsPage } from "@/tools/variable/LimitsPage"
 import { PageTabs } from "@/components/page-tabs"
 import { FontsTool } from "@/tools/FontsTool"
 import { GlyphsPage } from "@/tools/fonts/GlyphsPage"
 import { FontFeatures } from "@/tools/fonts/FontFeatures"
 import type { InfoPageId } from "@/tools/info/pages"
-import { AxesPage } from "@/tools/naming/AxesPage"
 import { NamingTool } from "@/tools/NamingTool"
 
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
@@ -238,8 +239,6 @@ export default function App() {
                 ) : tool === "names" ? (
                   page === "info" || page === "all" ? (
                     values(page)
-                  ) : page === "axes" ? (
-                    <AxesPage {...shared!} />
                   ) : (
                     <NamingTool {...shared!} page={page as "names" | "rules"} onPage={setPage} onAllNames={() => setPage("all")} />
                   )
@@ -255,8 +254,8 @@ export default function App() {
                   <FeaturesTool {...shared!} page={page as FeaturesPage} onPage={setPage} />
                 ) : tool === "converter" ? (
                   <ConverterTool {...shared!} />
-                ) : tool === "instancer" ? (
-                  <InstancerTool {...shared!} page={page as "static" | "variable"} onGo={go} />
+                ) : tool === "variable" ? (
+                  page === "axes" ? <AxisNamesPage {...shared!} /> : page === "limits" ? <LimitsPage {...shared!} onPage={setPage} /> : <InstancesPage {...shared!} onPage={setPage} />
                 ) : tool === "specimen" ? (
                   <SpecimenTool folder={folder} onShowLog={showLog} />
                 ) : tool === "files" ? (

@@ -1,9 +1,9 @@
-// Export › Instancer › Variable fonts: the variable fonts with less of their axes, each one whole,
+// Variable fonts › Limit axes: new variable fonts with less of their axes, each one whole,
 // limited to a range or kept at one value. What is kept is of the family, as its axes are.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertIcon, SidebarCollapseIcon, UploadIcon } from "@primer/octicons-react"
 import { FontCell, FontTable, useFontTable } from "@/components/font-table"
-import { FontFilters, useFontView } from "@/components/font-view"
+import { VariablePicker, useVariableScope } from "@/components/variable-picker"
 import { FormField } from "@/components/form-field"
 import { NamesDialog, SAMPLE, Sample, byPlace, num, type MissingValue } from "@/components/instances"
 import { JobBar } from "@/components/job-bar"
@@ -18,11 +18,10 @@ import { Badge } from "@/components/ui/badge"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
-import { MissingDialog, noFontShown, type Missing } from "@/components/write-dialog"
+import { MissingDialog, type Missing } from "@/components/write-dialog"
 import { api, type AxisLimit, type Folder, type LimitedGroup, type LimitedOutput, type LimitedState, type StaticChange, type VariableAxis } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import type { ToolId } from "@/tools"
-import { FamilyName, ReplaceDialog, Section, baseName, outcome, useExportOutput } from "@/tools/instancer/common"
+import { FamilyName, ReplaceDialog, Section, baseName, outcome, useExportOutput } from "@/tools/variable/common"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -55,9 +54,8 @@ function waitedBy(g: LimitedGroup): MissingValue[] {
   return [...found.values()].sort(byPlace(g.axes))
 }
 
-export function VariablePage(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; onGo: (to: { tool: ToolId; page?: string }) => void }) {
+export function LimitsPage(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; onPage: (page: string) => void }) {
   const { folder, onChanged, onShowLog } = props
-  const view = useFontView()
   const { version, refresh: readPending } = usePending()
   const [state, setState] = useState<LimitedState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -125,14 +123,16 @@ export function VariablePage(props: { folder: Folder; onChanged: () => void; onS
   }, [running, onChanged, read, readPending])
 
   // The rows: the variable fonts, by the families whose axes go together.
-  const byId = useMemo(() => new Map((state?.groups ?? []).flatMap((g) => g.limited.outputs.map((o) => [o.id, { group: g, output: o }] as const))), [state])
+  const all = state?.groups ?? []
+  const [scoped, choose] = useVariableScope(folder, all)
+  const byId = useMemo(() => new Map((scoped ? [scoped] : []).flatMap((g) => g.limited.outputs.map((o) => [o.id, { group: g, output: o }] as const))), [scoped])
   const variable = useMemo(() => folder.fonts.filter((f) => byId.has(f.id)), [folder.fonts, byId])
   const groups = useMemo(
     () =>
-      (state?.groups ?? [])
-        .map((g) => ({ group: g, fonts: g.limited.outputs.flatMap((o) => (folder.fonts[o.id] && view.matches(folder.fonts[o.id]) ? [folder.fonts[o.id]] : [])) }))
+      (scoped ? [scoped] : [])
+        .map((g) => ({ group: g, fonts: g.limited.outputs.flatMap((o) => (folder.fonts[o.id] ? [folder.fonts[o.id]] : [])) }))
         .filter((g) => g.fonts.length),
-    [state, folder.fonts, view],
+    [scoped, folder.fonts],
   )
   const rows = useMemo(() => groups.flatMap((g) => g.fonts), [groups])
   const table = useFontTable({ all: variable, rows, selectable: (id) => byId.get(id)?.output.changed ?? false })
@@ -148,14 +148,13 @@ export function VariablePage(props: { folder: Folder; onChanged: () => void; onS
   /** Why the export can't start: said by a dialog when Export is clicked. */
   const missing = ((): Missing | null => {
     if (!variable.length) return { title: "No variable fonts", text: "The folder has no variable fonts: only they have axes to limit." }
-    if (!rows.length) return noFontShown(view.clearFilters)
     if (!chosen.length) return { title: "Nothing to export yet", text: "Every axis is whole. Choose in the panel what the new fonts keep of an axis: a range, or one value.", action: panelOpen ? undefined : { label: "Show the axes", run: () => showPanel(true) } }
     const waits = chosen.find((c) => waitedBy(c.group).length)
     if (waits)
       return {
         variant: "warning",
         title: "A new default without a name",
-        text: `The default of ${waits.group.family} moves, and the new font takes its style from the axis names: ${waitedBy(waits.group).map((m) => `${m.tag} ${num(m.value)}`).join(" and ")} must have a name${waitedBy(waits.group).some((m) => m.cls) ? " and a class" : ""}.`,
+        text: `The default of ${waits.group.title} moves, and the new font takes its style from the axis names: ${waitedBy(waits.group).map((m) => `${m.tag} ${num(m.value)}`).join(" and ")} must have a name${waitedBy(waits.group).some((m) => m.cls) ? " and a class" : ""}.`,
         action: { label: "Name it…", run: () => setNaming(waits.group) },
       }
     const show = (id: number) => () => {
@@ -194,7 +193,22 @@ export function VariablePage(props: { folder: Folder; onChanged: () => void; onS
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       <Toolbar>
-        <FontFilters fonts={folder.fonts} />
+        <VariablePicker
+          folder={folder}
+          groups={all}
+          current={scoped}
+          disabled={running}
+          onChoose={(family) => {
+            choose(family)
+            setReport(null)
+            setError(null)
+          }}
+          onRegroup={() => {
+            void read()
+            readPending()
+          }}
+          onError={setError}
+        />
         <div className="flex-1" />
         <PendingUndoRedo disabled={running} />
         <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Options" title="What the new fonts keep of the axes, and the options of the export (Enter)" onClick={() => showPanel(!panelOpen)}>
@@ -226,21 +240,12 @@ export function VariablePage(props: { folder: Folder; onChanged: () => void; onS
             key: g.family,
             fonts,
             label: `Select ${g.family}`,
-            title: g.family,
-            note: `${g.families.length > 1 ? `with ${g.families.slice(1).join(", ")} · ` : ""}${plural(fonts.length, "font")}`,
+            title: g.title,
+            note: `${g.families.length > 1 && !g.alone ? `with ${g.families.slice(1).join(", ")} · ` : ""}${plural(fonts.length, "font")}`,
           }))}
           onOpen={() => showPanel(true)}
           empty={
-            variable.length ? (
-              <>
-                No variable font shown.{" "}
-                <button className="text-primary hover:underline" onClick={view.clearFilters}>
-                  Show every font
-                </button>
-              </>
-            ) : (
-              "The folder has no variable fonts: only they have axes to limit."
-            )
+            "The folder has no variable fonts: only they have axes to limit."
           }
           cells={(f) => {
             const o = byId.get(f.id)!.output
@@ -286,7 +291,7 @@ export function VariablePage(props: { folder: Folder; onChanged: () => void; onS
             running={running}
             onEdit={(change) => made(api.instancerEdit(shown.group.family, change))}
             onName={() => setNaming(shown.group)}
-            onAxes={() => props.onGo({ tool: "names", page: "axes" })}
+            onInstances={() => props.onPage("instances")}
             onOutput={setOutput}
             onSave={setSave}
             onError={setError}
@@ -318,7 +323,7 @@ export function VariablePage(props: { folder: Folder; onChanged: () => void; onS
         <NamesDialog
           family={naming}
           rows={waitedBy(naming)}
-          noun="variable font"
+         
           note="They are used here at once."
           onClose={() => setNaming(null)}
           onName={(names) => made(api.variableEdit(naming.family, { kind: "names", names }))}
@@ -341,7 +346,7 @@ function LimitsPanel(props: {
   running: boolean
   onEdit: (change: StaticChange) => Promise<string | null>
   onName: () => void
-  onAxes: () => void
+  onInstances: () => void
   onOutput: ReturnType<typeof useExportOutput>[1]
   onSave: ReturnType<typeof useSaveChoices>[1]
   onError: (text: string) => void
@@ -385,7 +390,7 @@ function LimitsPanel(props: {
           </p>
           <Sample fontId={o.id} at={o.at} text={localStorage.getItem("fontthings.axes.sample") || SAMPLE} />
         </div>
-        <Section title={g.limited.outputs.length > 1 ? `Axes of ${g.family}, the same for its ${g.limited.outputs.length} fonts` : `Axes of ${g.family}`}>
+        <Section title={g.limited.outputs.length > 1 ? `Axes of ${g.title}, the same for its ${g.limited.outputs.length} fonts` : `Axes of ${g.title}`}>
           <div className="grid gap-5">
             {g.axes.map((a) => (
               <AxisField key={`${g.family}/${a.tag}`} axis={a} limit={g.limited.limits[a.tag]} disabled={running} onLimit={(limit) => void props.onEdit({ kind: "limit", tag: a.tag, limit }).then((e) => e && props.onError(e))} />
@@ -397,8 +402,8 @@ function LimitsPanel(props: {
           {o.changed && o.instances.length > 0 && kept.length === 0 && (
             <Banner variant="warning">
               <p>None of them is in what the axes keep: the apps would list only the default.</p>
-              <Button size="sm" className="mt-2" onClick={props.onAxes}>
-                Add some in Axes and instances
+              <Button size="sm" className="mt-2" onClick={props.onInstances}>
+                Add some in Instances
               </Button>
             </Banner>
           )}
@@ -415,13 +420,13 @@ function LimitsPanel(props: {
             ))}
           </ul>
         </Section>
-        <Section title={`Names of ${g.family}`}>
+        <Section title={`Names of ${g.title}`}>
           <FamilyName
             key={`${g.family}/${g.limited.family_name}`}
             now={g.limited.family_name}
-            family={g.family}
+            family={g.title}
             disabled={running}
-            help={`Empty: ${g.family}. Another name lets the new fonts be installed next to the originals.`}
+            help={`Empty: ${g.title}. Another name lets the new fonts be installed next to the originals.`}
             onSet={(name) => props.onEdit({ kind: "limited_name", name })}
           />
         </Section>
