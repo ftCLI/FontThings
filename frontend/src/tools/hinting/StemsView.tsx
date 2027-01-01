@@ -1,4 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from "react"
+import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Token } from "@/components/ui/token"
 import { cn } from "@/lib/utils"
 import { plural } from "@/tools/features/common"
@@ -9,7 +10,7 @@ const WAYS = { h: "Horizontal stems", v: "Vertical stems" } as const
 type Look = { way: Way; width: number }
 
 /** How wide the stems of the glyphs are: a histogram for the horizontal ones and one for the vertical ones, and the glyphs behind the bar looked at. */
-export function StemsView(props: ViewProps) {
+export function StemsView(props: ViewProps & { curves: boolean; onCurves: (on: boolean) => void }) {
   const { data, choice } = props
   const [chosen, setChosen] = useState<Look>(() => ({ way: "v", width: choice.std_v ?? mostCommon(countWidths(data.glyphs, "v")) }))
   // Under the pointer: only while it is there, so that the strip can be reached without crossing other bars.
@@ -21,6 +22,12 @@ export function StemsView(props: ViewProps) {
   )
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+      <div className="flex shrink-0 items-center px-4 pt-2">
+        <ToggleSwitch checked={props.curves} disabled={props.disabled} title="Measure the round strokes too (the sides of o, the top of e). Off, only the strokes with straight sides, as ftcli does" onCheckedChange={props.onCurves}>
+          Include curved stems
+        </ToggleSwitch>
+        <Legend />
+      </div>
       {(["h", "v"] as const).map((way) => (
         <Histogram key={way} {...props} way={way} look={look.way === way ? look.width : null} onLook={(width) => setChosen({ way, width })} onOver={(width) => setOver(width === null ? null : { way, width })} />
       ))}
@@ -87,7 +94,6 @@ function Histogram(props: ViewProps & { way: Way; look: number | null; onLook: (
         ))}
         <span className="text-muted-foreground tabular-nums">{snap.length ? `${near} of ${plural(total, "stem")} within ${NEAR} units` : "Click a bar: the first one is the standard width"}</span>
         <Problem problems={props.problems} about={way === "h" ? "horizontal" : "vertical"} />
-        <Legend />
       </div>
       <div ref={box} role="group" aria-label={`Widths of the ${WAYS[way].toLowerCase()}`} className="relative min-h-0 flex-1" onKeyDown={onKeyDown} onPointerLeave={() => props.onOver(null)}>
         <div className="absolute inset-x-0 bottom-7 border-b" />

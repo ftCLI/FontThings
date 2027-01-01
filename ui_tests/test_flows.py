@@ -147,6 +147,13 @@ def test_zones_and_stems_chosen_with_clicks(app: App) -> None:
     wide = app.main.get_by_role("group", name="Widths of the vertical stems")
     standard = wide.get_by_role("checkbox", name="84 units")
     expect(standard).to_be_checked()
+    # The sides of the round letters are counted when asked, and the choice stays.
+    curves = app.main.get_by_role("button", name="Include curved stems")
+    curves.click()
+    expect(wide.get_by_role("checkbox", name="86 units, 5 stems")).to_be_visible()
+    expect(standard).to_be_checked()
+    curves.click()
+    expect(wide.get_by_role("checkbox", name="86 units, 0 stems")).to_be_visible()
     # Without a standard width nothing is written, and the dialog says why.
     standard.click()
     expect(app.main.get_by_text("Choose the standard width of the vertical stems")).to_be_visible()

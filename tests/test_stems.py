@@ -37,6 +37,15 @@ def test_measure(fonts_folder: Path) -> None:
     assert len(stems.measure(fonts_folder / REGULAR, whole=True).glyphs) > 500
 
 
+def test_the_curved_stems_are_measured_when_asked(fonts_folder: Path) -> None:
+    def stems_of_o(curves: bool) -> list[Any]:
+        found = stems.measure(fonts_folder / REGULAR, whole=False, curves=curves)
+        return next(g["v"] for g in found.glyphs if g["code"] == ord("o"))
+
+    assert not stems_of_o(curves=False)
+    assert len(stems_of_o(curves=True)) == 2
+
+
 def test_the_stems_of_an_italic_are_measured_upright(fonts_folder: Path) -> None:
     found = stems.measure(fonts_folder / ITALIC, whole=False)
     assert found.angle == -11

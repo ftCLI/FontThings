@@ -1741,11 +1741,12 @@ class Api:
 
     # Zones and stems --------------------------------------------------------------------------
 
-    def stems_state(self, font_id: int, whole: bool = False) -> Json | None:
+    def stems_state(self, font_id: int, whole: bool = False, curves: bool = False) -> Json | None:
         """
         The stems and the heights measured on a static PostScript font (its letters and figures,
-        or its ``whole`` glyph set), the values it has, those foundrytools-cli would choose and
-        those chosen here; ``None`` when another font was asked for meanwhile.
+        or its ``whole`` glyph set; with ``curves`` the round strokes too), the values it has,
+        those foundrytools-cli would choose and those chosen here; ``None`` when another font was
+        asked for meanwhile.
         """
         with self._lock:
             entry = self._require().fonts[font_id]
@@ -1753,12 +1754,12 @@ class Api:
                 raise ValueError("Zones and stems are of the static PostScript fonts.")
             self._stems_asked += 1
             asked = self._stems_asked
-        key = (entry.path, _stamp(entry.path), whole)
+        key = (entry.path, _stamp(entry.path), whole, curves)
         with self._hinting_lock:
             if key not in self._stems_measured:
                 if asked != self._stems_asked:
                     return None
-                measured = stems.measure(entry.path, whole)
+                measured = stems.measure(entry.path, whole, curves)
                 while len(self._stems_measured) >= 6:
                     self._stems_measured.pop(next(iter(self._stems_measured)))
                 self._stems_measured[key] = measured
@@ -1766,13 +1767,15 @@ class Api:
         with self._lock:
             return {**measured.json(), **self._stems_chosen(font_id, measured)}
 
-    def stems_choose(self, font_id: int, choice: Json, whole: bool = False) -> Json:
+    def stems_choose(
+        self, font_id: int, choice: Json, whole: bool = False, curves: bool = False
+    ) -> Json:
         """Choose the zones and the stems of a font: one step of Undo, that waits for Write."""
         with self._lock:
             ws = self._require()
             self._check_info_idle()
             path = ws.fonts[font_id].path
-            measured = self._stems_measured.get((path, _stamp(path), whole))
+            measured = self._stems_measured.get((path, _stamp(path), whole, curves))
             if measured is None:
                 raise RuntimeError("The font has changed: it is measured again.")
             chosen = stems.choice_of(choice)

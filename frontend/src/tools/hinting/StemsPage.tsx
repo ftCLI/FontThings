@@ -21,7 +21,7 @@ import { ZonesView } from "./ZonesView"
 type Tab = "stems" | "zones"
 const TAB = "fontthings.stems.tab"
 /** What was measured, of which font and of which of its glyphs. */
-type Loaded = { id: number; whole: boolean; data: StemsState }
+type Loaded = { id: number; whole: boolean; curves: boolean; data: StemsState }
 
 /**
  * Zones and stems of a PostScript font, chosen with a click on what its glyphs measure: how wide
@@ -40,6 +40,7 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
   const font = fonts.find((f) => f.id === view.focusId) ?? fonts[0] ?? null
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(TAB) === "zones" ? "zones" : "stems"))
   const [whole, setWhole] = useState(false)
+  const [curves, setCurves] = useState(false)
   // Until something is chosen in a font, the switch is only of the page.
   const [hint, setHint] = useState<boolean | null>(null)
   const [sample, setSample] = useState<Sample>({ text: "Hamburgefonstiv", size: 14 })
@@ -50,17 +51,17 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
   useEffect(() => {
     if (id === undefined) return
     let live = true
-    api.stemsState(id, whole).then(
-      (data) => live && data && setLoaded({ id, whole, data }),
+    api.stemsState(id, whole, curves).then(
+      (data) => live && data && setLoaded({ id, whole, curves, data }),
       (e) => live && setError(message(e)),
     )
     return () => {
       live = false
     }
-  }, [id, whole, version, folder])
+  }, [id, whole, curves, version, folder])
 
   const data = loaded && loaded.id === id ? loaded.data : null
-  const measuring = Boolean(loaded && loaded.id === id && loaded.whole !== whole)
+  const measuring = Boolean(loaded && loaded.id === id && (loaded.whole !== whole || loaded.curves !== curves))
   const busy = waiting.running || measuring
   const again = data ? (data.changed ? data.choice.hint : (hint ?? data.choice.hint)) : true
 
@@ -70,7 +71,7 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
       setError(null)
       // Drawn at once; what it means (the problems, what waits) comes with the answer.
       setLoaded((l) => (l && l.id === id ? { ...l, data: { ...l.data, choice } } : l))
-      api.stemsChoose(id, choice, whole).then(
+      api.stemsChoose(id, choice, whole, curves).then(
         (chosen) => {
           setLoaded((l) => (l && l.id === id ? { ...l, data: { ...l.data, ...chosen } } : l))
           readPending()
@@ -78,7 +79,7 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
         (e) => setError(message(e)),
       )
     },
-    [id, whole, busy, readPending],
+    [id, whole, curves, busy, readPending],
   )
 
   if (!font)
@@ -181,7 +182,7 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
         {!sharedProps ? (
           <Measuring key={font.id} />
         ) : tab === "stems" ? (
-          <StemsView key={font.id} {...sharedProps} />
+          <StemsView key={font.id} {...sharedProps} curves={curves} onCurves={setCurves} />
         ) : (
           <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={view.setFocusId} version={version} sample={sample} onSample={setSample} />
         )}
@@ -189,7 +190,7 @@ export function StemsPage(props: { folder: Folder; onShowLog: () => void }) {
       <ReportBar report={error ? { text: error, error: true } : waiting.report} onClose={() => (error ? setError(null) : waiting.closeReport())} onUndo={waiting.undo ? () => waiting.travel(true) : undefined} onShowLog={props.onShowLog} />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="min-w-0 truncate text-muted-foreground" role="status" title={left > 0 ? "The TrueType fonts have none, and the values of a variable font aren't changed here" : undefined}>
-          {measuring ? "Measuring every glyph…" : left > 0 ? `${fonts.length} of ${folder.fonts.length} fonts: only the static PostScript ones have zones and stems` : ""}
+          {measuring ? whole ? "Measuring every glyph…" : "Measuring the glyphs…" : left > 0 ? `${fonts.length} of ${folder.fonts.length} fonts: only the static PostScript ones have zones and stems` : ""}
         </span>
         <PendingFooter part="stems" />
       </footer>

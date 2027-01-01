@@ -79,10 +79,10 @@ def read_file(path: Path) -> Json:
 # The zones and the stems -----------------------------------------------------------------------
 
 
-def _measured(font: Font, keep: bool) -> tuple[Any, Json, Json]:
+def _measured(font: Font, keep: bool, curves: bool = False) -> tuple[Any, Json, Json]:
     """
     The zones and the stems measured on a PostScript font, which gets them: how the zones were
-    found, the values it had, those it has.
+    found, the values it had, those it has. With ``curves`` the stems of round strokes count too.
     """
     found = otf_recalc_zones.run(font, keep_existing=keep)
     now = dict(font.t_cff_.get_hinting_data(found.fd_index))
@@ -99,7 +99,7 @@ def _measured(font: Font, keep: bool) -> tuple[Any, Json, Json]:
         font.ttfont.flavor = None
         font.ttfont.save(file, reorderTables=None)
         with _AUTOHINT:
-            stems = otf_recalc_stems.run(file)
+            stems = otf_recalc_stems.run(file, report_all_stems=curves)
     finally:
         font.ttfont.flavor = flavor
         file.unlink(missing_ok=True)

@@ -794,8 +794,8 @@ export const api = {
   hintingApply: (command: string, fontIds: number[], ignoreRestrictions: boolean, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<HintingState>("hinting_apply", command, fontIds, ignoreRestrictions, outputDir, reorderTables, stamp),
   /** Null when another font was asked for meanwhile. */
-  stemsState: (fontId: number, whole: boolean) => call<StemsState | null>("stems_state", fontId, whole),
-  stemsChoose: (fontId: number, choice: StemsChoice, whole: boolean) => call<StemsChosen>("stems_choose", fontId, choice, whole),
+  stemsState: (fontId: number, whole: boolean, curves: boolean) => call<StemsState | null>("stems_state", fontId, whole, curves),
+  stemsChoose: (fontId: number, choice: StemsChoice, whole: boolean, curves: boolean) => call<StemsChosen>("stems_choose", fontId, choice, whole, curves),
   stemsPixels: (fontId: number, text: string, sizes: number[]) => call<HintingPixels | null>("stems_pixels", fontId, text, sizes),
   hintingUndo: () => call<HintingState>("hinting_undo"),
   hintingRedo: () => call<HintingState>("hinting_redo"),

@@ -563,6 +563,7 @@ Only for static PostScript fonts. There is no list of the files: the menu at the
 **Stems.** Two charts show how many strokes have each width: the horizontal ones (the bar of H) and the vertical ones (its posts). Under them are the glyphs of the bar under the pointer, with the stroke in blue.
 
 - Click a bar to choose its width, click it again to leave it out. The ✕ next to a width does the same.
+- **Include curved stems** counts the round strokes too, as the sides of o and the top of e. At first only the strokes with straight sides are measured: they say best which widths a font is drawn with. The widths marked **△** change with it.
 - The first width is the **standard** one. Click another one, next to the title, to make it the standard.
 - The strokes within 2 units of a width chosen are light blue: choose the widths of the tallest bars, at least 5 units apart.
 

@@ -237,10 +237,12 @@ class Measured:
         }
 
 
-def measure(path: Path, whole: bool) -> Measured:
+def measure(path: Path, whole: bool, curves: bool = False) -> Measured:
     """
     The stems and the heights of the letters and the figures of a PostScript font, or of its
     ``whole`` glyph set, with the values it has and those foundrytools-cli would choose.
+    Only the stems with straight sides, as ``ftcli otf recalc-stems``, or with ``curves`` those of
+    the round strokes too.
     """
     font = Font(TTFont(BytesIO(_sfnt(path)[0]), lazy=False))
     try:
@@ -261,13 +263,13 @@ def measure(path: Path, whole: bool) -> Measured:
         found: Choice | None = None
         more: Json = {}
         try:
-            zones, _, values = hinting._measured(font, keep=False)
+            zones, _, values = hinting._measured(font, keep=False, curves=curves)
             fd_index = zones.fd_index
             found = _from_values(values, hinted)
             more = {k: values[k] for k in ("BlueScale", "BlueShift") if k in values}
         except ValueError as e:
             why = str(e)
-        _stems_of(font, names, glyphs, angle)
+        _stems_of(font, names, glyphs, angle, curves)
         now = nows[fd_index]
         scale = more.get("BlueScale") or now.get("BlueScale") or otf_recalc_zones.DEFAULT_BLUE_SCALE
         fuzz = now.get("BlueFuzz")
@@ -328,7 +330,7 @@ def _glyphs(ttfont: TTFont, names: list[str]) -> list[Json]:
     return found
 
 
-def _stems_of(font: Font, names: list[str], glyphs: list[Json], angle: float) -> None:
+def _stems_of(font: Font, names: list[str], glyphs: list[Json], angle: float, curves: bool) -> None:
     """
     The stems of the glyphs, as otfautohint finds them: where each one starts and ends. Those of an
     italic font are found on the glyphs made upright, and so are the places of the vertical ones.
@@ -341,7 +343,7 @@ def _stems_of(font: Font, names: list[str], glyphs: list[Json], angle: float) ->
         if angle:
             upright = otf_recalc_stems._deslant(file, angle)
         with hinting._AUTOHINT:
-            report, _ = otf_recalc_stems._get_report(upright or file, names)
+            report, _ = otf_recalc_stems._get_report(upright or file, names, curves)
     finally:
         file.unlink(missing_ok=True)
         if upright is not None:

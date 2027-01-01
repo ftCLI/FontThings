@@ -996,6 +996,7 @@ PostScript font, chosen with a click on what its glyphs measure. They wait for W
   measured ones are a click away (Start from) and marked △, so that nothing is changed on opening.
 - The stems are those otfautohint finds; of an italic font, on the glyphs made upright (`_deslant`), and the strip leans them
   back. The letters and the figures are measured at first: a whole font can take 7 s.
+  Only the straight stems, as `otf recalc-stems`; "Include curved stems" is its `--report-all-stems` (`curves`).
 - What can't be written is a problem (`problems`): said next to the title, never refused on the click, as a choice goes
   through wrong states; Write refuses it (`stems_wrong`), in the dialog. Widths less than 5 units apart are only a warning.
 - The pixels are shown with the zones alone: the stem widths mostly leave those of FreeType as they are. Not: a preview
