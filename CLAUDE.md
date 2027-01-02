@@ -1142,7 +1142,7 @@ page: coming back to a page took seconds on Windows.
 - `jobs.step` reaches the progress from there too. A process that ends badly is `Ended`: the font is failed, with the reason.
 - What takes less than 0.15 s a font stays in the thread (the values, the names, Feature tags, TTF hinting). What runs while
   something else works and looks at many files does it once (`_look_once`): each look waits for its turn.
-- In the tests the work stays in their process (`HERE`, `conftest.py`), pickled all the same; `test_apart.py`, `ui_tests` and the
+- In the tests the work stays in their process (`here` of `conftest.py`), pickled all the same; `test_apart.py`, `ui_tests` and the
   smoke test of the bundle start the processes. A bundle has to call `freeze_support` (`packaging/launch.py`), or each process
   would open the app again.
 - Not: a new tool with its long work in a `Job` alone.

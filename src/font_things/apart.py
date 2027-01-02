@@ -12,7 +12,6 @@ The work is a function of a module, given and giving values that can be pickled.
 import contextlib
 import multiprocessing
 import os
-import pickle
 import threading
 from collections.abc import Callable
 from multiprocessing.connection import Connection
@@ -26,9 +25,6 @@ from font_things.console import hide_console_windows
 TOGETHER = max(1, min(3, (os.cpu_count() or 1) - 1))
 #: A process with nothing to do ends after this time (seconds).
 IDLE = 60.0
-#: Work in this process, for the tests that don't look at the others: what goes there and back is
-#: pickled all the same.
-HERE = False
 
 _lock = threading.Lock()
 _idle: list["_Worker"] = []
@@ -67,7 +63,9 @@ def _serve(app: Connection) -> None:
                 answer = ("failed", e)
             try:
                 app.send(answer)
-            except (pickle.PicklingError, TypeError, AttributeError) as e:
+            except OSError:
+                raise
+            except Exception as e:  # noqa: BLE001 - what can't be pickled is said in the app
                 app.send(("failed", RuntimeError(f"{e}: {answer[1]}")))
 
 
@@ -108,11 +106,6 @@ class _Worker:
 
 def run[T](work: Callable[..., T], *args: Any) -> T:
     """``work(*args)`` in another process; here, if one can't be started."""
-    if HERE:
-        work, args = pickle.loads(pickle.dumps((work, args)))
-        with _one:
-            done: T = pickle.loads(pickle.dumps(work(*args)))
-        return done
     while True:
         with _lock:
             worker = _idle.pop() if _idle else None

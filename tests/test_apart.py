@@ -14,10 +14,12 @@ from font_things import apart, jobs
 from font_things.api import Api
 from font_things.jobs import Job
 
+REAL = apart.run
+
 
 @pytest.fixture(autouse=True)
 def in_processes(here: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(apart, "HERE", False)
+    monkeypatch.setattr(apart, "run", REAL)
 
 
 def tell(text: str) -> int:
