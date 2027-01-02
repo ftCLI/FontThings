@@ -13,6 +13,9 @@ import { axisLimits } from "./AxisField"
 import { composed, nameOf, rowAt, shownName, type Doc } from "./family"
 import { describe, near } from "./place"
 
+/** The titles of the columns stay in sight while the rows scroll. */
+const TITLES = "sticky top-0 z-10 bg-background pt-3"
+
 /** What is done to a value with a name, from the menu of its title. */
 export type TitleActions = {
   onGo: (axis: Axis, value: number) => void
@@ -82,11 +85,11 @@ export function Grid(
   return (
     <div ref={grid} role="grid" aria-label="Instances" className="grid gap-1.5" style={{ gridTemplateColumns: `${down ? 148 : 92}px repeat(${columns.length}, minmax(76px, 1fr)) 32px` }}>
       <div role="row" className="contents">
-        <div role="gridcell" className="flex items-end">
+        <div role="gridcell" className={cn(TITLES, "flex items-end")}>
           {props.corner}
         </div>
         {columns.map((c) => title(across, c, false))}
-        <div role="gridcell" className="flex items-end">
+        <div role="gridcell" className={cn(TITLES, "flex items-end")}>
           {add(across, "")}
         </div>
       </div>
@@ -159,7 +162,7 @@ function Title(props: TitleActions & { axis: Axis; value: number; named?: Named;
     setEditing(false)
   }
   return (
-    <div role={line ? "rowheader" : "columnheader"} className={cn("flex min-w-0 items-center", line ? "gap-1" : "flex-col justify-end")}>
+    <div role={line ? "rowheader" : "columnheader"} className={cn("flex min-w-0 items-center", line ? "gap-1" : cn(TITLES, "flex-col justify-end"))}>
       {editing || !named ? (
         <Input
           ref={field}

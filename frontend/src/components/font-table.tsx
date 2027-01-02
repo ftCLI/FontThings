@@ -34,6 +34,8 @@ export type FontGroup<F> = {
   title: React.ReactNode
   /** After the title, in small grey text: "3 fonts · 2 to fix". */
   note?: React.ReactNode
+  /** At the end of its row: the menu of the group. */
+  menu?: React.ReactNode
 }
 
 export type FontSort = { id: string; desc: boolean }
@@ -139,6 +141,8 @@ export function FontTable<F extends { id: number }>(props: {
   onEscape?: () => boolean
   /** Rows of two lines: the file, and under it what the tool says of it. */
   tall?: boolean
+  /** The fonts are only chosen to be shown, one at a time: no check boxes. */
+  single?: boolean
   /** The titles of the columns stay with fonts selected: the tool counts them, and has their commands, over the table. */
   titlesStay?: boolean
 }) {
@@ -150,9 +154,9 @@ export function FontTable<F extends { id: number }>(props: {
   const rowId = (id: number) => `${uid}font${id}`
   const widths = useColumnWidths(props.widthsKey, Object.fromEntries(columns.map((c) => [c.id, c.width])))
   const template = {
-    gridTemplateColumns: gridColumns([40, ...columns.map((c) => (c.fill || c.end ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]),
+    gridTemplateColumns: gridColumns([...(props.single ? [] : [40]), ...columns.map((c) => (c.fill || c.end ? { width: widths.width(c.id), fill: true as const } : widths.width(c.id)))]),
     // In a narrow window the rows go on under the columns out of sight.
-    minWidth: 40 + columns.reduce((sum, c) => sum + widths.width(c.id), 0),
+    minWidth: (props.single ? 0 : 40) + columns.reduce((sum, c) => sum + widths.width(c.id), 0),
   }
 
   // Fonts selected in another tool that this one can't select: they are counted, not acted on.
@@ -204,7 +208,7 @@ export function FontTable<F extends { id: number }>(props: {
         role="row"
         aria-rowindex={index + 2}
         // A font that can't be selected has no state to tell.
-        aria-selected={can ? on : undefined}
+        aria-selected={props.single ? focused?.id === f.id : can ? on : undefined}
         data-font={f.id}
         onMouseDown={(e) => e.shiftKey && e.preventDefault()}
         onClick={(e) => {
@@ -226,7 +230,7 @@ export function FontTable<F extends { id: number }>(props: {
         )}
         style={template}
       >
-        <div
+        {!props.single && <div
           role="gridcell"
           className="grid h-full place-items-center"
           onClickCapture={(e) => {
@@ -245,7 +249,7 @@ export function FontTable<F extends { id: number }>(props: {
             }}
             aria-label="Select this font"
           />
-        </div>
+        </div>}
         {props.cells(f)}
       </div>
     )
@@ -256,12 +260,13 @@ export function FontTable<F extends { id: number }>(props: {
     const on = ids.filter(t.isSelected).length
     return (
       <div role="row" aria-rowindex={index + 2} className="grid h-9 items-center border-b bg-muted" style={template}>
-        <div role="gridcell" className="grid h-full place-items-center">
+        {!props.single && <div role="gridcell" className="grid h-full place-items-center">
           <Checkbox checked={ids.length > 0 && on === ids.length ? true : on ? "indeterminate" : false} disabled={!ids.length} onCheckedChange={(v) => t.select(ids, v === true)} aria-label={g.label} />
-        </div>
-        <div role="rowheader" aria-colspan={columns.length} className="col-span-full col-start-2 flex min-w-0 items-center gap-2 px-3">
+        </div>}
+        <div role="rowheader" aria-colspan={columns.length} className={cn("col-span-full flex min-w-0 items-center gap-2 px-3", !props.single && "col-start-2")}>
           {g.title}
           {g.note && <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{g.note}</span>}
+          {g.menu && <span className="ml-auto shrink-0">{g.menu}</span>}
         </div>
       </div>
     )
@@ -280,20 +285,20 @@ export function FontTable<F extends { id: number }>(props: {
       className="group/list min-w-0 flex-1 overflow-auto outline-none"
       role="grid"
       aria-label="Fonts"
-      aria-multiselectable="true"
+      aria-multiselectable={!props.single}
       aria-rowcount={items.length + 1}
       aria-activedescendant={focused ? rowId(focused.id) : undefined}
     >
       <div role="rowgroup" className="sticky top-0 z-10 grid" style={template}>
         <div role="row" className={cn(headerRowClass, "col-span-full grid")} style={template}>
-          <div role="columnheader" className="grid place-items-center">
+          {!props.single && <div role="columnheader" className="grid place-items-center">
             <Checkbox
               checked={allShown ? true : someShown ? "indeterminate" : false}
               disabled={!selectable.length}
               onCheckedChange={() => t.select(selectable.map((f) => f.id), !allShown)}
               aria-label="Select all fonts shown"
             />
-          </div>
+          </div>}
           {selectedIds.length && !props.titlesStay ? (
             // The commands of the selection take the place of the column titles.
             <div role="gridcell" aria-colspan={columns.length} className="col-span-full col-start-2 flex min-w-0 items-center gap-1 px-3 text-foreground">
