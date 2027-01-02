@@ -4,6 +4,7 @@ import { StemhistIcon } from "@/components/app-icon"
 import { BackButton } from "@/components/back-button"
 import { HelpMenu } from "@/components/help"
 import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
+import { JobBar } from "@/components/job-bar"
 import { NoFonts } from "@/components/no-fonts"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { ThemeSwitch } from "@/components/theme-switch"
@@ -13,7 +14,6 @@ import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { WritingProgress } from "@/components/writing-progress"
 import { api, isBrowserMode, ready, type From } from "@/lib/api"
 import { HELP_LINKS, STEMHIST_SHORTCUTS, withoutOpen } from "@/lib/shortcuts"
 import { useWindowKeys } from "@/lib/use-window-keys"
@@ -210,25 +210,19 @@ export default function StemhistApp({ from }: { from?: From }) {
   /** In FontThings, the others of its folder. */
   const left = from ? from.folder.fonts - fonts.length : skipped.length
 
-  const list = { fonts, selection, tab, ends, changed, wrong, height: tab === "zones" ? (looked?.height ?? null) : null, onRecalculate: () => setRecalculating(true) }
+  const list = { fonts, selection, tab, ends, changed, wrong, height: tab === "zones" ? (looked?.height ?? null) : null, running, onRecalculate: () => setRecalculating(true) }
   /** The bars at the bottom, with what is being measured. */
   const bars = (measuring: string) => (
     <>
       <ReportBar report={report} onClose={() => setReport(null)} onUndo={state?.undo ? () => travel(true) : undefined} />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        {running && state?.job ? (
-          <WritingProgress {...state.job} doing={state.job.kind === "recalculate" ? "Measuring…" : undefined} onStop={() => void stemhist.cancel().catch(fail)} />
-        ) : (
-          <>
-            <span role="status" className="min-w-0 truncate text-muted-foreground" title={left ? `Only static PostScript fonts have zones and stems.${skipped.length ? ` Left out: ${skipped.slice(0, 12).join(", ")}${skipped.length > 12 ? "…" : ""}` : ""}` : undefined}>
-              {[measuring, changed.size ? `${plural(changed.size, "font")} to change` : "", left ? `${plural(left, from ? "font" : "file")} left out: not static PostScript fonts` : ""].filter(Boolean).join(" · ")}
-            </span>
-            <div className="flex-1" />
-            <Button variant="primary" onClick={() => setWriting(true)}>
-              Write…
-            </Button>
-          </>
-        )}
+        <span role="status" className="min-w-0 truncate text-muted-foreground" title={left ? `Only static PostScript fonts have zones and stems.${skipped.length ? ` Left out: ${skipped.slice(0, 12).join(", ")}${skipped.length > 12 ? "…" : ""}` : ""}` : undefined}>
+          {[measuring, changed.size ? `${plural(changed.size, "font")} to change` : "", left ? `${plural(left, from ? "font" : "file")} left out: not static PostScript fonts` : ""].filter(Boolean).join(" · ")}
+        </span>
+        <div className="flex-1" />
+        <Button variant="primary" disabled={running} onClick={() => setWriting(true)}>
+          Write…
+        </Button>
       </footer>
     </>
   )
@@ -267,6 +261,20 @@ export default function StemhistApp({ from }: { from?: From }) {
         >
           {notice}
         </Banner>
+      )}
+      {state?.job && running && (
+        <JobBar
+          doing={state.job.kind === "recalculate" ? "Measuring" : "Writing"}
+          job={state.job}
+          stop={
+            state.job.kind === "recalculate"
+              ? { title: "Stop measuring?", kept: "The values of every font stay as they were, also of those measured so far.", current: "", left: "", button: "Stop" }
+              : { title: "Stop writing?", kept: "The fonts already saved stay.", current: "The one being written is finished first.", left: "{n} are not written: their changes still wait.", button: "Stop" }
+          }
+          // What they answer is not taken: the end of the work, with its report, is for the questions above.
+          onPause={(paused) => void stemhist.pause(paused).catch(fail)}
+          onStop={() => void stemhist.cancel().catch(fail)}
+        />
       )}
       <main className="min-h-0 flex-1">
         {state && !font && (from ? <NoFonts icon={<StemhistIcon className="mb-3 size-12" />} folder={from.folder} none="No static PostScript font" needs="OTF Stemhist works on static fonts with PostScript outlines, as in most OTF files." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => stemhist.open([path]))} />)}

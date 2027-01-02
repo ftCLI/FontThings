@@ -88,7 +88,7 @@ export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; onClose
         </span>
         <div className="flex-1" />
         {props.travel}
-        <Button title={table.selectedIds.length ? "Measure the selected fonts again" : "Measure all the fonts again, or only those selected"} onClick={props.onRecalculate}>
+        <Button title={table.selectedIds.length ? "Measure the selected fonts again" : "Measure all the fonts again, or only those selected"} disabled={props.running} onClick={props.onRecalculate}>
           Recalculate…
         </Button>
         <Button title="Back to the font shown" onClick={onClose}>

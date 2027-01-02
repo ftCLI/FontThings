@@ -24,6 +24,8 @@ export type FontsProps = {
   /** The height looked at in the font shown: its zone is in bold in every font. */
   height: number | null
   onRecalculate: () => void
+  /** The fonts are being measured or written. */
+  running: boolean
 }
 
 export const LIST = { width: 360, min: 300, max: 620 }
@@ -146,7 +148,7 @@ export function FontsList(props: FontsProps & { onClose: () => void; onCompare: 
         <Button ref={props.compare} className="fit-1:px-2" aria-label="Compare" title="Compare: the values of every font side by side" onClick={props.onCompare}>
           <TableIcon className="hidden fit-1:block" /> <span className="fit-1:hidden">Compare</span>
         </Button>
-        <Button className="fit-2:px-2" aria-label="Recalculate…" title={`Recalculate: measure ${table.selectedIds.length ? "the selected fonts again" : "all the fonts again, or only those selected"}`} onClick={props.onRecalculate}>
+        <Button className="fit-2:px-2" disabled={props.running} aria-label="Recalculate…" title={`Recalculate: measure ${table.selectedIds.length ? "the selected fonts again" : "all the fonts again, or only those selected"}`} onClick={props.onRecalculate}>
           <SyncIcon className="hidden fit-2:block" /> <span className="fit-2:hidden">Recalculate…</span>
         </Button>
       </Toolbar>

@@ -189,7 +189,9 @@ check goes in `tests/test_ui_rules.py`.
   (`ReportBar`) that stays until it is closed or another command is run;
   when it changed something the bar offers Undo. What the page already
   shows gets no message (a value chosen in one cell, a box checked).
-- A long work shows its progress, with Pause and Stop (`JobBar`). Opening a
+- A long work shows its progress, with Pause and Stop (`JobBar`), over the fonts: under the toolbar or, on a screen of its own, under
+  the header. Not: in the footer, where it goes unseen
+  (the shared Write is still there). Opening a
   folder shows how many files were read, with Cancel (`OpeningProgress`).
 - The footer counts what the command of the tool would do ("8 fonts to
   change", "39 static fonts"); on opening nothing was changed yet: what

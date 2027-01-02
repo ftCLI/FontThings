@@ -558,7 +558,7 @@ At first the list has only the files: keep the pointer on one to read its values
 
 ### Recalculate several fonts
 
-**Recalculate…** measures again the zones, the stems or both: of the selected fonts or, with none selected, of all. Each font gets what its own glyphs measure. Nothing is written: the new values wait for Write, and one **Undo** takes them all back.
+**Recalculate…** measures again the zones, the stems or both: of the selected fonts or, with none selected, of all. Each font gets what its own glyphs measure. While it measures, a bar at the top of the window says how far it is, with **Pause** and **Stop**. Nothing is written: the new values wait for Write, and one **Undo** takes them all back.
 
 <img src="images/stemhist-recalculate.png" alt="The Recalculate dialog." width="560">
 

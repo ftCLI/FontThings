@@ -582,8 +582,14 @@ class StemhistApi:
         if self._job is not None:
             self._job.cancel()
 
+    def pause(self, paused: bool) -> Json:
+        """Stop the write or the recalculation after the font it is on, until it goes on."""
+        if self._job is not None:
+            self._job.pause(paused)
+        return self.state()
+
     def cancel(self) -> Json:
-        """Stop the write after the font it is on."""
+        """Stop the write or the recalculation after the font it is on."""
         if self._job is not None:
             self._job.cancel()
         return self.state()

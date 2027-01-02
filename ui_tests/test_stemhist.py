@@ -10,6 +10,7 @@ import pytest
 from fontTools.ttLib import TTFont
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from font_things import stems_recalc
 from font_things.server import make_handler
 from font_things.stemhist import StemhistApi
 from ui_tests.conftest import App
@@ -217,7 +218,7 @@ def test_chosen_on_the_start_screen(started: App) -> None:
     expect(started.row(REGULAR)).to_be_visible()
 
 
-def test_several_fonts_recalculated_and_compared(app: App) -> None:
+def test_several_fonts_recalculated_and_compared(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     """All the fonts measured with a click wait for Write, and one Undo takes them back."""
     app.tools.get_by_role("button", name="OTF Stemhist").click()
     page, footer, dialog = app.page, app.footer, app.dialog
@@ -273,6 +274,16 @@ def test_several_fonts_recalculated_and_compared(app: App) -> None:
     # Only the fonts selected.
     regular.get_by_role("checkbox").click()
     page.get_by_role("button", name="Recalculate…").click()
+    go_on = threading.Event()
+    real = stems_recalc.recalculate
+    monkeypatch.setattr(stems_recalc, "recalculate", lambda *a: go_on.wait(20) and real(*a))
     dialog.get_by_role("button", name="Recalculate 1 font").click()
+    # How far it is, under the header as in the other tools.
+    expect(page.get_by_role("progressbar", name="Measuring")).to_be_visible()
+    expect(page.get_by_text(f"Measuring {REGULAR}")).to_be_visible()
+    page.get_by_role("button", name="Pause").click()
+    expect(page.get_by_text("Paused", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Resume").click()
+    go_on.set()
     expect(footer).to_contain_text("1 font to change", timeout=60_000)
     expect(italic.get_by_role("img", name="Waits for Write")).to_have_count(0)
