@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { BrowserIcon, DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SidebarCollapseIcon, SyncIcon } from "@primer/octicons-react"
+import { DeviceDesktopIcon, DeviceMobileIcon, DownloadIcon, LinkExternalIcon, SidebarCollapseIcon, SyncIcon } from "@primer/octicons-react"
 import { PanelHeader } from "@/components/panel-header"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,7 @@ import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { Toolbar } from "@/components/toolbar"
+import { SpecimenIcon } from "@/components/tool-icons"
 import { api, type Folder, type SpecimenExported, type SpecimenExportOptions, type SpecimenState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -206,7 +207,7 @@ export function SpecimenTool({ folder, onShowLog }: { folder: Folder; onShowLog:
               <iframe key={page?.url} title={`${name} specimen`} src={src} className={cn("mx-auto block h-full rounded-md border bg-background", device === "phone" ? "w-[390px]" : "w-full")} />
             ) : waiting && !building ? (
               <div className="mx-auto mt-16 flex max-w-md flex-col items-center gap-3 text-center">
-                <BrowserIcon size={24} className="text-muted-foreground" />
+                <SpecimenIcon size={24} className="text-muted-foreground" />
                 <h3 className="text-base font-semibold">Preview of {name}</h3>
                 <p className="text-muted-foreground">
                   The page is built from the font files, with the outlines of every glyph: for a large family it can take a while. Export doesn't need it.

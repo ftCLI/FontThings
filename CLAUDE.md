@@ -170,6 +170,11 @@ and copy its sizes, colors and states. Don't invent new styles.
 - Icons: GitHub's Octicons (`@primer/octicons-react`, `XxxIcon`), 16 px;
   `size={24}` for a large one (start screen) so it uses the 24 px
   drawing. Don't add lucide icons.
+- A topic of the fonts that Octicons doesn't have (a curve, a ligature, the pixels, a stem) has an icon of ours, in
+  `components/tool-icons.tsx`, drawn by the rules of Octicons: grid of 16, lines of 1.5 px with round ends, `currentColor`, its
+  points on whole or quarter pixels, tried at 100% too. Each tool has an icon of its own (`tools/index.ts`), which its command has too.
+  A command that isn't of one tool (search, filter, undo, a panel) has its Octicon. Not: another library next to Octicons, smaller and
+  on a grid of 24; an icon that says something else (the sparkle of AI for the features, the pencil of "edit" for the outlines).
 
 ## Usability (Nielsen, Shneiderman)
 

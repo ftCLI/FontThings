@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, HashIcon, SidebarCollapseIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, SidebarCollapseIcon, XIcon } from "@primer/octicons-react"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { FontCell, FontTable, useFontTable } from "@/components/font-table"
 import { ChoiceField } from "@/components/form-field"
@@ -9,6 +9,7 @@ import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { Toolbar } from "@/components/toolbar"
 import { UndoRedo } from "@/components/undo-redo"
 import { WriteDialog, noFontShown, type Missing } from "@/components/write-dialog"
+import { TtfHintingIcon } from "@/components/tool-icons"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -218,7 +219,7 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
           widthsKey="fontthings.hinting.widths"
           commands={
             <Button variant="invisible" className="shrink-0" disabled={running} onClick={openApply}>
-              <HashIcon /> {applyLabel}…
+              <TtfHintingIcon /> {applyLabel}…
             </Button>
           }
           onOpen={() => showPanel(true)}
@@ -314,7 +315,7 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
         </span>
         <div className="flex-1" />
         <Button variant="primary" disabled={running} onClick={openApply}>
-          <HashIcon /> {applyLabel}…
+          <TtfHintingIcon /> {applyLabel}…
         </Button>
       </footer>
 

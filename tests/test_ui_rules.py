@@ -354,3 +354,13 @@ def test_a_button_without_its_words_when_collapsed_has_a_name() -> None:
         if "title={collapsed" in tag and "aria-label={collapsed" not in tag
     ]
     assert not found, f"add an aria-label: {found}"
+
+
+def test_each_tool_has_an_icon_of_its_own() -> None:
+    text = (TOOLS / "index.ts").read_text(encoding="utf-8")
+    icons = re.findall(r"\bicon: (\w+Icon)\b", text)
+    icons = [icon for icon in icons if icon != "ToolIcon"]  # the type of the field
+    assert len(icons) == len(re.findall(r"\btitle: \"[^\"]+\",\s+summary:", text))
+    assert len(icons) == len(set(icons)), "two tools with one icon"
+    sparkle = "the sparkle says AI, the pencil says edit: see components/tool-icons.tsx"
+    assert not {"SparkleIcon", "PencilIcon"} & set(icons), sparkle
