@@ -22,9 +22,13 @@ ftcli: what a user wants to change says where to go.
 - The pages of a tool are tabs in the header (`PageTabs`, `pages` of the
   tool); those that don't fit go in "More". `go` of `App.tsx` opens a tool,
   a page of it and, in Check, a fix.
-- A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
-  font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. Every
-  tool will have a screen of its own, and what is now the page of FontThings will only inform, much lighter: OTF hinting was the
+- **On the screen of a tool the side panel, on the left, is light: the list of the fonts and, when asked, a line about each (its values, its
+  axes). The content has what the work needs**: the drawing, the text, the values, the controls, as wide as the window lets it. The list closes, and a
+  picker takes its place. Every tool that gets a screen of its own starts from here.
+  Where comparing the fonts is the work (Values, Build names, Rename and organize), the table is the content, and wide. A tool that needs both has two
+  pages, "One font" and "Compare", as OTF hinting. Not: a table of fonts as wide as the page with the drawing squeezed in a panel next to it; a third
+  column of details on the right, which takes its room from the content.
+- Every tool will have a screen of its own, and what is now the page of FontThings will only inform, much lighter: OTF hinting was the
   first, Variable fonts the second. The others move one at a time, when asked.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
@@ -362,7 +366,7 @@ hand. Each proposal lists the components it reuses.
   header (`commands`). A tool gives its columns and never builds the rows
   by hand; each cell it gives is a `FontCell` (`header` on the one with the
   file). On a screen of its own it takes the selection of the tool (`selection` of `useFontTable`), rows of two lines
-  (`tall`) and leaves its titles with fonts selected (`titlesStay`), when the tool counts them over the table. The last column (`end`) takes the room the others leave.
+  (`tall`), no check boxes where a font is only chosen to be shown (`single`), a menu in the row of a group (`menu`), and leaves its titles with fonts selected (`titlesStay`), when the tool counts them over the table. The last column (`end`) takes the room the others leave.
   The pages of the values (`FontsTool`) and Build names keep a table of their own
   for now.
 - `Rows` (`rows.tsx`): the rows of every table of fonts, also of `FontsTool` and `NamingTool`. Over 100 rows only those in
@@ -770,6 +774,11 @@ FontThings. Not: another app (Variable Font Explorer was the trial of its grid),
   flags (`names.py`).
 - The instances are shown in one way, the grid: a map and lines of text were tried, and the grid is the handiest. Many values are
   typed in one list (`ValuesDialog`), many instances with All or the title of a column. Not: a dialog of combinations.
+- On the left the files (`FontsList.tsx`), by family: a click shows that font, so the italic has no button of its own but with the list closed
+  (`onFont`). No check boxes (`single` of `FontTable`): nothing is done on several fonts at once. The ⋯ of a family (`menu` of its group) says
+  which fonts go together.
+- What the place shown is (its name, a text, the axes) is over the grid (`Stage.tsx`) and folds to its first line. Not: a panel of details on
+  the right, which took from the grid the width that its columns need.
 - The grid is one Tab stop, then the arrows. The browser draws the font from its bytes (`useFaces`): no file stays open. A font
   changed by another program is read again and what waits goes on top (`merged`).
 - A family is the upright and the italic font of one folder with the same axes; by hand two are put together or worked on alone, not

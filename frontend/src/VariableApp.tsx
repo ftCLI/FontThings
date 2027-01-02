@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { FileDirectoryIcon, KebabHorizontalIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
+import { FileDirectoryIcon, SidebarExpandIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { VariableIcon } from "@/components/app-icon"
 import { BackButton } from "@/components/back-button"
 import { HelpMenu } from "@/components/help"
@@ -21,7 +21,12 @@ import { message, plural } from "@/tools/features/common"
 import { variable, type Font, type Groups, type Job, type Kept, type KeptFamily, type Opened } from "@/tools/variable/api"
 import type { Run } from "@/tools/variable/export-parts"
 import { families, joinable, keptKey, pathOf, type Family } from "@/tools/variable/family"
+import { FontsList, TogetherMenu } from "@/tools/variable/FontsList"
 import { Workspace } from "@/tools/variable/Workspace"
+
+const LIST_OPEN = "fontthings.variable.list-open"
+/** Narrower than this the list starts closed. */
+const NARROW = 1000
 
 const LEAVE: Record<"open" | "quit", LeaveWords> = {
   open: { title: "Open other fonts", doing: "opening other fonts", go: "Open other fonts", drop: "Open others and drop them" },
@@ -78,7 +83,7 @@ function outcome(job: Job): ReportMessage {
  */
 export default function VariableApp({ from }: { from?: From }) {
   const [fonts, setFonts] = useState<Font[] | null>(null)
-  const [shown, setShown] = useState<string | null>(null)
+  const [shown, setShown] = useState<number | null>(null)
   const [problems, setProblems] = useState<string[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -107,10 +112,9 @@ export default function VariableApp({ from }: { from?: From }) {
     (opened: Opened) => {
       setFonts(opened.fonts)
       setProblems(opened.problems)
-      const asked = grouped(opened.fonts).find((f) => f.fonts.some((x) => x.id === opened.show))
-      if (asked) setShown(asked.key)
+      if (opened.fonts.some((x) => x.id === opened.show)) setShown(opened.show)
     },
-    [grouped],
+    [],
   )
   // At the start, and each time FontThings shows this screen: it can ask for other fonts.
   useEffect(
@@ -144,10 +148,12 @@ export default function VariableApp({ from }: { from?: From }) {
 
   // The families with changes that wait for Write: leaving their fonts asks first.
   const waiting = useRef(new Map<string, number[]>())
+  const [waits, setWaits] = useState<Set<string>>(new Set())
   const onWaiting = useCallback((f: Family, waits: boolean) => {
     if (waiting.current.has(f.key) === waits) return
     if (waits) waiting.current.set(f.key, f.fonts.map((x) => x.id))
     else waiting.current.delete(f.key)
+    setWaits(new Set(waiting.current.keys()))
     void variable.waiting([...waiting.current.values()].flat()).catch(() => {})
   }, [])
   const inside = !!from
@@ -231,13 +237,20 @@ export default function VariableApp({ from }: { from?: From }) {
     const gone = [...waiting.current.keys()].filter((key) => !all.some((f) => f.key === key))
     if (!gone.length) return
     for (const key of gone) waiting.current.delete(key)
+    setWaits(new Set(waiting.current.keys()))
     void variable.waiting([...waiting.current.values()].flat()).catch(() => {})
   }, [all])
-  const family = all.find((f) => f.key === shown) ?? all[0]
-  const show = (key: string) => {
-    setReport(null)
-    setShown(key)
+  const family = all.find((f) => f.fonts.some((x) => x.id === shown)) ?? all[0]
+  const show = (id: number) => {
+    if (!family?.fonts.some((x) => x.id === id)) setReport(null)
+    setShown(id)
   }
+  const [listChosen, setListChosen] = useState(() => localStorage.getItem(LIST_OPEN))
+  const showList = (on: boolean) => {
+    localStorage.setItem(LIST_OPEN, on ? "1" : "0")
+    setListChosen(on ? "1" : "0")
+  }
+  const listOpen = listChosen ? listChosen === "1" : (fonts?.length ?? 0) > 1 && window.innerWidth >= NARROW
   /** Put the fonts shown in other groups: what waits for Write would be lost, so it goes first. */
   const regroup = (next: Groups, involved: Family[]) => {
     const waits = involved.find((f) => waiting.current.has(f.key))
@@ -245,11 +258,10 @@ export default function VariableApp({ from }: { from?: From }) {
     putGroups(next)
     keep("groups", next)
     setReport(null)
-    setShown(families(fonts ?? [], next).find((f) => f.fonts.includes(involved[0].fonts[0]))?.key ?? null)
+    setShown(involved[0].fonts[0].id)
   }
   const without = (paths: string[]): Groups => ({ joined: groups.joined.filter((p) => !p.some((x) => paths.includes(x))), apart: groups.apart.filter((p) => !paths.includes(p)) })
-  const regroupings = (): { label: string; run: () => void }[] => {
-    if (!family) return []
+  const regroupings = (family: Family): { label: string; run: () => void }[] => {
     const paths = family.fonts.map(pathOf)
     if (paths.length > 1) {
       const g = without(paths)
@@ -268,7 +280,6 @@ export default function VariableApp({ from }: { from?: From }) {
         },
       }))
   }
-  const others = regroupings()
   const header = useFit<HTMLElement>()
 
   return (
@@ -320,53 +331,50 @@ export default function VariableApp({ from }: { from?: From }) {
           onStop={() => void variable.stop().catch(fail)}
         />
       )}
-      <main className="flex min-h-0 flex-1 flex-col">
-        {fonts && !family && (from ? <NoFonts icon={<VariableIcon className="mb-3 size-12" />} folder={from.folder} none="No variable font" needs="This tool works on the axes and the instances of variable fonts." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => variable.open([path]))} />)}
-        {all.map((f) => (
-          <Workspace
-            key={f.key}
-            family={f}
-            faces={faces}
-            shown={f === family}
-            bar={<ReportBar report={report} onClose={() => setReport(null)} onUndo={report?.onUndo} />}
-            exporting={running}
-            kept={keptFamily}
-            onKeep={keepFamily}
-            grouped={grouped}
-            onFonts={take}
-            onWaiting={onWaiting}
-            onReport={onReport}
-            onExport={run}
-          >
-            {all.length > 1 ? (
-              <Select className="w-60 min-w-32 shrink" aria-label="Family" value={f.key} onChange={(e) => show(e.target.value)}>
-                {all.map((x) => (
-                  <option key={x.key} value={x.key}>
-                    {x.label}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <h2 className="min-w-0 truncate text-base font-semibold">{f.label}</h2>
-            )}
-            {others.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="invisible" size="icon" aria-label="Fonts worked on together" title="Which fonts are worked on together">
-                    <KebabHorizontalIcon />
+      <main className="flex min-h-0 flex-1">
+        {family && listOpen && <FontsList families={all} shown={family.fonts.find((x) => x.id === shown)?.id ?? family.fonts[0].id} waiting={waits} others={regroupings} onShow={show} onClose={() => showList(false)} />}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {fonts && !family && (from ? <NoFonts icon={<VariableIcon className="mb-3 size-12" />} folder={from.folder} none="No variable font" needs="This tool works on the axes and the instances of variable fonts." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => variable.open([path]))} />)}
+          {all.map((f) => (
+            <Workspace
+              key={f.key}
+              family={f}
+              faces={faces}
+              shown={f === family}
+              font={f.fonts.find((x) => x.id === shown) ?? f.fonts[0]}
+              onFont={listOpen ? null : show}
+              bar={<ReportBar report={report} onClose={() => setReport(null)} onUndo={report?.onUndo} />}
+              exporting={running}
+              kept={keptFamily}
+              onKeep={keepFamily}
+              grouped={grouped}
+              onFonts={take}
+              onWaiting={onWaiting}
+              onReport={onReport}
+              onExport={run}
+            >
+              {!listOpen && (
+                <>
+                  <Button variant="invisible" className="-ml-2 px-2" aria-label="Show the list of the fonts" title="Show the list of the fonts" onClick={() => showList(true)}>
+                    <SidebarExpandIcon />
                   </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {others.map((o) => (
-                    <DropdownMenuItem key={o.label} onSelect={o.run}>
-                      {o.label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </Workspace>
-        ))}
+                  {all.length > 1 ? (
+                    <Select className="w-44 min-w-24 shrink" aria-label="Family" value={f.key} onChange={(e) => show(all.find((x) => x.key === e.target.value)!.fonts[0].id)}>
+                      {all.map((x) => (
+                        <option key={x.key} value={x.key}>
+                          {x.label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <h2 className="min-w-0 truncate text-base font-semibold">{f.label}</h2>
+                  )}
+                  <TogetherMenu family={f} others={regroupings(f)} />
+                </>
+              )}
+            </Workspace>
+          ))}
+        </div>
       </main>
       <LeaveDialog leaving={leaving} unknown="An error keeps Variable fonts from telling if something waits for Write: if it does, it is dropped. To be sure, cancel and click Write: it lists the changes." onClose={() => setLeaving(null)} />
     </div>

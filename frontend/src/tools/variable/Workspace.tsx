@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
-import { SidebarCollapseIcon, TriangleDownIcon } from "@primer/octicons-react"
+import { TriangleDownIcon } from "@primer/octicons-react"
 import type { ReportMessage } from "@/components/report-bar"
 import { Toolbar } from "@/components/toolbar"
 import { Button } from "@/components/ui/button"
@@ -15,7 +15,7 @@ import { ExportVariable } from "./ExportVariable"
 import { baseOf, blocked, changesOf, composed, firstDoc, keptOf, merged, nameOf, outdated, plainName, rowAt, said, shownName, type Doc, type Family, type Row } from "./family"
 import { AddValue, Grid } from "./Grid"
 import { NamesDialog } from "./NamesDialog"
-import { Panel } from "./Panel"
+import { Stage } from "./Stage"
 import { defaults, near, played, settings } from "./place"
 import { ValuesDialog } from "./ValuesDialog"
 
@@ -24,7 +24,7 @@ type Step = { doc: Doc; label: string; write?: number }
 type History = { doc: Doc; past: Step[]; future: Step[] }
 type Open = "write" | "static" | "here" | "variable" | "names"
 
-const PANEL_OPEN = "fontthings.variable.panel-open"
+const STAGE_OPEN = "fontthings.variable.panel-open"
 const stampsOf = (fonts: Font[]) => fonts.map((f) => f.stamp).join()
 let added = 0
 const fresh = (at: Place): Row => ({ id: `a${++added}`, at, fromFont: false, inFont: true })
@@ -38,6 +38,9 @@ export function Workspace(props: {
   /** The name the browser draws each font with, once it has its bytes. */
   faces: Record<number, string>
   shown: boolean
+  /** The one of its fonts chosen in the list; with the list closed it is chosen here. */
+  font: Font
+  onFont: ((id: number) => void) | null
   /** In the toolbar, before its own controls: the families, and how their fonts go together. */
   children: ReactNode
   /** Over the footer: how the last command went. */
@@ -53,9 +56,7 @@ export function Workspace(props: {
   onReport: (report: ReportMessage | null, undo?: () => void) => void
   onExport: Run
 }) {
-  const { family, shown, kept, onKeep, onFonts, onWaiting, onReport } = props
-  const [which, setWhich] = useState(family.fonts[0].id)
-  const font = family.fonts.find((f) => f.id === which) ?? family.fonts[0]
+  const { family, shown, font, kept, onKeep, onFonts, onWaiting, onReport } = props
   const first = useMemo(() => firstDoc(family, kept(family)), [family, kept])
   const [{ doc, past, future }, setHistory] = useState<History>(() => ({ doc: first, past: [], future: [] }))
   const [at, setAt] = useState<Place>(() => defaults(font))
@@ -66,10 +67,10 @@ export function Workspace(props: {
   const [listed, setListed] = useState<string | null>(null)
   const [adding, setAdding] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_OPEN) !== "0")
-  const showPanel = (on: boolean) => {
-    setPanelOpen(on)
-    localStorage.setItem(PANEL_OPEN, on ? "1" : "0")
+  const [stageOpen, setStageOpen] = useState(() => localStorage.getItem(STAGE_OPEN) !== "0")
+  const showStage = (on: boolean) => {
+    setStageOpen(on)
+    localStorage.setItem(STAGE_OPEN, on ? "1" : "0")
   }
   const seen = font.axes.filter((a) => !a.hidden)
   const [across, setAcross] = useState(() => (seen.find((a) => a.tag === "wght") ?? seen[0] ?? font.axes[0]).tag)
@@ -178,8 +179,8 @@ export function Workspace(props: {
     const { missing } = composed(font, doc, place)
     if (missing.length) {
       go(place)
-      showPanel(true)
-      return tell(`${missing.map((a) => `${a.name} ${place[a.tag]}`).join(", ")} ${missing.length === 1 ? "has" : "have"} no name yet: type it in the title of the column or row, or in the panel`)
+      showStage(true)
+      return tell(`${missing.map((a) => `${a.name} ${place[a.tag]}`).join(", ")} ${missing.length === 1 ? "has" : "have"} no name yet: type it in the title of the column or row, or over the grid`)
     }
     const row2 = fresh(place)
     change(`${shownName(font, doc, row2)} added`, { ...doc, rows: [...doc.rows, row2] })
@@ -285,106 +286,98 @@ export function Workspace(props: {
     <>
       <Toolbar>
         {props.children}
+        {axis("Across", across, null, (tag) => {
+          if (!tag) return
+          if (tag === down) setDown(across)
+          setAcross(tag)
+        })}
+        {font.axes.length > 1 &&
+          axis("Down", down, "One row", (tag) => {
+            if (tag === across && down) setAcross(down)
+            setDown(tag === across && !down ? null : tag)
+          })}
+        {elsewhere.length > 0 && (
+          <Select
+            className="w-44 min-w-24 shrink"
+            aria-label="Instances at other values"
+            title="The grid has the instances at the values of the sliders: these are at others"
+            value=""
+            onChange={(e) => {
+              const row = doc.rows.find((r) => r.id === e.target.value)
+              if (row) go(row.at)
+            }}
+          >
+            <option value="">{elsewhere.length} at other values</option>
+            {elsewhere.map((r) => (
+              <option key={r.id} value={r.id}>
+                {shownName(font, doc, r)}
+              </option>
+            ))}
+          </Select>
+        )}
+        <div className="flex-1" />
         <Button title="What each axis is, the order of the words, the names of the values" onClick={() => setOpen("names")}>
           Names…
         </Button>
-        <div className="flex-1" />
         <UndoRedo undo={past.at(-1)?.label} redo={future[0]?.label} disabled={busy} onTravel={(back) => void travel(back)} />
-        <Button variant={panelOpen ? "selected" : "default"} aria-pressed={panelOpen} aria-label="Details" title="The place shown: its text, its name and the axes (Enter)" onClick={() => showPanel(!panelOpen)}>
-          <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Details</span>
-        </Button>
       </Toolbar>
-      <div className="flex min-h-0 flex-1">
-        <section className="flex min-w-0 flex-1 flex-col" aria-label="Instances of the family">
-          <Toolbar>
-            {axis("Across", across, null, (tag) => {
-              if (!tag) return
-              if (tag === down) setDown(across)
-              setAcross(tag)
-            })}
-            {font.axes.length > 1 &&
-              axis("Down", down, "One row", (tag) => {
-                if (tag === across && down) setAcross(down)
-                setDown(tag === across && !down ? null : tag)
-              })}
-            <div className="flex-1" />
-            {elsewhere.length > 0 && (
-              <Select
-                className="w-52 min-w-24 shrink"
-                aria-label="Instances at other values"
-                title="The grid has the instances at the values of the sliders: these are at others"
-                value=""
-                onChange={(e) => {
-                  const row = doc.rows.find((r) => r.id === e.target.value)
-                  if (row) go(row.at)
-                }}
-              >
-                <option value="">{elsewhere.length} at other values</option>
-                {elsewhere.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {shownName(font, doc, r)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Toolbar>
-          <div className="min-h-0 flex-1 overflow-auto p-4">
-            <Grid
-              font={font}
-              doc={doc}
-              at={at}
-              across={axisOf(across)}
-              down={down ? axisOf(down) : null}
-              columns={columns}
-              lines={lines}
-              draw={draw}
-              corner={
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="invisible" className="px-2" aria-label="All the grid" title="Put all the grid in the font, or take it out">
-                      All <TriangleDownIcon className="text-muted-foreground" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuItem onSelect={() => fill(all(), true, "the grid")}>Put all the grid in the font</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => fill(all(), false, "the grid")}>Take all the grid out</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              }
-              onPlace={go}
-              onTick={tick}
-              onAdd={(a) => setAdding(a.tag)}
-              onPanel={() => showPanel(true)}
-              onGo={move}
-              onName={(a, value, word) => change(`${a.name} ${value} named ${word}`, withName(doc, a.tag, value, word))}
-              onFill={(a, value, on) => fill(cross(a.tag, value), on, `${a.name} ${nameOf(doc, a, value)?.name ?? value}`)}
-              onElide={(a, n) => setNamed(a, n, { elidable: !n.elidable }, `${n.name} ${n.elidable ? "in" : "left out of"} the names`)}
-              onForget={(a, n) => setNamed(a, n, null, `${n.name} is no longer a name`)}
-            />
-          </div>
-        </section>
-        {panelOpen && (
-          <Panel
-            family={family}
+      <section className="flex min-h-0 flex-1 flex-col" aria-label="Instances of the family">
+        <Stage
+          key={family.key}
+          family={family}
+          font={font}
+          doc={doc}
+          at={at}
+          text={text}
+          playing={playing}
+          draw={draw}
+          onText={setText}
+          onFont={props.onFont}
+          onMove={move}
+          onPlay={setPlaying}
+          onTick={(on) => tick(at, on)}
+          onAdd={add}
+          onName={callIt}
+          onRemove={(row) => change(`${shownName(font, doc, row)} removed`, { ...doc, rows: doc.rows.filter((r) => r !== row) })}
+          onExport={() => setOpen("here")}
+          open={stageOpen}
+          onOpen={showStage}
+        />
+        <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+          <Grid
             font={font}
             doc={doc}
             at={at}
-            text={text}
-            playing={playing}
+            across={axisOf(across)}
+            down={down ? axisOf(down) : null}
+            columns={columns}
+            lines={lines}
             draw={draw}
-            onText={setText}
-            onFont={setWhich}
-            onMove={move}
-            onPlay={setPlaying}
-            onTick={(on) => tick(at, on)}
-            onAdd={add}
-            onName={callIt}
-            onRemove={(row) => change(`${shownName(font, doc, row)} removed`, { ...doc, rows: doc.rows.filter((r) => r !== row) })}
-            onExport={() => setOpen("here")}
-            onClose={() => showPanel(false)}
+            corner={
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="invisible" className="px-2" aria-label="All the grid" title="Put all the grid in the font, or take it out">
+                    All <TriangleDownIcon className="text-muted-foreground" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => fill(all(), true, "the grid")}>Put all the grid in the font</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => fill(all(), false, "the grid")}>Take all the grid out</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            }
+            onPlace={go}
+            onTick={tick}
+            onAdd={(a) => setAdding(a.tag)}
+            onStage={() => showStage(true)}
+            onGo={move}
+            onName={(a, value, word) => change(`${a.name} ${value} named ${word}`, withName(doc, a.tag, value, word))}
+            onFill={(a, value, on) => fill(cross(a.tag, value), on, `${a.name} ${nameOf(doc, a, value)?.name ?? value}`)}
+            onElide={(a, n) => setNamed(a, n, { elidable: !n.elidable }, `${n.name} ${n.elidable ? "in" : "left out of"} the names`)}
+            onForget={(a, n) => setNamed(a, n, null, `${n.name} is no longer a name`)}
           />
-        )}
-      </div>
+        </div>
+      </section>
       {props.bar}
       <footer className="flex h-12 shrink-0 items-center gap-2 border-t px-4">
         <span role="status" className="min-w-0 truncate text-muted-foreground" title={waiting.join("\n") || undefined}>

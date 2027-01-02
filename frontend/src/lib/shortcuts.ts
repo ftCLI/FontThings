@@ -99,11 +99,15 @@ export const VARIABLE_SHORTCUTS: ShortcutGroup[] = [
     ],
   },
   {
+    title: "The list of the fonts",
+    keys: [["↑, ↓", "Show the previous or the next font"]],
+  },
+  {
     title: "The grid",
     keys: [
       ["←, →, ↑, ↓", "Go to the next square"],
       ["Space", "Put the instance in the font, or take it out"],
-      ["Enter", "Open the side panel"],
+      ["Enter", "Show the preview and the axes"],
     ],
   },
 ]

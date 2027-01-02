@@ -54,7 +54,7 @@ export function familiesOf(fonts: StemhistFont[]): FontGroup<StemhistFont>[] {
 }
 
 /** The file of a font, with what waits for Write and what is wrong. */
-export function FileName({ font, changed, wrong, tip }: { font: StemhistFont; changed: boolean; wrong?: string; /** What the tooltip says after the file. */ tip?: string }) {
+export function FileName({ font, changed, wrong, tip }: { font: { file: string }; changed: boolean; wrong?: string; /** What the tooltip says after the file. */ tip?: string }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <span className="truncate" title={tip ? `${font.file}\n${tip}` : font.file}>

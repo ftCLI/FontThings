@@ -8,7 +8,7 @@ import { fit, stepOf } from "./place"
 /** What a typed value of an axis can be. */
 export const axisLimits = (axis: Axis, min = axis.min, max = axis.max) => ({ kind: "float" as const, min, max })
 
-/** An axis in the panel: its slider, its value to type, Play, and the way back to its default. */
+/** An axis: its slider, its value to type, Play, and the way back to its default. */
 export function AxisField(props: { axis: Axis; value: number; playing: boolean; onChange: (value: number) => void; onPlay: () => void }) {
   const { axis, value, playing } = props
   const play = playing ? `Stop ${axis.name}` : `Play ${axis.name} from end to end`
