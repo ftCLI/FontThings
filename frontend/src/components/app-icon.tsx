@@ -7,7 +7,7 @@ export function AppIcon({ className }: { className?: string }) {
   return <img src={appIcon} className={className} alt="FontThings" title="FontThings" draggable={false} />
 }
 
-/** The icon of OTF hinting: a histogram, with the bar of the width chosen in the coral of FontThings. */
+/** The icon of OTF hinting: a stem, measured, as in the sidebar (`OtfHintingIcon`), with its arrows in the coral of FontThings. */
 export function StemhistIcon({ className }: { className?: string }) {
   return <img src={stemhistIcon} className={className} alt="OTF hinting" title="OTF hinting" draggable={false} />
 }
