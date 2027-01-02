@@ -21,6 +21,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.app import otf_recalc_stems, otf_recalc_zones
 from foundrytools_cli.lib.core.font import Font
+from foundrytools_cli.lib.core.tables.cff_ import CFFTable
 from foundrytools_cli.lib.operations import OperationResult
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
@@ -32,6 +33,8 @@ Json = dict[str, Any]
 
 #: The letters and the figures, measured at first: they say how the font is drawn.
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+#: The letters that say what a zone is for: the page has the rule (``zoneName`` of stems.ts).
+NAMING = "gpqyxzoHIO170bdhl"
 #: With fewer of them than this the font has other glyphs to look at: all are measured.
 FEW = 8
 #: The most glyphs measured: each takes some milliseconds.
@@ -52,6 +55,8 @@ FIELDS = {
     "StemSnapV": "Vertical stem widths",
     "BlueValues": "Zones from the baseline up",
     "OtherBlues": "Other zones",
+    "FamilyBlues": "Zones of the family",
+    "FamilyOtherBlues": "Other zones of the family",
 }
 
 
@@ -75,6 +80,10 @@ class Choice:
     zones: tuple[Zone, ...] = ()
     #: Whether a write hints the glyphs again: their hints were made for the old values.
     hint: bool = field(default=True, compare=False)
+    #: The zones of the Regular of the family, pair by pair: FamilyBlues and FamilyOtherBlues. Only
+    #: Recalculate changes them.
+    family: tuple[int, ...] = ()
+    family_other: tuple[int, ...] = ()
 
     def json(self) -> Json:
         return {
@@ -84,6 +93,8 @@ class Choice:
             "snap_v": list(self.snap_v),
             "zones": [{"low": z.low, "high": z.high, "kind": z.kind} for z in self.zones],
             "hint": self.hint,
+            "family": list(self.family),
+            "family_other": list(self.family_other),
         }
 
     def values(self) -> Json:
@@ -97,6 +108,8 @@ class Choice:
             "StemSnapV": list(self.snap_v),
             "BlueValues": [v for z in base + top for v in (z.low, z.high)],
             "OtherBlues": [v for z in self.zones if z.kind == "bottom" for v in (z.low, z.high)],
+            "FamilyBlues": list(self.family),
+            "FamilyOtherBlues": list(self.family_other),
         }
 
 
@@ -121,7 +134,10 @@ def choice_of(data: Json) -> Choice:
         zones.append(Zone(low, high, z["kind"]))
     (std_h, snap_h), (std_v, snap_v) = stems("std_h", "snap_h"), stems("std_v", "snap_v")
     ordered = tuple(sorted(zones, key=lambda z: (z.low, z.high)))
-    return Choice(std_h, snap_h, std_v, snap_v, ordered, bool(data.get("hint", True)))
+    family, other = (tuple(map(int, data.get(k) or ())) for k in ("family", "family_other"))
+    return Choice(
+        std_h, snap_h, std_v, snap_v, ordered, bool(data.get("hint", True)), family, other
+    )
 
 
 def _pairs(values: Iterable[float] | None) -> list[tuple[int, int]]:
@@ -147,7 +163,45 @@ def _from_values(values: Json, hint: bool) -> Choice:
         *stems("StdVW", "StemSnapV"),
         tuple(sorted(zones, key=lambda z: (z.low, z.high))),
         hint,
+        tuple(round(v) for v in values.get("FamilyBlues") or ()),
+        tuple(round(v) for v in values.get("FamilyOtherBlues") or ()),
     )
+
+
+def fd_index_of(ttfont: TTFont) -> int:
+    """The Private dict with the values of the letters: a CID font has several."""
+    cff = CFFTable(ttfont)
+    if len(cff.private_dicts) == 1:
+        return 0
+    cmap = ttfont.getBestCmap() or {}
+    chars = "".join(s.flat_chars + s.round_chars for s in otf_recalc_zones.DEFAULT_ZONE_SPECS)
+    return int(cff.get_fd_index(cmap[ord(c)] for c in chars if ord(c) in cmap))
+
+
+def read_now(ttfont: TTFont, fd_index: int | None = None) -> Choice:
+    """The values a font has, without measuring it: read for every font when a folder is opened."""
+    index = fd_index_of(ttfont) if fd_index is None else fd_index
+    now = CFFTable(ttfont).get_hinting_data(index)
+    return _from_values({k: v for k, v in now.items() if v is not None}, True)
+
+
+def read_edges(path: Path) -> Json:
+    """
+    Where the letters that give a zone its name end, at the bottom and at the top (``ends``), and
+    the units per em.
+    """
+    with TTFont(path, lazy=True) as ttfont:
+        cmap = ttfont.getBestCmap() or {}
+        drawn = ttfont.getGlyphSet()
+        found: Json = {}
+        for char in NAMING:
+            if (name := cmap.get(ord(char))) is None:
+                continue
+            bounds = BoundsPen(drawn)
+            drawn[name].draw(bounds)
+            if bounds.bounds is not None:
+                found[char] = [_round(bounds.bounds[1]), _round(bounds.bounds[3])]
+        return {"upm": ttfont["head"].unitsPerEm, "ends": found}
 
 
 def problems(choice: Choice, blue_scale: float, blue_fuzz: float) -> list[Json]:
@@ -388,16 +442,6 @@ class Work:
 def work_of(measured: Measured, choice: Choice) -> Work:
     m = measured
     return Work(choice, m.now, m.fd_index, m.more, m.blue_scale, m.blue_fuzz)
-
-
-def read_now(path: Path, fd_index: int) -> Choice:
-    """The values a font has now, without measuring it."""
-    font = Font(path)
-    try:
-        now = font.t_cff_.get_hinting_data(fd_index)
-        return _from_values({k: v for k, v in now.items() if v is not None}, True)
-    finally:
-        font.close()
 
 
 def put(font: Font, work: Work) -> None:

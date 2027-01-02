@@ -50,7 +50,7 @@ const MOST = 80
 
 /**
  * The glyphs behind what the pointer or the keyboard is on, each with its stem or its edge in
- * blue. `bands`: from where to where, with the glyph made upright when they stand (`way` v).
+ * purple. `bands`: from where to where, with the glyph made upright when they stand (`way` v).
  */
 export function GlyphStrip(props: { title: string; text: string; glyphs: { glyph: StemsGlyph; bands: [number, number][] }[]; way: "h" | "v"; /** The band over the whole line, not only in the glyph. */ open?: boolean; data: StemsState }) {
   const { data, glyphs } = props
@@ -77,9 +77,9 @@ export function GlyphStrip(props: { title: string; text: string; glyphs: { glyph
                   <g clipPath={props.open ? undefined : `url(#${id}${i})`}>
                     {bands.map(([low, high]) =>
                       props.way === "v" ? (
-                        <rect key={low} x={low} width={high - low} y={-data.upm} height={data.upm * 3} transform={`matrix(1 0 ${skew} 1 0 0)`} className="fill-primary" />
+                        <rect key={low} x={low} width={high - low} y={-data.upm} height={data.upm * 3} transform={`matrix(1 0 ${skew} 1 0 0)`} className="fill-done-emphasis" />
                       ) : (
-                        <rect key={low} x={-data.upm} width={data.upm * 4} y={low} height={high - low} className="fill-primary" fillOpacity={props.open ? 0.7 : 1} />
+                        <rect key={low} x={-data.upm} width={data.upm * 4} y={low} height={high - low} className="fill-done-emphasis" fillOpacity={props.open ? 0.7 : 1} />
                       ),
                     )}
                   </g>

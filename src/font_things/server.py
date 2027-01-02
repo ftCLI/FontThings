@@ -1,7 +1,7 @@
 """
 Browser mode, for working on the interface: the page is served from ``web/`` and calls the
-:class:`~font_things.api.Api` with ``POST /api/<method>`` (the arguments as a JSON
-list), the one of OTF Stemhist with ``POST /stemhist/<method>``. It listens on 127.0.0.1 only.
+:class:`~font_things.api.Api` with ``POST /api/<method>`` (the arguments as a JSON list), the
+tools with a screen of their own with ``POST /<tool>/<method>``. It listens on 127.0.0.1 only.
 """
 
 import contextlib
@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from font_things.api import Api
-from font_things.stemhist import StemhistApi
+from font_things.own import OwnApi
 
 #: The built interface (``npm run build`` in ``frontend/``).
 WEB = Path(__file__).with_name("web")
@@ -21,16 +21,17 @@ BROWSER_FLAG = "<script>window.FT_BROWSER=1</script>"
 
 
 def make_handler(
-    api: Api | StemhistApi, web: Path = WEB, home: str = "index.html"
+    api: Api | OwnApi, web: Path = WEB, home: str = "index.html"
 ) -> type[BaseHTTPRequestHandler]:
     """``home`` is the page at the address alone: the one of the app that was started."""
     root = web.resolve()
 
     def called(path: str) -> Any:
-        """The API a page calls: that of OTF Stemhist also when FontThings has opened it."""
-        if path.startswith("/stemhist/"):
-            return api if isinstance(api, StemhistApi) else api._stemhist
-        return api if path.startswith("/api/") and isinstance(api, Api) else None
+        """The API a page calls: that of a tool alone is the only one there is."""
+        where = path.split("/")[1]
+        if not isinstance(api, Api):
+            return api if f"{where}.html" == home else None
+        return api if where == "api" else api._own.get(where)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -78,7 +79,10 @@ def make_handler(
 
 
 def serve(
-    api: Api | StemhistApi, port: int, home: str = "index.html", name: str = "FontThings"
+    api: Api | OwnApi,
+    port: int,
+    home: str = "index.html",
+    name: str = "FontThings",
 ) -> None:
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(api, home=home))
     print(f"{name}: http://127.0.0.1:{port}")

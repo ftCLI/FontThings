@@ -383,121 +383,8 @@ export type InfoState = {
   outcome?: { changed: number; total: number; /** Of the slope: fonts without an H to measure, and upright ones with Italic on. */ failed?: number; upright?: number } | null
 }
 /** What a write does, by part: the values changed by hand, the names built, the line height. */
-export type PendingPart = "edits" | "names" | "line" | "instances"
+export type PendingPart = "edits" | "names" | "line"
 /** A change of any page, or the last write over the fonts (`write`). */
-/** Variable fonts: a value of an axis with its name, from STAT and the changes that wait. */
-export type VariableValue = { value: number; name: string; elidable: boolean; cls: number | null; linked: number | null; change: "" | "new" | "renamed" | "changed" | "removed"; was: string | null }
-export type VariableRole = "weight" | "width" | "optical" | "slope" | "other" | "none"
-export type VariableAxis = { tag: string; name: string; min: number; default: number; max: number; role: VariableRole; order: number | null; role_changed: boolean; values: VariableValue[] }
-export type VariableInstanceFont = { id: number; has: boolean; style: string | null; postscript: string | null; fresh_style: string; fresh_postscript: string }
-export type VariableInstance = {
-  key: string
-  at: Record<string, number>
-  /** ``fvar``: a named instance of the fonts; ``added``: one that waits for Write. */
-  origin: "fvar" | "added"
-  change: "" | "add" | "remove" | "rename"
-  style: string | null
-  postscript: string | null
-  /** The names the axis names give it. */
-  fresh_style: string
-  fresh_postscript: string
-  missing: { tag: string; value: number }[]
-  problems: string[]
-  fonts: VariableInstanceFont[]
-}
-export type VariableFamily = {
-  /** The name of the group: its family, with its axes when other fonts of the family have others. */
-  family: string
-  /** The family alone. */
-  title: string
-  /** One file worked on alone, and the group it is in otherwise. */
-  alone: boolean
-  design: string
-  /** The families of the group, its first one first. */ families: string[]; tags: string[]; fonts: number[]; axes: VariableAxis[]; order: string[]; instances: VariableInstance[]; waiting: number[] }
-export type VariableState = { families: VariableFamily[] }
-/** A value with its name, the class of OS/2 of a custom axis, or both. */
-export type ValueName = { tag: string; value: number; name?: string; cls?: number }
-export type VariableChange =
-  | { kind: "name"; tag: string; value: number; name: string }
-  | { kind: "names"; names: ValueName[] }
-  | { kind: "elidable" | "removed"; tag: string; value: number; on: boolean }
-  | { kind: "class"; tag: string; value: number; cls: number | null }
-  | { kind: "role"; tag: string; role: VariableRole }
-  | { kind: "move"; tag: string; by: -1 | 1 }
-  | { kind: "add"; at: Record<string, number>[]; names?: ValueName[] }
-  | { kind: "instance"; at: Record<string, number>; fvar: "remove" | "rename" | null }
-  | { kind: "rename"; at: Record<string, number>[] }
-  | { kind: "place"; at: Record<string, number>; to: Record<string, number> }
-
-/** A static font to make: its names and its file. */
-export type StaticOutput = {
-  /** The variable font it comes from. */
-  id: number
-  file: string
-  family: string
-  style: string
-  family_id1: string
-  style_id2: string
-  full: string
-  postscript: string
-  weight_class: number | null
-  width_class: number | null
-  path: string
-  /** A file with this name is there: it is replaced. */
-  exists: boolean
-  /** Another static font has the same name. */
-  clash: boolean
-  /** The characters of the names that the PostScript name, and so the file, is written without. */
-  dropped: string
-}
-export type StaticInstance = {
-  key: string
-  at: Record<string, number>
-  /** ``fvar``: a named instance of the fonts; ``waiting``: one that waits for Write; ``added``: only exported. */
-  origin: "fvar" | "waiting" | "added"
-  export: boolean
-  missing: { tag: string; value: number }[]
-  problems: string[]
-  outputs: StaticOutput[]
-}
-export type StaticGroup = VariableFamily & { static: { family: string; family_name: string; super_family: boolean; instances: StaticInstance[] } }
-export type StaticJob = {
-  job: ConvertState["job"]
-  report: ConvertReport | null
-}
-export type StaticState = StaticJob & { groups: StaticGroup[]; options: { overlaps: "keep" | "remove" } }
-export type StaticChange =
-  | { kind: "export"; at: Record<string, number>[]; on: boolean }
-  | { kind: "add" | "remove"; at: Record<string, number>[] }
-  | { kind: "place"; at: Record<string, number>; to: Record<string, number> }
-  | { kind: "family_name"; name: string }
-  | { kind: "super_family"; on: boolean }
-  /** Of the variable fonts: what is kept of an axis (null: all of it), and their family. */
-  | { kind: "limit"; tag: string; limit: null | { at: number } | AxisLimit }
-  | { kind: "limited_name"; name: string }
-
-/** What a limited variable font keeps of an axis; one value when min and max are the same. */
-export type AxisLimit = { min: number; default: number; max: number }
-export type LimitedOutput = {
-  id: number
-  file: string
-  path: string
-  exists: boolean
-  /** Something changes of its axes: it can be exported. */
-  changed: boolean
-  family: string
-  /** The style of the new default, when it moves; null: the font keeps its names. */
-  style: string | null
-  /** The new default. */
-  at: Record<string, number>
-  axes: { tag: string; min: number; max: number; changed: boolean }[]
-  missing: { tag: string; value: number }[]
-  problems: string[]
-  instances: { style: string; kept: boolean }[]
-}
-export type LimitedGroup = VariableFamily & { limited: { family_name: string; limits: Record<string, AxisLimit>; outputs: LimitedOutput[] } }
-export type LimitedState = StaticJob & { groups: LimitedGroup[] }
-
 export type PendingStep = { kind: string; title?: string; key?: string; name?: string | null; fonts?: number; /** Of an edit taken back: what it was. */ change?: string }
 export type Pending = {
   /** The fonts a write changes, and whether something was changed there. */
@@ -556,7 +443,7 @@ export type ConvertOption = {
 export type ConvertTarget = { id: string; title: string; command: string; summary: string; options: ConvertOption[] }
 /** What a font becomes: its files (two for the web in both formats), those there already (`taken`, the CSS file too), the CSS file written with them. */
 export type ConvertPlan = { status: "ok"; out_file: string; out_files: string[]; exists: boolean; taken: string[]; css_file: string } | { status: "n/a"; reason: string }
-export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[]; /** Of Variable fonts: the bytes of the font it comes from, and its own. */ sizes?: [number, number] }
+export type ConvertResult = { id: number; file: string; status: "converted" | "failed" | "skipped"; messages: string[]; out_file: string; out_files: string[] }
 /** `replaced`: how many files that were there already it wrote over (Undo puts them back). */
 export type ConvertReport = { target: string; converted: number; failed: number; total: number; cancelled: boolean; fonts: ConvertResult[]; css_files: string[]; replaced: number }
 export type ConvertState = {
@@ -680,9 +567,14 @@ export type MetricsState = {
   redo: string | null
 }
 export type LogEntry = { time: string; level: "info" | "warning" | "error"; text: string }
-export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[] }
+/** `waiting`: in the tools with a screen of their own, how many fonts wait for Write. */
+export type Snapshot = { version: string; folder: Folder | null; log: LogEntry[]; waiting: Partial<Record<string, number>> }
 /** What closing the folder loses or stops: the fonts with edits that wait for Write, and a write that runs. */
-export type Unsaved = { fonts: number; writing: boolean }
+/** What a tool with a screen of its own is opened on: `made` changes when another folder was opened since. */
+export type Given = { made: number; folder: { name: string; fonts: number } }
+/** How FontThings shows a tool with a screen of its own; one started alone by its command has none, and opens fonts itself. */
+export type From = { folder: Given["folder"]; onBack: () => void }
+export type Unsaved = { fonts: number; writing: boolean; /** In which tools, as the folder is the one of all. */ where?: { title: string; fonts: number }[] }
 
 declare global {
   interface Window {
@@ -691,19 +583,29 @@ declare global {
   }
 }
 
-/** Where the page calls its API in a browser: OTF Stemhist has its own. */
-let base = "/api/"
-export const callAt = (path: string) => void (base = path)
+/** The tool that was started alone by its command: its API is the only one there is. */
+let alone: string | null = null
+export const startAlone = (tool: string) => void (alone = tool)
 
 const inBrowser = () => Boolean(window.FT_BROWSER || import.meta.env.DEV)
 
-export async function call<T>(name: string, ...args: unknown[]): Promise<T> {
-  if (!inBrowser()) return (await window.pywebview!.api[name](...args)) as T
-  const response = await fetch(`${base}${name}`, { method: "POST", body: JSON.stringify(args) })
+async function post<T>(where: string, name: string, args: unknown[]): Promise<T> {
+  const response = await fetch(`/${where}/${name}`, { method: "POST", body: JSON.stringify(args) })
   const body = await response.json()
   if (!response.ok) throw new Error(body.error ?? response.statusText)
   return body as T
 }
+
+export async function call<T>(name: string, ...args: unknown[]): Promise<T> {
+  if (!inBrowser()) return (await window.pywebview!.api[name](...args)) as T
+  return post<T>(alone ?? "api", name, args)
+}
+
+/** How a tool with a screen of its own calls its API, alone or in the window of FontThings. */
+export const callOf =
+  (tool: string) =>
+  <T>(name: string, ...args: unknown[]): Promise<T> =>
+    alone ? call<T>(name, ...args) : inBrowser() ? post<T>(tool, name, args) : call<T>("tool_call", tool, name, args)
 
 /** Resolves when the Python side can be called. */
 export function ready(): Promise<void> {
@@ -781,7 +683,6 @@ export const api = {
   outlinesResetParams: () => call<OutlinesState>("outlines_reset_params"),
   outlinesCheck: (ops: string[], fontIds: number[], again = false) => call<OutlinesState>("outlines_check", ops, fontIds, again),
   glyphsList: (fontId: number) => call<GlyphList>("glyphs_list", fontId),
-  glyphsLine: (fontId: number, text: string, at: Record<string, number>) => call<{ glyphs: [d: string, x: number, y: number][]; width: number; upm: number }>("glyphs_line", fontId, text, at),
   glyphsPaths: (fontId: number, gids: number[], at: Record<string, number>) => call<Record<string, [d: string, width: number]>>("glyphs_paths", fontId, gids, at),
   glyphsGlyph: (fontId: number, gid: number, at: Record<string, number>) => call<GlyphData>("glyphs_glyph", fontId, gid, at),
   glyphsFilter: (fontId: number, kind: GlyphFilter) => call<number[]>("glyphs_filter", fontId, kind),
@@ -813,11 +714,9 @@ export const api = {
   /** The address of the preview of a family: built when `build` (and again when its fonts change); without it only one built before and still current, else null. */
   specimenPreview: (family: string, build = true) => call<{ url: string | null }>("specimen_preview", family, build),
   specimenOpen: (url: string) => call<{ ok: boolean }>("specimen_open", url),
+  /** Get a tool with a screen of its own ready on its fonts of the open folder, with this font shown. */
+  toolOpen: (tool: string, fontId: number | null) => call<Given>("tool_open", tool, fontId),
   /** A page of the documentation, in the browser of the system (in browser mode, a new tab). */
-  /** Open OTF Stemhist in its window, with this font shown; in a browser `url` is its page. */
-  openStemhist: (fontId: number | null) => call<{ url: string | null }>("open_stemhist", fontId),
-  /** Goes up when OTF Stemhist writes fonts of the folder. */
-  stemhistWrites: () => call<number>("stemhist_writes"),
   openLink: (url: string) => (inBrowser() ? Promise.resolve(void window.open(url, "_blank", "noopener")) : call<{ ok: boolean }>("open_link", url).then(() => undefined)),
   specimenExport: (family: string, fontIds: number[], folder: string, options: SpecimenExportOptions) =>
     call<{ saved: string[]; folder: string }>("specimen_export", family, fontIds, folder, options),
@@ -854,27 +753,6 @@ export const api = {
   /** With `alone` only the font `focus` is in the rows. */
   infoState: (tab: string, focus: number | null = null, alone = false) => call<InfoState>("info_state", tab, focus, alone),
   infoCommand: (tab: string, fontIds: number[], op: string, params: Record<string, unknown> = {}) => call<InfoState>("info_command", tab, fontIds, op, params),
-  variableState: () => call<VariableState>("variable_state"),
-  variableEdit: (family: string, change: VariableChange) => call<VariableState>("variable_edit", family, change),
-  variableJoin: (family: string, other: string) => call<VariableState>("variable_join", family, other),
-  /** Instances in the variable fonts at the next Write, or out of them: then still in the list, unless not `listed`. */
-  variablePut: (family: string, at: Record<string, number>[], on: boolean, listed: boolean) => call<null>("variable_put", family, at, on, listed),
-  /** Each file of a group in one of its own, and back. */
-  variableAlone: (family: string) => call<VariableState>("variable_alone", family),
-  variableTogether: (family: string) => call<VariableState>("variable_together", family),
-  variableSeparate: (family: string) => call<VariableState>("variable_separate", family),
-  /** The static fonts of the instances, in `outputDir` (`static` in the open folder). */
-  instancerState: (outputDir: string | null, overwrite: boolean) => call<StaticState>("instancer_state", outputDir, overwrite),
-  instancerJob: () => call<StaticJob>("instancer_job"),
-  instancerEdit: (family: string, change: StaticChange) => call<null>("instancer_edit", family, change),
-  instancerSetOption: (name: string, value: string) => call<null>("instancer_set_option", name, value),
-  instancerRun: (outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean, families: string[] | null, only: Record<string, number> | null = null) =>
-    call<StaticJob>("instancer_run", outputDir, overwrite, reorderTables, stamp, families, only),
-  limitedState: (outputDir: string | null, overwrite: boolean) => call<LimitedState>("limited_state", outputDir, overwrite),
-  limitedJob: () => call<StaticJob>("limited_job"),
-  limitedRun: (ids: number[], outputDir: string | null, overwrite: boolean, reorderTables: boolean, stamp: boolean) =>
-    call<StaticJob>("limited_run", ids, outputDir, overwrite, reorderTables, stamp),
-  instancerTravel: (back: boolean) => call<StaticJob>("instancer_travel", back),
   pending: () => call<Pending>("pending"),
   pendingTravel: (back: boolean) => call<Pending>("pending_travel", back),
   pendingReview: () => call<PendingReview[]>("pending_review"),

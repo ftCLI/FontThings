@@ -795,3 +795,15 @@ def test_the_slope_never_turns_italic_off(fonts_folder: Path) -> None:
 def _measurable(app: Api, font_id: int) -> bool:
     assert app._workspace is not None
     return 0x48 in TTFont(app._workspace.fonts[font_id].path).getBestCmap()
+
+
+def test_a_whole_number_fits_its_field() -> None:
+    """Over 16 bits the font could not be saved: it is refused when it is typed."""
+    for tab in info.TABS:
+        for column in info.TABS[tab]:
+            if column.op and column.kind == "int":
+                least, most = info.limits(column)
+                assert least is not None and most is not None, column.key
+                with pytest.raises(ValueError):
+                    info.check_value(column, int(most) + 1)
+                assert info.check_value(column, most) == most

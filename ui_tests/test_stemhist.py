@@ -1,4 +1,4 @@
-"""OTF Stemhist: its own window, opened by FontThings or alone."""
+"""OTF Stemhist: its own screen, opened by FontThings or alone."""
 
 import re
 import threading
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from fontTools.ttLib import TTFont
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Locator, Page, expect
 
 from font_things.server import make_handler
 from font_things.stemhist import StemhistApi
@@ -16,6 +16,12 @@ from ui_tests.conftest import App
 from ui_tests.test_window import OUTSIDE
 
 REGULAR, ITALIC = "SourceSans3-Regular.otf", "SourceSans3-It.otf"
+
+
+def _shown(page: Page) -> Locator:
+    """The row of the font shown, in the list or in Compare."""
+    grid = page.get_by_role("grid", name="Fonts")
+    return page.locator(f"[id='{grid.get_attribute('aria-activedescendant')}']")
 
 
 @pytest.fixture
@@ -46,13 +52,27 @@ def test_alone(alone: Page, fonts_folder: Path) -> None:
     path.fill(str(fonts_folder))
     alone.keyboard.press("Enter")
     font = alone.get_by_role("combobox", name="Font", exact=True)
-    expect(font.locator("option")).to_have_text([ITALIC, REGULAR])
+    expect(font.locator("option")).to_have_text([REGULAR, ITALIC])
     expect(alone.locator("footer")).to_contain_text("2 files left out")
     for tab in ("Zones", "Stems"):
         alone.get_by_role("button", name=tab, exact=True).click()
         expect(alone.get_by_role("group").first).to_be_visible()
         alone.evaluate("() => new Promise(r => setTimeout(r, 150))")
         assert not alone.evaluate(OUTSIDE), tab
+    # In a narrow window the list is closed at first: open, it takes the place of the menu.
+    alone.get_by_role("button", name="Show the list of the fonts").click()
+    expect(font).to_have_count(0)
+    alone.evaluate("() => new Promise(r => setTimeout(r, 150))")
+    assert not alone.evaluate(OUTSIDE), "the list"
+    for tab in ("Zones", "Stems"):
+        alone.get_by_role("button", name="Compare", exact=True).click()
+        alone.get_by_role("button", name=tab, exact=True).click()
+        expect(alone.get_by_role("columnheader").nth(2)).to_be_visible()
+        alone.evaluate("() => new Promise(r => setTimeout(r, 150))")
+        assert not alone.evaluate(OUTSIDE), f"Compare, {tab}"
+        alone.get_by_role("button", name="Close", exact=True).click()
+    alone.get_by_role("button", name="Hide the list of the fonts").click()
+    expect(font).to_be_visible()
     # What waits is asked about before other fonts take the place of these.
     wide = alone.get_by_role("group", name="Widths of the vertical stems")
     wide.get_by_role("checkbox", checked=True).first.click()
@@ -68,12 +88,11 @@ def test_chosen_with_clicks_written_and_taken_back(app: App) -> None:
     name = REGULAR
     before = (app.folder / name).read_bytes()
     app.row(name).get_by_role("rowheader").click()
-    with app.page.expect_popup() as opened:
-        app.tools.get_by_role("button", name="OTF Stemhist").click()
-    page = opened.value
-    main, footer, dialog = page.locator("main"), page.locator("footer"), page.get_by_role("dialog")
+    app.tools.get_by_role("button", name="OTF Stemhist").click()
+    page = app.page
+    main, footer, dialog = app.main, app.footer, app.dialog
     # It opens on the font shown in FontThings.
-    expect(page.get_by_role("combobox", name="Font", exact=True)).to_have_attribute("title", name)
+    expect(_shown(page)).to_contain_text(name)
     page.get_by_role("button", name="Stems", exact=True).click()
     wide = main.get_by_role("group", name="Widths of the vertical stems")
     standard = wide.get_by_role("checkbox", name="84 units")
@@ -121,9 +140,132 @@ def test_chosen_with_clicks_written_and_taken_back(app: App) -> None:
     expect(footer).to_contain_text("1 font to change")
     assert (app.folder / name).read_bytes() == before
     # FontThings has read the font again.
-    app.page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.get_by_role("button", name="Back to FontThings").click()
     app.tools.get_by_role("button", name="Log").click()
     expect(app.page.get_by_role("region", name="Log")).to_contain_text(
         re.compile("OTF Stemhist: 1 font written")
     )
-    page.close()
+
+
+def test_typed_by_hand(app: App) -> None:
+    """A width and the edges of a zone typed: what can't be is said in the field."""
+    app.row(REGULAR).get_by_role("rowheader").click()
+    app.tools.get_by_role("button", name="OTF Stemhist").click()
+    page, main, footer = app.page, app.main, app.footer
+    page.get_by_role("button", name="Stems", exact=True).click()
+    stems = main.get_by_role("region", name="Vertical stems")
+    add = stems.get_by_role("button", name="Add width")
+    add.click()
+    page.keyboard.type("84")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("alert")).to_have_text("84 is chosen already")
+    page.keyboard.press("Escape")
+    expect(add).to_be_focused()
+    expect(footer).not_to_contain_text("to change")
+    page.keyboard.press("Enter")
+    # A width no stem has, out of the chart too.
+    page.keyboard.type("240")
+    page.keyboard.press("Enter")
+    expect(stems.get_by_role("button", name="Remove 240")).to_be_visible()
+    expect(stems.get_by_role("checkbox", name="240 units, 0 stems")).to_be_checked()
+    expect(add).to_be_focused()
+
+    page.get_by_role("button", name="Zones", exact=True).click()
+    main.get_by_role("button", name="x-height 486 to 498").click()
+    main.get_by_role("button", name="486 to 498", exact=True).click()
+    form = main.get_by_role("group", name="Edges of the zone")
+    low, high = form.get_by_role("textbox").first, form.get_by_role("textbox").last
+    expect(low).to_be_focused()
+    high.fill("470")
+    high.press("Enter")
+    expect(form.get_by_role("alert")).to_have_text("486 or more")
+    high.fill("520")
+    high.press("Enter")
+    expect(form.get_by_role("alert")).to_have_text("Over the zone 518 to 530")
+    low.fill("abc")
+    high.fill("500")
+    form.get_by_role("button", name="Set").click()
+    expect(form.get_by_role("alert")).to_contain_text("Only digits")
+    low.fill("487")
+    low.press("Enter")
+    edges = main.get_by_role("button", name="487 to 500", exact=True)
+    expect(edges).to_be_focused()
+    page.get_by_role("button", name="Undo", exact=True).click()
+    expect(main.get_by_role("button", name="x-height 486 to 498")).to_be_visible()
+
+    main.get_by_role("button", name="Add zone").click()
+    form = main.get_by_role("group", name="New zone")
+    form.get_by_role("button", name="Add", exact=True).click()
+    expect(form.get_by_role("alert")).to_have_text("Type a height")
+    page.keyboard.press("Escape")
+    expect(form).to_have_count(0)
+    page.keyboard.press("Enter")
+    form.get_by_role("textbox").first.fill("430")
+    form.get_by_role("textbox").last.fill("442")
+    page.keyboard.press("Enter")
+    expect(main.get_by_role("button", name="Other zone 430 to 442")).to_be_visible()
+
+
+def test_chosen_on_the_start_screen(started: App) -> None:
+    """As the other tools: a folder is opened first, and then the tool on its fonts."""
+    started.api._folder_dialog = lambda: str(started.folder)
+    started.page.get_by_role("button", name="OTF Stemhist").click()
+    rows = started.page.get_by_role("grid", name="Fonts").get_by_role("row")
+    expect(rows.filter(has_text=".otf")).to_contain_text([REGULAR, ITALIC])
+    expect(started.footer).to_contain_text("2 fonts left out")
+    started.page.get_by_role("button", name="Back to FontThings").click()
+    expect(started.row(REGULAR)).to_be_visible()
+
+
+def test_several_fonts_recalculated_and_compared(app: App) -> None:
+    """All the fonts measured with a click wait for Write, and one Undo takes them back."""
+    app.tools.get_by_role("button", name="OTF Stemhist").click()
+    page, footer, dialog = app.page, app.footer, app.dialog
+    page.get_by_role("button", name="Stems", exact=True).click()
+    grid = page.get_by_role("grid", name="Fonts")
+    regular = grid.get_by_role("row").filter(has_text=REGULAR)
+    italic = grid.get_by_role("row").filter(has_text=ITALIC)
+    # The values are under the files when asked, and it is remembered.
+    expect(regular).not_to_contain_text("V84")
+    page.get_by_role("button", name="Values", exact=True).click()
+    expect(regular).to_contain_text("V84")
+    # With nothing to do, or a zone typed by half, the dialog says why.
+    page.get_by_role("button", name="Recalculate…").click()
+    go = dialog.get_by_role("button", name="Recalculate 2 fonts")
+    for name in ("Zones", "Stems"):
+        dialog.get_by_role("checkbox", name=name, exact=True).click()
+    go.click()
+    expect(dialog).to_contain_text("Choose the zones, the stems or both.")
+    for name in ("Zones", "Stems"):
+        dialog.get_by_role("checkbox", name=name, exact=True).click()
+    dialog.get_by_role("button", name="More options").click()
+    dialog.get_by_role("textbox", name="x-height, flat edge").fill("490")
+    go.click()
+    expect(dialog.get_by_role("alert")).to_have_text("Type both edges, or none")
+    dialog.get_by_role("textbox", name="x-height, round edge").fill("500")
+    go.click()
+    expect(app.main).to_contain_text("2 of 2 fonts changed", timeout=60_000)
+    expect(footer).to_contain_text("2 fonts to change")
+    expect(regular).to_contain_text("V7182")
+    expect(regular.get_by_role("img", name="Waits for Write")).to_be_visible()
+
+    page.get_by_role("button", name="Zones", exact=True).click()
+    page.get_by_role("button", name="Compare", exact=True).click()
+    expect(grid.get_by_role("columnheader", name="x-height")).to_be_visible()
+    for row in (regular, italic):
+        expect(row.get_by_role("gridcell", name="490 to 500")).to_be_visible()
+    # The keys are on the table: the arrows show a font, Enter goes back to it.
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Compare", exact=True)).to_be_focused()
+    expect(_shown(page)).to_contain_text(ITALIC)
+    page.keyboard.press("Control+z")
+    expect(footer).not_to_contain_text("to change")
+    expect(regular.get_by_role("img", name="Waits for Write")).to_have_count(0)
+
+    # Only the fonts selected.
+    regular.get_by_role("checkbox").click()
+    page.get_by_role("button", name="Recalculate…").click()
+    dialog.get_by_role("button", name="Recalculate 1 font").click()
+    expect(footer).to_contain_text("1 font to change", timeout=60_000)
+    expect(italic.get_by_role("img", name="Waits for Write")).to_have_count(0)

@@ -57,6 +57,8 @@ def test_edit_write_undo_and_redo(app: App) -> None:
 def test_escape_and_a_wrong_value_change_nothing(app: App) -> None:
     app.go("Metrics", "Heights and widths")
     app.panel.get_by_role("button", name="525", exact=True).click()
+    # On a busy computer the keys could come before the field.
+    expect(app.panel.locator("input:focus")).to_have_value("525")
     app.page.keyboard.press("ControlOrMeta+a")
     app.page.keyboard.type("999999")
     app.page.keyboard.press("Enter")

@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Variable fonts (Instances, Axis names, Limit axes), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a window of its own) |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a screen of its own), Variable fonts (a screen of its own) |
 | Export | Converter, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -23,14 +23,14 @@ ftcli: what a user wants to change says where to go.
   tool); those that don't fit go in "More". `go` of `App.tsx` opens a tool,
   a page of it and, in Check, a fix.
 - A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
-  font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. FontThings goes
-  towards tools in windows of their own, that it opens: OTF Stemhist is the first. The others move one at a time, when asked.
+  font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. Every
+  tool will have a screen of its own, and what is now the page of FontThings will only inform, much lighter: OTF Stemhist was the
+  first, Variable fonts the second. The others move one at a time, when asked.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
 - Where values are typed they wait for Write; where commands are run they
   apply at once, with Undo. A page does one of the two, never both: Check
-  fixes the files at once, the pages of the values never do. Variable fonts has both commands on
-  purpose: an instance is written in the font and made a static font from the same list (Write, Export).
+  fixes the files at once, the pages of the values never do.
 - The weight, the width and the slope of a static font (`chosenInBuild` of `info/pages.ts`) are chosen
   in Build names, which makes the names from them: All names shows them in grey, with a button that goes
   there. Of a variable font, which Build names doesn't have, they are typed in All names (`placeFor`), and
@@ -52,6 +52,31 @@ ftcli: what a user wants to change says where to go.
   (Fonts › Glyphs shows them, Glyph set changes which there are; Fonts ›
   Features shows them, Feature tags changes them).
 
+## One window, a screen for each tool
+
+The screen of a tool takes the place of the page of FontThings in the same window, without the sidebar, and "Back to FontThings"
+(`BackButton`), first in its header, goes back. Not: windows of their own for the tools, tried and taken out (they had to be found,
+closed one by one and kept in step).
+
+- A tool with a screen of its own is a line of `OWN_TOOLS` in `own.py` and in `tools/index.ts`, and of `SCREENS` in `Root.tsx`: an API
+  class of its own, its fonts, its Write, its Undo. FontThings reads again what it writes (`_own_written`).
+- Fonts are opened only in FontThings, and given to the tools: `tool_open` gives those of the folder that are for the tool (`takes`)
+  and the one shown, and the tool takes them when its screen is shown (`_ask`, `_take`). In FontThings (`from`) it has no Open, no
+  Ctrl+O, no start screen; with no font for it, it says which ones it needs, with a button back (`NoFonts`). Not: a tool that
+  opens fonts of its own from FontThings, so that the folder open there was not the one worked on.
+- Another folder, or none, drops what waits in the tools as in FontThings, after one question (`unsaved`, with `where`): the tools
+  are made again (`_own_leave`, `made`) and their screens with them. Read again, the folder keeps it; fonts added meanwhile
+  are shown when nothing waits, and the tool says so (`OTHERS`). No file is moved while something waits in a tool.
+- `Root.tsx` keeps what was opened, hidden (`<Activity>`): its state stays; its effects stop, so its keys and its questions to
+  Python do too, and start again when it is shown. So an effect may run again on the same state, and its cleanup must not say
+  that something is gone (`onWaiting`). A key of the window is added in an effect, never at the top of a module.
+- What waits in a tool is a blue dot next to it in the sidebar (`waiting` of the snapshot, `_waits`). Closing the window asks once for
+  all (`_unsaved_everywhere`), and says where.
+- The page has one API in the window: a tool calls its own with `callOf`, through `tool_call`. Neither writes while the other does.
+  Never call the API of a tool under the lock of `Api`, but `_waits`, `_busy` and `_writing`, which take none: it asks for it.
+- Its command (`otf-stemhist`, `variable-fonts`) starts it alone, with a page of its own and no way back (`startAlone`, no `from`): only
+  there it opens fonts, as it has no page of FontThings.
+
 ## UI follows GitHub Primer
 
 The UI copies GitHub's design system, Primer (primer.style).
@@ -62,6 +87,7 @@ and copy its sizes, colors and states. Don't invent new styles.
   taken from @primer/primitives. No hex values and no Tailwind palette
   colors (amber-*, emerald-*) in components. If a token is missing,
   add it with the Primer value for both themes.
+- `done-emphasis` and `done-muted` (purple) are only for what is measured and chosen in the drawings of OTF Stemhist.
 - Status colors are tokens too: `success`, `attention` (with `-muted`,
   `-border`, `-emphasis`) and `danger-muted`, `danger-border`.
 - `accent` (hover) and dark `selection` are translucent, as in Primer.
@@ -213,7 +239,7 @@ check goes in `tests/test_ui_rules.py`.
   of its footer. It is the only green button of the page (Primer: one primary
   button); Check, in the toolbar, is a default one.
 - Side panels are resized by dragging their edge (`PanelResizer`,
-  `usePanelWidth` with a key of their own; double click resets).
+  `usePanelWidth` with a key of their own; double click resets; `right` and `sizes` for one on the left of the page).
 - What a click shows, a second click in the same place hides, and the
   control looks pressed meanwhile (`aria-pressed`). A menu item says what
   its click does now ("Show details", "Hide details" when they are in sight).
@@ -332,11 +358,12 @@ hand. Each proposal lists the components it reuses.
   check boxes, the keyboard and the commands of the selection in the
   header (`commands`). A tool gives its columns and never builds the rows
   by hand; each cell it gives is a `FontCell` (`header` on the one with the
-  file). The last column (`end`) takes the room the others leave.
+  file). On a screen of its own it takes the selection of the tool (`selection` of `useFontTable`), rows of two lines
+  (`tall`) and leaves its titles with fonts selected (`titlesStay`), when the tool counts them over the table. The last column (`end`) takes the room the others leave.
   The pages of the values (`FontsTool`) and Build names keep a table of their own
   for now.
 - `Rows` (`rows.tsx`): the rows of every table of fonts, also of `FontsTool` and `NamingTool`. Over 100 rows only those in
-  sight and around it are in the page, with the font the keys are on and a row being typed in: every row is 36 px high, and a row
+  sight and around it are in the page, with the font the keys are on and a row being typed in: a row is 36 px high unless it says another height (`height`), and a row
   is brought in sight with `show` of its handle, never found in the page. What a font needs when it is shown is asked for
   that font alone, once the keys stop on it (`info_state` with `alone`). A page is tried with 800 fonts too. Not: a request
   about every font for each font shown (an arrow held down kept the other tools waiting for half a minute).
@@ -404,7 +431,7 @@ hand. Each proposal lists the components it reuses.
 - `SideList` and `FontLink` (`side-list.tsx`): a list in the place of the panel (Changes of the
   pages of the values, Compare families of Fonts), with the fonts of each line.
 - `PendingProvider`, `PendingUndoRedo` and `PendingFooter` (`pending.tsx`):
-  the shared Write and Undo (see One Write). With `scope` (`WriteScope`) a page writes only the fonts it works on.
+  the shared Write and Undo (see One Write).
 - `UndoRedo` (`undo-redo.tsx`): the Undo and Redo buttons of a toolbar,
   with their tooltips and keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z; not while
   typing in a field or under a dialog). A tool gives what each takes back
@@ -721,99 +748,31 @@ What is wrong in the fonts, in one list (`FixTool`, the `fix_*` methods of
   chosen; the choice stays until others are found.
 - Fix goes to the selected fonts, or to those shown, that have a problem chosen.
 
-## The names of the instances
+## Variable fonts
 
-The names of the instances of variable fonts (`instancer/`, experimental, only in the app: no
-port to ftcli yet). They are for the tool Variable fonts: the named instances and the axis names, a
-part of One Write, and the new fonts it exports. It doesn't read the styles mapping nor the options
-of Names.
+The axes and the instances of variable fonts, and the fonts made from them. A screen and a command (`variable-fonts
+[FONT|FOLDER...]`) of its own (see One window); `variable/` is its engine and its API (`window.py`), `VariableApp.tsx` and
+`tools/variable` its screen. It took the place of a tool with a list and a panel. It is part of
+FontThings. Not: another app (Variable Font Explorer was the trial of its grid), nor a second engine.
 
-- The font comes first: the words of the values, their order (AxisOrdering) and the elidable ones
-  come from STAT; usWeightClass from `wght`, usWidthClass from `wdth` (the table of the
-  specification). `ftCLI_files/axis_names.json` only adds what STAT lacks or the user changed
-  (`with_edits`); `ftCLI_files/instances.json` keeps what is exported.
-  Both have `"version": 1`.
-- Nothing is guessed: a value without a name (`missing`) or a value of a custom weight or width
-  axis without its class (`problems`) keeps the instance from being named, and is asked for where
-  it is shown. Without STAT the order is width, optical size, other words, weight, slope.
-- RIBBI: name ID 1 and 2 are the family and the style only for Regular, Italic and a Bold that is
-  the `linked` value of the regular one; else the words go into ID 1.
-- The PostScript name is made from the others and corrected by itself (`postscript_name`): without what it can't have, accents as plain
-  letters, the minus kept (-100 and 100 are two names). A problem only when nothing is left of a name or it is over 63 characters.
-  Not: an error to put right by hand for a name nobody typed.
-- The files find a group by the families of its fonts, not by their files (but those worked on alone): a family that
-  FontThings writes in a font takes its new name in them (`rename_family`), and another group
-  with that name is a conflict, never a merge.
-- A named instance of fvar keeps its name until "Rename from the axis names" (`rename`); its words
-  all go in the style (`instance_names`), whatever the super family of the static fonts.
-
-## The Variable fonts tool
-
-All that is about variable fonts, in one place (`tools/variable`, `variable_*`, `instancer_*` and `limited_*` of `api.py`):
-Instances, Axis names, Limit axes. Not: the same instances in two tools, one that writes them in the font and one that exports
-them, with a walk from one to the other to do both.
-
-**The groups.** One at a time, the same in the three pages (`useVariableScope` and `VariablePicker` of `variable-picker.tsx`).
-
-- A group is a family with the same axes and the same limits (`told_apart`, `group_keys` of `instancer/edits.py`): a folder
-  can have the whole fonts of a family and its parts with fewer axes (Muoto VAR). Where a family has several, the name of a
-  group says the axes ("Muoto VAR · wght, wdth"), and with the same axes their limits. Not: fonts of a family with other axes in
-  one group (an instance at a width that half of them don't have, files with the same name).
-- An italic family of its own with the same axes (Exposure VAR Italic, also Oblique, Slanted) is in the group of the upright
-  one by itself; others are joined by hand ("Join with…" in the menu of the group row of Axis names, `variable_join`) and separated
-  (`variable_separate`): steps of Undo. Two groups that both have changes waiting are not joined.
-- A file can be worked on alone (`variable_alone`: each file of the group gets a copy of what waits and of what is exported) and
-  together again (`variable_together`, refused when what waits differs). Choosing what to work on is no step of Undo; the steps
-  keep the groups they were made in, so Undo finds them.
-- The groups made by hand are in `axis_names.json` (`"chosen": true`). As the name of a group changes with the other fonts of the
-  folder, the files are read with `resolved`, and a write (`_vf_renamed`) or a file moved (`follow_moves`) gives them the new names.
-- The menu is not shown with one group. The table, Export and Write are about the group chosen (`writeScope`: the box "Only" of the
-  Write dialog, checked at first), and the footer counts the other fonts that wait.
-
-**Instances** (`InstancesPage.tsx`, `instancer/static.py`): one list, two columns of boxes.
-
-- In the font: a named instance (fvar), at the next Write. Export: a static font. One doesn't change the other (`variable_put`, one step).
-- An instance added goes in the font, unless it is unchecked there; then it is only exported. In the list an instance is `fvar` (of the
-  fonts), `waiting` (for Write) or `added` (only exported). `instances.json` keeps only what is not as at first.
-  Not: a box "In the font too" to remember when adding.
-- "Export this instance" makes one at once, also before any Write (`only` of `instancer_run`).
-- Two fonts with the same name are a clash only inside a group: the groups are exported one at a time.
-- Instances are added in one place, the last row: one typed in place (Insert opens it), or "Several at once…" (per axis one value, a
-  range or the named values: every combination, one step with the names typed there). The place of an added one is typed in its row (`place`).
-  Not: four ways to add (a button of the group, the last row, the menu of a row, a key that opened a dialog).
-- An instance with a value without a name is neither written nor exported. The value is asked for once, in a row under the row of the
-  family ("Name opsz 32…" with how many wait for it, `MissingRow`). Over three (`FEW`) they are named all together in a table
-  (`NamesDialog`, kind `names`: one step): typed, pasted or with their numbers. Not: a button and a dialog for each of 20 values.
-- The class of a custom weight or width axis is asked for there too (`waitedBy`): a static font needs it, fvar has none.
-- A named instance of the font whose values have no name keeps the name it has (`names_of`).
-- The choices of the export are steps of the same Undo (`_vf_step`), but nothing that waits. Their options are in the Export dialog.
-- An export uses the job of the Converter (`_convert_job`, kind `static`): one of the two at a time. The files replaced are a step of the
-  writes. No hinting here: the Hinting tool does it on the static fonts.
-- With little room (`useRoom`) the location and the file names go, as the panel has them. Not: a table that scrolls sideways at 900 px
-  with the panel open.
-- The panel draws a text in each font at the place of the instance (`glyphs_line`, HarfBuzz, from the file).
-- Not: a dialog opened from another one that loses the keyboard to the button of the first (`OPENERS` of `ui/dialog.tsx`).
-
-**Axis names** (`AxisNamesPage.tsx`): the values of STAT: name, Left out = elidable, the role of the axis and its place among the words,
-the OS/2 class of a custom axis.
-
-- An axis opens and closes: with over two, those with nothing changed nor missing start closed. What waits is in the footer.
-- The changes wait in memory (`Api._vf_edits`, `FamilyEdits` per family) for the shared Write, as its
-  part `instances`; each is one step of its Undo. A write puts them in STAT (formats 1 and 3,
-  `_write_stat`: those of format 2 and 4 stay, and the axes that fvar lacks, as `ital` of Inter) and in fvar, then drops the names no table uses.
-  What no table keeps (the role, the class) stays in `axis_names.json` (`kept_in_file`).
-
-**Limit axes** (`LimitsPage.tsx`, `instancer/limited.py`): new variable fonts with less of their axes, each whole, a range or one value.
-
-- What is kept is of the group (`limits` of `instances.json`), a step of the same Undo. The command goes to the fonts selected, or shown,
-  that change; the others are grey.
-- The names are made again only when the default moves (`_default_names`): then its values need a name, asked for as in Instances.
-- What waits (names, instances) is in the exported fonts, as in the static ones.
-- Every axis at one value is refused: it is a static font.
-- Not: a page called "Smaller variable fonts". A default moved inside an axis needs more masters, and the file can
-  grow (Source Sans 3 from 111 to 155 KB): the bar says the sizes, the panel warns.
-
-What the pages share is in `tools/variable/common.tsx`, `components/instances.tsx` and, with the Converter, `new-files-output.tsx`.
+- What no table of a font can say (the role of an axis, the OS/2 class of the values of an axis of its own, the instances only to
+  export, the family of the static fonts, the fonts put together by hand) is remembered in the settings of the user, by family
+  (`kept.py`), never in a file next to the fonts.
+- The role of an axis is asked for, never guessed: one that is not registered is another word. Nothing waits for a class until the
+  axis is a weight or a width, and then only a static font needs it.
+- What is changed waits in the page (`Doc` of `family.ts`), and Undo is there. Python gets only what changed (`changesOf`), and `edit.py`
+  changes only those records: a font keeps the axes of STAT that fvar doesn't have (`ital`), its ranges, its linked values.
+  Not: STAT built again from the axes of fvar.
+- The names are composed in the page alone (`composed`); from a style Python works out the linked names, the PostScript name and the
+  flags (`names.py`).
+- The instances are shown in one way, the grid: a map and lines of text were tried, and the grid is the handiest. Many values are
+  typed in one list (`ValuesDialog`), many instances with All or the title of a column. Not: a dialog of combinations.
+- The grid is one Tab stop, then the arrows. The browser draws the font from its bytes (`useFaces`): no file stays open. A font
+  changed by another program is read again and what waits goes on top (`merged`).
+- A family is the upright and the italic font of one folder with the same axes; by hand two are put together or worked on alone, not
+  while one has changes that wait.
+- An export never replaces a font that is open, and the others only if asked; Undo puts them back.
+- The other tools work on variable fonts as before: their names in All names, their line height, Check.
 
 ## The Rename and organize tool
 
@@ -992,21 +951,31 @@ time as in Outlines (the one opened in the `OperationsPanel`; its name is on the
 
 ## OTF Stemhist
 
-The zones and the stem widths of PostScript fonts, chosen with a click on what their glyphs measure. A window and a command
-(`otf-stemhist [FONT|FOLDER...]`) of its own, in this repo for the shared components; `stems.py` measures and writes,
-`stemhist.py` is its API, `StemhistApp.tsx` and `tools/stemhist` its page (`stemhist.html`).
+The zones and the stem widths of PostScript fonts, chosen with a click on what their glyphs measure. A screen and a command
+(`otf-stemhist [FONT|FOLDER...]`) of its own (see One window); `stems.py` measures and writes, `stemhist.py` is its API,
+`StemhistApp.tsx` and `tools/stemhist` its screen.
 
-- It knows nothing of the folder, the shared Write or the tools of FontThings: its fonts, its Write, its Undo and its question on
-  closing are its own (`StemhistApi`). Not: a page of Hinting and a part of One Write, as it was at first.
-- FontThings opens it (`open_stemhist`) on the static PostScript fonts of the folder, with the font shown, or brings it to the
-  front. It never drops what waits there: with other fonts open and choices that wait, a notice says so (`_ask`).
-- FontThings reads again what it writes (`_stemhist_written`), and its page when its window comes back to the front
-  (`stemhist_writes`). Neither writes while the other does. Never call `StemhistApi` under the lock of `Api`: it asks for it.
-- Each window has its server and its API: in a browser the page calls `/stemhist/` (`callAt`). `_open_window` of `__main__.py`
-  makes the window of both.
+- It knows nothing of the folder, the shared Write or the tools of FontThings. Not: a page of Hinting and a part of One Write, as
+  it was at first.
 - It has no log: the bar says the reason of each font not written.
-- No list of the files: one font at a time, with the picker and its arrows. It opens with the values of the font; the
-  measured ones are a click away (Start from) and marked △, so that nothing is changed on opening.
+- It opens with the values of the font; the measured ones are a click away (Start from) and marked △, so that nothing is
+  changed on opening.
+- The fonts are always in sight on the left (`FontsList`), their names alone at first: the values of the one shown are in the page, and those of
+  a family in Compare. "Values" in the title puts them under every file (rows of two lines, `tall`), and off they are in the tooltip
+  of the file. Not: an arrow on each row, many clicks for what a click on the font shows already. There are **all** the values: a
+  family has from one zone to eight, so they are tried on a font with many. What doesn't fit is counted ("+2"), the zones without a
+  name first. The list closes; then the picker and its arrows come back, never both. Compare (`Compare.tsx`) is the same
+  fonts on the whole page, a column per zone. Not: a list with only two values, as the first drawing of it had.
+- What is known already is typed, for the font shown alone: a width in an `EditBox` (`WidthBox.tsx`, "Add width"), also one that no
+  stem has; the two edges of a zone in one form (`Edges`), the same for a new one (`putZone`). A click on a height closes the form.
+  Not: a field for each edge, two steps of Undo for one zone.
+- The zones of several fonts are side by side by their name, and those without one by their height (`zoneColumns`). Where
+  the letters that name them end is asked apart, some fonts at a time (`edges`, `use-ends.ts`): the folder opens without it.
+- Recalculate… (`stems_recalc.py`) has the options of `ftcli otf recalc-zones` and `otf recalc-stems`, on the selected fonts or on
+  all; what comes out waits for Write, as one step. `test_recalculate_as_ftcli` keeps it as the command: an option changed there
+  changes here. Not: a button named "Apply to" (nothing of the font shown goes to the others).
+- Zones and stems are purple (`done-emphasis`, `done-muted`) in the drawings alone: blue is the commands, the selection and the
+  current row.
 - The stems are those otfautohint finds; of an italic font, on the glyphs made upright (`_deslant`), and the strip leans them
   back. The letters and the figures are measured at first: a whole font can take 7 s.
   Only the straight stems, as `otf recalc-stems`; "Include curved stems" is its `--report-all-stems` (`curves`).
@@ -1085,13 +1054,13 @@ Feature tags, Hinting and the Converter.
 
 ## One Write
 
-Names and style, Variable fonts and Metrics share one Write and one Undo
+Names and style and Metrics share one Write and one Undo
 (`components/pending.tsx`, the `pending_*` methods of `api.py`,
 `waiting.py`): what is changed in one waits with what is changed in the
 others, and each font is opened and saved once.
 
-- A write has four parts, put into the font in this order: the line height,
-  the names built, the axes and the named instances, the edits by hand. So a value typed by hand wins over one
+- A write has three parts, put into the font in this order: the line height,
+  the names built, the edits by hand. So a value typed by hand wins over one
   that is built.
 - The dialog has a check box for each part that changes some fonts, with how
   many. A part where nothing was changed (`touched`: the names the Rules would
@@ -1109,7 +1078,7 @@ others, and each font is opened and saved once.
 ## Work that waits
 
 Edits that wait for Write live in memory (`Api._info_edits`, the line height
-of Metrics, the axes and instances `Api._vf_edits`): closing the
+of Metrics): closing the
 folder, opening another one or closing the window drops them. Each of the
 three asks first (`Api.unsaved`, the LeaveDialog of `App.tsx`; for the
 window, the closing event in `__main__.py` keeps it open and the page

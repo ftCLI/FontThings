@@ -143,6 +143,17 @@ export function FontViewProvider({ folder, shown, children }: { folder: Folder; 
   return <Context.Provider value={view}>{children}</Context.Provider>
 }
 
+/** The fonts selected and the one shown: all that a table of fonts needs of it. */
+export type FontSelection = Pick<FontView, "selected" | "setSelected" | "focusId" | "setFocusId">
+
+/** The selection the tools of FontThings share, or the one a tool with a screen of its own gives. */
+export function useFontSelection(own?: FontSelection): FontSelection {
+  const view = useContext(Context)
+  const selection = own ?? view
+  if (!selection) throw new Error("A table of fonts needs FontViewProvider, or a selection of its own")
+  return selection
+}
+
 export function useFontView() {
   const view = useContext(Context)
   if (!view) throw new Error("useFontView outside FontViewProvider")

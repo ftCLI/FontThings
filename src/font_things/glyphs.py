@@ -216,23 +216,6 @@ class GlyphFont:
             found[str(gid)] = [pen.getCommands(), font.get_glyph_h_advance(gid)]
         return found
 
-    def line(self, text: str, location: Location) -> dict[str, Any]:
-        """A line of text shaped at a location of the axes: the outline and place of each glyph."""
-        font = hb.Font(self.hb_face)
-        if location:
-            font.set_variations(location)
-        buffer = hb.Buffer()
-        buffer.add_str(text[:200])
-        buffer.guess_segment_properties()
-        hb.shape(font, buffer)
-        drawn, x = [], 0
-        for info, position in zip(buffer.glyph_infos, buffer.glyph_positions, strict=True):
-            pen = SVGPathPen(None, ntos=lambda v: f"{v:.4g}" if abs(v) < 1 else f"{v:.0f}")
-            font.draw_glyph_with_pen(info.codepoint, pen)
-            drawn.append([pen.getCommands(), x + position.x_offset, position.y_offset])
-            x += position.x_advance
-        return {"glyphs": drawn, "width": x, "upm": self.upm}
-
     # The large glyph ---------------------------------------------------------------------------
 
     def glyph(self, gid: int, location: Location) -> Json:

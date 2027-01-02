@@ -63,6 +63,8 @@
   --attention-muted: #fff8c5;
   --attention-border: #d4a72c66;
   --attention-emphasis: #9a6700;
+  --done-emphasis: #8250df;
+  --done-muted: #fbefff;
   --danger-muted: #ffebe9;
   --danger-border: #ff818266;
   --danger-border-emphasis: #cf222e;
@@ -135,6 +137,8 @@
   --attention-muted: #bb800926;
   --attention-border: #bb800966;
   --attention-emphasis: #9e6a03;
+  --done-emphasis: #8957e5;
+  --done-muted: #ab7df826;
   --danger-muted: #f851491a;
   --danger-border: #f8514966;
   --danger-border-emphasis: #da3633;
@@ -211,6 +215,8 @@
   --color-attention-muted: var(--attention-muted);
   --color-attention-border: var(--attention-border);
   --color-attention-emphasis: var(--attention-emphasis);
+  --color-done-emphasis: var(--done-emphasis);
+  --color-done-muted: var(--done-muted);
   --color-danger-muted: var(--danger-muted);
   --color-danger-border: var(--danger-border);
   --color-danger-border-emphasis: var(--danger-border-emphasis);
@@ -322,3 +328,6 @@
   .segmented.icons > button > span { padding: 0 4px; width: 24px; }
   .segmented.icons > button[data-on="true"] > span { width: 32px; }
 }
+
+/* A text at a place of the axes of a variable font: nothing chosen by the browser. */
+.at-place { font-optical-sizing: none; font-synthesis: none; font-weight: normal; font-style: normal; }

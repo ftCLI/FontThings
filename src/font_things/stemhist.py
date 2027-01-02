@@ -1,6 +1,6 @@
 """
 OTF Stemhist: the zones and the stem widths of the static PostScript fonts, chosen one font at a
-time in a window of its own. It starts alone (``otf-stemhist [FONT...]``) or from FontThings, and
+time on a screen of its own. It starts alone (``otf-stemhist [FONT...]``) or from FontThings, and
 shares nothing with its tools but the code: it has its own Write and its own Undo.
 
 What is measured and written is in :mod:`font_things.stems`; here are the fonts open, what waits
@@ -17,12 +17,15 @@ from typing import Any
 from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.batch import SaveOptions
 
-from font_things import pixels, stems
+from font_things import pixels, stems, stems_recalc
 from font_things.history import Step, WriteHistory
 from font_things.jobs import Job
 from font_things.saving import change_font
+from font_things.workspace import OTHERS
 
 Json = dict[str, Any]
+#: What the dialog that opens fonts lists.
+FILES = "PostScript fonts (*.otf;*.woff;*.woff2)"
 SUFFIXES = (".otf", ".woff", ".woff2", ".ttf")
 #: The fonts measured that are kept, and the steps of Undo.
 KEPT, STEPS = 6, 100
@@ -36,6 +39,11 @@ Stamp = tuple[int, int]
 class Entry:
     path: Path
     family: str
+    #: The values it has, and the stamp of the file they were read from.
+    now: stems.Choice = stems.Choice()
+    stamp: Stamp = (0, -1)
+    #: The place in its family: from the lightest, an upright one before its italic.
+    place: tuple[int, bool] = (400, False)
 
 
 @dataclass(frozen=True)
@@ -73,11 +81,14 @@ def read_entry(path: Path) -> Entry | None:
     """A font that can be opened here; ``None`` for a TrueType or a variable one."""
     if not _postscript(path):
         return None
+    stamp = _stamp(path)
     with TTFont(path, lazy=True) as font:
         if "CFF " not in font or "fvar" in font:
             return None
         family = font["name"].getBestFamilyName() if "name" in font else None
-    return Entry(path, family or "")
+        os2 = font.get("OS/2")
+        place = (os2.usWeightClass, bool(os2.fsSelection & 0x201)) if os2 else (400, False)
+        return Entry(path, family or "", stems.read_now(font), stamp, place)
 
 
 class StemhistApi:
@@ -93,9 +104,10 @@ class StemhistApi:
         #: FontThings reads again the fonts written here, and says when it is writing them itself.
         self._on_written = on_written
         self._blocked = blocked
-        #: The font to show, and what to say about the fonts asked for: told once to the page.
+        #: In FontThings, its fonts that are for this tool (when they have to be taken) and the one
+        #: to show.
+        self._given: list[Path] | None = None
         self._shown: Path | None = None
-        self._notice: str | None = None
         # Of the window, set when it opens.
         self._files_dialog: Callable[[], Sequence[str] | None] | None = None
         self._folder_dialog: Callable[[], str | None] | None = None
@@ -107,6 +119,7 @@ class StemhistApi:
         self._fonts: list[Entry] = []
         self._skipped: list[str] = []
         self._measured: dict[tuple[Any, ...], stems.Measured] = {}
+        self._edges: dict[tuple[Path, Stamp], Json] = {}
         self._asked = self._asked_pixels = 0
         self._works: dict[Path, stems.Work] = {}
         self._undo: list[_Choices] = []
@@ -119,12 +132,14 @@ class StemhistApi:
 
     def initial(self) -> Json:
         """
-        The page has started, or FontThings has asked for other fonts: those given at start are
-        opened, and the page is told once which font to show (``show``) and what to say.
+        The page has started, or FontThings shows it again: the fonts given are opened, and the
+        page is told once which one to show (``show``) and what went wrong (``notice``).
         """
         paths, self._paths = self._paths, []
         shown, self._shown = self._shown, None
-        notice, self._notice = self._notice, None
+        notice = self._take()
+        # FontThings may have written them meanwhile.
+        self._read_again()
         if paths:
             try:
                 self.open(paths)
@@ -135,24 +150,29 @@ class StemhistApi:
         return {**state, "show": ids[0] if ids else None, "notice": notice}
 
     def _ask(self, paths: Sequence[Path], shown: Path | None) -> None:
+        """FontThings gives the fonts of its folder that are for this tool, and the one to show."""
+        with self._lock:
+            self._given = [p.resolve() for p in paths]
+            self._shown = shown.resolve() if shown is not None else None
+
+    def _take(self) -> str | None:
         """
-        FontThings asks for these fonts: the next :meth:`initial` opens them. With choices that
-        wait the fonts open stay, and the page says so.
+        Open the fonts FontThings gave, in the place of those open; none, when it has none for
+        this tool. While something waits for Write those open stay, and this says so.
         """
         with self._lock:
-            paths = [p.resolve() for p in paths]
-            self._shown = shown.resolve() if shown is not None else None
-            if not paths or set(paths) <= {f.path for f in self._fonts}:
-                return
-            if self._works or self._writing():
-                n = len(self._works)
-                self._notice = (
-                    f"The fonts of FontThings are not open here: {n} font{'' if n == 1 else 's'} "
-                    "of before wait for Write. Write them, or take back what you chose, and open "
-                    "OTF Stemhist again."
-                )
-                return
-            self._paths = [str(p) for p in paths]
+            if self._given is None or set(self._given) == {f.path for f in self._fonts}:
+                return None
+            if self._works or self._busy():
+                return OTHERS.format("OTF Stemhist")
+            paths, self._given = self._given, None
+            self._fonts, self._skipped = [], []
+            if paths:
+                try:
+                    self.open([str(p) for p in paths])
+                except (ValueError, OSError) as e:
+                    return str(e)
+            return None
 
     def pick_fonts(self) -> Json | None:
         picked = self._files_dialog() if self._files_dialog is not None else None
@@ -202,6 +222,36 @@ class StemhistApi:
             self._job = self._report = None
             return self.state()
 
+    def _read_again(self) -> None:
+        """The values of the fonts whose file is another one now."""
+        with self._lock:
+            for i, font in enumerate(self._fonts):
+                if _stamp(font.path) == font.stamp:
+                    continue
+                try:
+                    read = read_entry(font.path)
+                except Exception:  # noqa: BLE001 - what is wrong with it is said when it is shown
+                    read = None
+                self._fonts[i] = read or font
+
+    def edges(self, font_ids: list[int]) -> Json:
+        """
+        Where some letters of these fonts end, by font id: the page names their zones with them.
+        It is no part of opening the fonts, as the glyphs have to be drawn.
+        """
+        found: Json = {}
+        for i in font_ids:
+            with self._lock:
+                font = self._entry(i)
+            key = (font.path, font.stamp)
+            if key not in self._edges:
+                try:
+                    self._edges[key] = stems.read_edges(font.path)
+                except Exception:  # noqa: BLE001 - its zones have no name
+                    self._edges[key] = {"upm": 1000, "ends": {}}
+            found[str(i)] = self._edges[key]
+        return found
+
     def _folder(self) -> Path:
         """The folder that holds all the fonts: copies keep the subfolders from there."""
         return Path(os.path.commonpath([f.path.parent for f in self._fonts]))
@@ -222,6 +272,8 @@ class StemhistApi:
                         "id": i,
                         "file": f.path.relative_to(folder).as_posix() if folder else "",
                         "family": f.family,
+                        "place": list(f.place),
+                        "values": (w.choice if (w := self._works.get(f.path)) else f.now).json(),
                     }
                     for i, f in enumerate(self._fonts)
                 ],
@@ -293,6 +345,72 @@ class StemhistApi:
                 self._redo = []
             return self._chosen(path, measured)
 
+    def recalculate(self, font_ids: list[int] | None, options: Json) -> Json:
+        """
+        Measure the zones, the stems or both of all the fonts, or only of ``font_ids``, in a thread,
+        with the options of ftcli. What changes waits for Write, as one step of Undo; stopped, none
+        changes.
+        """
+        asked = stems_recalc.options_of(options)
+        with self._lock:
+            self._check_idle()
+            chosen = range(len(self._fonts)) if font_ids is None else sorted(set(font_ids))
+            paths = [self._entry(i).path for i in chosen]
+            if not paths:
+                raise ValueError("No font to recalculate.")
+            before = dict(self._works)
+
+            def do(path: Path) -> Json:
+                waiting = before[path].choice if path in before else None
+                try:
+                    with self._measuring:
+                        found = stems_recalc.recalculate(path, waiting, asked)
+                except Exception as e:  # noqa: BLE001 - the others go on, and the page says why
+                    return {"path": path, "error": str(e) or type(e).__name__}
+                return {"path": path, "found": found}
+
+            self._report = None
+            self._job = Job(
+                "recalculate",
+                paths,
+                do,
+                lambda job: self._recalculated(job, asked, before),
+                name=lambda p: str(p.name),
+            ).start()
+            return self.state()
+
+    def _recalculated(
+        self, job: Job, asked: stems_recalc.Options, before: dict[Path, stems.Work]
+    ) -> None:
+        good = [] if job.cancelled else [r for r in job.results if "found" in r]
+        works = [r["found"].work for r in good]
+        if asked.zones and asked.family:
+            works = stems_recalc.with_families(r["found"] for r in good)
+        with self._lock:
+            changed = 0
+            for path, work in zip([r["path"] for r in good], works, strict=True):
+                old = before[path].choice if path in before else work.now
+                changed += work.choice != old
+                if work.choice == work.now:
+                    self._works.pop(path, None)
+                else:
+                    self._works[path] = work
+            if changed:
+                what = " and ".join(
+                    name for name, on in (("zones", asked.zones), ("stems", asked.stems)) if on
+                )
+                fonts = f"{changed} font{'' if changed == 1 else 's'}"
+                self._undo.append(_Choices(f"Recalculated {what} of {fonts}", before))
+                del self._undo[:-STEPS]
+                self._redo = []
+            self._report = {
+                "kind": "recalculate",
+                "changed": changed,
+                "total": len(job.items),
+                "failed": [f"{r['path'].name}: {r['error']}" for r in job.results if "error" in r],
+                "cancelled": job.cancelled,
+            }
+
     def _put(self, path: Path, measured: stems.Measured, choice: stems.Choice) -> None:
         if choice == measured.now:
             self._works.pop(path, None)
@@ -354,6 +472,8 @@ class StemhistApi:
                             del self._works[path]
                     self._undo = []
                 self._redo = []
+        if written:
+            self._read_again()
         self._tell(written)
         return self.state()
 
@@ -426,13 +546,15 @@ class StemhistApi:
                 lambda job: self._written(job, output_dir, before),
                 name=lambda p: str(p.name),
             ).start()
-        return self.state()
+            # Under the lock, which its end waits for: the page has to be told that it runs.
+            return self.state()
 
     def _written(self, job: Job, output_dir: str | None, before: _Before) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
         failed = [r for r in job.results if r["status"] == "failed"]
         with self._lock:
             self._report = {
+                "kind": "write",
                 "saved": len(saved),
                 "failed": [f"{r['file']}: {r['messages'][-1]}" for r in failed],
                 "cancelled": job.cancelled,
@@ -448,11 +570,17 @@ class StemhistApi:
                 {r["path"]: r["before"] for r in saved if "before" in r},
                 before,
             )
+        self._read_again()
         self._tell([r["path"] for r in saved])
 
     def _tell(self, paths: list[Path]) -> None:
         if paths and self._on_written is not None:
             self._on_written(paths)
+
+    def _leave(self) -> None:
+        """FontThings leaves the folder: what runs stops after the font it is on."""
+        if self._job is not None:
+            self._job.cancel()
 
     def cancel(self) -> Json:
         """Stop the write after the font it is on."""
@@ -460,12 +588,24 @@ class StemhistApi:
             self._job.cancel()
         return self.state()
 
-    def _writing(self) -> bool:
+    def _waits(self) -> int:
+        """How many fonts wait for Write. It takes no lock: FontThings asks under its own."""
+        return len(self._works)
+
+    def _restarted(self) -> None:
+        """The page was loaded again: what waits is here, and stays."""
+
+    def _busy(self) -> bool:
+        """Whether its fonts are being written or measured."""
         return self._job is not None and not self._job.finished
 
+    def _writing(self) -> bool:
+        return self._busy() and self._job is not None and self._job.kind == "write"
+
     def _check_idle(self) -> None:
-        if self._writing():
-            raise RuntimeError("Wait for the write to finish.")
+        if self._busy():
+            work = "write" if self._writing() else "recalculation"
+            raise RuntimeError(f"Wait for the {work} to finish.")
 
     def _check_blocked(self) -> None:
         if self._blocked is not None and (reason := self._blocked()):

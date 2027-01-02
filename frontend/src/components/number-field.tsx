@@ -18,6 +18,8 @@ export function NumberField(props: {
   disabled?: boolean
   steps?: number[]
   increment?: number | null
+  /** At most so many decimals, and none that says nothing ("87.5", "400"): else a number with decimals shows two. */
+  decimals?: number
   placeholder?: string
   autoFocus?: boolean
   className?: string
@@ -32,7 +34,9 @@ export function NumberField(props: {
 }) {
   const { limits: l } = props
   const float = l.kind === "float"
-  const show = useCallback((n: number | null) => (n === null ? "" : float ? n.toFixed(2) : String(n)), [float])
+  const { decimals } = props
+  const show = useCallback((n: number | null) => (n === null ? "" : decimals !== undefined ? String(Number(n.toFixed(decimals))) : float ? n.toFixed(2) : String(n)), [float, decimals])
+  const unit = 10 ** (decimals ?? 2)
   const [text, setText] = useState(show(props.value))
   // Enter or a click elsewhere asked for the value: from then on, also what more typing could fix is said.
   const [tried, setTried] = useState(false)
@@ -70,7 +74,7 @@ export function NumberField(props: {
     }
     if (t === "") return send(null)
     const n = Number(t.replace(",", "."))
-    return send(float ? Math.round(n * 100) / 100 : n)
+    return send(float ? Math.round(n * unit) / unit : n)
   }
   const step = (up: boolean) => {
     const now = Number(t.replace(",", "."))
@@ -80,7 +84,7 @@ export function NumberField(props: {
       const at = from ?? (up ? -Infinity : Infinity)
       next = up ? props.steps.find((v) => v > at) : [...props.steps].reverse().find((v) => v < at)
     } else if (props.increment) {
-      const moved = Math.round(((from ?? l.min ?? 0) + (up ? props.increment : -props.increment)) * 100) / 100
+      const moved = Math.round(((from ?? l.min ?? 0) + (up ? props.increment : -props.increment)) * unit) / unit
       next = Math.min(l.max ?? moved, Math.max(l.min ?? moved, moved))
     }
     if (next !== undefined) send(next)

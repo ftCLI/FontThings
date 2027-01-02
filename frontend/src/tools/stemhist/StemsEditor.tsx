@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { ChevronLeftIcon, ChevronRightIcon, TriangleDownIcon } from "@primer/octicons-react"
+import { ChevronLeftIcon, ChevronRightIcon, SidebarExpandIcon, TriangleDownIcon } from "@primer/octicons-react"
 import { FontPicker } from "@/components/font-picker"
 import { Toolbar } from "@/components/toolbar"
 import { Banner } from "@/components/ui/banner"
@@ -12,17 +12,16 @@ import { UndoRedo } from "@/components/undo-redo"
 import { message } from "@/tools/features/common"
 import type { Sample } from "@/tools/hinting/preview"
 import { stemhist, type Stemhist, type StemhistFont, type StemsChoice, type StemsState } from "./api"
+import type { Tab } from "./FontsList"
 import { StemsView } from "./StemsView"
 import { startFrom } from "./stems"
-import { ZonesView } from "./ZonesView"
+import { ZonesView, type Looked } from "./ZonesView"
 
-type Tab = "stems" | "zones"
-const TAB = "fontthings.stems.tab"
 /** What was measured, of which font and of which of its glyphs. */
 type Loaded = { id: number; whole: boolean; curves: boolean; data: StemsState }
 
 /**
- * One font at a time, with no list of the files: how wide its stems are (two histograms) and where
+ * The font shown: how wide its stems are (two histograms) and where
  * its glyphs end (the zones). It opens with the values of the font; what is chosen waits for Write.
  */
 export function StemsEditor(props: {
@@ -30,6 +29,13 @@ export function StemsEditor(props: {
   fonts: StemhistFont[]
   font: StemhistFont
   onFont: (id: number) => void
+  tab: Tab
+  onTab: (tab: Tab) => void
+  /** Shows the list of the fonts; null when it is in sight, and the fonts are chosen there. */
+  onList: (() => void) | null
+  /** The height looked at in the zones. */
+  looked: Looked | null
+  onLooked: (looked: Looked) => void
   version: number
   running: boolean
   /** What waits is other than before. */
@@ -39,8 +45,7 @@ export function StemsEditor(props: {
   /** The bars at the bottom, with what is being measured. */
   children: (measuring: string) => ReactNode
 }) {
-  const { state, fonts, font, onFont, version, onChanged, setError } = props
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(TAB) === "zones" ? "zones" : "stems"))
+  const { state, fonts, font, onFont, tab, version, onChanged, setError } = props
   const [whole, setWhole] = useState(false)
   const [curves, setCurves] = useState(false)
   // Until something is chosen in a font, the switch is only of the page.
@@ -56,14 +61,23 @@ export function StemsEditor(props: {
     if (loaded) setLoaded(null)
   }
 
+  /** The last font asked for. */
+  const asked = useRef<number | null>(null)
   useEffect(() => {
     let live = true
-    stemhist.stems(id, whole, curves).then(
-      (data) => live && data && setLoaded({ id, whole, curves, data }),
-      (e) => live && setError(message(e)),
-    )
+    const now = asked.current === null || asked.current === id
+    asked.current = id
+    const ask = () =>
+      void stemhist.stems(id, whole, curves).then(
+        (data) => live && data && setLoaded({ id, whole, curves, data }),
+        (e) => live && setError(message(e)),
+      )
+    // Going through the list with the keys, only the font they stop on is measured.
+    const timer = now ? 0 : window.setTimeout(ask, 150)
+    if (now) ask()
     return () => {
       live = false
+      clearTimeout(timer)
     }
   }, [id, whole, curves, version, setError])
 
@@ -93,10 +107,6 @@ export function StemsEditor(props: {
   const go = (by: number) => onFont(fonts[at + by].id)
   const pick = (next: StemsChoice) => choose({ ...next, hint: again })
   const from = (values: StemsChoice | null, what: Tab | "both") => data && pick(startFrom(data.choice, values, what))
-  const pickTab = (t: Tab) => {
-    setTab(t)
-    localStorage.setItem(TAB, t)
-  }
   const empty = data && !data.changed && data.now.std_h === null && data.now.std_v === null && !data.now.zones.length
   // What is wrong in the font itself is no mistake of who looks at it, and a font with nothing has a notice of its own.
   const problems = !data || empty ? [] : data.problems.map((p) => ({ ...p, stops: p.stops && data.changed }))
@@ -104,19 +114,26 @@ export function StemsEditor(props: {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Toolbar>
-        <FontPicker fonts={fonts} font={font} onPick={onFont} />
-        <div className="-ml-1 flex">
-          <Button variant="invisible" className="px-2" disabled={at === 0} aria-label="Previous font" title="Previous font" onClick={() => go(-1)}>
-            <ChevronLeftIcon />
-          </Button>
-          <Button variant="invisible" className="px-2" disabled={at === fonts.length - 1} aria-label="Next font" title="Next font" onClick={() => go(1)}>
-            <ChevronRightIcon />
-          </Button>
-        </div>
+        {props.onList && (
+          <>
+            <Button variant="invisible" className="-ml-2 px-2" aria-label="Show the list of the fonts" title="Show the list of the fonts" onClick={props.onList}>
+              <SidebarExpandIcon />
+            </Button>
+            <FontPicker fonts={fonts} font={font} onPick={onFont} />
+            <div className="-ml-1 flex">
+              <Button variant="invisible" className="px-2" disabled={at === 0} aria-label="Previous font" title="Previous font" onClick={() => go(-1)}>
+                <ChevronLeftIcon />
+              </Button>
+              <Button variant="invisible" className="px-2" disabled={at === fonts.length - 1} aria-label="Next font" title="Next font" onClick={() => go(1)}>
+                <ChevronRightIcon />
+              </Button>
+            </div>
+          </>
+        )}
         <SegmentedControl
           aria-label="What to choose"
           value={tab}
-          onChange={pickTab}
+          onChange={props.onTab}
           segments={[
             { value: "stems", label: "Stems" },
             { value: "zones", label: "Zones" },
@@ -180,7 +197,7 @@ export function StemsEditor(props: {
         ) : tab === "stems" ? (
           <StemsView key={font.id} {...sharedProps} curves={curves} onCurves={setCurves} />
         ) : (
-          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} />
+          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} looked={props.looked} onLooked={props.onLooked} />
         )}
       </div>
       {props.children(measuring ? (whole ? "Measuring every glyph…" : "Measuring the glyphs…") : "")}

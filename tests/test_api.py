@@ -237,14 +237,15 @@ def test_fix_results_cleared_on_open(fonts_folder: Path) -> None:
 def test_the_edits_that_wait_are_told_before_the_folder_goes(fonts_folder: Path) -> None:
     api = Api(str(fonts_folder))
     api.initial()
-    assert api.unsaved() == {"fonts": 0, "writing": False}
+    assert api.unsaved() == {"fonts": 0, "writing": False, "where": []}
     api.info_edit("OS/2", [0, 1], "os2.weight", 300)
-    assert api.unsaved() == {"fonts": 2, "writing": False}
+    where = [{"title": "FontThings", "fonts": 2}]
+    assert api.unsaved() == {"fonts": 2, "writing": False, "where": where}
     api.info_reset("OS/2", [0])
     assert api.unsaved()["fonts"] == 1
     assert api.info_waiting() == [api._require().fonts[1].file]
     api.close()
-    assert api.unsaved() == {"fonts": 0, "writing": False}
+    assert api.unsaved() == {"fonts": 0, "writing": False, "where": []}
     assert api.info_waiting() == []
 
 
@@ -255,7 +256,8 @@ def test_the_window_closes_at_once_only_when_nothing_is_lost(fonts_folder: Path)
     api.info_edit("OS/2", [0], "os2.weight", 300)
     # The page is asked, and says that it shows its question: closing again asks again.
     assert api._may_close_window() is False
-    assert api.quit_asked() == {"fonts": 1, "writing": False}
+    where = [{"title": "FontThings", "fonts": 1}]
+    assert api.quit_asked() == {"fonts": 1, "writing": False, "where": where}
     assert api._may_close_window() is False
     # A page that doesn't answer can't keep the window open.
     assert api._may_close_window() is True

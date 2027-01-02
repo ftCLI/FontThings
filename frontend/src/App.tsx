@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { FileDirectoryIcon, FileDirectoryOpenFillIcon, LinkExternalIcon, SidebarCollapseIcon, SidebarExpandIcon, TerminalIcon, TrashIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
+import { FileDirectoryIcon, FileDirectoryOpenFillIcon, SidebarCollapseIcon, SidebarExpandIcon, TerminalIcon, TrashIcon, TriangleDownIcon, XIcon } from "@primer/octicons-react"
 import { Badge, Counter } from "@/components/ui/badge"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
@@ -18,7 +18,7 @@ import { useFit } from "@/components/toolbar"
 import { HelpMenu } from "@/components/help"
 import { useWindowKeys } from "@/lib/use-window-keys"
 import { HELP_LINKS, SHORTCUTS } from "@/lib/shortcuts"
-import { SECTIONS, STEMHIST, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
+import { OWN_TOOLS, type OwnToolId, SECTIONS, TOOLS, toolById, type Tool, type ToolId } from "@/tools"
 import { ConverterTool } from "@/tools/ConverterTool"
 import { FixTool } from "@/tools/FixTool"
 import { MetricsTool } from "@/tools/MetricsTool"
@@ -27,9 +27,6 @@ import { FeaturesTool, type FeaturesPage } from "@/tools/features/FeaturesTool"
 import { HintingTool } from "@/tools/hinting/HintingTool"
 import { OutlinesTool } from "@/tools/OutlinesTool"
 import { SpecimenTool } from "@/tools/SpecimenTool"
-import { AxisNamesPage } from "@/tools/variable/AxisNamesPage"
-import { InstancesPage } from "@/tools/variable/InstancesPage"
-import { LimitsPage } from "@/tools/variable/LimitsPage"
 import { PageTabs } from "@/components/page-tabs"
 import { FontsTool } from "@/tools/FontsTool"
 import { GlyphsPage } from "@/tools/fonts/GlyphsPage"
@@ -40,7 +37,8 @@ import { NamingTool } from "@/tools/NamingTool"
 const stored = (key: string) => localStorage.getItem(`fontthings.${key}`)
 const store = (key: string, value: string) => localStorage.setItem(`fontthings.${key}`, value)
 
-export default function App() {
+/** The page of FontThings. `onTool` shows a tool with a screen of its own in its place, with this font. */
+export default function App({ onTool }: { onTool: (id: OwnToolId, fontId: number | null) => Promise<void> }) {
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -81,13 +79,21 @@ export default function App() {
     }
   }, [])
 
+  // For the tools: the folder changed (fonts written), or something failed.
+  const refresh = useCallback(() => {
+    api.snapshot().then(setSnap, (e) => setError(String(e)))
+  }, [])
+  // Back from a tool with a screen of its own, which can have written fonts of the folder, it is read again.
+  const started = useRef(false)
   useEffect(() => {
-    ready()
+    if (started.current) return refresh()
+    started.current = true
+    void ready()
       .then(() => run(api.initial))
       .finally(() => setLoading(false))
-  }, [run])
+  }, [run, refresh])
 
-  // What leaves the open folder (closing it, opening another one, closing the window) asks first
+  // What leaves the open folder (closing it, opening another one) asks first
   // when work would be lost: the edits that wait for Write, or a write that runs.
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   const leave = async (how: Leave, go: () => void | Promise<unknown>) => {
@@ -95,51 +101,22 @@ export default function App() {
     if (u.unknown || u.fonts || u.writing) setLeaving({ ...u, words: LEAVE[how], go })
     else void go()
   }
-  useEffect(() => {
-    // The window was asked to close while work would be lost: it stays open, and this asks.
-    const ask = () => {
-      api.quitAsked().then(
-        (u) => (u.fonts || u.writing ? setLeaving({ ...u, words: LEAVE.quit, go: api.quit }) : void api.quit()),
-        () => setLeaving({ ...UNKNOWN, words: LEAVE.quit, go: api.quit }),
-      )
-    }
-    window.addEventListener("fontthings:quit", ask)
-    return () => window.removeEventListener("fontthings:quit", ask)
-  }, [])
-
   /** Opens a folder, on Fonts; with a tool, that tool is shown once the folder is open. */
-  const open = (recursive: boolean, then?: ToolId) =>
+  const open = (recursive: boolean, then?: ToolId | OwnToolId) =>
     leave("open", async () => {
       const s = await run(() => api.pickFolder(recursive))
-      if (s?.folder) opened(then)
+      if (!s?.folder) return
+      const own = OWN_TOOLS.find((t) => t.id === then)
+      opened(own ? undefined : (then as ToolId | undefined))
+      if (own) openTool(own.id, null)
     })
   const openPath = async (path: string, recursive: boolean) => {
     const s = await run(() => api.open(path, recursive))
     if (s?.folder) opened()
   }
   useWindowKeys(() => void open(false), busy)
-  // For the tools: the folder changed (fonts written), or something failed.
-  const refresh = useCallback(() => {
-    api.snapshot().then(setSnap, (e) => setError(String(e)))
-  }, [])
-  // OTF Stemhist writes fonts of the folder from its own window: back in this one they are read again.
-  const writes = useRef(0)
-  useEffect(() => {
-    const back = () => {
-      api.stemhistWrites().then((n) => {
-        if (n !== writes.current) refresh()
-        writes.current = n
-      }, () => {})
-    }
-    window.addEventListener("focus", back)
-    return () => window.removeEventListener("focus", back)
-  }, [refresh])
   const shown = useRef<number | null>(null)
-  const openStemhist = () =>
-    void api.openStemhist(shown.current).then(
-      ({ url }) => url && window.open(url, "stemhist"),
-      (e) => setError(e instanceof Error ? e.message : String(e)),
-    )
+  const openTool = (id: OwnToolId, fontId = shown.current) => void onTool(id, fontId).catch((e) => setError(e instanceof Error ? e.message : String(e)))
   const showLog = useCallback(() => setLogOpen(true), [])
 
   const folder = snap?.folder ?? null
@@ -199,11 +176,11 @@ export default function App() {
       {folder && opening && <OpeningProgress opening={opening} strip />}
       {!folder ? (
         <div className="min-h-0 flex-1 overflow-auto">
-          {(!loading || opening) && <StartScreen busy={busy} opening={opening} error={error} onOpen={open} onOpenPath={openPath} onStemhist={openStemhist} />}
+          {(!loading || opening) && <StartScreen busy={busy} opening={opening} error={error} onOpen={open} onOpenPath={openPath} />}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <Sidebar current={tool} badges={{ check: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={(id) => go({ tool: id })} onStemhist={openStemhist} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
+          <Sidebar current={tool} badges={{ check: folder.fixes_needed || 0 }} collapsed={collapsed} logOpen={logOpen} onPick={(id) => go({ tool: id })} waiting={snap?.waiting ?? {}} onTool={openTool} onCollapse={() => setCollapsed(!collapsed)} onLog={() => setLogOpen(!logOpen)} />
           <main className="flex min-w-0 flex-1 flex-col">
             {error && (
               <Banner
@@ -256,8 +233,6 @@ export default function App() {
                   <FeaturesTool {...shared!} page={page as FeaturesPage} onPage={setPage} />
                 ) : tool === "converter" ? (
                   <ConverterTool {...shared!} />
-                ) : tool === "variable" ? (
-                  page === "axes" ? <AxisNamesPage {...shared!} /> : page === "limits" ? <LimitsPage {...shared!} onPage={setPage} /> : <InstancesPage {...shared!} onPage={setPage} />
                 ) : tool === "specimen" ? (
                   <SpecimenTool folder={folder} onShowLog={showLog} />
                 ) : tool === "files" ? (
@@ -279,12 +254,14 @@ export default function App() {
 }
 
 /** How the open folder is left. */
-type Leave = "close" | "open" | "quit"
+type Leave = "close" | "open"
 const LEAVE: Record<Leave, LeaveWords> = {
   close: { title: "Close the folder", doing: "closing the folder", go: "Close the folder", drop: "Close and drop them" },
   open: { title: "Open another folder", doing: "opening another folder", go: "Open another folder", drop: "Open another and drop them" },
-  quit: { title: "Quit FontThings", doing: "quitting", go: "Quit", drop: "Quit and drop them", quits: true },
 }
+
+/** What a tool with a screen of its own has left to write. */
+const waits = (n: number | undefined) => (n ? `${countFonts(n)} changed, ${n === 1 ? "waits" : "wait"} for Write` : undefined)
 
 const countFonts = (n: number) => `${n} font${n === 1 ? "" : "s"}`
 
@@ -292,9 +269,8 @@ function StartScreen(props: {
   busy: boolean
   opening: Opening | null
   error: string | null
-  onOpen: (recursive: boolean, then?: ToolId) => void
+  onOpen: (recursive: boolean, then?: ToolId | OwnToolId) => void
   onOpenPath: (path: string, recursive: boolean) => void
-  onStemhist: () => void
 }) {
   const [path, setPath] = useState("")
   return (
@@ -335,7 +311,7 @@ function StartScreen(props: {
       )}
       {props.error && <p className="mt-3 text-destructive select-text">{props.error}</p>}
       <div className="mt-8 grid w-full grid-cols-5 gap-3 text-left">
-        {TOOLS.filter((t) => t.ready).map((t) => (
+        {[...TOOLS.filter((t) => t.ready), ...OWN_TOOLS].map((t) => (
           <button
             key={t.id}
             disabled={props.busy}
@@ -350,19 +326,6 @@ function StartScreen(props: {
             <div className="mt-1 text-xs text-muted-foreground">{t.summary}</div>
           </button>
         ))}
-        <button
-          disabled={props.busy}
-          onClick={props.onStemhist}
-          title="Opens in its own window: it needs no folder"
-          className="rounded-md border px-3.5 py-3 text-left outline-none hover:bg-button-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
-        >
-          <div className="flex items-center gap-2 font-medium">
-            <STEMHIST.icon className="size-4 shrink-0" />
-            {STEMHIST.title}
-            <LinkExternalIcon className="ml-auto text-muted-foreground" />
-          </div>
-          <div className="mt-1 text-xs text-muted-foreground">{STEMHIST.summary}</div>
-        </button>
         {/* The tools not built yet come last and open nothing: what the app will do, not what it does. */}
         {TOOLS.filter((t) => !t.ready).map((t) => (
           <div key={t.id} className="flex flex-col justify-center rounded-md border border-dashed px-3.5 py-3 text-muted-foreground">
@@ -386,7 +349,9 @@ function Sidebar(props: {
   collapsed: boolean
   logOpen: boolean
   onPick: (id: ToolId) => void
-  onStemhist: () => void
+  /** In the tools with a screen of their own, how many fonts wait for Write. */
+  waiting: Snapshot["waiting"]
+  onTool: (id: OwnToolId) => void
   onCollapse: () => void
   onLog: () => void
 }) {
@@ -425,13 +390,13 @@ function Sidebar(props: {
                   ))}
               </button>
             ))}
-            {s.stemhist && (
-              <button onClick={props.onStemhist} title={collapsed ? `${STEMHIST.title} (its own window)` : "Opens in its own window"} aria-label={collapsed ? STEMHIST.title : undefined} className={cn(item, collapsed && "justify-center px-0")}>
-                <STEMHIST.icon className="size-4 shrink-0" />
-                {!collapsed && <span className="flex-1 truncate text-left">{STEMHIST.title}</span>}
-                {!collapsed && <LinkExternalIcon className="shrink-0" />}
+            {s.own?.map((w) => (
+              <button key={w.id} onClick={() => props.onTool(w.id)} title={[collapsed && w.title, waits(props.waiting[w.id])].filter(Boolean).join(": ") || undefined} aria-label={collapsed ? w.title : undefined} className={cn(item, collapsed && "justify-center px-0", "relative")}>
+                <w.icon className="size-4 shrink-0" />
+                {!collapsed && <span className="flex-1 truncate text-left">{w.title}</span>}
+                {props.waiting[w.id] && <span className={cn("size-2 shrink-0 rounded-full bg-primary", collapsed && "absolute top-1 right-1.5")} />}
               </button>
-            )}
+            ))}
           </div>
         ))}
       </div>
