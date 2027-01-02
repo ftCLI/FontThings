@@ -966,8 +966,9 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
   a family in Compare. "Values" in the title puts them under every file (rows of two lines, `tall`), and off they are in the tooltip
   of the file. Not: an arrow on each row, many clicks for what a click on the font shows already. There are **all** the values: a
   family has from one zone to eight, so they are tried on a font with many. What doesn't fit is counted ("+2"), the zones without a
-  name first. The list closes; then the picker and its arrows come back, never both. Compare (`Compare.tsx`) is the same
-  fonts on the whole page, a column per zone. Not: a list with only two values, as the first drawing of it had.
+  name first. The list closes; then the picker and its arrows come back, never both. "One font" and "Compare" are the two
+  pages of the screen, tabs in the header (`PageTabs`). Compare (`Compare.tsx`) is the same fonts on the whole page, a column per zone.
+  Not: a button that opens it and a "Close" far from it, which did not say the way back; a list with only two values, as the first drawing of it had.
 - What is known already is typed, for the font shown alone: a width in an `EditBox` (`WidthBox.tsx`, "Add width"), also one that no
   stem has; the two edges of a zone in one form (`Edges`), the same for a new one (`putZone`). A click on a height closes the form.
   Not: a field for each edge, two steps of Undo for one zone.

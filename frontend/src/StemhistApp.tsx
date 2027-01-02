@@ -6,6 +6,7 @@ import { HelpMenu } from "@/components/help"
 import { LeaveDialog, UNKNOWN, type Leaving, type LeaveWords, type Losing } from "@/components/leave-dialog"
 import { JobBar } from "@/components/job-bar"
 import { NoFonts } from "@/components/no-fonts"
+import { PageTabs } from "@/components/page-tabs"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { ThemeSwitch } from "@/components/theme-switch"
 import { useFit } from "@/components/toolbar"
@@ -33,6 +34,11 @@ const LEAVE: Record<"open" | "quit", LeaveWords> = {
 }
 
 const TAB = "fontthings.stems.tab"
+/** Its pages, in the header as those of the tools of FontThings. */
+const PAGES = [
+  { id: "font", title: "One font" },
+  { id: "compare", title: "Compare" },
+]
 const LIST_OPEN = "fontthings.stems.list"
 /** Under this width, in px, the list starts closed: it would leave little room for the drawings. */
 const NARROW = 1000
@@ -199,13 +205,12 @@ export default function StemhistApp({ from }: { from?: From }) {
   const selection = useMemo(() => ({ selected, setSelected, focusId: shownId, setFocusId: setFontId }), [selected, shownId])
   const changed = useMemo(() => new Set(state?.changed), [state?.changed])
   const wrong = useMemo(() => new Map(state?.wrong.map((w) => [w.id, w.text])), [state?.wrong])
-  const compare = useRef<HTMLButtonElement>(null)
-  const back = () => {
-    setComparing(false)
-    // The button is in sight again only after this is drawn.
-    setTimeout(() => compare.current?.focus())
-  }
   const header = useFit<HTMLElement>()
+  /** Enter on a font of Compare: its page, with the keyboard on the tab, as the table goes. */
+  const toFont = () => {
+    setComparing(false)
+    setTimeout(() => header.current?.querySelector<HTMLElement>("[aria-current=page]")?.focus())
+  }
   const skipped = state?.skipped ?? []
   /** In FontThings, the others of its folder. */
   const left = from ? from.folder.fonts - fonts.length : skipped.length
@@ -233,7 +238,7 @@ export default function StemhistApp({ from }: { from?: From }) {
         {from && <BackButton onBack={from.onBack} />}
         <StemhistIcon className="size-7 shrink-0" />
         <h1 className="shrink-0 text-base font-semibold whitespace-nowrap">OTF Stemhist</h1>
-        <div className="flex-1" />
+        {font ? <PageTabs label="OTF Stemhist pages" pages={PAGES} current={comparing ? "compare" : "font"} onPick={(id) => setComparing(id === "compare")} /> : <div className="flex-1" />}
         <ThemeSwitch />
         <HelpMenu shortcuts={from ? withoutOpen(STEMHIST_SHORTCUTS) : STEMHIST_SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch(fail)} />
         {!from && (
@@ -283,7 +288,7 @@ export default function StemhistApp({ from }: { from?: From }) {
             {comparing && (
               <div className="flex h-full flex-col">
                 <div className="min-h-0 flex-1">
-                  <Compare {...list} onTab={pickTab} onClose={back} travel={<UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={travel} />} />
+                  <Compare {...list} onTab={pickTab} onFont={toFont} travel={<UndoRedo undo={state.undo} redo={state.redo} disabled={running} onTravel={travel} />} />
                 </div>
                 {bars("")}
               </div>
@@ -291,7 +296,7 @@ export default function StemhistApp({ from }: { from?: From }) {
             {/* Hidden while the fonts are compared: what was chosen there stays. */}
             <Activity mode={comparing ? "hidden" : "visible"}>
               <div className="flex h-full">
-                {listOpen && <FontsList {...list} onClose={() => showList(false)} onCompare={() => setComparing(true)} compare={compare} />}
+                {listOpen && <FontsList {...list} onClose={() => showList(false)} />}
                 <div className="min-w-0 flex-1">
                   <StemsEditor
                     state={state}

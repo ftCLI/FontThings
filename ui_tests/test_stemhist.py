@@ -71,7 +71,7 @@ def test_alone(alone: Page, fonts_folder: Path) -> None:
         expect(alone.get_by_role("columnheader").nth(2)).to_be_visible()
         alone.evaluate("() => new Promise(r => setTimeout(r, 150))")
         assert not alone.evaluate(OUTSIDE), f"Compare, {tab}"
-        alone.get_by_role("button", name="Close", exact=True).click()
+        alone.get_by_role("button", name="One font", exact=True).click()
     alone.get_by_role("button", name="Hide the list of the fonts").click()
     expect(font).to_be_visible()
     # What waits is asked about before other fonts take the place of these.
@@ -255,10 +255,14 @@ def test_several_fonts_recalculated_and_compared(app: App, monkeypatch: pytest.M
     expect(grid.get_by_role("columnheader", name="x-height")).to_be_visible()
     for row in (regular, italic):
         expect(row.get_by_role("gridcell", name="490 to 500")).to_be_visible()
-    # The keys are on the table: the arrows show a font, Enter goes back to it.
+    # The arrows show a font, Enter goes to its page; the tabs go and come back.
+    pages = page.get_by_role("navigation", name="OTF Stemhist pages").get_by_role("button")
+    expect(pages).to_have_text(["One font", "Compare"])
+    grid.focus()
     page.keyboard.press("End")
     page.keyboard.press("Enter")
-    expect(page.get_by_role("button", name="Compare", exact=True)).to_be_focused()
+    expect(pages.first).to_be_focused()
+    expect(pages.first).to_have_attribute("aria-current", "page")
     expect(_shown(page)).to_contain_text(ITALIC)
     page.keyboard.press("Control+z")
     expect(footer).not_to_contain_text("to change")
