@@ -153,21 +153,33 @@ const AFTER = "After Apply"
 
 export const DRAWN_BY = "Drawn by FreeType, twice as large. Windows uses the hints in its own way; macOS leaves them out."
 
-/** A text at every size of `SIZES`, now and after. */
-export const EverySize = ({ data, after, saying }: { data: HintingPixels; /** What the second drawing is: after which command. */ after: string; saying: (when: string, size: number) => string }) => (
-  <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
-    <span />
-    <span className="text-xs font-semibold text-muted-foreground">Now</span>
-    <span className="text-xs font-semibold text-muted-foreground">{after}</span>
-    {SIZES.map((s, i) => [
-      <span key={`s${s}`} className="text-right text-xs text-muted-foreground tabular-nums">
-        {s} px
-      </span>,
-      <Bitmap key={`n${s}`} image={data.now[i]} zoom={2} alt={saying("now", s)} />,
-      <Bitmap key={`a${s}`} image={data.after[i]} zoom={2} alt={saying(after.toLowerCase(), s)} />,
-    ])}
-  </div>
-)
+/** A text at every size of `SIZES`, now and after: side by side, or one under the other where there is little room. */
+export const EverySize = ({ data, after, saying }: { data: HintingPixels; /** What the second drawing is: after which command. Null: nothing changes, and there is none. */ after: string | null; saying: (when: string, size: number) => string }) => {
+  const line = "grid grid-cols-[2.5rem_4.25rem_minmax(0,1fr)] items-center gap-x-4 @3xl:grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)]"
+  const name = "text-xs text-muted-foreground @3xl:hidden"
+  return (
+    <div className="@container grid gap-2 @3xl:gap-1">
+      <div className={cn(line, "hidden text-xs font-semibold text-muted-foreground @3xl:grid")} aria-hidden>
+        <span />
+        <span>Now</span>
+        <span>{after}</span>
+      </div>
+      {SIZES.map((s, i) => (
+        <div key={s} className={line}>
+          <span className="text-right text-xs text-muted-foreground tabular-nums">{s} px</span>
+          <span className={name}>Now</span>
+          <Bitmap image={data.now[i]} zoom={2} alt={saying("now", s)} />
+          {after !== null && (
+            <>
+              <span className={cn(name, "col-start-2")}>{after}</span>
+              <Bitmap image={data.after[i]} zoom={2} alt={saying(after.toLowerCase(), s)} />
+            </>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 function ZonesPreview(props: PreviewProps) {
   const { font } = props

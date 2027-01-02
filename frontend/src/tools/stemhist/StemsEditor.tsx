@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Select } from "@/components/ui/select"
-import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { UndoRedo } from "@/components/undo-redo"
 import { message } from "@/tools/features/common"
 import type { Sample } from "@/tools/hinting/preview"
 import { stemhist, type Stemhist, type StemhistFont, type StemsChoice, type StemsState } from "./api"
-import { RecalculateButton, type Tab } from "./FontsList"
+import { SeveralButton, TABS, type Tab } from "./FontsList"
+import { HintsView } from "./hints"
 import { StemsView } from "./StemsView"
 import { startFrom } from "./stems"
 import { ZonesView, type Looked } from "./ZonesView"
@@ -51,8 +51,6 @@ export function StemsEditor(props: {
   const { state, fonts, font, onFont, tab, version, onChanged, setError } = props
   const [whole, setWhole] = useState(false)
   const [curves, setCurves] = useState(false)
-  // Until something is chosen in a font, the switch is only of the page.
-  const [hint, setHint] = useState<boolean | null>(null)
   const [sample, setSample] = useState<Sample>({ text: "Hamburgefonstiv", size: 14 })
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const id = font.id
@@ -87,7 +85,6 @@ export function StemsEditor(props: {
   const data = loaded && loaded.id === id ? loaded.data : null
   const measuring = Boolean(loaded && loaded.id === id && (loaded.whole !== whole || loaded.curves !== curves))
   const busy = props.running || measuring
-  const again = data ? (data.changed ? data.choice.hint : (hint ?? data.choice.hint)) : true
 
   const choose = useCallback(
     (choice: StemsChoice) => {
@@ -108,16 +105,11 @@ export function StemsEditor(props: {
 
   const at = fonts.indexOf(font)
   const go = (by: number) => onFont(fonts[at + by].id)
-  const pick = (next: StemsChoice) => choose({ ...next, hint: again })
-  const hintAgain = (on: boolean) => {
-    setHint(on)
-    if (data?.changed) choose({ ...data.choice, hint: on })
-  }
-  const from = (values: StemsChoice | null, what: Tab | "both") => data && pick(startFrom(data.choice, values, what))
+  const from = (values: StemsChoice | null, what: "stems" | "zones" | "both") => data && choose(startFrom(data.choice, values, what))
   const empty = data && !data.changed && data.now.std_h === null && data.now.std_v === null && !data.now.zones.length
   // What is wrong in the font itself is no mistake of who looks at it, and a font with nothing has a notice of its own.
-  const problems = !data || empty ? [] : data.problems.map((p) => ({ ...p, stops: p.stops && data.changed }))
-  const sharedProps = data && { data, problems, choice: data.choice, disabled: busy, onChoose: pick }
+  const problems = !data || empty ? [] : data.problems
+  const sharedProps = data && { data, problems, choice: data.choice, disabled: busy, onChoose: choose }
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Toolbar>
@@ -141,11 +133,10 @@ export function StemsEditor(props: {
           aria-label="What to choose"
           value={tab}
           onChange={props.onTab}
-          segments={[
-            { value: "stems", label: "Stems" },
-            { value: "zones", label: "Zones" },
-          ]}
+          segments={TABS}
         />
+        {tab !== "hints" && (
+          <>
         <Select className="min-w-44 shrink" value={whole ? "all" : "letters"} onChange={(e) => setWhole(e.target.value === "all")} aria-label="Glyphs measured" title="The glyphs measured: the letters and the figures say how the font is drawn, all of them can take some seconds">
           <option value="letters">Letters and figures</option>
           <option value="all">All glyphs</option>
@@ -169,21 +160,13 @@ export function StemsEditor(props: {
             <DropdownMenuItem onSelect={() => from(null, tab)}>{tab === "stems" ? "No stems" : "No zones"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <ToggleSwitch
-          className="ml-2"
-          checked={again}
-          disabled={!data || busy}
-          aria-label="Hint the glyphs again"
-          title="The hints of the glyphs were made for the old values: Write makes them again with the new ones"
-          onCheckedChange={hintAgain}
-        >
-          <span>Hint<span className="fit-3:hidden"> the glyphs</span> again</span>
-        </ToggleSwitch>
+          </>
+        )}
         <div className="flex-1" />
         <UndoRedo undo={state.undo} redo={state.redo} disabled={busy} onTravel={props.onTravel} />
-        {props.onList && <RecalculateButton selected={props.selected} running={props.running} onClick={props.onRecalculate} />}
+        {props.onList && <SeveralButton tab={tab} selected={props.selected} running={props.running} onClick={props.onRecalculate} />}
       </Toolbar>
-      {empty && (
+      {empty && tab !== "hints" && (
         <Banner
           flush
           actions={
@@ -202,8 +185,10 @@ export function StemsEditor(props: {
           <Measuring key={font.id} />
         ) : tab === "stems" ? (
           <StemsView key={font.id} {...sharedProps} curves={curves} onCurves={setCurves} />
+        ) : tab === "hints" ? (
+          <HintsView key={font.id} {...sharedProps} font={font} version={version} sample={sample} onSample={setSample} />
         ) : (
-          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} onHint={() => hintAgain(true)} looked={props.looked} onLooked={props.onLooked} />
+          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} onHint={() => choose({ ...sharedProps.choice, hints: "new" })} looked={props.looked} onLooked={props.onLooked} />
         )}
       </div>
       {props.children(measuring ? (whole ? "Measuring every glyph…" : "Measuring the glyphs…") : "")}

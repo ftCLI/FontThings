@@ -4,7 +4,8 @@ import { Toolbar } from "@/components/toolbar"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { cn } from "@/lib/utils"
 import type { StemhistFont } from "./api"
-import { CountOf, familiesOf, FileName, RecalculateButton, type FontsProps, type Tab } from "./FontsList"
+import { CountOf, familiesOf, FileName, SeveralButton, TABS, type FontsProps, type Tab } from "./FontsList"
+import { hintsText } from "./hints"
 import { widthsOf, zoneColumns, zoneText } from "./stems"
 
 const WAYS = [
@@ -30,7 +31,7 @@ export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; /** Ent
   })
   const columns: FontColumn[] = [
     { id: "file", title: "File", width: 260 },
-    ...(tab === "zones" ? (zones.length ? zones.map((z, i) => ({ id: keys[i], title: z.name, width: 116, numeric: true })) : [{ id: "none", title: "Zones", width: 200 }]) : WAYS.map((w) => ({ id: w.way, title: w.title, tip: "The standard width in bold", width: 300 }))),
+    ...(tab === "zones" ? (zones.length ? zones.map((z, i) => ({ id: keys[i], title: z.name, width: 116, numeric: true })) : [{ id: "none", title: "Zones", width: 200 }]) : tab === "hints" ? [{ id: "now", title: "Hints now", width: 160 }, { id: "after", title: "After Write", width: 300 }] : WAYS.map((w) => ({ id: w.way, title: w.title, tip: "The standard width in bold", width: 300 }))),
   ]
   const looked = (i: number) => {
     const z = shown === null ? undefined : zones[i].zones.get(shown)
@@ -51,7 +52,13 @@ export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; /** Ent
               </FontCell>
             )
           })
-        : WAYS.map(({ way }) => {
+        : tab === "hints"
+          ? (["now", "after"] as const).map((when) => (
+              <FontCell key={when} className={cn("truncate px-3", (when === "now" || f.hints === "keep") && "text-muted-foreground")}>
+                {when === "after" && f.hints === "keep" ? "As now" : hintsText(f)[when]}
+              </FontCell>
+            ))
+          : WAYS.map(({ way }) => {
             const all = widthsOf(f.values, way)
             return (
               <FontCell key={way} className="flex min-w-0 overflow-hidden px-3 text-muted-foreground tabular-nums">
@@ -74,17 +81,14 @@ export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; /** Ent
           aria-label="What to compare"
           value={tab}
           onChange={props.onTab}
-          segments={[
-            { value: "stems", label: "Stems" },
-            { value: "zones", label: "Zones" },
-          ]}
+          segments={TABS}
         />
         <span className="ml-2">
           <CountOf table={table} />
         </span>
         <div className="flex-1" />
         {props.travel}
-        <RecalculateButton selected={table.selectedIds.length} running={props.running} onClick={props.onRecalculate} />
+        <SeveralButton tab={tab} selected={table.selectedIds.length} running={props.running} onClick={props.onRecalculate} />
       </Toolbar>
       <div className="flex min-h-0 flex-1" aria-busy={reading}>
         {reading ? (

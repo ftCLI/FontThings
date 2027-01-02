@@ -21,8 +21,9 @@ import { useWindowKeys } from "@/lib/use-window-keys"
 import { message, plural } from "@/tools/features/common"
 import { stemhist, type Stemhist } from "@/tools/stemhist/api"
 import { Compare } from "@/tools/stemhist/Compare"
-import { FontsList, type Tab } from "@/tools/stemhist/FontsList"
+import { FontsList, TABS, type Tab } from "@/tools/stemhist/FontsList"
 import { RecalculateDialog } from "@/tools/stemhist/RecalculateDialog"
+import { HintsDialog } from "@/tools/stemhist/hints"
 import { StemsEditor } from "@/tools/stemhist/StemsEditor"
 import { useEnds } from "@/tools/stemhist/use-ends"
 import { WriteStems } from "@/tools/stemhist/WriteStems"
@@ -30,7 +31,7 @@ import type { Looked } from "@/tools/stemhist/ZonesView"
 
 const LEAVE: Record<"open" | "quit", LeaveWords> = {
   open: { title: "Open other fonts", doing: "opening other fonts", go: "Open other fonts", drop: "Open others and drop them" },
-  quit: { title: "Close OTF Stemhist", doing: "closing the window", go: "Close", drop: "Close and drop them", quits: true },
+  quit: { title: "Close OTF hinting", doing: "closing the window", go: "Close", drop: "Close and drop them", quits: true },
 }
 
 const TAB = "fontthings.stems.tab"
@@ -47,9 +48,9 @@ const some = (reasons: string[], n = 5) => reasons.slice(0, n).join(" ") + (reas
 
 /** How a write or a recalculation went. */
 function reportOf(r: NonNullable<Stemhist["report"]>): ReportMessage {
-  if (r.kind === "recalculate") {
+  if (r.kind !== "write") {
     if (r.cancelled) return { text: "Stopped: no font changed" }
-    const text = r.changed ? `${r.changed} of ${plural(r.total, "font")} changed: the new values wait for Write` : r.failed.length ? "No font changed" : "Nothing to change: the fonts have these values"
+    const text = r.changed ? `${r.changed} of ${plural(r.total, "font")} changed: ${r.kind === "hints" ? "they wait" : "the new values wait"} for Write` : r.failed.length ? "No font changed" : r.kind === "hints" ? "Nothing to change" : "Nothing to change: the fonts have these values"
     return r.failed.length ? { text: `${text}. ${r.failed.length} failed: ${some(r.failed)}`, error: true, undo: r.changed > 0 } : { text, undo: r.changed > 0 }
   }
   const parts = [`${r.saved} saved`, r.failed.length ? `${r.failed.length} failed` : "", r.cancelled ? "stopped" : ""].filter(Boolean).join(" · ")
@@ -176,7 +177,7 @@ export default function StemhistApp({ from }: { from?: From }) {
   const fonts = useMemo(() => [...(state?.fonts ?? [])].sort((a, b) => a.family.localeCompare(b.family) || a.place[0] - b.place[0] || Number(a.place[1]) - Number(b.place[1]) || a.file.localeCompare(b.file, undefined, { numeric: true })), [state?.fonts])
   const font = fonts.find((f) => f.id === fontId) ?? fonts[0]
   const opened = (state?.folder ?? "") + (state?.fonts ?? []).map((f) => f.file).join("|")
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem(TAB) === "zones" ? "zones" : "stems"))
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.value === localStorage.getItem(TAB))?.value ?? "stems")
   const pickTab = (t: Tab) => {
     setTab(t)
     localStorage.setItem(TAB, t)
@@ -192,6 +193,7 @@ export default function StemhistApp({ from }: { from?: From }) {
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [comparing, setComparing] = useState(false)
   const [recalculating, setRecalculating] = useState(false)
+  const [hinting, setHinting] = useState(false)
   const [looked, setLooked] = useState<Looked | null>(null)
   // The ids of other fonts opened are the same numbers.
   const was = useRef(opened)
@@ -215,14 +217,15 @@ export default function StemhistApp({ from }: { from?: From }) {
   /** In FontThings, the others of its folder. */
   const left = from ? from.folder.fonts - fonts.length : skipped.length
 
-  const list = { fonts, selection, tab, ends, changed, wrong, height: tab === "zones" ? (looked?.height ?? null) : null, running, onRecalculate: () => setRecalculating(true) }
+  const list = { fonts, selection, tab, ends, changed, wrong, height: tab === "zones" ? (looked?.height ?? null) : null, running, onRecalculate: () => (tab === "hints" ? setHinting(true) : setRecalculating(true)) }
+  const newHints = fonts.filter((f) => f.hints === "new").length
   /** The bars at the bottom, with what is being measured. */
   const bars = (measuring: string) => (
     <>
       <ReportBar report={report} onClose={() => setReport(null)} onUndo={state?.undo ? () => travel(true) : undefined} />
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
-        <span role="status" className="min-w-0 truncate text-muted-foreground" title={left ? `Only static PostScript fonts have zones and stems.${skipped.length ? ` Left out: ${skipped.slice(0, 12).join(", ")}${skipped.length > 12 ? "…" : ""}` : ""}` : undefined}>
-          {[measuring, changed.size ? `${plural(changed.size, "font")} to change` : "", left ? `${plural(left, from ? "font" : "file")} left out: not static PostScript fonts` : ""].filter(Boolean).join(" · ")}
+        <span role="status" className="min-w-0 truncate text-muted-foreground" title={left ? `Only static PostScript fonts are for this tool: TrueType ones are in TTF hinting.${skipped.length ? ` Left out: ${skipped.slice(0, 12).join(", ")}${skipped.length > 12 ? "…" : ""}` : ""}` : undefined}>
+          {[measuring, changed.size ? `${plural(changed.size, "font")} to change${newHints ? (newHints === changed.size ? ", with new hints" : `, ${newHints} with new hints`) : ""}` : "", left ? `${plural(left, from ? "font" : "file")} left out: not static PostScript fonts` : ""].filter(Boolean).join(" · ")}
         </span>
         <div className="flex-1" />
         <Button variant="primary" disabled={running} onClick={() => setWriting(true)}>
@@ -237,8 +240,8 @@ export default function StemhistApp({ from }: { from?: From }) {
       <header ref={header} className="flex h-[52px] shrink-0 items-center gap-3 border-b px-4">
         {from && <BackButton onBack={from.onBack} />}
         <StemhistIcon className="size-7 shrink-0" />
-        <h1 className="shrink-0 text-base font-semibold whitespace-nowrap">OTF Stemhist</h1>
-        {font ? <PageTabs label="OTF Stemhist pages" pages={PAGES} current={comparing ? "compare" : "font"} onPick={(id) => setComparing(id === "compare")} /> : <div className="flex-1" />}
+        <h1 className="shrink-0 text-base font-semibold whitespace-nowrap">OTF hinting</h1>
+        {font ? <PageTabs label="OTF hinting pages" pages={PAGES} current={comparing ? "compare" : "font"} onPick={(id) => setComparing(id === "compare")} /> : <div className="flex-1" />}
         <ThemeSwitch />
         <HelpMenu shortcuts={from ? withoutOpen(STEMHIST_SHORTCUTS) : STEMHIST_SHORTCUTS} links={HELP_LINKS} onOpenLink={(url) => void api.openLink(url).catch(fail)} />
         {!from && (
@@ -269,10 +272,10 @@ export default function StemhistApp({ from }: { from?: From }) {
       )}
       {state?.job && running && (
         <JobBar
-          doing={state.job.kind === "recalculate" ? "Measuring" : "Writing"}
+          doing={state.job.kind === "write" ? "Writing" : "Measuring"}
           job={state.job}
           stop={
-            state.job.kind === "recalculate"
+            state.job.kind !== "write"
               ? { title: "Stop measuring?", kept: "The values of every font stay as they were, also of those measured so far.", current: "", left: "", button: "Stop" }
               : { title: "Stop writing?", kept: "The fonts already saved stay.", current: "The one being written is finished first.", left: "{n} are not written: their changes still wait.", button: "Stop" }
           }
@@ -282,7 +285,7 @@ export default function StemhistApp({ from }: { from?: From }) {
         />
       )}
       <main className="min-h-0 flex-1">
-        {state && !font && (from ? <NoFonts icon={<StemhistIcon className="mb-3 size-12" />} folder={from.folder} none="No static PostScript font" needs="OTF Stemhist works on static fonts with PostScript outlines, as in most OTF files." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => stemhist.open([path]))} />)}
+        {state && !font && (from ? <NoFonts icon={<StemhistIcon className="mb-3 size-12" />} folder={from.folder} none="No static PostScript font" needs="OTF hinting works on static fonts with PostScript outlines, as in most OTF files." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => stemhist.open([path]))} />)}
         {state && font && (
           <>
             {comparing && (
@@ -349,7 +352,18 @@ export default function StemhistApp({ from }: { from?: From }) {
           take(stemhist.recalculate(selected.size ? [...selected] : null, options)).catch(fail)
         }}
       />
-      <LeaveDialog leaving={leaving} unknown="An error keeps OTF Stemhist from telling if something waits for Write: if it does, it is dropped. To be sure, cancel and click Write: it lists the changes." onClose={() => setLeaving(null)} />
+      <HintsDialog
+        open={hinting}
+        fonts={selected.size ? fonts.filter((f) => selected.has(f.id)) : fonts}
+        selected={selected.size > 0}
+        onClose={() => setHinting(false)}
+        onChange={(ids, form) => {
+          setHinting(false)
+          setReport(null)
+          take(stemhist.changeHints(ids, form.hints, form.fix_stems, form.tolerance, form.drop)).catch(fail)
+        }}
+      />
+      <LeaveDialog leaving={leaving} unknown="An error keeps OTF hinting from telling if something waits for Write: if it does, it is dropped. To be sure, cancel and click Write: it lists the changes." onClose={() => setLeaving(null)} />
     </div>
   )
 }
@@ -360,7 +374,7 @@ function StartScreen(props: { busy: boolean; error: string | null; onFonts: () =
     <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center px-6 py-10 text-center">
       <StemhistIcon className="mb-3 size-12" />
       <h2 className="text-xl font-semibold">Open PostScript fonts</h2>
-      <p className="mt-2 text-muted-foreground">Choose the zones and the stem widths of static OTF fonts with a click on what their glyphs measure. Nothing is written until you click Write.</p>
+      <p className="mt-2 text-muted-foreground">Choose the zones and the stem widths of static OTF fonts with a click on what their glyphs measure, and hint them. Nothing is written until you click Write.</p>
       <div className="mt-5 flex gap-2">
         <Button variant="primary" size="lg" disabled={props.busy} onClick={props.onFonts}>
           Open fonts…

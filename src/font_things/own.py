@@ -41,7 +41,7 @@ class OwnTool:
 #: By the name the page calls them with.
 OWN_TOOLS = {
     "stemhist": OwnTool(
-        "OTF Stemhist",
+        "OTF hinting",
         "stemhist.html",
         "otf-stemhist",
         "The zones and the stem widths of PostScript fonts, chosen with a click.",

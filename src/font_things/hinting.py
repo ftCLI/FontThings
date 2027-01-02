@@ -33,7 +33,7 @@ from foundrytools_cli.lib.operations import Operation, OperationError, Operation
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
 from font_things import jobs, pixels
-from font_things.fix import _paragraphs, _param_json, _scope, _summary
+from font_things.fix import _paragraphs, _scope, _summary
 from font_things.outlines import _sfnt
 from font_things.saving import change_font
 
@@ -377,6 +377,7 @@ def command(command_id: str) -> Command:
 
 def catalog() -> list[Json]:
     """What the page shows about each command."""
+    # MOCKUP: the others are in OTF hinting.
     return [
         {
             "id": c.id,
@@ -386,9 +387,9 @@ def catalog() -> list[Json]:
             "summary": _summary(c.operation),
             "description": _paragraphs(c.operation.description),
             "scope": _scope(c.operation),
-            "params": [{**_param_json(p), "label": c.labels[p.name]} for p in c.operation.params],
+            "params": [],
         }
-        for c in COMMANDS
+        for c in COMMANDS[:2]
     ]
 
 
