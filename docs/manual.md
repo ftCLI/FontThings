@@ -550,7 +550,7 @@ The list on the left has the fonts, family by family, from the lightest: click o
 At first the list has only the files: keep the pointer on one to read its values. **Values**, next to **File**, puts them under every file: in **Stems** the horizontal (H) and the vertical (V) widths, the standard ones in bold; in **Zones** the edge where the flat letters end, with the zone you are looking at in bold. **+2** says how many don't fit: drag the edge of the list to make it larger, or keep the pointer on the values to read them all. A blue dot says that the changes of a font wait for Write.
 
 - The button at the top left hides the list, to leave more room to the drawings: a menu with two arrows chooses the font then, and the button next to it brings the list back.
-- **Compare** shows the values of every font side by side, on the whole page: a column for each zone, with both its edges, or the widths of the stems. **Close**, or Enter, goes back to the font chosen in the table.
+- **Compare** (only its icon, a table, when the list is narrow) shows the values of every font side by side, on the whole page: a column for each zone, with both its edges, or the widths of the stems. **Close**, or Enter, goes back to the font chosen in the table.
 
 <img src="images/stemhist-compare.png" alt="Compare: a column for each zone, and a row for each font." width="800">
 

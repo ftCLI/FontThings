@@ -263,6 +263,13 @@ def test_several_fonts_recalculated_and_compared(app: App) -> None:
     expect(footer).not_to_contain_text("to change")
     expect(regular.get_by_role("img", name="Waits for Write")).to_have_count(0)
 
+    # The count of those selected makes no second line: the words of a button give way.
+    bar = page.get_by_role("complementary", name="Fonts").locator("[data-region=toolbar]")
+    height = bar.bounding_box()["height"]  # type: ignore[index]
+    grid.get_by_role("columnheader").get_by_role("checkbox").first.click()
+    expect(bar).to_contain_text("2 selected")
+    assert bar.bounding_box()["height"] == height  # type: ignore[index]
+    page.get_by_role("button", name="Clear the selection").click()
     # Only the fonts selected.
     regular.get_by_role("checkbox").click()
     page.get_by_role("button", name="Recalculate…").click()

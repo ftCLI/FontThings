@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode, type RefObject } from "react"
-import { AlertIcon, SidebarCollapseIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, SidebarCollapseIcon, SyncIcon, TableIcon, XIcon } from "@primer/octicons-react"
 import { FontCell, FontTable, useFontTable, type FontGroup } from "@/components/font-table"
 import { GroupTitle, groupName, type FontSelection } from "@/components/font-view"
 import { Toolbar } from "@/components/toolbar"
@@ -142,11 +142,12 @@ export function FontsList(props: FontsProps & { onClose: () => void; onCompare: 
         </Button>
         <CountOf table={table} />
         <div className="flex-1" />
-        <Button ref={props.compare} title="The values of every font side by side" onClick={props.onCompare}>
-          Compare
+        {/* The icons are only for when the words don't fit. */}
+        <Button ref={props.compare} className="fit-1:px-2" aria-label="Compare" title="Compare: the values of every font side by side" onClick={props.onCompare}>
+          <TableIcon className="hidden fit-1:block" /> <span className="fit-1:hidden">Compare</span>
         </Button>
-        <Button title={table.selectedIds.length ? "Measure the selected fonts again" : "Measure all the fonts again, or only those selected"} onClick={props.onRecalculate}>
-          Recalculate…
+        <Button className="fit-2:px-2" aria-label="Recalculate…" title={`Recalculate: measure ${table.selectedIds.length ? "the selected fonts again" : "all the fonts again, or only those selected"}`} onClick={props.onRecalculate}>
+          <SyncIcon className="hidden fit-2:block" /> <span className="fit-2:hidden">Recalculate…</span>
         </Button>
       </Toolbar>
       <FontTable
