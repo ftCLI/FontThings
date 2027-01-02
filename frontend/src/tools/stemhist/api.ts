@@ -56,7 +56,7 @@ export type Stemhist = {
   wrong: { id: number; text: string }[]
   undo: string | null
   redo: string | null
-  job: { kind: "write" | "recalculate"; done: number; total: number; running: boolean; current: string; step: string } | null
+  job: { kind: "write" | "recalculate"; done: number; total: number; running: boolean; paused: boolean; current: string; step: string } | null
   report: ({ failed: string[]; cancelled: boolean } & ({ kind: "write"; saved: number; overwrite: boolean } | { kind: "recalculate"; changed: number; total: number })) | null
 }
 /** At the start, or asked by FontThings: the font to show and what to say, told once. */
@@ -81,6 +81,7 @@ export const stemhist = {
   travel: (back: boolean) => call<Stemhist>("travel", back),
   review: () => call<StemhistReview[]>("review"),
   write: (fontIds: number[] | null, outputDir: string | null, reorderTables: boolean, stamp: boolean) => call<Stemhist>("write", fontIds, outputDir, reorderTables, stamp),
+  pause: (paused: boolean) => call<Stemhist>("pause", paused),
   cancel: () => call<Stemhist>("cancel"),
   unsaved: () => call<Unsaved>("unsaved"),
   quitAsked: () => call<Unsaved>("quit_asked"),

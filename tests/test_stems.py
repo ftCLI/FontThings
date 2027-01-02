@@ -1,6 +1,7 @@
 """OTF Stemhist: what is measured, what can be written, its Write and Undo, and FontThings."""
 
 import shutil
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -323,6 +324,31 @@ def test_recalculate_stopped_or_wrong(fonts_folder: Path, monkeypatch: pytest.Mo
     monkeypatch.setattr(stems_recalc, "recalculate", stops)
     state = _recalculate(api, None)
     assert state["report"]["cancelled"] and not state["changed"] and state["undo"] is None
+
+
+def test_recalculate_paused(fonts_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    api, _ = _open(fonts_folder)
+    real = stems_recalc.recalculate
+
+    paused = threading.Event()
+
+    def waits(path: Path, *args: Any) -> Any:
+        paused.wait(20)
+        return real(path, *args)
+
+    monkeypatch.setattr(stems_recalc, "recalculate", waits)
+    api.recalculate(None, {})
+    api.pause(True)
+    paused.set()
+    job = api._job
+    assert job is not None
+    # After the first font nothing goes on, however long it waits.
+    job.wait(1)
+    assert job.progress()["paused"] and job.progress()["done"] <= 1
+    assert not api.state()["changed"]
+    api.pause(False)
+    job.wait(60)
+    assert job.finished and len(api.state()["changed"]) == 2
 
 
 def test_values_and_edges_of_every_font(fonts_folder: Path) -> None:

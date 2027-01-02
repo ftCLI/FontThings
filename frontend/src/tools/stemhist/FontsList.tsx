@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode, type RefObject } from "react"
-import { AlertIcon, SidebarCollapseIcon, XIcon } from "@primer/octicons-react"
+import { useMemo, useState, type ReactNode } from "react"
+import { AlertIcon, SidebarCollapseIcon, SyncIcon, XIcon } from "@primer/octicons-react"
 import { FontCell, FontTable, useFontTable, type FontGroup } from "@/components/font-table"
 import { GroupTitle, groupName, type FontSelection } from "@/components/font-view"
 import { Toolbar } from "@/components/toolbar"
@@ -24,6 +24,8 @@ export type FontsProps = {
   /** The height looked at in the font shown: its zone is in bold in every font. */
   height: number | null
   onRecalculate: () => void
+  /** The fonts are being measured or written. */
+  running: boolean
 }
 
 export const LIST = { width: 360, min: 300, max: 620 }
@@ -76,8 +78,19 @@ export function CountOf({ table }: { table: { selectedIds: number[]; all: unknow
   )
 }
 
+/** Measures the fonts again: in the bar of the list, in that of the font when the list is closed, in that of Compare. */
+export function RecalculateButton(props: { selected: number; running: boolean; onClick: () => void }) {
+  const what = props.selected ? `the ${plural(props.selected, "font")} selected` : "all the fonts, or only those selected"
+  return (
+    // The icon is only for when the words don't fit, after Undo and Redo have lost theirs.
+    <Button className="fit-2:px-2" disabled={props.running} aria-label="Recalculate…" title={`Recalculate: measure again ${what}`} onClick={props.onClick}>
+      <SyncIcon className="hidden fit-2:block" /> <span className="fit-2:hidden">Recalculate…</span>
+    </Button>
+  )
+}
+
 /** The fonts always in sight. Their values, the stems or the flat edge of the zones, are under each file when asked, and else in its tooltip. */
-export function FontsList(props: FontsProps & { onClose: () => void; onCompare: () => void; compare: RefObject<HTMLButtonElement | null> }) {
+export function FontsList(props: FontsProps & { onClose: () => void }) {
   const { fonts, selection, tab, ends, height } = props
   const [width, setWidth] = usePanelWidth(WIDTH, LIST)
   const [withValues, setWithValues] = useState(() => localStorage.getItem(VALUES) === "1")
@@ -142,12 +155,7 @@ export function FontsList(props: FontsProps & { onClose: () => void; onCompare: 
         </Button>
         <CountOf table={table} />
         <div className="flex-1" />
-        <Button ref={props.compare} title="The values of every font side by side" onClick={props.onCompare}>
-          Compare
-        </Button>
-        <Button title={table.selectedIds.length ? "Measure the selected fonts again" : "Measure all the fonts again, or only those selected"} onClick={props.onRecalculate}>
-          Recalculate…
-        </Button>
+        <RecalculateButton selected={table.selectedIds.length} running={props.running} onClick={props.onRecalculate} />
       </Toolbar>
       <FontTable
         table={table}

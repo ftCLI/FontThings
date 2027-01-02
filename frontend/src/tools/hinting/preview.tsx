@@ -114,8 +114,8 @@ function PixelsPreview(props: PreviewProps) {
           <Figure title={`Now · ${data!.sizes[at]} px`} onEnlarge={() => setLarge(true)}>
             <Bitmap image={now} zoom={zoom} alt={saying("now", data!.sizes[at])} />
           </Figure>
-          <Figure title={`After · ${data!.sizes[at]} px`} onEnlarge={() => setLarge(true)}>
-            <Bitmap image={after} zoom={zoom} alt={saying("after", data!.sizes[at])} />
+          <Figure title={`${AFTER} · ${data!.sizes[at]} px`} onEnlarge={() => setLarge(true)}>
+            <Bitmap image={after} zoom={zoom} alt={saying(AFTER.toLowerCase(), data!.sizes[at])} />
           </Figure>
         </div>
       )}
@@ -140,7 +140,7 @@ function PixelsPreview(props: PreviewProps) {
         ) : !data || data.sizes.length < SIZES.length ? (
           <Waiting className="h-[28rem]" />
         ) : (
-          <EverySize data={data} saying={saying} />
+          <EverySize data={data} after={AFTER} saying={saying} />
         )}
         <p className="text-xs text-muted-foreground">{DRAWN_BY}</p>
       </LargeDialog>
@@ -148,20 +148,23 @@ function PixelsPreview(props: PreviewProps) {
   )
 }
 
+/** What the font will be: nothing is in the file before Apply. */
+const AFTER = "After Apply"
+
 export const DRAWN_BY = "Drawn by FreeType, twice as large. Windows uses the hints in its own way; macOS leaves them out."
 
 /** A text at every size of `SIZES`, now and after. */
-export const EverySize = ({ data, saying }: { data: HintingPixels; saying: (when: string, size: number) => string }) => (
+export const EverySize = ({ data, after, saying }: { data: HintingPixels; /** What the second drawing is: after which command. */ after: string; saying: (when: string, size: number) => string }) => (
   <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
     <span />
     <span className="text-xs font-semibold text-muted-foreground">Now</span>
-    <span className="text-xs font-semibold text-muted-foreground">After</span>
+    <span className="text-xs font-semibold text-muted-foreground">{after}</span>
     {SIZES.map((s, i) => [
       <span key={`s${s}`} className="text-right text-xs text-muted-foreground tabular-nums">
         {s} px
       </span>,
       <Bitmap key={`n${s}`} image={data.now[i]} zoom={2} alt={saying("now", s)} />,
-      <Bitmap key={`a${s}`} image={data.after[i]} zoom={2} alt={saying("after", s)} />,
+      <Bitmap key={`a${s}`} image={data.after[i]} zoom={2} alt={saying(after.toLowerCase(), s)} />,
     ])}
   </div>
 )
@@ -295,7 +298,7 @@ function ZonesValues({ d }: { d: HintingZones }) {
           <tr className="text-xs text-muted-foreground">
             <th className="py-0.5 text-left font-semibold">Value</th>
             <th className="py-0.5 pl-3 text-right font-semibold">Now</th>
-            <th className="py-0.5 pl-3 text-right font-semibold">After</th>
+            <th className="py-0.5 pl-3 text-right font-semibold">{AFTER}</th>
           </tr>
         </thead>
         <tbody>

@@ -12,7 +12,7 @@ import { UndoRedo } from "@/components/undo-redo"
 import { message } from "@/tools/features/common"
 import type { Sample } from "@/tools/hinting/preview"
 import { stemhist, type Stemhist, type StemhistFont, type StemsChoice, type StemsState } from "./api"
-import type { Tab } from "./FontsList"
+import { RecalculateButton, type Tab } from "./FontsList"
 import { StemsView } from "./StemsView"
 import { startFrom } from "./stems"
 import { ZonesView, type Looked } from "./ZonesView"
@@ -33,6 +33,9 @@ export function StemsEditor(props: {
   onTab: (tab: Tab) => void
   /** Shows the list of the fonts; null when it is in sight, and the fonts are chosen there. */
   onList: (() => void) | null
+  /** How many fonts are selected, and the command on them: its button is here when the list, which has it, is closed. */
+  selected: number
+  onRecalculate: () => void
   /** The height looked at in the zones. */
   looked: Looked | null
   onLooked: (looked: Looked) => void
@@ -106,6 +109,10 @@ export function StemsEditor(props: {
   const at = fonts.indexOf(font)
   const go = (by: number) => onFont(fonts[at + by].id)
   const pick = (next: StemsChoice) => choose({ ...next, hint: again })
+  const hintAgain = (on: boolean) => {
+    setHint(on)
+    if (data?.changed) choose({ ...data.choice, hint: on })
+  }
   const from = (values: StemsChoice | null, what: Tab | "both") => data && pick(startFrom(data.choice, values, what))
   const empty = data && !data.changed && data.now.std_h === null && data.now.std_v === null && !data.now.zones.length
   // What is wrong in the font itself is no mistake of who looks at it, and a font with nothing has a notice of its own.
@@ -166,16 +173,15 @@ export function StemsEditor(props: {
           className="ml-2"
           checked={again}
           disabled={!data || busy}
+          aria-label="Hint the glyphs again"
           title="The hints of the glyphs were made for the old values: Write makes them again with the new ones"
-          onCheckedChange={(on) => {
-            setHint(on)
-            if (data?.changed) choose({ ...data.choice, hint: on })
-          }}
+          onCheckedChange={hintAgain}
         >
-          Hint the glyphs again
+          <span>Hint<span className="fit-3:hidden"> the glyphs</span> again</span>
         </ToggleSwitch>
         <div className="flex-1" />
         <UndoRedo undo={state.undo} redo={state.redo} disabled={busy} onTravel={props.onTravel} />
+        {props.onList && <RecalculateButton selected={props.selected} running={props.running} onClick={props.onRecalculate} />}
       </Toolbar>
       {empty && (
         <Banner
@@ -197,7 +203,7 @@ export function StemsEditor(props: {
         ) : tab === "stems" ? (
           <StemsView key={font.id} {...sharedProps} curves={curves} onCurves={setCurves} />
         ) : (
-          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} looked={props.looked} onLooked={props.onLooked} />
+          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} onHint={() => hintAgain(true)} looked={props.looked} onLooked={props.onLooked} />
         )}
       </div>
       {props.children(measuring ? (whole ? "Measuring every glyph…" : "Measuring the glyphs…") : "")}

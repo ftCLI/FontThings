@@ -54,8 +54,9 @@ ftcli: what a user wants to change says where to go.
 
 ## One window, a screen for each tool
 
-The screen of a tool takes the place of the page of FontThings in the same window, without the sidebar, and "Back to FontThings"
-(`BackButton`), first in its header, goes back. Not: windows of their own for the tools, tried and taken out (they had to be found,
+The screen of a tool takes the place of the page of FontThings in the same window, without the sidebar, and "← FontThings"
+(`BackButton`, light as Primer's ParentLink: an invisible button), first in its header, goes back. Not: a bordered "Back to FontThings", wider
+than the title of the tool; windows of their own for the tools, tried and taken out (they had to be found,
 closed one by one and kept in step).
 
 - A tool with a screen of its own is a line of `OWN_TOOLS` in `own.py` and in `tools/index.ts`, and of `SCREENS` in `Root.tsx`: an API
@@ -189,7 +190,9 @@ check goes in `tests/test_ui_rules.py`.
   (`ReportBar`) that stays until it is closed or another command is run;
   when it changed something the bar offers Undo. What the page already
   shows gets no message (a value chosen in one cell, a box checked).
-- A long work shows its progress, with Pause and Stop (`JobBar`). Opening a
+- A long work shows its progress, with Pause and Stop (`JobBar`), over the fonts: under the toolbar or, on a screen of its own, under
+  the header. Not: in the footer, where it goes unseen
+  (the shared Write is still there). Opening a
   folder shows how many files were read, with Cancel (`OpeningProgress`).
 - The footer counts what the command of the tool would do ("8 fonts to
   change", "39 static fonts"); on opening nothing was changed yet: what
@@ -964,8 +967,9 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
   a family in Compare. "Values" in the title puts them under every file (rows of two lines, `tall`), and off they are in the tooltip
   of the file. Not: an arrow on each row, many clicks for what a click on the font shows already. There are **all** the values: a
   family has from one zone to eight, so they are tried on a font with many. What doesn't fit is counted ("+2"), the zones without a
-  name first. The list closes; then the picker and its arrows come back, never both. Compare (`Compare.tsx`) is the same
-  fonts on the whole page, a column per zone. Not: a list with only two values, as the first drawing of it had.
+  name first. The list closes; then the picker and its arrows come back, never both. "One font" and "Compare" are the two
+  pages of the screen, tabs in the header (`PageTabs`). Compare (`Compare.tsx`) is the same fonts on the whole page, a column per zone.
+  Not: a button that opens it and a "Close" far from it, which did not say the way back; a list with only two values, as the first drawing of it had.
 - What is known already is typed, for the font shown alone: a width in an `EditBox` (`WidthBox.tsx`, "Add width"), also one that no
   stem has; the two edges of a zone in one form (`Edges`), the same for a new one (`putZone`). A click on a height closes the form.
   Not: a field for each edge, two steps of Undo for one zone.
@@ -973,7 +977,8 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
   the letters that name them end is asked apart, some fonts at a time (`edges`, `use-ends.ts`): the folder opens without it.
 - Recalculate… (`stems_recalc.py`) has the options of `ftcli otf recalc-zones` and `otf recalc-stems`, on the selected fonts or on
   all; what comes out waits for Write, as one step. `test_recalculate_as_ftcli` keeps it as the command: an option changed there
-  changes here. Not: a button named "Apply to" (nothing of the font shown goes to the others).
+  changes here. Its button (`RecalculateButton`) is over the list, and at the right of the other bar when the list is closed, as in Compare.
+  Not: a button named "Apply to" (nothing of the font shown goes to the others); a command on every font that goes away with the list.
 - Zones and stems are purple (`done-emphasis`, `done-muted`) in the drawings alone: blue is the commands, the selection and the
   current row.
 - The stems are those otfautohint finds; of an italic font, on the glyphs made upright (`_deslant`), and the strip leans them
@@ -982,7 +987,8 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
 - What can't be written is a problem (`problems`): said next to the title, never refused on the click, as a choice goes
   through wrong states; Write refuses it (`wrong` of the state), in the dialog. Widths less than 5 units apart are only a warning.
 - The pixels are shown with the zones alone: the stem widths mostly leave those of FreeType as they are. Not: a preview
-  under the histograms, which looked as if the choice did nothing.
+  under the histograms, which looked as if the choice did nothing. The second drawing is "After Write" (in Hinting "After Apply"): "After"
+  alone did not say that it is a preview. Without hints the zones do nothing: there it says so, with a button that turns them on.
 - What the drawings click is a `button` with the role of a check box and a place of its own in the keyboard (one Tab stop,
   then the arrows), not a shape of the SVG: `Tooltips` and the focus need it.
 - A font written by another tool keeps what was chosen, over the values it has now (`stems_state`).

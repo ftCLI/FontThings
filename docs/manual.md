@@ -102,7 +102,7 @@ On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview insta
 
 *The window, with the page Values of Fonts.*
 
-- **The sidebar**, on the left, has the tools. OTF Stemhist and Variable fonts take the whole window, and **Back to FontThings**, at the top left, takes you back: what you changed there stays, and a blue dot next to the tool says that it waits for Write. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
+- **The sidebar**, on the left, has the tools. OTF Stemhist and Variable fonts take the whole window, and **← FontThings**, at the top left, takes you back: what you changed there stays, and a blue dot next to the tool says that it waits for Write. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
 - **The header** has the pages of the tool (those that don't fit are in **More**), the theme (that of the system, light or dark), **Help**, the name of the open folder, **Close folder** and **Open folder…**.
 - **The toolbar** has the filters, Undo and Redo, and the button that shows or hides the side panel.
 - **The table** has the fonts.
@@ -312,7 +312,7 @@ Copyright, trademark, manufacturer, designer, their addresses, description and l
 
 See how every place between the axes of a variable font looks, choose which ones are instances, name them, and make new fonts from them. It has a screen of its own, as OTF Stemhist:
 
-- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. **Back to FontThings** takes you back, and what you changed stays for the next time you open it, until you close the folder. If the folder has no variable font, it says so and takes you back. What you write there, FontThings reads again; fonts exported in the folder are in its list once you open the folder again.
+- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. **← FontThings** takes you back, and what you changed stays for the next time you open it, until you close the folder. If the folder has no variable font, it says so and takes you back. What you write there, FontThings reads again; fonts exported in the folder are in its list once you open the folder again.
 - **Alone:** run `variable-fonts`, with some fonts or folders if you want. Only then it has **Open** in its header, to open other fonts.
 
 What waits here isn't seen in the other tools, nor the other way round: write first what waits in FontThings for those fonts, or take it back.
@@ -512,7 +512,7 @@ The commands run **one at a time**:
 | **Fix overlapping stems** | Joins the stems nearly in the same place, which make steps in the letters on Windows. PostScript only; Hint automatically does it already. |
 
 1. Open a command. The table says what it does to each font: a grey one stays as it is, a yellow triangle warns that hints of another tool go away. No command can make those again.
-2. Click a font: the panel draws a text **Now** and **After**, pixel by pixel. Type your own text and choose its size. A double click on a drawing shows all the sizes from 10 to 24 pixels together.
+2. Click a font: the panel draws a text **Now** and **After Apply**, pixel by pixel: a preview, as nothing is in the file yet. Type your own text and choose its size. A double click on a drawing shows all the sizes from 10 to 24 pixels together.
 3. The green button writes the fonts. A dialog asks whether to write over them or to save copies.
 
 **Only not hinted** shows only the fonts without hints.
@@ -538,7 +538,7 @@ The hints of a PostScript font rest on a few values: the **stem widths**, how th
 
 It has a screen of its own, with its own Write and its own Undo:
 
-- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. **Back to FontThings** takes you back, and what you chose stays until you close the folder: open it again to go on, also with another font. If the folder has no static PostScript font, such as one with only TTF files, it says so and takes you back. What you write there, FontThings reads again.
+- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. **← FontThings** takes you back, and what you chose stays until you close the folder: open it again to go on, also with another font. If the folder has no static PostScript font, such as one with only TTF files, it says so and takes you back. What you write there, FontThings reads again.
 - **Alone:** run `otf-stemhist`, with some fonts or folders if you want. Only then it has **Open** in its header, to open other fonts.
 
 Only static PostScript fonts have these values: the footer says how many fonts were left out.
@@ -549,8 +549,11 @@ The list on the left has the fonts, family by family, from the lightest: click o
 
 At first the list has only the files: keep the pointer on one to read its values. **Values**, next to **File**, puts them under every file: in **Stems** the horizontal (H) and the vertical (V) widths, the standard ones in bold; in **Zones** the edge where the flat letters end, with the zone you are looking at in bold. **+2** says how many don't fit: drag the edge of the list to make it larger, or keep the pointer on the values to read them all. A blue dot says that the changes of a font wait for Write.
 
-- The button at the top left hides the list, to leave more room to the drawings: a menu with two arrows chooses the font then, and the button next to it brings the list back.
-- **Compare** shows the values of every font side by side, on the whole page: a column for each zone, with both its edges, or the widths of the stems. **Close**, or Enter, goes back to the font chosen in the table.
+The button at the top left hides the list, to leave more room to the drawings: a menu with two arrows chooses the font then, and the button next to it brings the list back. **Recalculate…** goes then to the right of **Redo**; the fonts selected in the list stay selected.
+
+### Compare the fonts
+
+At the top of the window there are two pages: **One font**, where you choose the values, and **Compare**, with the values of every font side by side: a column for each zone, with both its edges, or the widths of the stems. Click a font and then **One font** to work on it, or press Enter.
 
 <img src="images/stemhist-compare.png" alt="Compare: a column for each zone, and a row for each font." width="800">
 
@@ -558,7 +561,7 @@ At first the list has only the files: keep the pointer on one to read its values
 
 ### Recalculate several fonts
 
-**Recalculate…** measures again the zones, the stems or both: of the selected fonts or, with none selected, of all. Each font gets what its own glyphs measure. Nothing is written: the new values wait for Write, and one **Undo** takes them all back.
+**Recalculate…** measures again the zones, the stems or both: of the selected fonts or, with none selected, of all. Each font gets what its own glyphs measure. While it measures, a bar at the top of the window says how far it is, with **Pause** and **Stop**. Nothing is written: the new values wait for Write, and one **Undo** takes them all back.
 
 <img src="images/stemhist-recalculate.png" alt="The Recalculate dialog." width="560">
 
@@ -599,7 +602,7 @@ A zone goes from where the flat letters end to where the round ones do: the hint
 1. Click a height in the drawing, or the name of a zone. The list on the right shows the heights around it, a line for each unit, with the glyphs that end there.
 2. Click a height in the list: out of the zones it starts one, or stretches the nearest one; in a zone it moves its nearest edge. A click on an edge takes it back. The ✕ next to the title removes the zone.
    To type a zone instead, click its two heights next to the title, or **Add zone** for a new one: type the **Lower edge** and the **Upper edge**, and press Enter.
-3. The text at the bottom shows the letters at a small size, **Now** and **After**. The button next to it shows all the sizes.
+3. The text at the bottom shows the letters at a small size, **Now** and **After Write**: a preview, as nothing is in the file yet. Without hints the zones change nothing: in a font that has none, **Hint the glyphs** makes them. The button next to it shows all the sizes.
 
 ### Before writing
 
@@ -724,7 +727,7 @@ Some limits:
 | ←, → | Go through the widths; in the large drawing, the fonts. |
 | ↑, ↓ | Go through the heights. |
 | Space | Choose the width or the height, or leave it out. |
-| Enter, Esc | In Compare: go back to the font chosen. |
+| Enter | In Compare: open the font chosen. |
 
 | Keys | In Variable fonts |
 | --- | --- |

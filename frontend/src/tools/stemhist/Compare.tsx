@@ -1,11 +1,10 @@
-import { useEffect, useMemo, type ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import { FontCell, FontTable, useFontTable, type FontColumn } from "@/components/font-table"
 import { Toolbar } from "@/components/toolbar"
-import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { cn } from "@/lib/utils"
 import type { StemhistFont } from "./api"
-import { CountOf, familiesOf, FileName, type FontsProps, type Tab } from "./FontsList"
+import { CountOf, familiesOf, FileName, RecalculateButton, type FontsProps, type Tab } from "./FontsList"
 import { widthsOf, zoneColumns, zoneText } from "./stems"
 
 const WAYS = [
@@ -14,16 +13,13 @@ const WAYS = [
 ] as const
 
 /** The values of every font side by side, on the whole page: a column for each zone, with both edges, or the widths of the stems. */
-export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; onClose: () => void; /** Undo and Redo. */ travel: ReactNode }) {
-  const { fonts, tab, ends, height, selection, onClose } = props
+export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; /** Enter on a font: its page. */ onFont: () => void; /** Undo and Redo. */ travel: ReactNode }) {
+  const { fonts, tab, ends, height, selection } = props
   const table = useFontTable({ all: fonts, rows: fonts, selection })
   const groups = useMemo(() => familiesOf(fonts), [fonts])
   const reading = tab === "zones" && ends.size < fonts.length
   const zones = useMemo(() => (tab === "zones" && !reading ? zoneColumns(fonts, ends) : []), [fonts, ends, tab, reading])
   const shown = selection.focusId
-  // The button that opened it is out of sight: the keys go on in the table.
-  const list = table.list
-  useEffect(() => list.current?.focus(), [list])
 
   // Two zones can have one name: they are told apart by their place among those.
   const times = new Map<string, number>()
@@ -88,12 +84,7 @@ export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; onClose
         </span>
         <div className="flex-1" />
         {props.travel}
-        <Button title={table.selectedIds.length ? "Measure the selected fonts again" : "Measure all the fonts again, or only those selected"} onClick={props.onRecalculate}>
-          Recalculate…
-        </Button>
-        <Button title="Back to the font shown" onClick={onClose}>
-          Close
-        </Button>
+        <RecalculateButton selected={table.selectedIds.length} running={props.running} onClick={props.onRecalculate} />
       </Toolbar>
       <div className="flex min-h-0 flex-1" aria-busy={reading}>
         {reading ? (
@@ -109,11 +100,7 @@ export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; onClose
             columns={columns}
             cells={cells}
             empty={null}
-            onOpen={onClose}
-            onEscape={() => {
-              onClose()
-              return true
-            }}
+            onOpen={props.onFont}
           />
         )}
       </div>

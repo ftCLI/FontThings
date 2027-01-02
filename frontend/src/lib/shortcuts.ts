@@ -78,8 +78,8 @@ export const STEMHIST_SHORTCUTS: ShortcutGroup[] = [
       ["Shift+↑, Shift+↓", "Select the fonts on the way"],
       ["Space", "Select or deselect the font shown"],
       ["Ctrl+A", "Select all the fonts"],
-      ["Enter", "In Compare: go back to the font"],
-      ["Esc", "Clear the selection; in Compare, go back"],
+      ["Enter", "In Compare: open the font"],
+      ["Esc", "Clear the selection"],
     ],
   },
 ]

@@ -21,10 +21,12 @@ import { GlyphStrip, Legend, markOf, Problem, useSize, type ViewProps } from "./
 const WORD = "pHdx5"
 /** The height of the name of a zone in the drawing. */
 const NAME = 18
+/** What the font will be: nothing is in the file before Write. */
+const AFTER = "After Write"
 /** The height of a line of the list of the heights. */
 const LINE = 18
 
-type PreviewProps = { font: StemhistFont; fonts: StemhistFont[]; onFont: (id: number) => void; version: number; sample: Sample; onSample: (sample: Sample) => void }
+type PreviewProps = { font: StemhistFont; fonts: StemhistFont[]; onFont: (id: number) => void; version: number; sample: Sample; onSample: (sample: Sample) => void; /** Write hints the glyphs too. */ onHint: () => void }
 
 /** The height looked at, and the name of its zone. */
 export type Looked = { height: number; name: string }
@@ -339,7 +341,8 @@ function Pixels(props: ViewProps & PreviewProps) {
   const [large, setLarge] = useState(false)
   const stopped = data.problems.some((p) => p.stops)
   const sizes = large ? SIZES : [sample.size]
-  const drawn = usePreview<HintingPixels & { sizes: number[] }>(String(font.id), JSON.stringify([choice, data.changed, sample.text, sizes]), props.version, props.disabled || (stopped && data.changed), async () => {
+  // With hints or without them is another drawing: until it is made, that of before would say "the same pixels".
+  const drawn = usePreview<HintingPixels & { sizes: number[] }>(`${font.id} ${choice.hint}`, JSON.stringify([choice, data.changed, sample.text, sizes]), props.version, props.disabled || (stopped && data.changed), async () => {
     const d = await stemhist.pixels(font.id, sample.text, sizes)
     return d && { ...d, sizes }
   })
@@ -348,6 +351,15 @@ function Pixels(props: ViewProps & PreviewProps) {
   const saying = (when: string, size: number) => `${sample.text.trim() || "The first characters"}, ${when}, at ${size} px`
   const field = <Input className="min-w-0 flex-1" value={sample.text} maxLength={60} onChange={(e) => onSample({ ...sample, text: e.target.value })} aria-label="Text of the preview" />
   const waits = stopped && data.changed ? "Drawn again when the zones and the stems can be written." : null
+  // The zones do nothing by themselves: the hints of the glyphs take them.
+  const unhinted = data.changed && !waits && !data.hinted && !choice.hint && (
+    <div className="flex min-w-0 items-center gap-2">
+      <p className="min-w-0 text-xs text-muted-foreground">As now: the zones work only with hints, and this font has none.</p>
+      <Button size="sm" className="shrink-0" disabled={props.disabled} title="Write hints the glyphs too, with the zones and the stems chosen" onClick={props.onHint}>
+        Hint the glyphs
+      </Button>
+    </div>
+  )
   return (
     <section className="grid min-w-0 content-start gap-1" aria-label="Preview">
       <div className="flex gap-2">
@@ -366,25 +378,26 @@ function Pixels(props: ViewProps & PreviewProps) {
       {drawn?.error ? (
         <Banner variant="critical">{drawn.error}</Banner>
       ) : (
-        <div className="grid h-24 grid-cols-[2.5rem_minmax(0,1fr)] content-start items-center gap-x-2 overflow-hidden">
+        <div className="grid h-24 grid-cols-[4.25rem_minmax(0,1fr)] content-start items-center gap-x-2 overflow-hidden">
           {pixels && (
             <>
               <span className="text-xs text-muted-foreground">Now</span>
               <Bitmap image={pixels.now[at]} zoom={2} alt={saying("now", pixels.sizes[at])} />
               {data.changed && (
                 <>
-                  <span className="text-xs text-muted-foreground">After</span>
-                  {waits ? <span className="text-xs text-muted-foreground">{waits}</span> : <Bitmap image={pixels.after[at]} zoom={2} alt={saying("after", pixels.sizes[at])} />}
+                  <span className="text-xs text-muted-foreground">{AFTER}</span>
+                  {waits ? <span className="text-xs text-muted-foreground">{waits}</span> : unhinted || <Bitmap image={pixels.after[at]} zoom={2} alt={saying(AFTER.toLowerCase(), pixels.sizes[at])} />}
                 </>
               )}
             </>
           )}
         </div>
       )}
-      {data.changed && !waits && pixels && pixels.now[at].src === pixels.after[at].src && <p className="truncate text-xs text-muted-foreground">The same pixels at this size.</p>}
+      {data.changed && !waits && !unhinted && pixels && pixels.now[at].src === pixels.after[at].src && <p className="truncate text-xs text-muted-foreground">The same pixels at this size.</p>}
       <StepsDialog open={large} onOpenChange={setLarge} title={font.file} description="Zones and stems, at small sizes" width="64rem" noun="font" of="with zones and stems" steps={props.fonts.map((f) => f.id)} current={font.id} onStep={props.onFont}>
         <FormField label="Text">{field}</FormField>
-        {waits ? <p className="text-muted-foreground">{waits}</p> : pixels && pixels.sizes.length === SIZES.length ? <EverySize data={pixels} saying={saying} /> : <div role="status" className="grid h-[28rem] place-items-center text-muted-foreground">Drawing…</div>}
+        {waits ? <p className="text-muted-foreground">{waits}</p> : pixels && pixels.sizes.length === SIZES.length ? <EverySize data={pixels} after={AFTER} saying={saying} /> : <div role="status" className="grid h-[28rem] place-items-center text-muted-foreground">Drawing…</div>}
+        {unhinted}
         <p className="text-xs text-muted-foreground">{DRAWN_BY}</p>
       </StepsDialog>
     </section>

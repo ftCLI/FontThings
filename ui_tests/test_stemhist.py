@@ -10,6 +10,7 @@ import pytest
 from fontTools.ttLib import TTFont
 from playwright.sync_api import Browser, Locator, Page, expect
 
+from font_things import stems_recalc
 from font_things.server import make_handler
 from font_things.stemhist import StemhistApi
 from ui_tests.conftest import App
@@ -70,7 +71,7 @@ def test_alone(alone: Page, fonts_folder: Path) -> None:
         expect(alone.get_by_role("columnheader").nth(2)).to_be_visible()
         alone.evaluate("() => new Promise(r => setTimeout(r, 150))")
         assert not alone.evaluate(OUTSIDE), f"Compare, {tab}"
-        alone.get_by_role("button", name="Close", exact=True).click()
+        alone.get_by_role("button", name="One font", exact=True).click()
     alone.get_by_role("button", name="Hide the list of the fonts").click()
     expect(font).to_be_visible()
     # What waits is asked about before other fonts take the place of these.
@@ -217,7 +218,7 @@ def test_chosen_on_the_start_screen(started: App) -> None:
     expect(started.row(REGULAR)).to_be_visible()
 
 
-def test_several_fonts_recalculated_and_compared(app: App) -> None:
+def test_several_fonts_recalculated_and_compared(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
     """All the fonts measured with a click wait for Write, and one Undo takes them back."""
     app.tools.get_by_role("button", name="OTF Stemhist").click()
     page, footer, dialog = app.page, app.footer, app.dialog
@@ -254,18 +255,71 @@ def test_several_fonts_recalculated_and_compared(app: App) -> None:
     expect(grid.get_by_role("columnheader", name="x-height")).to_be_visible()
     for row in (regular, italic):
         expect(row.get_by_role("gridcell", name="490 to 500")).to_be_visible()
-    # The keys are on the table: the arrows show a font, Enter goes back to it.
+    # The arrows show a font, Enter goes to its page; the tabs go and come back.
+    pages = page.get_by_role("navigation", name="OTF Stemhist pages").get_by_role("button")
+    expect(pages).to_have_text(["One font", "Compare"])
+    grid.focus()
     page.keyboard.press("End")
     page.keyboard.press("Enter")
-    expect(page.get_by_role("button", name="Compare", exact=True)).to_be_focused()
+    expect(pages.first).to_be_focused()
+    expect(pages.first).to_have_attribute("aria-current", "page")
     expect(_shown(page)).to_contain_text(ITALIC)
     page.keyboard.press("Control+z")
     expect(footer).not_to_contain_text("to change")
     expect(regular.get_by_role("img", name="Waits for Write")).to_have_count(0)
 
-    # Only the fonts selected.
+    # The count of those selected makes no second line: the words of a button give way.
+    bar = page.get_by_role("complementary", name="Fonts").locator("[data-region=toolbar]")
+    height = bar.bounding_box()["height"]  # type: ignore[index]
+    grid.get_by_role("columnheader").get_by_role("checkbox").first.click()
+    expect(bar).to_contain_text("2 selected")
+    assert bar.bounding_box()["height"] == height  # type: ignore[index]
+    page.get_by_role("button", name="Clear the selection").click()
+    # Only the fonts selected, also with the list closed: one button, in the other bar.
     regular.get_by_role("checkbox").click()
+    page.get_by_role("button", name="Hide the list of the fonts").click()
+    expect(grid).to_have_count(0)
     page.get_by_role("button", name="Recalculate…").click()
+    expect(dialog.get_by_role("button", name="Recalculate 1 font")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Show the list of the fonts").click()
+    page.get_by_role("button", name="Recalculate…").click()
+    go_on = threading.Event()
+    real = stems_recalc.recalculate
+    monkeypatch.setattr(stems_recalc, "recalculate", lambda *a: go_on.wait(20) and real(*a))
     dialog.get_by_role("button", name="Recalculate 1 font").click()
+    # How far it is, under the header as in the other tools.
+    expect(page.get_by_role("progressbar", name="Measuring")).to_be_visible()
+    expect(page.get_by_text(f"Measuring {REGULAR}")).to_be_visible()
+    page.get_by_role("button", name="Pause").click()
+    expect(page.get_by_text("Paused", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Resume").click()
+    go_on.set()
     expect(footer).to_contain_text("1 font to change", timeout=60_000)
     expect(italic.get_by_role("img", name="Waits for Write")).to_have_count(0)
+
+
+def test_zones_without_hints(alone: Page, fonts_folder: Path) -> None:
+    """In a font with no hints the zones change nothing: it says so, and a click makes the hints."""
+    font = TTFont(fonts_folder / REGULAR)
+    font["CFF "].cff.remove_hints()
+    plain = fonts_folder / "plain"
+    plain.mkdir()
+    font.save(plain / REGULAR)
+    alone.get_by_placeholder("Font or folder path").fill(str(plain))
+    alone.keyboard.press("Enter")
+    alone.get_by_role("button", name="Zones", exact=True).click()
+    preview = alone.get_by_role("region", name="Preview")
+    expect(preview.get_by_role("img")).to_have_count(1)
+    alone.get_by_role("button", name="Start from the measured values").click()
+    expect(preview).to_contain_text("After Write")
+    expect(preview).to_contain_text("this font has none")
+    switch = alone.get_by_role("button", name="Hint the glyphs again")
+    expect(switch).to_have_attribute("aria-pressed", "false")
+    alone.evaluate("() => new Promise(r => setTimeout(r, 150))")
+    assert not alone.evaluate(OUTSIDE)
+    preview.get_by_role("button", name="Hint the glyphs").click()
+    expect(switch).to_have_attribute("aria-pressed", "true")
+    expect(preview.get_by_role("img", name=re.compile("after write"))).to_be_visible()
+    expect(preview).not_to_contain_text("this font has none")
+    expect(preview).not_to_contain_text("The same pixels")
