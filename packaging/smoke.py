@@ -9,12 +9,13 @@ data file left out, fails here instead of in the hands of a user.
 import shutil
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from foundrytools_cli.lib.batch import FontStatus, SaveOptions
 from foundrytools_cli.lib.core.font import Font
 
-from font_things import hinting, pixels
+from font_things import hinting, pixels, stems
 from font_things.api import Api
 from font_things.fix import bind_params, check_font
 from font_things.naming.apply import apply_rows
@@ -40,14 +41,19 @@ def run(source: Path) -> None:
             text = " ".join(map(str, result["messages"]))
             assert not any(name in text for name in missing), (file.name, op, text)
     # Hinting: both programs (ttfautohint runs from the bundle) and the preview (FreeType).
-    values = hinting.bind_params({})["hinting.hint"]
-    for name in ("IBMPlexSans-Bold.ttf", "SourceSans3-Regular.otf"):
-        tried = hinting.try_command(folder / name, "hinting.hint", values, "Hamburg")
-        assert pixels.draw(tried.after, tried.glyphs, [14])[0]["w"], name
-        report = hinting.apply_command(
-            folder / name, "hinting.hint", values, SaveOptions(overwrite=True)
-        )
-        assert report["status"] == "saved", report
+    truetype, postscript = folder / "IBMPlexSans-Bold.ttf", folder / "SourceSans3-Regular.otf"
+    tried = hinting.try_command(truetype, "hinting.hint", "Hamburg")
+    assert pixels.draw(tried.after, tried.glyphs, [14])[0]["w"]
+    report = hinting.apply_command(truetype, "hinting.hint", SaveOptions(overwrite=True))
+    assert report["status"] == "saved", report
+    work = stems.read_work(postscript)
+    work = replace(work, choice=replace(work.choice, hints="new"))
+    tried = stems.try_choice(postscript, work, "Hamburg")
+    assert pixels.draw(tried.after, tried.glyphs, [14])[0]["w"]
+    with Font(postscript) as font:
+        messages: list[str] = []
+        stems.apply(font, work, messages)
+        font.save(postscript)
     # Naming: read, change and write every font.
     state = open_project(folder)
     for row in state.rows:

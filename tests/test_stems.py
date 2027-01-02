@@ -1,24 +1,27 @@
-"""OTF Stemhist: what is measured, what can be written, its Write and Undo, and FontThings."""
+"""OTF hinting: what is measured, what can be written, its Write and Undo, and FontThings."""
 
 import shutil
 import threading
-import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fontTools.ttLib import TTFont
 from foundrytools_cli.__main__ import cli
+from foundrytools_cli.lib.core.font import Font
 
-from font_things import stems, stems_recalc
+from font_things import pixels, stems, stems_recalc
 from font_things.api import Api
 from font_things.stemhist import StemhistApi
 from font_things.stems import Choice, Zone
+from font_things.workspace import read_font_file
 
 REGULAR, ITALIC = "SourceSans3-Regular.otf", "SourceSans3-It.otf"
 BASE, X, CAPS = Zone(-12, 0, "baseline"), Zone(486, 498, "top"), Zone(656, 668, "top")
 STEMS = ["-all", "--max-h-stems", "4", "--max-v-stems", "3"]
 GOOD = Choice(71, (65, 71), 82, (82,), (BASE, X, CAPS))
+TEXT = "Hamburgefonstiv"
 
 
 def _private(path: Path) -> Any:
@@ -26,7 +29,7 @@ def _private(path: Path) -> Any:
 
 
 def _said(choice: Choice) -> list[tuple[str, bool]]:
-    return [(p["text"], p["stops"]) for p in stems.problems(choice, 0.039625, 1)]
+    return [(p["text"], p["stops"]) for p in stems.problems(choice, 0.039625, 1, new_hints=True)]
 
 
 def test_measure(fonts_folder: Path) -> None:
@@ -35,7 +38,7 @@ def test_measure(fonts_folder: Path) -> None:
     assert found.now.std_v == _private(fonts_folder / REGULAR).StdVW
     assert found.now.values()["BlueValues"] == _private(fonts_folder / REGULAR).BlueValues
     assert found.found is not None
-    assert not stems.problems(found.found, found.blue_scale, found.blue_fuzz)
+    assert not stems.problems(found.found, found.blue_scale, found.blue_fuzz, True)
     letter = next(g for g in found.glyphs if g["code"] == ord("H"))
     assert (letter["low"], letter["high"]) == (0, 656)
     assert [high - low for low, high in letter["v"]] == [83, 84]
@@ -68,7 +71,7 @@ def test_the_stems_of_an_italic_are_measured_upright(fonts_folder: Path) -> None
         (Choice(71, (71,), 82, (82,), (X, CAPS)), "The zone of the baseline is missing", True),
         (Choice(71, (71,), 82, (82,), (BASE, Zone(480, 510, "top"))), "480 to 510 is tal", True),
         (Choice(71, (71,), 82, (82,), (BASE, X, Zone(500, 510, "top"))), "498 and 500", True),
-        (Choice(71, (71,), 82, (82,), (BASE,)), "To hint the glyphs again", True),
+        (Choice(71, (71,), 82, (82,), (BASE,)), "New hints need one more zone", True),
     ],
 )
 def test_problems(choice: Choice, text: str, stops: bool) -> None:
@@ -120,23 +123,25 @@ def test_only_static_postscript_fonts_are_opened(fonts_folder: Path, tmp_path: P
     assert "No static" in StemhistApi([empty]).initial()["notice"]
 
 
-@pytest.mark.parametrize("hint", [True, False])
-def test_write_undo_redo(fonts_folder: Path, hint: bool) -> None:
+@pytest.mark.parametrize("hints", ["", "keep"])
+def test_write_undo_redo(fonts_folder: Path, hints: str) -> None:
     told: list[list[Path]] = []
     api, font = _open(fonts_folder, on_written=told.append)
     path = fonts_folder / REGULAR
     before = path.read_bytes()
-    api.stems_choose(font, {**GOOD.json(), "hint": hint})
+    api.stems_choose(font, {**GOOD.json(), "hints": hints})
     assert api.state()["changed"] == [font]
     assert api.unsaved() == {"fonts": 1, "writing": False}
     (review,) = api.review()
     lines = [line["label"] for line in review["lines"]]
     assert "Standard horizontal stem" in lines
-    assert ("Glyphs hinted again" in lines) is hint
+    # The hints were made for the old values: they are made again, unless they are to stay.
+    assert ("Hints" in lines) is (hints == "")
     state = _write(api)
     assert state["report"] == {
         "kind": "write",
         "saved": 1,
+        "unchanged": 0,
         "failed": [],
         "cancelled": False,
         "overwrite": True,
@@ -162,7 +167,7 @@ def test_write_undo_redo(fonts_folder: Path, hint: bool) -> None:
 def test_copies_leave_the_fonts_as_they_are(fonts_folder: Path, tmp_path: Path) -> None:
     api, font = _open(fonts_folder)
     before = (fonts_folder / REGULAR).read_bytes()
-    api.stems_choose(font, {**GOOD.json(), "hint": False})
+    api.stems_choose(font, {**GOOD.json(), "hints": "keep"})
     state = _write(api, None, str(tmp_path / "copies"))
     assert state["report"]["saved"] == 1
     assert (fonts_folder / REGULAR).read_bytes() == before
@@ -219,6 +224,146 @@ def test_closing_the_window_asks_first(fonts_folder: Path) -> None:
     assert closed and api._may_close_window()
 
 
+def _bare(path: Path, drop: bool = True) -> None:
+    """As a font converted from TrueType: no hints and, with ``drop``, no zones nor stems."""
+    with Font(path) as font:
+        font.t_cff_.remove_hinting(drop_hinting_data=drop)
+        font.save(path)
+
+
+def _hinted(path: Path) -> bool:
+    return bool(read_font_file(path, path.parent).hinting)
+
+
+def _hint(api: StemhistApi, ids: list[int] | None, *args: Any) -> dict[str, Any]:
+    api.change_hints(ids, *args)
+    assert api._job is not None
+    api._job.wait(60)
+    return api.state()
+
+
+def test_the_hints_alone_are_a_change(fonts_folder: Path) -> None:
+    api, font = _open(fonts_folder)
+    path = fonts_folder / REGULAR
+    before = path.read_bytes()
+    now = api.stems_state(font)["choice"]  # type: ignore[index]
+    # As they are is no change, and no step.
+    assert not api.stems_choose(font, {**now, "hints": "keep"})["changed"]
+    assert api.state()["undo"] is None
+    assert api.stems_choose(font, {**now, "hints": "new"})["hints"] == "new"
+    assert api.state()["undo"] == f"New hints of {REGULAR}"
+    assert api.stems_choose(font, {**now, "hints": "remove"})["changed"]
+    assert api.state()["undo"] == f"No hints of {REGULAR}"
+    assert [line["label"] for line in api.review()[0]["lines"]] == ["Hints"]
+    assert _write(api)["report"]["saved"] == 1
+    assert not _hinted(path) and _private(path).BlueValues
+    assert not next(f for f in api.state()["fonts"] if f["id"] == font)["hinted"]
+    state = api.travel()
+    assert path.read_bytes() == before and state["changed"] == [font]
+
+
+def test_the_stems_fixed_alone(fonts_folder: Path) -> None:
+    api, font = _open(fonts_folder)
+    path = fonts_folder / REGULAR
+    now = api.stems_state(font)["choice"]  # type: ignore[index]
+    with pytest.raises(ValueError, match="tolerance"):
+        api.stems_choose(font, {**now, "hints": "fix", "tolerance": 101})
+    api.stems_choose(font, {**now, "hints": "fix"})
+    before = stems.read_work(path).now
+    _write(api)
+    assert _hinted(path)
+    after = stems.read_work(path).now
+    assert (after.zones, after.snap_h, after.snap_v) == (before.zones, before.snap_h, before.snap_v)
+    # Done already: there is nothing to write, and nothing waits any more.
+    now = api.stems_state(font)["choice"]  # type: ignore[index]
+    api.stems_choose(font, {**now, "hints": "fix"})
+    again = path.read_bytes()
+    state = _write(api)
+    assert (state["report"]["saved"], state["report"]["unchanged"]) == (0, 1)
+    assert path.read_bytes() == again and not state["changed"]
+
+
+def test_removed_with_the_zones(fonts_folder: Path) -> None:
+    api, font = _open(fonts_folder)
+    state = _hint(api, [font], "remove", True, 10, True)
+    assert state["changed"] == [font] and not state["wrong"]
+    assert state["undo"] == "Removed the hints of 1 font"
+    _write(api)
+    private = _private(fonts_folder / REGULAR).rawDict
+    assert not _hinted(fonts_folder / REGULAR)
+    assert not {"BlueValues", "StdHW", "StdVW", "BlueScale"} & private.keys()
+
+
+def test_new_hints_measure_the_zones_that_are_missing(fonts_folder: Path) -> None:
+    _bare(fonts_folder / REGULAR)
+    _bare(fonts_folder / ITALIC, drop=False)
+    api, font = _open(fonts_folder)
+    other = next(f["id"] for f in api.state()["fonts"] if f["id"] != font)
+    kept = _values(api.state(), ITALIC)
+    state = _hint(api, None, "new")
+    assert sorted(state["changed"]) == sorted([font, other])
+    assert state["undo"] == "New hints for 2 fonts"
+    assert _values(state, REGULAR)["zones"]
+    # Those a font has stay as they are.
+    assert _values(state, ITALIC)["zones"] == kept["zones"]
+    assert _write(api)["report"]["saved"] == 2
+    assert all(_hinted(fonts_folder / name) for name in (REGULAR, ITALIC))
+    assert api._writes.undo_title == "Write on 2 fonts"
+
+
+def test_new_hints_without_letters(fonts_folder: Path) -> None:
+    """With no letters the zones can't be measured: the glyphs are hinted without them."""
+    path = fonts_folder / REGULAR
+    _bare(path)
+    with Font(path) as font:
+        for table in font.ttfont["cmap"].tables:
+            table.cmap = {0xE000 + i: name for i, name in enumerate(table.cmap.values())}
+        font.save(path)
+    api = StemhistApi([path])
+    api.initial()
+    state = _hint(api, None, "new")
+    assert state["changed"] == [0] and not state["wrong"]
+    assert _write(api)["report"] == {
+        "kind": "write",
+        "saved": 1,
+        "unchanged": 0,
+        "failed": [],
+        "cancelled": False,
+        "overwrite": True,
+    }
+    assert _hinted(path)
+
+
+def test_fixing_and_removing_need_hints(fonts_folder: Path) -> None:
+    _bare(fonts_folder / REGULAR, drop=False)
+    api, font = _open(fonts_folder)
+    now = api.stems_state(font)["choice"]  # type: ignore[index]
+    for hints in ("fix", "remove", "keep"):
+        assert not api.stems_choose(font, {**now, "hints": hints})["changed"]
+    # Without hints a font whose zones change stays without them.
+    chosen = api.stems_choose(font, GOOD.json())
+    assert chosen["changed"] and chosen["hints"] == "keep"
+    _write(api)
+    assert not _hinted(fonts_folder / REGULAR)
+    with pytest.raises(ValueError):
+        api.change_hints(None, "other")
+
+
+def test_the_preview_is_as_the_font_written(fonts_folder: Path) -> None:
+    """Only the glyphs of the text are hinted for a preview: they come out as in the font."""
+    path = fonts_folder / REGULAR
+    work = stems.read_work(path)
+    for hints in ("new", "fix", "remove"):
+        asked = replace(work, choice=replace(work.choice, hints=hints))
+        tried = stems.try_choice(path, asked, TEXT)
+        with Font(path) as font:
+            stems.apply(font, asked, [])
+            written = pixels.data_of(font)
+        sizes = list(pixels.SIZES)
+        drawn = pixels.draw(tried.after, tried.glyphs, sizes)
+        assert drawn == pixels.draw(written, tried.glyphs, sizes), hints
+
+
 def _recalculate(api: StemhistApi, ids: list[int] | None, **options: Any) -> dict[str, Any]:
     api.recalculate(ids, options)
     assert api._job is not None
@@ -262,7 +407,7 @@ def test_recalculate_as_ftcli(
         with TTFont(copies / name) as ttfont:
             wanted = stems.read_now(ttfont).json()
         found = _values(state, name)
-        assert {**found, "hint": True} == wanted
+        assert found == wanted
 
 
 def test_recalculate_waits_as_one_step(fonts_folder: Path) -> None:
@@ -361,7 +506,7 @@ def test_values_and_edges_of_every_font(fonts_folder: Path) -> None:
 
 
 def _from_fontthings(folder: Path, name: str) -> tuple[Api, StemhistApi, int]:
-    """FontThings opens OTF Stemhist with this font shown: its font there."""
+    """FontThings opens OTF hinting with this font shown: its font there."""
     api = Api()
     fonts = api.open(str(folder))["folder"]["fonts"]
     here = next(f["id"] for f in fonts if f["file"] == name)
@@ -377,12 +522,12 @@ def _from_fontthings(folder: Path, name: str) -> tuple[Api, StemhistApi, int]:
 def test_fontthings_reads_again_what_was_written(fonts_folder: Path) -> None:
     api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
     assert len(stemhist.state()["fonts"]) == 2
-    stemhist.stems_choose(font, {**GOOD.json(), "hint": False})
+    stemhist.stems_choose(font, {**GOOD.json(), "hints": "keep"})
     assert _write(stemhist)["report"]["saved"] == 1
-    assert "OTF Stemhist: 1 font written" in [e["text"] for e in api.log()]
+    assert "OTF hinting: 1 font written" in [e["text"] for e in api.log()]
     stemhist.travel()
-    said = [e["text"] for e in api.log() if "OTF Stemhist" in e["text"]]
-    assert said == ["OTF Stemhist: 1 font written"] * 2
+    said = [e["text"] for e in api.log() if "OTF hinting" in e["text"]]
+    assert said == ["OTF hinting: 1 font written"] * 2
 
 
 def test_fontthings_asks_again(fonts_folder: Path, tmp_path: Path) -> None:
@@ -412,9 +557,9 @@ def test_the_fonts_are_those_of_the_folder(fonts_folder: Path, tmp_path: Path) -
     made = api.tool_open("stemhist")["made"]
     stemhist.stems_choose(font, GOOD.json())
     # Leaving the folder leaves them too: it is asked about first.
-    asked = {"fonts": 1, "writing": False, "where": [{"title": "OTF Stemhist", "fonts": 1}]}
+    asked = {"fonts": 1, "writing": False, "where": [{"title": "OTF hinting", "fonts": 1}]}
     assert api.unsaved() == asked
-    assert "OTF Stemhist has changes waiting for 1 font" in (api._files_blocked() or "")
+    assert "OTF hinting has changes waiting for 1 font" in (api._files_blocked() or "")
     other = tmp_path / "other"
     other.mkdir()
     shutil.copy(fonts_folder / "IBMPlexSans-Bold.ttf", other / "IBMPlexSans-Bold.ttf")
@@ -444,12 +589,8 @@ def test_a_font_written_by_another_tool(fonts_folder: Path) -> None:
     """What was chosen waits over the values the font has now."""
     api, stemhist, font = _from_fontthings(fonts_folder, REGULAR)
     stemhist.stems_choose(font, GOOD.json())
-    fonts = api.snapshot()["folder"]["fonts"]
-    api.hinting_apply("hinting.zones", [f["id"] for f in fonts if f["file"] == REGULAR])
-    for _ in range(1200):
-        if not api.hinting_state()["job"]["running"]:
-            break
-        time.sleep(0.05)
+    path = str(fonts_folder / REGULAR)
+    cli.main(["otf", "recalc-zones", path, "--replace"], standalone_mode=False)
     state = stemhist.stems_state(font)
     assert state is not None and state["changed"]
     assert state["choice"]["zones"] == GOOD.json()["zones"]

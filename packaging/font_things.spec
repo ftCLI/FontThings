@@ -28,7 +28,7 @@ if not (HERE.parent / "src" / "font_things" / "web" / "index.html").is_file():
 # Modules that foundrytools-cli and fontTools can import but the app never needs. fontTools falls
 # back to the standard library for lxml (XML) and unicodedata2 (Unicode data); zopfli is only an
 # option of WOFF. brotli stays: the Converter (Web) and the Specimen write WOFF2. pyclipper too:
-# otfautohint (Hinting) imports it.
+# otfautohint (OTF hinting) imports it.
 EXCLUDES = ["lxml", "zopfli", "unicodedata2", "tkinter"]
 
 datas = [
@@ -47,7 +47,8 @@ hiddenimports = collect_submodules("foundrytools_cli.lib.operations")
 # Hyperglot loads its checks by name.
 hiddenimports += collect_submodules("hyperglot")
 
-# Programs that run from their packages: the one that hints the TrueType fonts (Hinting, Converter)
+# Programs that run from their packages: the one that hints the TrueType fonts (TTF hinting,
+# Converter)
 # and the one that subroutinizes the PostScript ones.
 SUFFIX = ".exe" if sys.platform == "win32" else ""
 binaries = [

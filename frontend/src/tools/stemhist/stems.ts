@@ -144,6 +144,9 @@ export function clickHeight(choice: StemsChoice, y: number, { glyphs, max_zone }
   return put(null, { low: y, high: y, kind: base ? "baseline" : tops >= bottoms && y > 0 ? "top" : "bottom" })
 }
 
+/** No zone and no stem. */
+export const noValues = (c: StemsChoice) => c.std_h === null && c.std_v === null && !c.zones.length
+
 /** The values of one tab taken from others: the measured ones, those of the font, or none. */
 export function startFrom(choice: StemsChoice, from: StemsChoice | null, what: "stems" | "zones" | "both"): StemsChoice {
   const next = { ...choice }

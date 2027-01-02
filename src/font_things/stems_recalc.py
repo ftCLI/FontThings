@@ -1,5 +1,5 @@
 """
-Recalculate the zones and the stems of several PostScript fonts at once, for OTF Stemhist: each
+Recalculate the zones and the stems of several PostScript fonts at once, for OTF hinting: each
 gets what its own glyphs measure, with the options of ``ftcli otf recalc-zones`` and
 ``otf recalc-stems``. Nothing is written: what comes out waits for Write, as a choice made by hand.
 """
@@ -16,7 +16,7 @@ from foundrytools_cli.lib.app.fix_vertical_metrics import family_key
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
-from font_things import hinting, stems
+from font_things import ps_hints, stems
 from font_things.outlines import _sfnt
 from font_things.workspace import hinting_of
 
@@ -115,7 +115,7 @@ def recalculate(path: Path, waiting: stems.Choice | None, options: Options) -> R
     try:
         hinted = bool(hinting_of(font))
         fd_index = stems.fd_index_of(font.ttfont)
-        now = replace(stems.read_now(font.ttfont, fd_index), hint=hinted)
+        now = stems.read_now(font.ttfont, fd_index)
         choice = waiting or now
         if waiting is not None:
             _set(font, fd_index, waiting)
@@ -134,7 +134,7 @@ def recalculate(path: Path, waiting: stems.Choice | None, options: Options) -> R
             more = {k: v for k, v in given.items() if v is not None}
         if options.zones and blues is not None:
             values = {"BlueValues": blues.blue_values, "OtherBlues": blues.other_blues}
-            choice = replace(choice, zones=stems._from_values(values, True).zones)
+            choice = replace(choice, zones=stems._from_values(values).zones)
             _set(font, fd_index, choice)
         if options.stems:
             choice = _stems(font, choice, options)
@@ -149,6 +149,7 @@ def recalculate(path: Path, waiting: stems.Choice | None, options: Options) -> R
                 more=more,
                 blue_scale=scale or otf_recalc_zones.DEFAULT_BLUE_SCALE,
                 blue_fuzz=otf_recalc_zones.DEFAULT_BLUE_FUZZ if fuzz is None else fuzz,
+                hinted=hinted,
             ),
             family="" if options.single_family else family_key(font),
             rank=(*otf_recalc_zones.standard_face_rank(font), str(path)),
@@ -165,7 +166,7 @@ def _stems(font: Font, choice: stems.Choice, options: Options) -> stems.Choice:
     try:
         font.ttfont.flavor = None
         font.ttfont.save(file, reorderTables=None)
-        with hinting._AUTOHINT:
+        with ps_hints.AUTOHINT:
             found = otf_recalc_stems.run(
                 file,
                 report_all_stems=options.curves,

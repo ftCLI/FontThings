@@ -108,7 +108,7 @@ def test_an_error_of_the_page_keeps_the_changes(
     app.type_x_height("525", "530")
     with monkeypatch.context() as broken:
         broken.setattr(app.api, "hinting_state", lambda *_: {})
-        app.go("Hinting")
+        app.go("TTF hinting")
         expect(app.page.get_by_role("alert")).to_contain_text("Something went wrong in the window")
     app.page.get_by_role("button", name="Reload").click()
     app.go("Metrics", "Heights and widths")

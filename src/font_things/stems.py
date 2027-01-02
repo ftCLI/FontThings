@@ -11,7 +11,7 @@ Only for static fonts, as the Hinting tool.
 
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -20,14 +20,17 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.app import otf_recalc_stems, otf_recalc_zones
+from foundrytools_cli.lib.app.otf_dehint import run as otf_dehint
+from foundrytools_cli.lib.app.otf_fix_hintmasks import DEFAULT_TOLERANCE
+from foundrytools_cli.lib.app.otf_fix_hintmasks import run as otf_fix_hintmasks
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.core.tables.cff_ import CFFTable
 from foundrytools_cli.lib.operations import OperationResult
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
-from font_things import hinting, jobs, pixels
+from font_things import jobs, pixels, ps_hints
 from font_things.outlines import _sfnt
-from font_things.workspace import hinting_of
+from font_things.workspace import hinting_of, ps_hinted
 
 Json = dict[str, Any]
 
@@ -46,6 +49,9 @@ MOST_BLUES = otf_recalc_zones.MAX_BLUE_VALUES_PAIRS
 #: otfautohint refuses a font with fewer zones than this, the baseline and another one.
 FEWEST_BLUES = 2
 MOST_OTHER = otf_recalc_zones.MAX_OTHER_BLUES_PAIRS
+
+#: What a write can do to the hints of the glyphs.
+HINTS = ("keep", "new", "fix", "remove")
 
 #: The values of the CFF table and their names.
 FIELDS = {
@@ -78,8 +84,12 @@ class Choice:
     std_v: int | None = None
     snap_v: tuple[int, ...] = ()
     zones: tuple[Zone, ...] = ()
-    #: Whether a write hints the glyphs again: their hints were made for the old values.
-    hint: bool = field(default=True, compare=False)
+    #: What a write does to the hints of the glyphs: keep, new, fix or remove (``HINTS``). Empty
+    #: until it is chosen: a hinted font whose values change gets new ones (:func:`hints_of`).
+    hints: str = ""
+    #: New hints with the overlapping stems fixed, and how far apart two stems are to become one.
+    fix_stems: bool = True
+    tolerance: int = DEFAULT_TOLERANCE
     #: The zones of the Regular of the family, pair by pair: FamilyBlues and FamilyOtherBlues. Only
     #: Recalculate changes them.
     family: tuple[int, ...] = ()
@@ -92,7 +102,9 @@ class Choice:
             "std_v": self.std_v,
             "snap_v": list(self.snap_v),
             "zones": [{"low": z.low, "high": z.high, "kind": z.kind} for z in self.zones],
-            "hint": self.hint,
+            "hints": self.hints,
+            "fix_stems": self.fix_stems,
+            "tolerance": self.tolerance,
             "family": list(self.family),
             "family_other": list(self.family_other),
         }
@@ -135,9 +147,57 @@ def choice_of(data: Json) -> Choice:
     (std_h, snap_h), (std_v, snap_v) = stems("std_h", "snap_h"), stems("std_v", "snap_v")
     ordered = tuple(sorted(zones, key=lambda z: (z.low, z.high)))
     family, other = (tuple(map(int, data.get(k) or ())) for k in ("family", "family_other"))
+    hints = str(data.get("hints") or "")
+    if hints and hints not in HINTS:
+        raise ValueError(f"Unknown change of the hints: {hints}")
+    tolerance = data.get("tolerance", DEFAULT_TOLERANCE)
+    if isinstance(tolerance, bool) or not isinstance(tolerance, int) or not 0 <= tolerance <= 100:
+        raise ValueError(f"A tolerance from 0 to 100, not {tolerance}.")
     return Choice(
-        std_h, snap_h, std_v, snap_v, ordered, bool(data.get("hint", True)), family, other
+        std_h=std_h,
+        snap_h=snap_h,
+        std_v=std_v,
+        snap_v=snap_v,
+        zones=ordered,
+        hints=hints,
+        fix_stems=bool(data.get("fix_stems", True)),
+        tolerance=tolerance,
+        family=family,
+        family_other=other,
     )
+
+
+def same_values(a: Choice, b: Choice) -> bool:
+    return a.values() == b.values()
+
+
+def hints_of(choice: Choice, now: Choice, hinted: bool) -> str:
+    """What a write does to the hints, also when it was not chosen: one of ``HINTS``."""
+    if choice.hints:
+        return choice.hints
+    # Those it has were made for the old values.
+    return "new" if hinted and not same_values(choice, now) else "keep"
+
+
+def settled(choice: Choice, now: Choice, hinted: bool) -> Choice:
+    """A choice without what changes nothing, so that it is equal to ``now`` when a write is too."""
+    hints = choice.hints
+    if (hints == "keep" and (not hinted or same_values(choice, now))) or (
+        hints in ("fix", "remove") and not hinted
+    ):
+        hints = ""
+    does = hints_of(replace(choice, hints=hints), now, hinted)
+    return replace(
+        choice,
+        hints=hints,
+        fix_stems=choice.fix_stems if does == "new" else True,
+        tolerance=choice.tolerance if does == "fix" else DEFAULT_TOLERANCE,
+    )
+
+
+def without_values(choice: Choice) -> Choice:
+    """The choice with no zone nor stem, as a font that was never hinted."""
+    return Choice(hints=choice.hints, fix_stems=choice.fix_stems, tolerance=choice.tolerance)
 
 
 def _pairs(values: Iterable[float] | None) -> list[tuple[int, int]]:
@@ -145,7 +205,7 @@ def _pairs(values: Iterable[float] | None) -> list[tuple[int, int]]:
     return [(ints[i], ints[i + 1]) for i in range(0, len(ints) - 1, 2)]
 
 
-def _from_values(values: Json, hint: bool) -> Choice:
+def _from_values(values: Json) -> Choice:
     """The choice that makes these values of the CFF table."""
 
     def stems(std: str, snap: str) -> tuple[int | None, tuple[int, ...]]:
@@ -162,9 +222,8 @@ def _from_values(values: Json, hint: bool) -> Choice:
         *stems("StdHW", "StemSnapH"),
         *stems("StdVW", "StemSnapV"),
         tuple(sorted(zones, key=lambda z: (z.low, z.high))),
-        hint,
-        tuple(round(v) for v in values.get("FamilyBlues") or ()),
-        tuple(round(v) for v in values.get("FamilyOtherBlues") or ()),
+        family=tuple(round(v) for v in values.get("FamilyBlues") or ()),
+        family_other=tuple(round(v) for v in values.get("FamilyOtherBlues") or ()),
     )
 
 
@@ -182,7 +241,7 @@ def read_now(ttfont: TTFont, fd_index: int | None = None) -> Choice:
     """The values a font has, without measuring it: read for every font when a folder is opened."""
     index = fd_index_of(ttfont) if fd_index is None else fd_index
     now = CFFTable(ttfont).get_hinting_data(index)
-    return _from_values({k: v for k, v in now.items() if v is not None}, True)
+    return _from_values({k: v for k, v in now.items() if v is not None})
 
 
 def read_edges(path: Path) -> Json:
@@ -204,7 +263,7 @@ def read_edges(path: Path) -> Json:
         return {"upm": ttfont["head"].unitsPerEm, "ends": found}
 
 
-def problems(choice: Choice, blue_scale: float, blue_fuzz: float) -> list[Json]:
+def problems(choice: Choice, blue_scale: float, blue_fuzz: float, new_hints: bool) -> list[Json]:
     """
     What keeps the values from being written (``stops``), and what only makes them of little use.
     ``about`` is where the page says it: horizontal, vertical or zones.
@@ -235,8 +294,8 @@ def problems(choice: Choice, blue_scale: float, blue_fuzz: float) -> list[Json]:
         add("zones", "Only one zone can be the baseline")
     elif any(z.kind == "top" and z.low < base[0].low for z in zones):
         add("zones", "A zone for the tops of the glyphs is under the baseline")
-    elif choice.hint and len(zones) - sum(z.kind == "bottom" for z in zones) < FEWEST_BLUES:
-        add("zones", "To hint the glyphs again one more zone is needed, such as the x-height")
+    elif new_hints and len(zones) - sum(z.kind == "bottom" for z in zones) < FEWEST_BLUES:
+        add("zones", "New hints need one more zone, such as the x-height")
     tallest = otf_recalc_zones.get_max_zone_height(blue_scale)
     for z in zones:
         if z.high - z.low > tallest:
@@ -312,14 +371,14 @@ def measure(path: Path, whole: bool, curves: bool = False) -> Measured:
         # Before they are measured: that changes the font.
         glyphs = _glyphs(font.ttfont, names)
         nows = [dict(cff.get_hinting_data(i)) for i in range(len(cff.private_dicts))]
-        now_of = [_from_values({k: v for k, v in n.items() if v is not None}, hinted) for n in nows]
+        now_of = [_from_values({k: v for k, v in n.items() if v is not None}) for n in nows]
         why, fd_index = "", 0
         found: Choice | None = None
         more: Json = {}
         try:
-            zones, _, values = hinting._measured(font, keep=False, curves=curves)
+            zones, values = ps_hints.measured(font, curves)
             fd_index = zones.fd_index
-            found = _from_values(values, hinted)
+            found = _from_values(values)
             more = {k: values[k] for k in ("BlueScale", "BlueShift") if k in values}
         except ValueError as e:
             why = str(e)
@@ -396,7 +455,7 @@ def _stems_of(font: Font, names: list[str], glyphs: list[Json], angle: float, cu
         font.ttfont.save(file, reorderTables=None)
         if angle:
             upright = otf_recalc_stems._deslant(file, angle)
-        with hinting._AUTOHINT:
+        with ps_hints.AUTOHINT:
             report, _ = otf_recalc_stems._get_report(upright or file, names, curves)
     finally:
         file.unlink(missing_ok=True)
@@ -424,9 +483,24 @@ class Work:
     more: Json
     blue_scale: float
     blue_fuzz: float
+    hinted: bool
+
+    @property
+    def hints(self) -> str:
+        return hints_of(self.choice, self.now, self.hinted)
 
     def problems(self) -> list[Json]:
-        return problems(self.choice, self.blue_scale, self.blue_fuzz)
+        """Those of the values that were not touched are of the font: they stop nothing."""
+        new = self.hints == "new"
+        found = problems(self.choice, self.blue_scale, self.blue_fuzz, new)
+        if not same_values(self.choice, self.now):
+            # No zones nor stems at all is a choice too, when the hints go with them.
+            gone = same_values(self.choice, Choice()) and self.hints in ("keep", "remove")
+            return [] if gone else found
+        # otfautohint hints a font with no zones, but not one with the baseline alone.
+        blues = sum(z.kind != "bottom" for z in self.choice.zones)
+        stops = new and 0 < blues < FEWEST_BLUES
+        return [{**p, "stops": stops and p["about"] == "zones" and p["stops"]} for p in found]
 
     def lines(self) -> list[tuple[str, str | None, str | None]]:
         """What a write changes, in words, now and after."""
@@ -436,12 +510,46 @@ class Work:
             return " ".join(map(str, value)) or None if isinstance(value, list) else value
 
         found = [(label, text(old[k]), text(new[k])) for k, label in FIELDS.items()]
-        return [line for line in found if line[1] != line[2]]
+        lines: list[tuple[str, str | None, str | None]] = []
+        if self.hints == "new":
+            lines.append(("Hints", "PostScript" if self.hinted else None, "new ones"))
+        elif self.hints == "fix":
+            lines.append(("Hints", "PostScript", "overlapping stems fixed"))
+        elif self.hints == "remove":
+            lines.append(("Hints", "PostScript", None))
+        return lines + [line for line in found if line[1] != line[2]]
 
 
 def work_of(measured: Measured, choice: Choice) -> Work:
     m = measured
-    return Work(choice, m.now, m.fd_index, m.more, m.blue_scale, m.blue_fuzz)
+    return Work(
+        settled(choice, m.now, m.hinted),
+        m.now,
+        m.fd_index,
+        m.more,
+        m.blue_scale,
+        m.blue_fuzz,
+        m.hinted,
+    )
+
+
+def read_work(path: Path) -> Work:
+    """A font with nothing chosen, without measuring it."""
+    with TTFont(BytesIO(_sfnt(path)[0]), lazy=True) as ttfont:
+        index = fd_index_of(ttfont)
+        now = read_now(ttfont, index)
+        private = CFFTable(ttfont).get_hinting_data(index)
+        scale = private.get("BlueScale") or otf_recalc_zones.DEFAULT_BLUE_SCALE
+        fuzz = private.get("BlueFuzz")
+        return Work(
+            choice=now,
+            now=now,
+            fd_index=index,
+            more={},
+            blue_scale=scale,
+            blue_fuzz=otf_recalc_zones.DEFAULT_BLUE_FUZZ if fuzz is None else fuzz,
+            hinted=ps_hinted(ttfont),
+        )
 
 
 def put(font: Font, work: Work) -> None:
@@ -457,15 +565,35 @@ def put(font: Font, work: Work) -> None:
 
 
 def apply(font: Font, work: Work, messages: list[str]) -> bool:
-    """Put the zones and the stems in a font, and hint its glyphs again when asked."""
-    put(font, work)
-    if work.choice.hint:
+    """
+    Put the zones and the stems in a font, and do to its hints what was chosen: whether the font
+    changed, as it can have no overlapping stems to fix.
+    """
+    changed = not same_values(work.choice, work.now)
+    if changed:
+        put(font, work)
+    result = OperationResult()
+    if _hints(font, work, result):
+        ps_hints.subroutinize(font)
+        changed = True
+    messages += [str(m) for m in result.messages]
+    return changed
+
+
+def _hints(
+    font: Font, work: Work, result: OperationResult, glyphs: Iterable[str] | None = None
+) -> bool:
+    """Do to the hints what was chosen: whether they changed (new ones only for ``glyphs``)."""
+    if work.hints == "new":
         jobs.step("Hinting the glyphs…")
-        result = OperationResult()
-        hinting._hint_postscript(font, result, fix_stems=True)
-        hinting._subroutinize(font)
-        messages += [str(m) for m in result.messages]
-    return True
+        ps_hints.hint(font, result, work.choice.fix_stems, glyphs)
+    elif work.hints == "fix":
+        fixed = otf_fix_hintmasks(font, tolerance=work.choice.tolerance)
+        ps_hints.tell_stems(result, fixed)
+        return bool(fixed.modified)
+    elif work.hints == "remove":
+        return bool(otf_dehint(font, drop_hinting_data=same_values(work.choice, Choice())))
+    return work.hints != "keep"
 
 
 def step_title(old: Choice, new: Choice) -> str:
@@ -479,22 +607,26 @@ def step_title(old: Choice, new: Choice) -> str:
         )
         if changed
     ]
-    words = "zones and stems" if len(parts) > 1 else parts[0] if parts else "hinting again"
+    words = "zones and stems" if len(parts) > 1 else parts[0] if parts else ""
+    if not words or old.hints != new.hints:
+        words = {"new": "new hints", "fix": "fixed stems", "remove": "no hints"}.get(
+            new.hints, words or "hints as they are"
+        )
     return words[0].upper() + words[1:]
 
 
-def try_choice(path: Path, work: Work | None, text: str) -> hinting.Tried:
+def try_choice(path: Path, work: Work | None, text: str) -> pixels.Tried:
     """A text in the font with the values chosen: only its glyphs are hinted again."""
     before = _sfnt(path)[0]
     font = Font(TTFont(BytesIO(before), lazy=False))
     try:
         ids, own = pixels.glyphs_of(font.ttfont, text)
         if work is None:
-            return hinting.Tried(before, before, ids, own, [])
-        put(font, work)
-        if work.choice.hint:
-            names = dict.fromkeys(font.ttfont.getGlyphName(i) for i in ids)
-            hinting._hint_postscript(font, OperationResult(), fix_stems=True, glyphs=names)
-        return hinting.Tried(before, hinting._data(font), ids, own, [])
+            return pixels.Tried(before, before, ids, own, [])
+        if not same_values(work.choice, work.now):
+            put(font, work)
+        names = dict.fromkeys(font.ttfont.getGlyphName(i) for i in ids)
+        _hints(font, work, OperationResult(), names)
+        return pixels.Tried(before, pixels.data_of(font), ids, own, [])
     finally:
         font.close()

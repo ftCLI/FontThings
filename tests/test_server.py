@@ -60,7 +60,7 @@ def test_api_calls(server: str) -> None:
 
 
 def test_each_page_calls_its_own_api(server: str, fonts_folder: Path) -> None:
-    # Nothing answers for OTF Stemhist until FontThings has opened it, on the fonts of its folder.
+    # Nothing answers for OTF hinting until FontThings has opened it, on the fonts of its folder.
     assert _post(server + "/stemhist/state")[0] == 404
     assert _post(server + "/api/tool_open", "stemhist")[0] == 500
     assert _post(server + "/api/open", str(fonts_folder))[0] == 200

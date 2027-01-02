@@ -228,7 +228,7 @@ export default function App({ onTool }: { onTool: (id: OwnToolId, fontId: number
                 ) : tool === "glyphs" ? (
                   <OutlinesTool key="glyphs" part="glyphs" focus={focusFix} {...shared!} />
                 ) : tool === "hinting" ? (
-                  <HintingTool {...shared!} />
+                  <HintingTool {...shared!} onOtf={() => openTool("stemhist")} />
                 ) : tool === "features" ? (
                   <FeaturesTool {...shared!} page={page as FeaturesPage} onPage={setPage} />
                 ) : tool === "converter" ? (

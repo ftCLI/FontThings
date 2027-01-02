@@ -182,11 +182,10 @@ class Api:
         # Hinting: what was read of each font, with the stamp of its file; the values of the
         # commands; the running command and the report of the last one.
         self._hinting_read: dict[Path, tuple[Stamp, Json]] = {}
-        self._hinting_params: hinting.Params = hinting.bind_params({})
         self._hinting_job: Job | None = None
         self._hinting_report: Json | None = None
         #: The last previews, one made at a time; the number of the last one asked for.
-        self._hinting_tried: dict[tuple[Any, ...], Any] = {}
+        self._hinting_tried: dict[tuple[Any, ...], pixels.Tried] = {}
         self._hinting_lock = threading.Lock()
         self._hinting_asked = 0
         # Naming tool: Font Naming Assistant on the open folder, opened when the tool is first used.
@@ -1585,20 +1584,14 @@ class Api:
             "waiting": sum(1 for e in self._info_edits.values() if e),
         }
 
-    # Hinting ---------------------------------------------------------------------------------
+    # TTF hinting -----------------------------------------------------------------------------
 
     def hinting_state(self) -> Json:
         """
-        The commands and their values, what tells their effect on each font, the running one, the
+        The commands, what tells their effect on each font, the running one, the
         report of the last one, Undo and Redo.
         """
         with self._lock:
-            return self._hinting_state()
-
-    def hinting_set_param(self, command_id: str, name: str, value: Any) -> Json:
-        with self._lock:
-            values = {**self._hinting_params[hinting.command(command_id).id], name: value}
-            self._hinting_params = hinting.bind_params({**self._hinting_params, command_id: values})
             return self._hinting_state()
 
     def hinting_pixels(
@@ -1609,47 +1602,26 @@ class Api:
         preview was asked for meanwhile.
         """
         sizes = [size for size in sizes if size in pixels.SIZES]
-        tried = self._hinting_try(
-            font_id,
-            command_id,
-            text,
-            lambda path, v: hinting.try_command(path, command_id, v, text),
-        )
-        if tried is None:
-            return None
+        with self._lock:
+            path = self._require().fonts[font_id].path
+            self._hinting_asked += 1
+            asked = self._hinting_asked
+        key = (path, _stamp(path), command_id, text)
+        with self._hinting_lock:
+            if key not in self._hinting_tried:
+                if asked != self._hinting_asked:
+                    return None
+                tried = hinting.try_command(path, command_id, text)
+                while len(self._hinting_tried) >= 8:
+                    self._hinting_tried.pop(next(iter(self._hinting_tried)))
+                self._hinting_tried[key] = tried
+            tried = self._hinting_tried[key]
         return {
             "own": tried.own,
             "messages": tried.messages,
             "now": pixels.draw(tried.before, tried.glyphs, sizes),
             "after": pixels.draw(tried.after, tried.glyphs, sizes),
         }
-
-    def hinting_zones(self, font_id: int) -> Json | None:
-        """The zones and the stems of a font, now and measured; ``None`` as above."""
-        found: Json | None = self._hinting_try(
-            font_id, "hinting.zones", "", lambda path, v: hinting.zones(path, v["keep_zones"])
-        )
-        return found
-
-    def _hinting_try(
-        self, font_id: int, command_id: str, text: str, make: Callable[[Path, Json], Any]
-    ) -> Any:
-        """What ``make`` gives for a font, kept; only the last one asked for is made."""
-        with self._lock:
-            path = self._require().fonts[font_id].path
-            values = dict(self._hinting_params[hinting.command(command_id).id])
-            self._hinting_asked += 1
-            asked = self._hinting_asked
-        key = (path, _stamp(path), command_id, repr(sorted(values.items())), text)
-        with self._hinting_lock:
-            if key not in self._hinting_tried:
-                if asked != self._hinting_asked:
-                    return None
-                tried = make(path, values)
-                while len(self._hinting_tried) >= 8:
-                    self._hinting_tried.pop(next(iter(self._hinting_tried)))
-                self._hinting_tried[key] = tried
-            return self._hinting_tried[key]
 
     def hinting_apply(
         self,
@@ -1667,12 +1639,9 @@ class Api:
         """
         with self._lock:
             title = hinting.command(command_id).title
-            values = dict(self._hinting_params[command_id])
 
             def change(path: Path, options: SaveOptions) -> Json:
-                return hinting.apply_command(
-                    path, command_id, values, options, stamp, ignore_restrictions
-                )
+                return hinting.apply_command(path, command_id, options, stamp, ignore_restrictions)
 
             def done(report: Json) -> bool:
                 if self._hinting_job is not job:
@@ -1728,7 +1697,6 @@ class Api:
             fonts[str(i)] = kept[1] if kept else hinting.EMPTY
         return {
             "catalog": hinting.catalog(),
-            "params": self._hinting_params,
             "fonts": fonts,
             "job": job.progress() if job is not None else None,
             "report": self._hinting_report,

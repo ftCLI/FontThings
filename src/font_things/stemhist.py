@@ -1,6 +1,6 @@
 """
-OTF Stemhist: the zones and the stem widths of the static PostScript fonts, chosen one font at a
-time on a screen of its own. It starts alone (``otf-stemhist [FONT...]``) or from FontThings, and
+OTF hinting: the zones, the stem widths and the hints of the static PostScript fonts, on a screen of
+its own. It starts alone (``otf-hinting [FONT...]``) or from FontThings, and
 shares nothing with its tools but the code: it has its own Write and its own Undo.
 
 What is measured and written is in :mod:`font_things.stems`; here are the fonts open, what waits
@@ -21,7 +21,7 @@ from font_things import pixels, stems, stems_recalc
 from font_things.history import Step, WriteHistory
 from font_things.jobs import Job
 from font_things.saving import change_font
-from font_things.workspace import OTHERS
+from font_things.workspace import OTHERS, ps_hinted
 
 Json = dict[str, Any]
 #: What the dialog that opens fonts lists.
@@ -41,6 +41,7 @@ class Entry:
     family: str
     #: The values it has, and the stamp of the file they were read from.
     now: stems.Choice = stems.Choice()
+    hinted: bool = False
     stamp: Stamp = (0, -1)
     #: The place in its family: from the lightest, an upright one before its italic.
     place: tuple[int, bool] = (400, False)
@@ -88,7 +89,8 @@ def read_entry(path: Path) -> Entry | None:
         family = font["name"].getBestFamilyName() if "name" in font else None
         os2 = font.get("OS/2")
         place = (os2.usWeightClass, bool(os2.fsSelection & 0x201)) if os2 else (400, False)
-        return Entry(path, family or "", stems.read_now(font), stamp, place)
+        now, hinted = stems.read_now(font), ps_hinted(font)
+        return Entry(path, family or "", now, hinted, stamp, place)
 
 
 class StemhistApi:
@@ -164,7 +166,7 @@ class StemhistApi:
             if self._given is None or set(self._given) == {f.path for f in self._fonts}:
                 return None
             if self._works or self._busy():
-                return OTHERS.format("OTF Stemhist")
+                return OTHERS.format("OTF hinting")
             paths, self._given = self._given, None
             self._fonts, self._skipped = [], []
             if paths:
@@ -274,6 +276,8 @@ class StemhistApi:
                         "family": f.family,
                         "place": list(f.place),
                         "values": (w.choice if (w := self._works.get(f.path)) else f.now).json(),
+                        "hinted": f.hinted,
+                        "hints": w.hints if w else "keep",
                     }
                     for i, f in enumerate(self._fonts)
                 ],
@@ -319,7 +323,7 @@ class StemhistApi:
             measured = self._measured[key]
         with self._lock:
             work = self._works.get(path)
-            if work is not None and work.now != measured.now:
+            if work is not None and (work.now, work.hinted) != (measured.now, measured.hinted):
                 # Another program wrote the font: what was chosen waits over the values of now.
                 self._put(path, measured, work.choice)
             return {**measured.json(), **self._chosen(path, measured)}
@@ -338,8 +342,9 @@ class StemhistApi:
             before = dict(self._works)
             old = before[path].choice if path in before else measured.now
             self._put(path, measured, chosen)
-            if chosen != old or (path in before and chosen.hint != old.hint):
-                title = f"{stems.step_title(old, chosen)} of {path.name}"
+            new = self._works[path].choice if path in self._works else measured.now
+            if new != old:
+                title = f"{stems.step_title(old, new)} of {path.name}"
                 self._undo.append(_Choices(title, before))
                 del self._undo[:-STEPS]
                 self._redo = []
@@ -379,6 +384,89 @@ class StemhistApi:
             ).start()
             return self.state()
 
+    def change_hints(
+        self,
+        font_ids: list[int] | None,
+        hints: str,
+        fix_stems: bool = True,
+        tolerance: int = stems.DEFAULT_TOLERANCE,
+        drop: bool = False,
+    ) -> Json:
+        """
+        New hints for all the fonts, or only for ``font_ids``, or those they have fixed or removed
+        (``drop``: with the zones and the stems). It waits for Write, as one step of Undo. A font
+        with no zones gets those measured first, which takes a thread.
+        """
+        if hints not in stems.HINTS:
+            raise ValueError(f"Unknown change of the hints: {hints}")
+        with self._lock:
+            self._check_idle()
+            chosen = range(len(self._fonts)) if font_ids is None else sorted(set(font_ids))
+            paths = [self._entry(i).path for i in chosen]
+            if not paths:
+                raise ValueError("No font to change.")
+            before = dict(self._works)
+
+            def do(path: Path) -> Json:
+                try:
+                    with self._measuring:
+                        work = before.get(path) or stems.read_work(path)
+                        if hints == "new" and not work.choice.zones:
+                            work = self._with_values(path, work)
+                except Exception as e:  # noqa: BLE001 - the others go on, and the page says why
+                    return {"path": path, "error": str(e) or type(e).__name__}
+                choice = replace(work.choice, hints=hints, fix_stems=fix_stems, tolerance=tolerance)
+                if hints == "remove" and drop and work.hinted:
+                    choice = stems.without_values(choice)
+                choice = stems.settled(choice, work.now, work.hinted)
+                return {"path": path, "work": replace(work, choice=choice)}
+
+            self._report = None
+            self._job = Job(
+                "hints",
+                paths,
+                do,
+                lambda job: self._hints_changed(job, hints, before),
+                name=lambda p: str(p.name),
+            ).start()
+            return self.state()
+
+    def _with_values(self, path: Path, work: stems.Work) -> stems.Work:
+        """With the zones and the stems measured; as it is when a font has no Latin letters."""
+        try:
+            return stems_recalc.recalculate(path, work.choice, stems_recalc.Options()).work
+        except ValueError:
+            return work
+
+    def _hints_changed(self, job: Job, hints: str, before: dict[Path, stems.Work]) -> None:
+        works = {} if job.cancelled else {r["path"]: r["work"] for r in job.results if "work" in r}
+        with self._lock:
+            changed = 0
+            for path, work in works.items():
+                changed += work.choice != (before[path].choice if path in before else work.now)
+                if work.choice == work.now:
+                    self._works.pop(path, None)
+                else:
+                    self._works[path] = work
+            if changed:
+                what = {
+                    "new": "New hints for",
+                    "fix": "Fixed the overlapping stems of",
+                    "remove": "Removed the hints of",
+                    "keep": "Left the hints of",
+                }[hints]
+                fonts = f"{changed} font{'' if changed == 1 else 's'}"
+                self._undo.append(_Choices(f"{what} {fonts}", before))
+                del self._undo[:-STEPS]
+                self._redo = []
+            self._report = {
+                "kind": "hints",
+                "changed": changed,
+                "total": len(job.items),
+                "failed": [f"{r['path'].name}: {r['error']}" for r in job.results if "error" in r],
+                "cancelled": job.cancelled,
+            }
+
     def _recalculated(
         self, job: Job, asked: stems_recalc.Options, before: dict[Path, stems.Work]
     ) -> None:
@@ -412,16 +500,18 @@ class StemhistApi:
             }
 
     def _put(self, path: Path, measured: stems.Measured, choice: stems.Choice) -> None:
-        if choice == measured.now:
+        work = stems.work_of(measured, choice)
+        if work.choice == measured.now:
             self._works.pop(path, None)
         else:
-            self._works[path] = stems.work_of(measured, choice)
+            self._works[path] = work
 
     def _chosen(self, path: Path, measured: stems.Measured) -> Json:
         work = self._works.get(path)
         shown = work or stems.work_of(measured, measured.now)
         return {
             "choice": shown.choice.json(),
+            "hints": shown.hints,
             "changed": work is not None,
             "problems": shown.problems(),
         }
@@ -491,8 +581,6 @@ class StemhistApi:
                 lines: list[Json] = [
                     {"label": label, "old": old, "new": new} for label, old, new in work.lines()
                 ]
-                if work.choice.hint:
-                    lines.append({"label": "Glyphs hinted again", "old": None, "new": None})
                 found.append({"id": i, "file": font.path.name, "lines": lines})
             return found
 
@@ -527,8 +615,8 @@ class StemhistApi:
 
                 def change(font: Any) -> list[str]:
                     messages: list[str] = []
-                    stems.apply(font, works[path], messages)
-                    return [*messages, "Zones and stems written"]
+                    changed = stems.apply(font, works[path], messages)
+                    return [*messages, "Written"] if changed else []
 
                 save = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
                 with self._measuring:
@@ -552,18 +640,22 @@ class StemhistApi:
     def _written(self, job: Job, output_dir: str | None, before: _Before) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
         failed = [r for r in job.results if r["status"] == "failed"]
+        same = [r for r in job.results if r["status"] == "unchanged"]
         with self._lock:
             self._report = {
                 "kind": "write",
                 "saved": len(saved),
+                "unchanged": len(same),
                 "failed": [f"{r['file']}: {r['messages'][-1]}" for r in failed],
                 "cancelled": job.cancelled,
                 "overwrite": output_dir is None,
             }
-            if output_dir is not None or not saved:
+            if output_dir is not None:
                 return
-            for r in saved:
+            for r in saved + same:
                 self._works.pop(r["path"], None)
+            if not saved:
+                return
             self._undo, self._redo = [], []
             self._writes.record(
                 lambda n: f"Write on {n} font{'' if n == 1 else 's'}",

@@ -25,7 +25,7 @@ export type OwnTool = { id: OwnToolId; title: string; summary: string; icon: Ico
 export type Section = { title: string; tools: Tool[]; own?: OwnTool[] }
 
 export const OWN_TOOLS: OwnTool[] = [
-  { id: "stemhist", title: "OTF Stemhist", summary: "Zones and stems of OTF fonts", icon: GraphIcon },
+  { id: "stemhist", title: "OTF hinting", summary: "Zones, stems and hints of OTF fonts", icon: GraphIcon },
   { id: "variable", title: "Variable fonts", summary: "Instances, axis names, static fonts", icon: SlidersIcon },
 ]
 
@@ -109,7 +109,7 @@ export const SECTIONS: Section[] = [
         commands: ["gsub copy-feature"],
         ready: true,
       },
-      { id: "hinting", title: "Hinting", summary: "Sharper at small sizes", icon: HashIcon, commands: ["otf autohint", "otf dehint", "otf fix-hintmasks", "otf recalc-stems", "otf recalc-zones", "ttf autohint", "ttf dehint"], ready: true },
+      { id: "hinting", title: "TTF hinting", summary: "TrueType, sharper at small sizes", icon: HashIcon, commands: ["ttf autohint", "ttf dehint"], ready: true },
     ],
   },
   {

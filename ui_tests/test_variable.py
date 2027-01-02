@@ -366,7 +366,7 @@ def test_back_and_forth_keeps_what_waits(app: App) -> None:
     expect(app.command("1 value changed in 1 font")).to_be_visible()
 
 
-@pytest.mark.parametrize("tool", ["OTF Stemhist", "Variable fonts"])
+@pytest.mark.parametrize("tool", ["OTF hinting", "Variable fonts"])
 def test_the_way_back_fits_in_a_narrow_window(app: App, tool: str) -> None:
     app.page.set_viewport_size({"width": 900, "height": 560})
     app.tools.get_by_role("button", name=tool).click()
@@ -399,7 +399,7 @@ def test_the_fonts_come_from_the_folder(app: App, tmp_path: Path) -> None:
     expect(app.row("IBMPlexSans-Bold.ttf")).to_be_visible()
     for tool, none in (
         ("Variable fonts", "No variable font in ttf"),
-        ("OTF Stemhist", "No static PostScript font in ttf"),
+        ("OTF hinting", "No static PostScript font in ttf"),
     ):
         app.tools.get_by_role("button", name=tool).click()
         expect(page.get_by_role("heading", name=none)).to_be_visible()

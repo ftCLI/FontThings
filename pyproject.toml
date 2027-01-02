@@ -33,7 +33,7 @@ classifiers = [
 
 [project.gui-scripts]
 font-things = "font_things.__main__:main"
-otf-stemhist = "font_things.__main__:stemhist"
+otf-hinting = "font_things.__main__:stemhist"
 variable-fonts = "font_things.__main__:variable"
 
 [project.urls]

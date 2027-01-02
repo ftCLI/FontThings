@@ -7,9 +7,9 @@ export function AppIcon({ className }: { className?: string }) {
   return <img src={appIcon} className={className} alt="FontThings" title="FontThings" draggable={false} />
 }
 
-/** The icon of OTF Stemhist: a histogram, with the bar of the width chosen in the coral of FontThings. */
+/** The icon of OTF hinting: a histogram, with the bar of the width chosen in the coral of FontThings. */
 export function StemhistIcon({ className }: { className?: string }) {
-  return <img src={stemhistIcon} className={className} alt="OTF Stemhist" title="OTF Stemhist" draggable={false} />
+  return <img src={stemhistIcon} className={className} alt="OTF hinting" title="OTF hinting" draggable={false} />
 }
 
 /** The icon of Variable fonts: two axes, with the place on one in the coral of FontThings. */

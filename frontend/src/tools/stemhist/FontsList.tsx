@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { AlertIcon, SidebarCollapseIcon, SyncIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, HashIcon, SidebarCollapseIcon, SyncIcon, XIcon } from "@primer/octicons-react"
 import { FontCell, FontTable, useFontTable, type FontGroup } from "@/components/font-table"
 import { GroupTitle, groupName, type FontSelection } from "@/components/font-view"
 import { Toolbar } from "@/components/toolbar"
@@ -8,9 +8,15 @@ import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { plural } from "@/tools/features/common"
 import type { StemhistFont, StemsZone } from "./api"
+import { hintsText } from "./hints"
 import { columnsIn, flatOf, widthsOf, widthsIn, zoneColumns, zoneText, type EndsOf } from "./stems"
 
-export type Tab = "stems" | "zones"
+export type Tab = "stems" | "zones" | "hints"
+export const TABS = [
+  { value: "stems", label: "Stems" },
+  { value: "zones", label: "Zones" },
+  { value: "hints", label: "Hints" },
+] as const
 /** What the list and the table of Compare show of the fonts. */
 export type FontsProps = {
   fonts: StemhistFont[]
@@ -78,13 +84,15 @@ export function CountOf({ table }: { table: { selectedIds: number[]; all: unknow
   )
 }
 
-/** Measures the fonts again: in the bar of the list, in that of the font when the list is closed, in that of Compare. */
-export function RecalculateButton(props: { selected: number; running: boolean; onClick: () => void }) {
+/** The command on several fonts, for what is in sight: measures them again, or changes their hints. In the bar of the list, in that of the font when the list is closed, in that of Compare. */
+export function SeveralButton(props: { tab: Tab; selected: number; running: boolean; onClick: () => void }) {
   const what = props.selected ? `the ${plural(props.selected, "font")} selected` : "all the fonts, or only those selected"
+  const Icon = props.tab === "hints" ? HashIcon : SyncIcon
+  const label = props.tab === "hints" ? "Change hints…" : "Recalculate…"
   return (
     // The icon is only for when the words don't fit, after Undo and Redo have lost theirs.
-    <Button className="fit-2:px-2" disabled={props.running} aria-label="Recalculate…" title={`Recalculate: measure again ${what}`} onClick={props.onClick}>
-      <SyncIcon className="hidden fit-2:block" /> <span className="fit-2:hidden">Recalculate…</span>
+    <Button className="fit-2:px-2" disabled={props.running} aria-label={label} title={props.tab === "hints" ? `Change hints: new ones, fixed or removed, in ${what}` : `Recalculate: measure again ${what}`} onClick={props.onClick}>
+      <Icon className="hidden fit-2:block" /> <span className="fit-2:hidden">{label}</span>
     </Button>
   )
 }
@@ -122,11 +130,12 @@ export function FontsList(props: FontsProps & { onClose: () => void }) {
 
   const values = (f: StemhistFont): ReactNode => {
     const v = f.values
+    if (tab === "hints") return inWords(f, tab)
     if (tab === "zones") {
       const mine = zones.get(f.id)
       if (!v.zones.length || !mine) return "No zones"
       return (
-        <span className="flex" title={inWords(v, tab)}>
+        <span className="flex" title={inWords(f, tab)}>
           {mine.cells.map((z, i) => (
             <span key={i} className={i === mine.bold ? "font-semibold text-foreground" : undefined} style={{ width: ZONE, textAlign: "right" }}>
               {z && flatOf(z)}
@@ -155,7 +164,7 @@ export function FontsList(props: FontsProps & { onClose: () => void }) {
         </Button>
         <CountOf table={table} />
         <div className="flex-1" />
-        <RecalculateButton selected={table.selectedIds.length} running={props.running} onClick={props.onRecalculate} />
+        <SeveralButton tab={tab} selected={table.selectedIds.length} running={props.running} onClick={props.onRecalculate} />
       </Toolbar>
       <FontTable
         table={table}
@@ -170,7 +179,7 @@ export function FontsList(props: FontsProps & { onClose: () => void }) {
             end: true,
             title: "File",
             option: (
-              <ToggleSwitch className="ml-auto" checked={withValues} title={tab === "zones" ? "Under each file, the flat edge of its zones" : "Under each file, its stem widths: the standard ones in bold"} onCheckedChange={showValues}>
+              <ToggleSwitch className="ml-auto" checked={withValues} title={tab === "hints" ? "Under each file, its hints and what Write does to them" : tab === "zones" ? "Under each file, the flat edge of its zones" : "Under each file, its stem widths: the standard ones in bold"} onCheckedChange={showValues}>
                 Values
               </ToggleSwitch>
             ),
@@ -178,7 +187,7 @@ export function FontsList(props: FontsProps & { onClose: () => void }) {
         ]}
         cells={(f) => (
           <FontCell header className="grid min-w-0 gap-0.5 px-3">
-            <FileName font={f} changed={props.changed.has(f.id)} wrong={props.wrong.get(f.id)} tip={withValues ? undefined : inWords(f.values, tab)} />
+            <FileName font={f} changed={props.changed.has(f.id)} wrong={props.wrong.get(f.id)} tip={withValues ? undefined : inWords(f, tab)} />
             {withValues && <span className="overflow-hidden text-xs whitespace-nowrap text-muted-foreground tabular-nums">{values(f)}</span>}
           </FontCell>
         )}
@@ -191,7 +200,12 @@ export function FontsList(props: FontsProps & { onClose: () => void }) {
 const stemsInWords = (way: "h" | "v", all: number[]) => `${way === "h" ? "Horizontal" : "Vertical"} stems: ${all.join(", ") || "none"}`
 
 /** The values of a font, for a tooltip. */
-function inWords(v: StemhistFont["values"], tab: Tab): string {
+function inWords(f: StemhistFont, tab: Tab): string {
+  const v = f.values
+  if (tab === "hints") {
+    const { now, after } = hintsText(f)
+    return f.hints === "keep" ? now : `${now} → ${after.toLowerCase()}`
+  }
   if (tab === "stems") return (["h", "v"] as const).map((way) => stemsInWords(way, widthsOf(v, way))).join("\n")
   return v.zones.length ? `Zones: ${[...v.zones].sort((a, b) => a.low - b.low).map(zoneText).join(" · ")}` : "No zones"
 }

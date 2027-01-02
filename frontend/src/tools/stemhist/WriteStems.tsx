@@ -35,7 +35,7 @@ export function WriteStems(props: { open: boolean; state: Stemhist; font: Stemhi
       onOpenChange={(o) => !o && props.onClose()}
       missing={state.changed.length ? null : { title: "Nothing to write", text: "No font has changes waiting. The widths and the zones you choose wait here until Write." }}
       title={fonts?.length ? `Write ${plural(fonts.length, "font")}` : "Write"}
-      description="The zones and the stem widths chosen. Undo takes the whole write back."
+      description="The zones, the stem widths and the hints chosen. Undo takes the whole write back."
       folder={state.folder}
       copiesName="edited"
       action="Write"

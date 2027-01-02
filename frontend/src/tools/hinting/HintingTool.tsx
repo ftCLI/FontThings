@@ -13,7 +13,7 @@ import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
-import { api, type FontFile, type Folder, type HintingRead, type HintingState } from "@/lib/api"
+import { api, type FontFile, type Folder, type HintingState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { message, outcome, plural } from "@/tools/features/common"
 import { Preview, type Sample } from "./preview"
@@ -22,35 +22,32 @@ import { Preview, type Sample } from "./preview"
 export type Effect = { text: string; kind: "change" | "warn" | "none" }
 
 /** Told from what was read of the font: the command doesn't run. */
-function effectOf(id: string, f: FontFile, read: HintingRead | undefined): Effect {
+function effectOf(id: string, f: FontFile): Effect {
   const nothing = (text: string): Effect => ({ text, kind: "none" })
-  // ttfautohint and autohint of AFDKO don't work on them: hint the static fonts made from them.
+  // ttfautohint hints the default style alone: hint the static fonts made from them.
   if (f.variable) return nothing("Not for variable fonts")
-  const postscript = f.outlines === "PostScript"
+  if (f.outlines === "PostScript") return nothing("PostScript: in OTF hinting")
   const other = f.hinting === "TrueType"
   if (id === "hinting.hint") {
-    if (postscript && read && !read.zones) return { text: f.hinting ? "Measures zones, replaces the hints" : "Measures zones, adds hints", kind: "change" }
     if (!f.hinting) return { text: "Adds hints", kind: "change" }
     return other ? { text: "Replaces another tool's hints", kind: "warn" } : { text: "Replaces the hints", kind: "change" }
   }
-  if (id === "hinting.remove") {
-    if (!f.hinting) return nothing("Has no hints")
-    return other ? { text: "Removes another tool's hints", kind: "warn" } : { text: "Removes the hints", kind: "change" }
-  }
-  if (!postscript) return nothing("Not for TrueType fonts")
-  if (id === "hinting.zones") return { text: read && !read.zones ? "Adds zones and stems" : "Measures them again", kind: "change" }
-  return f.hinting ? { text: "Merges the stems nearly alike", kind: "change" } : nothing("Has no hints")
+  if (!f.hinting) return nothing("Has no hints")
+  return other ? { text: "Removes another tool's hints", kind: "warn" } : { text: "Removes the hints", kind: "change" }
 }
+
+/** Without hints, of those this tool can hint. */
+const isBare = (f: FontFile) => !f.hinting && !f.variable && f.outlines !== "PostScript"
 
 /** What the font has now, in words. */
 const hintingText = (f: FontFile) => (!f.hinting ? "None" : f.hinting === "TrueType" ? "TrueType, other tool" : f.hinting)
 
 /**
- * Hinting: the commands that hint the static fonts or take their hints away, one at a time, as in
+ * TTF hinting: the commands that hint the static TrueType fonts or take their hints away, one at a time, as in
  * Outlines. What each does to a font is told without running it; the panel tries the one opened on
  * the font shown and draws it pixel by pixel. Each Apply is one step of Undo.
  */
-export function HintingTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void }) {
+export function HintingTool(props: { folder: Folder; onChanged: () => void; onShowLog: () => void; /** Shows OTF hinting, where the PostScript fonts are hinted. */ onOtf: () => void }) {
   const { folder, onChanged, onShowLog } = props
   const [state, setState] = useState<HintingState | null>(null)
   const [focusId, setFocusId] = useState<string | null>("hinting.hint")
@@ -110,7 +107,7 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
   }
 
   const shown = useMemo(
-    () => folder.fonts.filter((f) => view.matches(f) && (!onlyBare || !f.hinting)).sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true })),
+    () => folder.fonts.filter((f) => view.matches(f) && (!onlyBare || isBare(f))).sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true })),
     [folder.fonts, view.matches, onlyBare],
   )
   const { groups, rows, fileOf } = useFontGroups(shown)
@@ -118,15 +115,16 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
 
   if (!state) return <div className="grid h-full place-items-center text-muted-foreground">Reading the commands…</div>
 
-  const effect = (id: string, f: FontFile) => effectOf(id, f, state.fonts[String(f.id)])
+  const effect = (id: string, f: FontFile) => effectOf(id, f)
   const focused = state.catalog.find((c) => c.id === focusId) ?? null
   const chosen = table.selectedIds.length ? folder.fonts.filter((f) => table.selectedIds.includes(f.id)) : rows
   const where = table.selectedIds.length ? "selected" : "shown"
   const targets = focused ? chosen.filter((f) => effect(focused.id, f).kind !== "none") : []
   const others = targets.filter((f) => focused && effect(focused.id, f).kind === "warn").length
   // Only ttfautohint asks for it.
-  const restricted = focused?.id === "hinting.hint" ? targets.filter((f) => f.outlines === "TrueType" && state.fonts[String(f.id)]?.restricted).length : 0
-  const bare = folder.fonts.filter((f) => !f.hinting).length
+  const restricted = focused?.id === "hinting.hint" ? targets.filter((f) => state.fonts[String(f.id)]?.restricted).length : 0
+  const bare = folder.fonts.filter(isBare).length
+  const postscript = folder.fonts.filter((f) => f.outlines === "PostScript" && !f.variable).length
   const applyLabel = focused?.title ?? "Apply a command"
   const showAll = () => {
     view.clearFilters()
@@ -166,6 +164,11 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
           <SidebarCollapseIcon className="-scale-x-100" /> <span className="fit-2:hidden">Commands</span>
         </Button>
       </Toolbar>
+      {postscript > 0 && (
+        <Banner flush actions={<Button onClick={props.onOtf}>Open OTF hinting</Button>}>
+          {postscript === 1 ? "1 font here is PostScript: it is" : `${postscript} fonts here are PostScript: they are`} hinted in OTF hinting, with {postscript === 1 ? "its" : "their"} zones and stems.
+        </Banner>
+      )}
       {state.job?.running && (
         <JobBar
           doing="Applying"
@@ -225,7 +228,7 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
             return true
           }}
           groups={groups?.map((g) => {
-            const n = g.fonts.filter((f) => !f.hinting).length
+            const n = g.fonts.filter(isBare).length
             return { ...g, note: [plural(g.fonts.length, "font"), n ? `${n} not hinted` : ""].filter(Boolean).join(" · ") }
           })}
           cells={(f) => {
@@ -267,7 +270,7 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
             noun="command"
             subtitle={`${plural(state.catalog.length, "command")} · applied one at a time`}
             widthKey="fontthings.hinting.panel"
-            groups={[...new Set(state.catalog.map((c) => c.group))].map((g) => ({ title: g, operations: state.catalog.filter((c) => c.group === g) }))}
+            groups={[{ title: "TrueType fonts", operations: state.catalog }]}
             words={(c) => c.cli}
             status={() => ({ checked: false, needed: false })}
             badge={() => null}
@@ -275,8 +278,8 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
             focusId={focusId}
             onFocus={setFocusId}
             running={running}
-            params={state.params}
-            onParam={(c, name, value) => call(() => api.hintingSetParam(c, name, value))}
+            params={{}}
+            onParam={() => undefined}
             scope={(s) => (s === "Static" ? "Static fonts" : s)}
             command={(c) => `ftcli ${c.cli} FOLDER`}
             result={(c) =>
@@ -284,7 +287,6 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
                 <Preview
                   key={c.id}
                   command={c}
-                  values={state.params[c.id]}
                   font={table.focused}
                   effect={effect(c.id, table.focused)}
                   fonts={rows.filter((f) => effect(c.id, f).kind !== "none")}
@@ -308,7 +310,7 @@ export function HintingTool(props: { folder: Folder; onChanged: () => void; onSh
       <footer className="flex h-12 shrink-0 items-center gap-5 border-t px-4">
         <span className="truncate text-muted-foreground">
           {focused ? `${focused.title}: ${targets.length ? `${plural(targets.length, "font")} ${where}` : `nothing to change in the fonts ${where}`}` : "No command open"}
-          {bare > 0 && ` · ${bare} of ${plural(folder.fonts.length, "font")} not hinted`}
+          {bare > 0 && ` · ${plural(bare, "font")} not hinted`}
         </span>
         <div className="flex-1" />
         <Button variant="primary" disabled={running} onClick={openApply}>
