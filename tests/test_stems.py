@@ -11,7 +11,7 @@ from fontTools.ttLib import TTFont
 from foundrytools_cli.__main__ import cli
 from foundrytools_cli.lib.core.font import Font
 
-from font_things import pixels, stems, stems_recalc
+from font_things import apart, pixels, stems, stems_recalc
 from font_things.api import Api
 from font_things.stemhist import StemhistApi
 from font_things.stems import Choice, Zone
@@ -456,6 +456,9 @@ def test_recalculate_stopped_or_wrong(fonts_folder: Path, monkeypatch: pytest.Mo
             raise ValueError("No horizontal stems found")
         return real(path, *args)
 
+    # A function of the test can't go to another process; one font at a time, to stop in between.
+    monkeypatch.setattr(apart, "run", lambda work, *args: work(*args))
+    monkeypatch.setattr(apart, "TOGETHER", 1)
     monkeypatch.setattr(stems_recalc, "recalculate", first_fails)
     state = _recalculate(api, None)
     assert state["report"]["failed"] == [f"{REGULAR}: No horizontal stems found"]
@@ -481,6 +484,8 @@ def test_recalculate_paused(fonts_folder: Path, monkeypatch: pytest.MonkeyPatch)
         paused.wait(20)
         return real(path, *args)
 
+    monkeypatch.setattr(apart, "run", lambda work, *args: work(*args))
+    monkeypatch.setattr(apart, "TOGETHER", 1)
     monkeypatch.setattr(stems_recalc, "recalculate", waits)
     api.recalculate(None, {})
     api.pause(True)

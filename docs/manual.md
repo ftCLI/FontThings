@@ -111,6 +111,8 @@ On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview insta
 
 After a command, a bar over the footer says how it went (*8 of 14 fonts changed*). It has **Undo** when something changed, and stays until you close it or run another command.
 
+**Long work.** A check, a conversion or new hints go on while you do something else: you can look at another page or open another tool, and come back. They work on up to three fonts at once, so **Pause** and **Stop** wait for the fonts being worked on.
+
 **Tooltips.** Most controls and values have one: rest the pointer on them, or go there with the Tab key. On a value it says the field of the font, such as `OS/2.usWeightClass`. **F1** shows a long tooltip in full.
 
 **Help** has the list of the keys, this manual, the documentation of ftcli and the page of the project.

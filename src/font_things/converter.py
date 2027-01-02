@@ -770,14 +770,13 @@ def convert_font(
     overwrite: bool = True,
     reorder_tables: bool = True,
     stamp: bool = False,
-    web_entries: list[WebFontEntry] | None = None,
 ) -> Json:
     """
     Convert one font and write the new files, as the ftcli commands do: their paths are
-    ``out_files`` (the first one also ``out_file``). The web fonts written are added to
-    ``web_entries``, for the CSS file (:func:`write_css`). The steps of the
-    conversion come back as ``messages``; a font that can't be converted is ``failed`` with the
-    reason, and nothing is written for it. With ``stamp``, the new font gets the current time as
+    ``out_files`` (the first one also ``out_file``). The web fonts written are
+    ``entries``, for the CSS file (:func:`write_css`). The steps of the conversion come back as
+    ``messages``; a font that can't be converted is ``failed`` with the reason, and nothing is
+    written for it. With ``stamp``, the new font gets the current time as
     ``head.modified`` (``ftcli -rts``).
     """
     messages: list[str] = []
@@ -799,9 +798,6 @@ def convert_font(
     result = _convert(
         entry, target_id, options, output_dir, overwrite, reorder_tables, stamp, on_log
     )
-    entries = result.pop("entries", [])
-    if web_entries is not None:
-        web_entries.extend(entries)
     if "out_files" not in result:
         result["out_files"] = [result["out_file"]] if result["out_file"] else []
     return {**result, "messages": messages + result["messages"]}

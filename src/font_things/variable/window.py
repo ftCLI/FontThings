@@ -14,6 +14,7 @@ from typing import Any
 
 from fontTools.ttLib import TTFont
 
+from font_things import apart
 from font_things.variable import edit, export, files
 from font_things.variable.files import NotWritten, Written
 from font_things.variable.font import NotReadable, read, variable_in
@@ -345,8 +346,10 @@ class VariableApi:
         todo = [_static(i) for i in items]
         sources = {w.font_id: self._bytes(w.font_id) for w in todo}
 
-        def make(k: int) -> tuple[TTFont, str]:
-            return export.make_static(sources[todo[k].font_id], todo[k], overlaps), todo[k].stem
+        def make(k: int) -> export.Made:
+            return apart.run(
+                export.static_files, sources[todo[k].font_id], todo[k], overlaps, [*formats]
+            )
 
         titles = [f"{w.family} {w.style}" for w in todo]
         return self._start(titles, make, formats, _folder(folder), replace)
@@ -372,8 +375,10 @@ class VariableApi:
         ]
         sources = {w.font_id: self._bytes(w.font_id) for w in todo}
 
-        def make(k: int) -> tuple[TTFont, str]:
-            return export.make_smaller(sources[todo[k].font_id], todo[k], what)
+        def make(k: int) -> export.Made:
+            return apart.run(
+                export.smaller_files, sources[todo[k].font_id], todo[k], what, [*formats]
+            )
 
         # How large each font is: only a desktop one tells what was saved, a web one is compressed.
         sizes = [
@@ -419,7 +424,7 @@ class VariableApi:
     def _start(
         self,
         titles: list[str],
-        make: Callable[[int], tuple[TTFont, str]],
+        make: Callable[[int], export.Made],
         formats: Sequence[str],
         folder: Path,
         replace: bool,
@@ -461,14 +466,11 @@ class VariableApi:
                         break
                     self._tell(now=title)
                     try:
-                        font, stem = make(k)
-                        for name in formats:
-                            suffix = f".{name}" if export.FLAVORS[name] else export.extension(font)
-                            font.flavor = export.FLAVORS[name]
+                        stem, made = make(k)
+                        for name, suffix, data in made:
                             path = export.file_of(
                                 folder, stem, suffix, [*self._paths(), *out], replace
                             )
-                            data = _bytes_of(font)
                             before = path.read_bytes() if path.exists() else None
                             files.write(path, data)
                             if before is not None:

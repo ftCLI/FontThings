@@ -277,7 +277,7 @@ export default function StemhistApp({ from }: { from?: From }) {
           stop={
             state.job.kind !== "write"
               ? { title: "Stop measuring?", kept: "The values of every font stay as they were, also of those measured so far.", current: "", left: "", button: "Stop" }
-              : { title: "Stop writing?", kept: "The fonts already saved stay.", current: "The one being written is finished first.", left: "{n} are not written: their changes still wait.", button: "Stop" }
+              : { title: "Stop writing?", kept: "The fonts already saved stay.", current: "Those being written are finished first.", left: "{n} are not written: their changes still wait.", button: "Stop" }
           }
           // What they answer is not taken: the end of the work, with its report, is for the questions above.
           onPause={(paused) => void stemhist.pause(paused).catch(fail)}

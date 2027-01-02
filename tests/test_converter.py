@@ -351,8 +351,8 @@ def test_web_and_desktop_files(fonts_folder: Path, tmp_path: Path) -> None:
     # As the lib names them, the obfuscated ones too.
     out = tmp_path / "web"
     hidden = converter.bind_options("web", {"obfuscate_names": True})
-    entries: list = []
-    result = converter.convert_font(bold, "web", hidden, out, web_entries=entries)
+    result = converter.convert_font(bold, "web", hidden, out)
+    entries = result["entries"]
     assert result["status"] == "converted", result
     planned = converter.plan_font(bold, "web", out, True, hidden)["out_files"]
     assert result["out_files"] == planned and len(entries) == 2

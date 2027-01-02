@@ -10,7 +10,7 @@ import pytest
 from fontTools.ttLib import TTFont
 from playwright.sync_api import Browser, Locator, Page, expect
 
-from font_things import stems_recalc
+from font_things import apart, stems_recalc
 from font_things.server import make_handler
 from font_things.stemhist import StemhistApi
 from ui_tests.conftest import App
@@ -286,6 +286,8 @@ def test_several_fonts_recalculated_and_compared(app: App, monkeypatch: pytest.M
     page.get_by_role("button", name="Recalculate…").click()
     go_on = threading.Event()
     real = stems_recalc.recalculate
+    # A function of the test can't go to another process.
+    monkeypatch.setattr(apart, "run", lambda work, *args: work(*args))
     monkeypatch.setattr(stems_recalc, "recalculate", lambda *a: go_on.wait(20) and real(*a))
     dialog.get_by_role("button", name="Recalculate 1 font").click()
     # How far it is, under the header as in the other tools.

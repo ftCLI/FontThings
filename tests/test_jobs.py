@@ -1,4 +1,5 @@
 import threading
+import time
 
 from font_things import jobs
 from font_things.jobs import Job
@@ -98,3 +99,17 @@ def test_progress_names_the_item_and_its_step() -> None:
 
 def test_step_outside_a_job_does_nothing() -> None:
     jobs.step("Nothing…")
+
+
+def test_some_at_once_keep_the_order_of_the_items() -> None:
+    both = threading.Barrier(2, timeout=5)
+
+    def work(n: int) -> dict[str, int]:
+        # Passed only by two at once; the first one ends last.
+        both.wait()
+        time.sleep(0.05 if n == 0 else 0)
+        return {"n": n}
+
+    job = Job("test", [0, 1, 2, 3], work, together=2).start()
+    job.wait(5)
+    assert [r["n"] for r in job.results] == [0, 1, 2, 3]

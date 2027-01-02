@@ -6,6 +6,8 @@ check that the bundle can still read and write fonts: an excluded module that is
 data file left out, fails here instead of in the hands of a user.
 """
 
+import multiprocessing
+import os
 import shutil
 import sys
 import tempfile
@@ -15,7 +17,7 @@ from pathlib import Path
 from foundrytools_cli.lib.batch import FontStatus, SaveOptions
 from foundrytools_cli.lib.core.font import Font
 
-from font_things import hinting, pixels, stems
+from font_things import apart, hinting, pixels, stems
 from font_things.api import Api
 from font_things.fix import bind_params, check_font
 from font_things.naming.apply import apply_rows
@@ -54,6 +56,10 @@ def run(source: Path) -> None:
         messages: list[str] = []
         stems.apply(font, work, messages)
         font.save(postscript)
+    # The long work goes in a process of its own, which starts the bundle again.
+    assert apart.run(os.getpid) != os.getpid(), "the work is not done in another process"
+    report = apart.run(check_font, truetype, params)
+    assert report == check_font(truetype, params), report
     # Naming: read, change and write every font.
     state = open_project(folder)
     for row in state.rows:
@@ -83,4 +89,5 @@ def run(source: Path) -> None:
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     run(Path(sys.argv[1]))

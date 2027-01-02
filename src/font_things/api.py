@@ -26,6 +26,7 @@ from foundrytools_cli.lib.utils.css_builder import WebFontEntry
 from font_things import (
     __version__,
     active_fonts,
+    apart,
     built,
     cff_names,
     converter,
@@ -701,7 +702,7 @@ class Api:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
                 original = None if out else _bytes_of(entry.path)
-                report = apply_fixes(entry.path, fixes, params, options, stamp)
+                report = _apart(apply_fixes, entry.path, fixes, params, options, stamp)
                 result = {"id": font_id, "file": entry.file, **report}
                 if original is not None and report["status"] == "saved":
                     result["before"] = original
@@ -720,7 +721,7 @@ class Api:
             self._fix_report = None
             names = ", ".join(f.removeprefix("fix.") for f in fixes)
             self._add_log("info", f"Fix {names} on {len(fonts)} font(s)")
-            self._fix_job = Job("apply", fonts, work, done, name=_file_of).start()
+            self._fix_job = _job("apply", fonts, work, done).start()
             return self._fix_state()
 
     def fix_undo(self) -> Json:
@@ -772,7 +773,11 @@ class Api:
         fonts = [(i, ws.fonts[i]) for i in ids]
 
         def work(item: tuple[int, FontFile]) -> Json:
-            return {"id": item[0], "report": check_font(item[1].path, params)}
+            try:
+                report = apart.run(check_font, item[1].path, params)
+            except apart.Ended as e:
+                report = {i: {"status": "error", "messages": [str(e)]} for i in params}
+            return {"id": item[0], "report": report}
 
         def done(job: Job) -> None:
             with self._lock:
@@ -782,7 +787,7 @@ class Api:
                 self._fix_stale = False
                 self._fix_unchecked = set(range(len(ws.fonts))) - set(self._fix_results)
 
-        self._fix_job = Job("check", fonts, work, done, name=_file_of).start()
+        self._fix_job = _job("check", fonts, work, done).start()
 
     def _log_fixed(self, r: Json) -> None:
         if r["status"] == "saved":
@@ -1193,7 +1198,7 @@ class Api:
                 if out is not None:
                     out = out / Path(entry.file).parent
                 options = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                report = outlines.apply_commands(entry.path, chosen, params, options, stamp)
+                report = _apart(outlines.apply_commands, entry.path, chosen, params, options, stamp)
                 result = {"id": font_id, "file": entry.file, **report}
                 with self._lock:
                     if self._workspace is ws:
@@ -1207,7 +1212,7 @@ class Api:
             self._outlines_report = None
             titles = ", ".join(outlines.command(i).title for i in chosen)
             self._add_log("info", f"{titles} on {len(fonts)} font(s)")
-            self._outlines_job = Job("apply", fonts, work, done, name=_file_of).start()
+            self._outlines_job = _job("apply", fonts, work, done).start()
             return self._outlines_state()
 
     def outlines_undo(self) -> Json:
@@ -1249,7 +1254,12 @@ class Api:
         def work(item: tuple[int, FontFile]) -> Json:
             font_id, entry = item
             stamp = _stamp(entry.path)
-            report = outlines.check_font(entry.path, params, todo[font_id])
+            try:
+                report = apart.run(outlines.check_font, entry.path, params, todo[font_id])
+            except apart.Ended as e:
+                report = {
+                    o: {"status": "error", "messages": [str(e)], "items": []} for o in todo[font_id]
+                }
             with self._lock:
                 # Kept as soon as made: a check stopped halfway keeps the fonts it did. Not
                 # the check of a font written meanwhile (an Undo): it read the font as it was.
@@ -1262,7 +1272,7 @@ class Api:
                     self._outlines_changed -= set(same)
             return {"id": font_id, "report": report}
 
-        self._outlines_job = Job("check", fonts, work, lambda job: None, name=_file_of).start()
+        self._outlines_job = _job("check", fonts, work, lambda job: None).start()
 
     def _outlines_checked(self, font_ids: list[int]) -> dict[int, list[str]]:
         """The commands checked on each of these fonts."""
@@ -1999,7 +2009,7 @@ class Api:
                 return {
                     "path": entry.path,
                     "stamp": stamp,
-                    "measured": metrics.measure_font(entry.path),
+                    "measured": _measured(entry.path),
                 }
 
             def done(job: Job) -> None:
@@ -2009,7 +2019,7 @@ class Api:
                     for r in job.results:
                         self._metrics_measured[r["path"]] = (r["stamp"], r["measured"])
 
-            self._metrics_job = Job("measure", todo, work, done, name=_file_of).start()
+            self._metrics_job = _job("measure", todo, work, done).start()
             return self._metrics_state()
 
     def metrics_set_option(self, name: str, value: Any) -> Json:
@@ -2394,9 +2404,17 @@ class Api:
                         data = None if taken in replaced else _bytes_of(taken)
                         if data is not None:
                             replaced[taken] = data
-                result = converter.convert_font(
-                    entry, target_id, options, out, overwrite, reorder_tables, stamp, web_entries
+                result = _apart(
+                    converter.convert_font,
+                    entry,
+                    target_id,
+                    options,
+                    out,
+                    overwrite,
+                    reorder_tables,
+                    stamp,
                 )
+                web_entries.extend(result.pop("entries", []))
                 report = {"id": font_id, "file": entry.file, **result}
                 # In the log at once, font by font, not at the end.
                 with self._lock:
@@ -3195,6 +3213,10 @@ class Api:
         The values the checks read, and what they find, for each font that could be read: after
         the edits that wait, or without ``edits`` as the files have them.
         """
+        with _look_once():
+            return self._info_problems_now(edits)
+
+    def _info_problems_now(self, edits: bool) -> dict[int, tuple[Json, list[problems.Problem]]]:
         for tab in problems.TABS:
             self.info_state(tab)
         found: dict[int, tuple[Json, list[problems.Problem]]] = {}
@@ -4430,12 +4452,57 @@ def _bytes_of(path: Path) -> bytes | None:
         return None
 
 
+def _job(
+    kind: str, items: list[Any], work: Callable[[Any], Json], done: Callable[[Job], None]
+) -> Job:
+    """A job, to start, on several fonts at once: the work on each goes in another process."""
+    return Job(kind, items, work, done, name=_file_of, together=apart.TOGETHER)
+
+
+def _apart(work: Callable[..., Json], *args: Any) -> Json:
+    """How ``work`` on a font went, in another process; failed when the process ended."""
+    try:
+        return apart.run(work, *args)
+    except apart.Ended as e:
+        return {"status": "failed", "messages": [str(e)], "out_file": ""}
+
+
+def _measured(path: Path) -> metrics.Measured:
+    try:
+        return apart.run(metrics.measure_font, path)
+    except apart.Ended as e:
+        return metrics.Measured(error=f"Not measured: {e}")
+
+
+#: The stamps read in a :func:`_look_once`, of the thread that looks.
+_looked = threading.local()
+
+
+@contextmanager
+def _look_once() -> Iterator[None]:
+    """
+    Look at each file once until the end of the block. While something works in another thread,
+    each look waits for its turn (5 ms, more on Windows), and the checks would take twelve a font.
+    """
+    _looked.stamps = {}
+    try:
+        yield
+    finally:
+        _looked.stamps = None
+
+
 def _stamp(path: Path) -> Stamp:
+    known: dict[Path, Stamp] | None = getattr(_looked, "stamps", None)
+    if known is not None and path in known:
+        return known[path]
     try:
         st = path.stat()
+        stamp = (st.st_mtime_ns, st.st_size)
     except OSError:
-        return (0, -1)
-    return (st.st_mtime_ns, st.st_size)
+        stamp = (0, -1)
+    if known is not None:
+        known[path] = stamp
+    return stamp
 
 
 def _has_cff_names(entry: FontFile) -> bool:
