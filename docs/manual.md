@@ -317,23 +317,27 @@ See how every place between the axes of a variable font looks, choose which ones
 
 What waits here isn't seen in the other tools, nor the other way round: write first what waits in FontThings for those fonts, or take it back.
 
-With several families, the menu at the top left chooses the one shown. Each keeps its changes and its place while you look at another. **The upright and the italic font** of a family, in one folder and with the same axes, are worked on together: an instance and a name go in both. The **⋯** next to the family changes that: **Work on each font alone**, for an instance that only the italic has, or **Work on it with…**, for two fonts with the same axes whose names don't say that they go together.
+The fonts are in the list on the left, family by family: a click on a file shows it, and ↑ and ↓ go from one to the next. Each family keeps its changes and its place while you look at another, and a blue dot says that it has changes that wait for Write. **Axes**, in the title of the list, shows the axes of each font under its file. The button over the list hides it, to leave more room to the grid; then a menu at the top left chooses the family.
+
+**The upright and the italic font** of a family, in one folder and with the same axes, are worked on together: an instance and a name go in both. A click on the file of the italic shows the italic. The **⋯** next to the family changes which fonts go together: **Work on each font alone**, for an instance that only the italic has, or **Work on it with…**, for two fonts with the same axes whose names don't say that they go together.
 
 The rest works on variable fonts as on the others: their names are in **All names**, their line height in **Metrics**, their problems in **Check**. Outlines and TTF hinting say which of their commands leave them alone.
 
 ### The grid
 
-**Across** and **Down** are the axes of the columns and of the rows; the other axes stay where their sliders are, in the panel. A column or a row is a value with a name, a square is a place.
+**Across** and **Down** are the axes of the columns and of the rows; the other axes stay where their sliders are, over the grid. A column or a row is a value with a name, a square is a place.
 
-- **Click** a square to see it in the panel on the right. Its check box puts it in the font, as one of the styles an app lists, or takes it out. A blue dot says that it waits for Write.
+- **Click** a square to see it large over the grid, with a text you can change, its name and the axes. Its check box puts it in the font, as one of the styles an app lists, or takes it out. A blue dot says that it waits for Write.
 - The **⋯** of a title puts the whole column or row in the font or takes it out, renames the value, or leaves its word out of the names (*Inter Bold*, not *Inter Regular Bold*).
 - **All**, in the corner, does it for every square.
 - **+** names another value. **Several values…** opens the list of all of them.
 - The menu **at other values** goes to the instances that the grid doesn't show now.
 
-An instance you added and then take out of the font stays in the grid: it is only exported. **Remove**, in the panel, takes it away.
+An instance you added and then take out of the font stays in the grid: it is only exported. **Remove**, over the grid, takes it away.
 
-The sliders of the panel go between the names too, and the play button moves an axis from end to end. At a place without a name, the panel asks for the names of its values and adds the instance.
+The arrow before the name hides the text and the sliders, and only the grid stays. **Enter** in the grid shows them again.
+
+The sliders go between the names too, and the play button moves an axis from end to end. At a place without a name, the names of its values are asked for, and **Add this instance** adds it.
 
 ### Names of the values
 
@@ -341,7 +345,7 @@ The sliders of the panel go between the names too, and the play button moves an 
 
 *Variable fonts: the values of an axis, with their names.*
 
-A value gets its name once, and every instance there takes it. The instances of the font keep the names they have: **Names…** says how many differ from those of their values, and renames them all. One can be named by hand in the panel.
+A value gets its name once, and every instance there takes it. The instances of the font keep the names they have: **Names…** says how many differ from those of their values, and renames them all. One can be named by hand, in the field over the grid.
 
 **Names…** also has:
 
@@ -753,7 +757,8 @@ Some limits:
 | Ctrl+O | Open fonts. |
 | ←, →, ↑, ↓ | Go to the next square of the grid. |
 | Space | Put the instance in the font, or take it out. |
-| Enter | Open the side panel. |
+| Enter | Show the preview and the axes. |
+| ↑, ↓ | In the list: show the previous or the next font. |
 
 ## 22. Troubleshooting
 

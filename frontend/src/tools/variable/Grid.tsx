@@ -41,7 +41,7 @@ export function Grid(
     onPlace: (at: Place) => void
     onTick: (at: Place, on: boolean) => void
     onAdd: (axis: Axis) => void
-    onPanel: () => void
+    onStage: () => void
   },
 ) {
   const { font, doc, at, across, down, columns, lines, draw } = props
@@ -71,7 +71,7 @@ export function Grid(
     } else if (e.key === "Enter") {
       e.preventDefault()
       props.onPlace(placeOf(c, l))
-      props.onPanel()
+      props.onStage()
     }
   }
   const title = (axis: Axis, value: number, line: boolean) => (

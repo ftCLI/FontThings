@@ -79,8 +79,18 @@ def tick(page: Page, name: str) -> Locator:
     return page.get_by_role("checkbox", name=f"{name}: in the font", exact=True)
 
 
+def place(page: Page) -> Locator:
+    """The place shown, over the grid."""
+    return page.get_by_role("region", name="Place")
+
+
 def title(page: Page) -> Locator:
-    return page.get_by_role("complementary", name="Place").get_by_role("heading", level=2)
+    """What a place that is no instance is called."""
+    return place(page).get_by_role("heading", level=2)
+
+
+def called(page: Page) -> Locator:
+    return page.get_by_label("Name of the instance")
 
 
 def report(page: Page) -> Locator:
@@ -160,11 +170,15 @@ def test_the_keys_of_the_grid(window: Page, folder: Path) -> None:
     expect(title(window)).to_contain_text("Black")
     window.keyboard.press("Space")
     expect(tick(window, "Black")).to_be_checked()
-    window.get_by_role("button", name="Close", exact=True).click()
-    expect(title(window)).to_have_count(0)
+    expect(called(window)).to_have_value("Black")
+    # Closed, the preview and the axes leave their room to the grid.
+    weight = window.get_by_role("slider", name="Weight")
+    place(window).get_by_role("button", name="Preview and axes").click()
+    expect(weight).to_have_count(0)
+    expect(called(window)).to_have_value("Black")
     window.locator("[role=grid] [aria-pressed=true]").focus()
     window.keyboard.press("Enter")
-    expect(title(window)).to_contain_text("Black")
+    expect(weight).to_be_visible()
 
 
 def test_a_place_between_the_names_and_a_name_by_hand(window: Page, folder: Path) -> None:
@@ -179,10 +193,10 @@ def test_a_place_between_the_names_and_a_name_by_hand(window: Page, folder: Path
     add = window.get_by_role("button", name="Add this instance")
     add.click()
     expect(window.get_by_text("Type a name: every instance")).to_be_visible()
-    window.get_by_role("textbox", name="Name for Weight 640, in the panel").fill("Loud")
+    window.get_by_role("textbox", name="Name for Weight 640, over the grid").fill("Loud")
     add.click()
-    expect(title(window)).to_contain_text("Loud")
-    name = window.get_by_label("Name of the instance")
+    name = called(window)
+    expect(name).to_have_value("Loud")
     # Two with one name are not written.
     name.fill("Bold")
     name.press("Enter")
@@ -191,7 +205,7 @@ def test_a_place_between_the_names_and_a_name_by_hand(window: Page, folder: Path
     window.keyboard.press("Escape")
     name.fill("Louder")
     name.press("Enter")
-    expect(title(window)).to_contain_text("Louder")
+    expect(tick(window, "Louder")).to_be_checked()
     write(window)
     expect(report(window)).to_contain_text("1 font written")
     assert names(path) == ["Louder", "Bold"]
@@ -289,15 +303,16 @@ def test_many_values_their_classes_and_the_words_in_the_family(window: Page, fol
 
 def test_each_font_alone_and_together_again(window: Page, folder: Path) -> None:
     open_path(window, two(folder))
-    italic = window.get_by_role("button", name="Italic", exact=True)
-    expect(italic).to_be_visible()
-    window.get_by_role("button", name="Fonts worked on together").click()
+    fonts = window.get_by_role("grid", name="Fonts")
+    menus = fonts.get_by_role("button", name="fonts worked on together")
+    expect(menus).to_have_count(1)
+    menus.click()
     window.get_by_role("menuitem", name="Work on each font alone").click()
-    expect(italic).to_have_count(0)
-    window.get_by_role("combobox", name="Family").select_option(index=0)
+    expect(menus).to_have_count(2)
+    fonts.get_by_role("rowheader", name="u.ttf").click()
     tick(window, "Black, not an instance").click()
     # They don't go together while one has changes that wait.
-    together = window.get_by_role("button", name="Fonts worked on together")
+    together = menus.first
     together.click()
     window.get_by_role("menuitem", name="Work on it with").click()
     expect(report(window)).to_contain_text("has changes that wait")
@@ -306,7 +321,33 @@ def test_each_font_alone_and_together_again(window: Page, folder: Path) -> None:
     assert sorted(len(instances(TTFont(folder / f))) for f in ("u.ttf", "i.ttf")) == [1, 2]
     together.click()
     window.get_by_role("menuitem", name="Work on it with").click()
-    expect(italic).to_be_visible()
+    expect(menus).to_have_count(1)
+
+
+def test_the_list_of_the_fonts(window: Page, folder: Path) -> None:
+    open_path(window, two(folder))
+    fonts = window.get_by_role("grid", name="Fonts")
+    row = fonts.get_by_role("row").filter(has_text="i.ttf")
+    row.click()
+    expect(row).to_have_attribute("aria-selected", "true")
+    # The keys go from one font to the other.
+    fonts.press("ArrowUp")
+    fonts.press("ArrowDown")
+    expect(row).to_have_attribute("aria-selected", "true")
+    window.get_by_role("button", name="Axes", exact=True).click()
+    expect(row).to_contain_text("wght 100–900")
+    # A change is of both: they are worked on together.
+    tick(window, "Black, not an instance").click()
+    expect(row.get_by_role("img")).to_be_visible()
+    window.get_by_role("gridcell").get_by_role("button", name=re.compile("^Black")).first.click()
+    expect(place(window)).to_contain_text("Black Italic")
+    # Closed, its menus take its place, and the font stays.
+    window.get_by_role("button", name="Hide the list of the fonts").click()
+    expect(fonts).to_have_count(0)
+    italic = place(window).get_by_role("button", name="Italic", exact=True)
+    expect(italic).to_have_attribute("aria-pressed", "true")
+    window.get_by_role("button", name="Show the list of the fonts").click()
+    expect(row).to_have_attribute("aria-selected", "true")
 
 
 def test_opened_by_fontthings_that_reads_again_what_it_writes(app: App) -> None:

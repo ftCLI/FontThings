@@ -237,6 +237,7 @@ export default function VariableApp({ from }: { from?: From }) {
     const gone = [...waiting.current.keys()].filter((key) => !all.some((f) => f.key === key))
     if (!gone.length) return
     for (const key of gone) waiting.current.delete(key)
+    setWaits(new Set(waiting.current.keys()))
     void variable.waiting([...waiting.current.values()].flat()).catch(() => {})
   }, [all])
   const family = all.find((f) => f.fonts.some((x) => x.id === shown)) ?? all[0]
@@ -333,46 +334,46 @@ export default function VariableApp({ from }: { from?: From }) {
       <main className="flex min-h-0 flex-1">
         {family && listOpen && <FontsList families={all} shown={family.fonts.find((x) => x.id === shown)?.id ?? family.fonts[0].id} waiting={waits} others={regroupings} onShow={show} onClose={() => showList(false)} />}
         <div className="flex min-w-0 flex-1 flex-col">
-        {fonts && !family && (from ? <NoFonts icon={<VariableIcon className="mb-3 size-12" />} folder={from.folder} none="No variable font" needs="This tool works on the axes and the instances of variable fonts." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => variable.open([path]))} />)}
-        {all.map((f) => (
-          <Workspace
-            key={f.key}
-            family={f}
-            faces={faces}
-            shown={f === family}
-            font={f.fonts.find((x) => x.id === shown) ?? f.fonts[0]}
-            onFont={listOpen ? null : show}
-            bar={<ReportBar report={report} onClose={() => setReport(null)} onUndo={report?.onUndo} />}
-            exporting={running}
-            kept={keptFamily}
-            onKeep={keepFamily}
-            grouped={grouped}
-            onFonts={take}
-            onWaiting={onWaiting}
-            onReport={onReport}
-            onExport={run}
-          >
-            {!listOpen && (
-              <>
-                <Button variant="invisible" className="-ml-2 px-2" aria-label="Show the list of the fonts" title="Show the list of the fonts" onClick={() => showList(true)}>
-                  <SidebarExpandIcon />
-                </Button>
-                {all.length > 1 ? (
-                  <Select className="w-44 min-w-24 shrink" aria-label="Family" value={f.key} onChange={(e) => show(all.find((x) => x.key === e.target.value)!.fonts[0].id)}>
-                    {all.map((x) => (
-                      <option key={x.key} value={x.key}>
-                        {x.label}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <h2 className="min-w-0 truncate text-base font-semibold">{f.label}</h2>
-                )}
-                <TogetherMenu family={f} others={regroupings(f)} />
-              </>
-            )}
-          </Workspace>
-        ))}
+          {fonts && !family && (from ? <NoFonts icon={<VariableIcon className="mb-3 size-12" />} folder={from.folder} none="No variable font" needs="This tool works on the axes and the instances of variable fonts." onBack={from.onBack} /> : <StartScreen busy={busy} error={report?.error ? report.text : null} onFonts={openFonts} onFolder={openFolder} onPath={(path) => void open(() => variable.open([path]))} />)}
+          {all.map((f) => (
+            <Workspace
+              key={f.key}
+              family={f}
+              faces={faces}
+              shown={f === family}
+              font={f.fonts.find((x) => x.id === shown) ?? f.fonts[0]}
+              onFont={listOpen ? null : show}
+              bar={<ReportBar report={report} onClose={() => setReport(null)} onUndo={report?.onUndo} />}
+              exporting={running}
+              kept={keptFamily}
+              onKeep={keepFamily}
+              grouped={grouped}
+              onFonts={take}
+              onWaiting={onWaiting}
+              onReport={onReport}
+              onExport={run}
+            >
+              {!listOpen && (
+                <>
+                  <Button variant="invisible" className="-ml-2 px-2" aria-label="Show the list of the fonts" title="Show the list of the fonts" onClick={() => showList(true)}>
+                    <SidebarExpandIcon />
+                  </Button>
+                  {all.length > 1 ? (
+                    <Select className="w-44 min-w-24 shrink" aria-label="Family" value={f.key} onChange={(e) => show(all.find((x) => x.key === e.target.value)!.fonts[0].id)}>
+                      {all.map((x) => (
+                        <option key={x.key} value={x.key}>
+                          {x.label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <h2 className="min-w-0 truncate text-base font-semibold">{f.label}</h2>
+                  )}
+                  <TogetherMenu family={f} others={regroupings(f)} />
+                </>
+              )}
+            </Workspace>
+          ))}
         </div>
       </main>
       <LeaveDialog leaving={leaving} unknown="An error keeps Variable fonts from telling if something waits for Write: if it does, it is dropped. To be sure, cancel and click Write: it lists the changes." onClose={() => setLeaving(null)} />

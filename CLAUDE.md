@@ -366,7 +366,7 @@ hand. Each proposal lists the components it reuses.
   header (`commands`). A tool gives its columns and never builds the rows
   by hand; each cell it gives is a `FontCell` (`header` on the one with the
   file). On a screen of its own it takes the selection of the tool (`selection` of `useFontTable`), rows of two lines
-  (`tall`) and leaves its titles with fonts selected (`titlesStay`), when the tool counts them over the table. The last column (`end`) takes the room the others leave.
+  (`tall`), no check boxes where a font is only chosen to be shown (`single`), a menu in the row of a group (`menu`), and leaves its titles with fonts selected (`titlesStay`), when the tool counts them over the table. The last column (`end`) takes the room the others leave.
   The pages of the values (`FontsTool`) and Build names keep a table of their own
   for now.
 - `Rows` (`rows.tsx`): the rows of every table of fonts, also of `FontsTool` and `NamingTool`. Over 100 rows only those in
@@ -774,6 +774,11 @@ FontThings. Not: another app (Variable Font Explorer was the trial of its grid),
   flags (`names.py`).
 - The instances are shown in one way, the grid: a map and lines of text were tried, and the grid is the handiest. Many values are
   typed in one list (`ValuesDialog`), many instances with All or the title of a column. Not: a dialog of combinations.
+- On the left the files (`FontsList.tsx`), by family: a click shows that font, so the italic has no button of its own but with the list closed
+  (`onFont`). No check boxes (`single` of `FontTable`): nothing is done on several fonts at once. The ⋯ of a family (`menu` of its group) says
+  which fonts go together.
+- What the place shown is (its name, a text, the axes) is over the grid (`Stage.tsx`) and folds to its first line. Not: a panel of details on
+  the right, which took from the grid the width that its columns need.
 - The grid is one Tab stop, then the arrows. The browser draws the font from its bytes (`useFaces`): no file stays open. A font
   changed by another program is read again and what waits goes on top (`merged`).
 - A family is the upright and the italic font of one folder with the same axes; by hand two are put together or worked on alone, not

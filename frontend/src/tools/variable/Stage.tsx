@@ -139,7 +139,7 @@ function NewPlace(props: { missing: Axis[]; at: Place; onAdd: (names: Record<str
     <div className="grid justify-items-start gap-3">
       {missing.map((a) => (
         <FormField key={a.tag} label={`Name for ${a.name} ${at[a.tag]}`} className="w-full" help={asked && !typed[a.tag]?.trim() ? <Wrong>Type a name: every instance at this value takes it</Wrong> : undefined}>
-          <Input aria-label={`Name for ${a.name} ${at[a.tag]}, in the panel`} value={typed[a.tag] ?? ""} onChange={(e) => setTyped({ ...typed, [a.tag]: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
+          <Input aria-label={`Name for ${a.name} ${at[a.tag]}, over the grid`} value={typed[a.tag] ?? ""} onChange={(e) => setTyped({ ...typed, [a.tag]: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
         </FormField>
       ))}
       <Button onClick={add}>Add this instance</Button>
