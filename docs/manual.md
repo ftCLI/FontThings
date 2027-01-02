@@ -102,7 +102,7 @@ On Linux, pywebview needs GTK or Qt to show the window: see the [pywebview insta
 
 *The window, with the page Values of Fonts.*
 
-- **The sidebar**, on the left, has the tools. OTF Stemhist and Variable fonts take the whole window, and **Back to FontThings**, at the top left, takes you back: what you changed there stays, and a blue dot next to the tool says that it waits for Write. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
+- **The sidebar**, on the left, has the tools. OTF Stemhist and Variable fonts take the whole window, and **← FontThings**, at the top left, takes you back: what you changed there stays, and a blue dot next to the tool says that it waits for Write. A number next to Check says how many problems were found. **Log** shows what the app has done, and **Collapse panel** leaves only the icons.
 - **The header** has the pages of the tool (those that don't fit are in **More**), the theme (that of the system, light or dark), **Help**, the name of the open folder, **Close folder** and **Open folder…**.
 - **The toolbar** has the filters, Undo and Redo, and the button that shows or hides the side panel.
 - **The table** has the fonts.
@@ -312,7 +312,7 @@ Copyright, trademark, manufacturer, designer, their addresses, description and l
 
 See how every place between the axes of a variable font looks, choose which ones are instances, name them, and make new fonts from them. It has a screen of its own, as OTF Stemhist:
 
-- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. **Back to FontThings** takes you back, and what you changed stays for the next time you open it, until you close the folder. If the folder has no variable font, it says so and takes you back. What you write there, FontThings reads again; fonts exported in the folder are in its list once you open the folder again.
+- **From FontThings:** click **Variable fonts** in the sidebar. It opens the variable fonts of the folder, on the family of the font you were looking at. **← FontThings** takes you back, and what you changed stays for the next time you open it, until you close the folder. If the folder has no variable font, it says so and takes you back. What you write there, FontThings reads again; fonts exported in the folder are in its list once you open the folder again.
 - **Alone:** run `variable-fonts`, with some fonts or folders if you want. Only then it has **Open** in its header, to open other fonts.
 
 What waits here isn't seen in the other tools, nor the other way round: write first what waits in FontThings for those fonts, or take it back.
@@ -538,7 +538,7 @@ The hints of a PostScript font rest on a few values: the **stem widths**, how th
 
 It has a screen of its own, with its own Write and its own Undo:
 
-- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. **Back to FontThings** takes you back, and what you chose stays until you close the folder: open it again to go on, also with another font. If the folder has no static PostScript font, such as one with only TTF files, it says so and takes you back. What you write there, FontThings reads again.
+- **From FontThings:** click **OTF Stemhist** in the sidebar. It opens the static PostScript fonts of the folder, on the one you were looking at. **← FontThings** takes you back, and what you chose stays until you close the folder: open it again to go on, also with another font. If the folder has no static PostScript font, such as one with only TTF files, it says so and takes you back. What you write there, FontThings reads again.
 - **Alone:** run `otf-stemhist`, with some fonts or folders if you want. Only then it has **Open** in its header, to open other fonts.
 
 Only static PostScript fonts have these values: the footer says how many fonts were left out.

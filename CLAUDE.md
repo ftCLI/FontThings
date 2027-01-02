@@ -54,8 +54,9 @@ ftcli: what a user wants to change says where to go.
 
 ## One window, a screen for each tool
 
-The screen of a tool takes the place of the page of FontThings in the same window, without the sidebar, and "Back to FontThings"
-(`BackButton`), first in its header, goes back. Not: windows of their own for the tools, tried and taken out (they had to be found,
+The screen of a tool takes the place of the page of FontThings in the same window, without the sidebar, and "← FontThings"
+(`BackButton`, light as Primer's ParentLink: an invisible button), first in its header, goes back. Not: a bordered "Back to FontThings", wider
+than the title of the tool; windows of their own for the tools, tried and taken out (they had to be found,
 closed one by one and kept in step).
 
 - A tool with a screen of its own is a line of `OWN_TOOLS` in `own.py` and in `tools/index.ts`, and of `SCREENS` in `Root.tsx`: an API
