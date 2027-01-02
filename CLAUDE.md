@@ -22,9 +22,13 @@ ftcli: what a user wants to change says where to go.
 - The pages of a tool are tabs in the header (`PageTabs`, `pages` of the
   tool); those that don't fit go in "More". `go` of `App.tsx` opens a tool,
   a page of it and, in Check, a fix.
-- A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
-  font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. Every
-  tool will have a screen of its own, and what is now the page of FontThings will only inform, much lighter: OTF hinting was the
+- **On the screen of a tool the side panel, on the left, is light: the list of the fonts and, when asked, a line about each (its values, its
+  axes). The content has what the work needs**: the drawing, the text, the values, the controls, as wide as the window lets it. The list closes, and a
+  picker takes its place. Every tool that gets a screen of its own starts from here.
+  Where comparing the fonts is the work (Values, Build names, Rename and organize), the table is the content, and wide. A tool that needs both has two
+  pages, "One font" and "Compare", as OTF hinting. Not: a table of fonts as wide as the page with the drawing squeezed in a panel next to it; a third
+  column of details on the right, which takes its room from the content.
+- Every tool will have a screen of its own, and what is now the page of FontThings will only inform, much lighter: OTF hinting was the
   first, Variable fonts the second. The others move one at a time, when asked.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
