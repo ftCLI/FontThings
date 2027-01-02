@@ -1,6 +1,6 @@
 """
-OTF Stemhist: the zones and the stem widths of the static PostScript fonts, chosen one font at a
-time on a screen of its own. It starts alone (``otf-stemhist [FONT...]``) or from FontThings, and
+OTF hinting: the zones, the stem widths and the hints of the static PostScript fonts, on a screen of
+its own. It starts alone (``otf-hinting [FONT...]``) or from FontThings, and
 shares nothing with its tools but the code: it has its own Write and its own Undo.
 
 What is measured and written is in :mod:`font_things.stems`; here are the fonts open, what waits
@@ -166,7 +166,7 @@ class StemhistApi:
             if self._given is None or set(self._given) == {f.path for f in self._fonts}:
                 return None
             if self._works or self._busy():
-                return OTHERS.format("OTF Stemhist")
+                return OTHERS.format("OTF hinting")
             paths, self._given = self._given, None
             self._fonts, self._skipped = [], []
             if paths:
@@ -323,7 +323,7 @@ class StemhistApi:
             measured = self._measured[key]
         with self._lock:
             work = self._works.get(path)
-            if work is not None and work.now != measured.now:
+            if work is not None and (work.now, work.hinted) != (measured.now, measured.hinted):
                 # Another program wrote the font: what was chosen waits over the values of now.
                 self._put(path, measured, work.choice)
             return {**measured.json(), **self._chosen(path, measured)}
@@ -615,8 +615,8 @@ class StemhistApi:
 
                 def change(font: Any) -> list[str]:
                     messages: list[str] = []
-                    stems.apply(font, works[path], messages)
-                    return [*messages, "Written"]
+                    changed = stems.apply(font, works[path], messages)
+                    return [*messages, "Written"] if changed else []
 
                 save = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
                 with self._measuring:
@@ -640,18 +640,22 @@ class StemhistApi:
     def _written(self, job: Job, output_dir: str | None, before: _Before) -> None:
         saved = [r for r in job.results if r["status"] == "saved"]
         failed = [r for r in job.results if r["status"] == "failed"]
+        same = [r for r in job.results if r["status"] == "unchanged"]
         with self._lock:
             self._report = {
                 "kind": "write",
                 "saved": len(saved),
+                "unchanged": len(same),
                 "failed": [f"{r['file']}: {r['messages'][-1]}" for r in failed],
                 "cancelled": job.cancelled,
                 "overwrite": output_dir is None,
             }
-            if output_dir is not None or not saved:
+            if output_dir is not None:
                 return
-            for r in saved:
+            for r in saved + same:
                 self._works.pop(r["path"], None)
+            if not saved:
+                return
             self._undo, self._redo = [], []
             self._writes.record(
                 lambda n: f"Write on {n} font{'' if n == 1 else 's'}",

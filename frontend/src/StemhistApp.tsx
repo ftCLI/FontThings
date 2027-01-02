@@ -53,14 +53,14 @@ function reportOf(r: NonNullable<Stemhist["report"]>): ReportMessage {
     const text = r.changed ? `${r.changed} of ${plural(r.total, "font")} changed: ${r.kind === "hints" ? "they wait" : "the new values wait"} for Write` : r.failed.length ? "No font changed" : r.kind === "hints" ? "Nothing to change" : "Nothing to change: the fonts have these values"
     return r.failed.length ? { text: `${text}. ${r.failed.length} failed: ${some(r.failed)}`, error: true, undo: r.changed > 0 } : { text, undo: r.changed > 0 }
   }
-  const parts = [`${r.saved} saved`, r.failed.length ? `${r.failed.length} failed` : "", r.cancelled ? "stopped" : ""].filter(Boolean).join(" · ")
+  const parts = [`${r.saved} saved`, r.unchanged ? `${r.unchanged} with no overlapping stems, left as ${r.unchanged === 1 ? "it was" : "they were"}` : "", r.failed.length ? `${r.failed.length} failed` : "", r.cancelled ? "stopped" : ""].filter(Boolean).join(" · ")
   // There is no log here: each reason is said.
   return r.failed.length ? { text: `Written, with errors: ${parts}. ${some(r.failed)}`, error: true } : { text: `Done: ${parts}`, undo: r.saved > 0 && r.overwrite }
 }
 
 /**
- * OTF Stemhist: the zones and the stem widths of PostScript fonts, on a screen of its own in
- * FontThings (`from`: its folder, whose fonts it works on, and the way back), or alone with the command `otf-stemhist`. Its fonts, its Write and its Undo are its own.
+ * OTF hinting: the zones and the stem widths of PostScript fonts, on a screen of its own in
+ * FontThings (`from`: its folder, whose fonts it works on, and the way back), or alone with the command `otf-hinting`. Its fonts, its Write and its Undo are its own.
  */
 export default function StemhistApp({ from }: { from?: From }) {
   const [state, setState] = useState<Stemhist | null>(null)

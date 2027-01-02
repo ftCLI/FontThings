@@ -8,11 +8,13 @@ import base64
 import struct
 import zlib
 from collections.abc import Sequence
+from dataclasses import dataclass
 from io import BytesIO
 from typing import Any
 
 import freetype
 from fontTools.ttLib import TTFont
+from foundrytools_cli.lib.core.font import Font
 
 Json = dict[str, Any]
 
@@ -22,6 +24,26 @@ SIZES = (10, 11, 12, 13, 14, 16, 18, 20, 24)
 MOST = 60
 #: How many glyphs stand for a text the font has no character of.
 STAND_IN = 14
+
+
+@dataclass(frozen=True)
+class Tried:
+    """A change tried on a copy of a font: the font before and after, and what it said."""
+
+    before: bytes
+    after: bytes
+    glyphs: list[int]
+    #: Whether the glyphs are those of the text asked for (see :func:`glyphs_of`).
+    own: bool
+    messages: list[str]
+
+
+def data_of(font: Font) -> bytes:
+    """The font as a file, without compression."""
+    font.ttfont.flavor = None
+    buffer = BytesIO()
+    font.save(buffer, reorder_tables=None)
+    return buffer.getvalue()
 
 
 def glyphs_of(ttfont: TTFont, text: str) -> tuple[list[int], bool]:

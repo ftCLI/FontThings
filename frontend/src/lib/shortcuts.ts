@@ -49,7 +49,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
   },
 ]
 
-/** The keys of OTF Stemhist, on its own screen. */
+/** The keys of OTF hinting, on its own screen. */
 export const STEMHIST_SHORTCUTS: ShortcutGroup[] = [
   {
     title: "Everywhere",

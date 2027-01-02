@@ -18,13 +18,12 @@ export type FontFile = {
   /** "ttfautohint", "TrueType", "PostScript", or "" when the font is not hinted. */
   hinting: string
 }
-/** Hinting: a command, for all the static fonts or for the PostScript ones (`group`); `cli`: those of ftcli. */
-export type HintingCommand = { id: string; group: string; title: string; cli: string; summary: string; description: string[]; scope: string[]; params: FixParam[] }
-/** `zones`: a PostScript font has the zones its hints line up with; `restricted`: its license asks for a permission. */
-export type HintingRead = { zones: boolean; restricted: boolean }
+/** TTF hinting: a command; `cli`: the one of ftcli. */
+export type HintingCommand = { id: string; title: string; cli: string; summary: string; description: string[]; scope: string[]; params: FixParam[] }
+/** `restricted`: its license asks for a permission. */
+export type HintingRead = { restricted: boolean }
 export type HintingState = {
   catalog: HintingCommand[]
-  params: Record<string, Record<string, unknown>>
   /** By font id. */
   fonts: Record<string, HintingRead>
   job: Job | null
@@ -37,15 +36,6 @@ export type HintingState = {
 export type PixelImage = { src: string; w: number; h: number }
 /** A text pixel by pixel, at each size asked for; `own`: false when the font has none of its characters and others are drawn. */
 export type HintingPixels = { own: boolean; messages: string[]; now: PixelImage[]; after: PixelImage[] }
-/** The zones and the stems, now and measured; `name` is empty for a zone that is not measured, `after` null when it goes. */
-export type HintingZones = {
-  letters: { d: string; x: number }[]
-  width: number
-  upm: number
-  rows: { name: string; now: [number, number] | null; after: [number, number] | null }[]
-  stems: { name: string; field: string; now: number | null; after: number }[]
-  same: boolean
-}
 /** The glyph view: the glyphs of a font, [name, code points, width, block, kind] by index. */
 export type GlyphEntry = [name: string, codes: number[], width: number, block: string, kind: string]
 export type GlyphAxis = { tag: string; name: string; min: number; default: number; max: number }
@@ -668,10 +658,8 @@ export const api = {
   fixPause: (paused: boolean) => call<FixState>("fix_pause", paused),
   fixCancel: () => call<FixState>("fix_cancel"),
   hintingState: () => call<HintingState>("hinting_state"),
-  hintingSetParam: (command: string, name: string, value: unknown) => call<HintingState>("hinting_set_param", command, name, value),
   /** Null when another preview was asked for meanwhile. */
   hintingPixels: (fontId: number, command: string, text: string, sizes: number[]) => call<HintingPixels | null>("hinting_pixels", fontId, command, text, sizes),
-  hintingZones: (fontId: number) => call<HintingZones | null>("hinting_zones", fontId),
   hintingApply: (command: string, fontIds: number[], ignoreRestrictions: boolean, outputDir: string | null, reorderTables: boolean, stamp: boolean) =>
     call<HintingState>("hinting_apply", command, fontIds, ignoreRestrictions, outputDir, reorderTables, stamp),
   hintingUndo: () => call<HintingState>("hinting_undo"),

@@ -28,7 +28,7 @@ from foundrytools_cli.lib.core.tables.cff_ import CFFTable
 from foundrytools_cli.lib.operations import OperationResult
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
-from font_things import hinting, jobs, pixels
+from font_things import jobs, pixels, ps_hints
 from font_things.outlines import _sfnt
 from font_things.workspace import hinting_of, ps_hinted
 
@@ -376,7 +376,7 @@ def measure(path: Path, whole: bool, curves: bool = False) -> Measured:
         found: Choice | None = None
         more: Json = {}
         try:
-            zones, _, values = hinting._measured(font, keep=False, curves=curves)
+            zones, values = ps_hints.measured(font, curves)
             fd_index = zones.fd_index
             found = _from_values(values)
             more = {k: values[k] for k in ("BlueScale", "BlueShift") if k in values}
@@ -455,7 +455,7 @@ def _stems_of(font: Font, names: list[str], glyphs: list[Json], angle: float, cu
         font.ttfont.save(file, reorderTables=None)
         if angle:
             upright = otf_recalc_stems._deslant(file, angle)
-        with hinting._AUTOHINT:
+        with ps_hints.AUTOHINT:
             report, _ = otf_recalc_stems._get_report(upright or file, names, curves)
     finally:
         file.unlink(missing_ok=True)
@@ -565,14 +565,19 @@ def put(font: Font, work: Work) -> None:
 
 
 def apply(font: Font, work: Work, messages: list[str]) -> bool:
-    """Put the zones and the stems in a font, and hint its glyphs again when asked."""
-    if not same_values(work.choice, work.now):
+    """
+    Put the zones and the stems in a font, and do to its hints what was chosen: whether the font
+    changed, as it can have no overlapping stems to fix.
+    """
+    changed = not same_values(work.choice, work.now)
+    if changed:
         put(font, work)
     result = OperationResult()
     if _hints(font, work, result):
-        hinting._subroutinize(font)
+        ps_hints.subroutinize(font)
+        changed = True
     messages += [str(m) for m in result.messages]
-    return True
+    return changed
 
 
 def _hints(
@@ -581,10 +586,10 @@ def _hints(
     """Do to the hints what was chosen: whether they changed (new ones only for ``glyphs``)."""
     if work.hints == "new":
         jobs.step("Hinting the glyphs…")
-        hinting._hint_postscript(font, result, work.choice.fix_stems, glyphs)
+        ps_hints.hint(font, result, work.choice.fix_stems, glyphs)
     elif work.hints == "fix":
         fixed = otf_fix_hintmasks(font, tolerance=work.choice.tolerance)
-        hinting._tell_stems(result, fixed)
+        ps_hints.tell_stems(result, fixed)
         return bool(fixed.modified)
     elif work.hints == "remove":
         return bool(otf_dehint(font, drop_hinting_data=same_values(work.choice, Choice())))
@@ -610,18 +615,18 @@ def step_title(old: Choice, new: Choice) -> str:
     return words[0].upper() + words[1:]
 
 
-def try_choice(path: Path, work: Work | None, text: str) -> hinting.Tried:
+def try_choice(path: Path, work: Work | None, text: str) -> pixels.Tried:
     """A text in the font with the values chosen: only its glyphs are hinted again."""
     before = _sfnt(path)[0]
     font = Font(TTFont(BytesIO(before), lazy=False))
     try:
         ids, own = pixels.glyphs_of(font.ttfont, text)
         if work is None:
-            return hinting.Tried(before, before, ids, own, [])
+            return pixels.Tried(before, before, ids, own, [])
         if not same_values(work.choice, work.now):
             put(font, work)
         names = dict.fromkeys(font.ttfont.getGlyphName(i) for i in ids)
         _hints(font, work, OperationResult(), names)
-        return hinting.Tried(before, hinting._data(font), ids, own, [])
+        return pixels.Tried(before, pixels.data_of(font), ids, own, [])
     finally:
         font.close()

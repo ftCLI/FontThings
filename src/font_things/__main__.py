@@ -1,6 +1,6 @@
 """
-Start FontThings (``font-things [FOLDER]``), or one of its tools alone: OTF Stemhist
-(``otf-stemhist [FONT...]``), Variable fonts (``variable-fonts [FONT...]``).
+Start FontThings (``font-things [FOLDER]``), or one of its tools alone: OTF hinting
+(``otf-hinting [FONT...]``), Variable fonts (``variable-fonts [FONT...]``).
 """
 
 import argparse
@@ -198,7 +198,7 @@ def _start_own(own: OwnTool, port: int, argv: Sequence[str] | None) -> int:
 
 
 def stemhist(argv: Sequence[str] | None = None) -> int:
-    """OTF Stemhist alone: the command ``otf-stemhist``."""
+    """OTF hinting alone: the command ``otf-hinting``."""
     return _start_own(OWN_TOOLS["stemhist"], 8766, argv)
 
 

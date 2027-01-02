@@ -59,7 +59,7 @@ export type Stemhist = {
   undo: string | null
   redo: string | null
   job: { kind: "write" | "recalculate" | "hints"; done: number; total: number; running: boolean; paused: boolean; current: string; step: string } | null
-  report: ({ failed: string[]; cancelled: boolean } & ({ kind: "write"; saved: number; overwrite: boolean } | { kind: "recalculate" | "hints"; changed: number; total: number })) | null
+  report: ({ failed: string[]; cancelled: boolean } & ({ kind: "write"; saved: number; /** With no overlapping stems to fix. */ unchanged: number; overwrite: boolean } | { kind: "recalculate" | "hints"; changed: number; total: number })) | null
 }
 /** At the start, or asked by FontThings: the font to show and what to say, told once. */
 export type StemhistStart = Stemhist & { show: number | null; notice: string | null }
@@ -67,7 +67,7 @@ export type StemhistReview = { id: number; file: string; lines: { label: string;
 
 const call = callOf("stemhist")
 
-/** What OTF Stemhist calls: `StemhistApi` of stemhist.py. */
+/** What OTF hinting calls: `StemhistApi` of stemhist.py. */
 export const stemhist = {
   initial: () => call<StemhistStart>("initial"),
   state: () => call<Stemhist>("state"),

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { ChoiceField, FormField } from "@/components/form-field"
 import { NumberField } from "@/components/number-field"
 import { Banner } from "@/components/ui/banner"
@@ -30,10 +30,12 @@ export function hintsText(f: StemhistFont): { now: string; after: string } {
 export function HintChoices(props: { value: HintsForm; onChange: (value: HintsForm) => void; disabled?: boolean; /** Why the choices that need hints can't be made. */ bare?: string; /** Under New hints, what else it does. */ note?: string; keepHelp: string; onProblem?: (problem: boolean) => void; onEnter?: () => void }) {
   const { value, onChange, disabled } = props
   const set = (part: Partial<HintsForm>) => onChange({ ...value, ...part })
+  // The dialog is over the page, which has the same choices.
+  const group = useId()
   const choice = (hints: Hints, label: string, help: string, off = false) => (
     <ChoiceField
       disabled={disabled || off}
-      control={<Radio name="hints" className="mt-0.5" disabled={disabled || off} checked={value.hints === hints} onChange={() => set({ hints, drop: false })} />}
+      control={<Radio name={group} className="mt-0.5" disabled={disabled || off} checked={value.hints === hints} onChange={() => set({ hints, drop: false })} />}
       label={label}
       help={off ? props.bare : help}
     />
@@ -135,6 +137,11 @@ export function HintsDialog(props: { open: boolean; /** The selected fonts, or a
     setTried(false)
     wrong.current = false
   }, [open])
+  const change = (v: HintsForm) => {
+    // A tolerance typed wrong goes with its field.
+    if (v.hints !== form.hints) wrong.current = false
+    setForm(v)
+  }
   const bare = fonts.filter((f) => !f.hinted)
   const taken = form.hints === "new" ? (only ? bare : fonts) : form.hints === "keep" ? fonts : fonts.filter((f) => f.hinted)
   const unmeasured = form.hints === "new" ? taken.filter((f) => noValues(f.values)).length : 0
@@ -151,7 +158,7 @@ export function HintsDialog(props: { open: boolean; /** The selected fonts, or a
         </DialogHeader>
         <DialogBody className="grid gap-4">
           {tried && !taken.length && <Banner variant="critical">None of these fonts has hints.</Banner>}
-          <HintChoices value={form} onChange={setForm} keepHelp="Also where the zones or the stems change." onProblem={(p) => (wrong.current = p)} onEnter={() => void setTimeout(run)} />
+          <HintChoices value={form} onChange={change} keepHelp="Also where the zones or the stems change." onProblem={(p) => (wrong.current = p)} onEnter={() => void setTimeout(run)} />
           {form.hints === "new" && bare.length > 0 && bare.length < fonts.length && (
             <ChoiceField className="border-t pt-4" control={<Checkbox className="mt-0.5" checked={only} onCheckedChange={(v) => setOnly(v === true)} />} label={`Only the fonts without hints (${bare.length})`} help="The others keep theirs." />
           )}

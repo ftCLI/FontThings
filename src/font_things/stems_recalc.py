@@ -1,5 +1,5 @@
 """
-Recalculate the zones and the stems of several PostScript fonts at once, for OTF Stemhist: each
+Recalculate the zones and the stems of several PostScript fonts at once, for OTF hinting: each
 gets what its own glyphs measure, with the options of ``ftcli otf recalc-zones`` and
 ``otf recalc-stems``. Nothing is written: what comes out waits for Write, as a choice made by hand.
 """
@@ -16,7 +16,7 @@ from foundrytools_cli.lib.app.fix_vertical_metrics import family_key
 from foundrytools_cli.lib.core.font import Font
 from foundrytools_cli.lib.utils.path_tools import get_temp_file_path
 
-from font_things import hinting, stems
+from font_things import ps_hints, stems
 from font_things.outlines import _sfnt
 from font_things.workspace import hinting_of
 
@@ -166,7 +166,7 @@ def _stems(font: Font, choice: stems.Choice, options: Options) -> stems.Choice:
     try:
         font.ttfont.flavor = None
         font.ttfont.save(file, reorderTables=None)
-        with hinting._AUTOHINT:
+        with ps_hints.AUTOHINT:
             found = otf_recalc_stems.run(
                 file,
                 report_all_stems=options.curves,

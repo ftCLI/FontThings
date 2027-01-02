@@ -15,7 +15,7 @@ PAGES = {
     "Outlines": [None],
     "Glyph set": [None],
     "Feature tags": ["Copy", "Set names", "Languages"],
-    "Hinting": [None],
+    "TTF hinting": [None],
     "Converter": [None],
     "Specimen": [None],
     "Rename and organize": [None],
@@ -64,9 +64,9 @@ def test_nothing_leaves_the_window(app: App, width: int) -> None:
     assert not found
 
 
-#: In the sidebar too, but no page of it: OTF Stemhist (``test_stemhist.py``) and Variable fonts
+#: In the sidebar too, but no page of it: OTF hinting (``test_stemhist.py``) and Variable fonts
 #: (``test_variable.py``) have a screen of their own.
-OTHERS = ("Recipes", "OTF Stemhist", "Variable fonts", "Log", "Collapse panel")
+OTHERS = ("Recipes", "OTF hinting", "Variable fonts", "Log", "Collapse panel")
 
 
 def test_every_tool_and_page_is_tried(app: App) -> None:

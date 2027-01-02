@@ -12,7 +12,7 @@ ftcli: what a user wants to change says where to go.
 | Section | Tools and their pages |
 | --- | --- |
 | Overview | Fonts (Values, Glyphs, Features), Check |
-| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, Hinting, OTF Stemhist (a screen of its own), Variable fonts (a screen of its own) |
+| Edit | Names and style (Build names, Rules, All names, Info and license), Metrics (Line height, Heights and widths), Outlines, Glyph set, Feature tags, TTF hinting, OTF hinting (a screen of its own), Variable fonts (a screen of its own) |
 | Export | Converter, Specimen |
 | Files | Rename and organize, Recipes (soon) |
 
@@ -24,7 +24,7 @@ ftcli: what a user wants to change says where to go.
   a page of it and, in Check, a fix.
 - A list of the fonts with a panel next to it is for what is done on many fonts at once. What is chosen looking at one
   font, or one family, has a screen of its own (Glyphs), and the folder only gives the fonts, in a picker. Every
-  tool will have a screen of its own, and what is now the page of FontThings will only inform, much lighter: OTF Stemhist was the
+  tool will have a screen of its own, and what is now the page of FontThings will only inform, much lighter: OTF hinting was the
   first, Variable fonts the second. The others move one at a time, when asked.
 - A folder just opened shows Fonts › Values, unless a tool was chosen for it
   on the start screen.
@@ -75,7 +75,7 @@ closed one by one and kept in step).
   all (`_unsaved_everywhere`), and says where.
 - The page has one API in the window: a tool calls its own with `callOf`, through `tool_call`. Neither writes while the other does.
   Never call the API of a tool under the lock of `Api`, but `_waits`, `_busy` and `_writing`, which take none: it asks for it.
-- Its command (`otf-stemhist`, `variable-fonts`) starts it alone, with a page of its own and no way back (`startAlone`, no `from`): only
+- Its command (`otf-hinting`, `variable-fonts`) starts it alone, with a page of its own and no way back (`startAlone`, no `from`): only
   there it opens fonts, as it has no page of FontThings.
 
 ## UI follows GitHub Primer
@@ -88,7 +88,7 @@ and copy its sizes, colors and states. Don't invent new styles.
   taken from @primer/primitives. No hex values and no Tailwind palette
   colors (amber-*, emerald-*) in components. If a token is missing,
   add it with the Primer value for both themes.
-- `done-emphasis` and `done-muted` (purple) are only for what is measured and chosen in the drawings of OTF Stemhist.
+- `done-emphasis` and `done-muted` (purple) are only for what is measured and chosen in the drawings of OTF hinting.
 - Status colors are tokens too: `success`, `attention` (with `-muted`,
   `-border`, `-emphasis`) and `danger-muted`, `danger-border`.
 - `accent` (hover) and dark `selection` are translucent, as in Primer.
@@ -401,7 +401,7 @@ hand. Each proposal lists the components it reuses.
   a toolbar takes two lines. No `max-[N px]` in the tools.
   In the header the pages of a tool (`PageTabs`) go in "More" only after its buttons have given up their words.
 - `OperationsPanel` (`operations-panel.tsx`): the commands of a tool next
-  to its `FontTable` (Check, Outlines, Glyph set, Hinting): groups of one level (closed
+  to its `FontTable` (Check, Outlines, Glyph set, TTF hinting): groups of one level (closed
   when nothing is needed), "Find a ..." (with more than five commands), the box of each command, the
   box of a group and "Select all" (those found, with words typed) and what
   the check found (`badge`); a command opened (a click on its
@@ -445,7 +445,7 @@ hand. Each proposal lists the components it reuses.
   `OutputTarget` and `SaveChoicesFields` (`save-options.tsx`): where a
   write saves the fonts (over them or copies in a folder) and how.
 - `WriteDialog` (`write-dialog.tsx`): the dialog of every write over the
-  fonts (Check, Outlines, Glyph set, Feature tags, Hinting and the shared Write): the
+  fonts (Check, Outlines, Glyph set, Feature tags, TTF hinting and the shared Write): the
   title, what to know first (`children` over the choice, `notes` under
   it, each a Banner), OutputTarget, SaveChoicesFields, Cancel and the
   command on the right. A tool never builds a write dialog by hand, nor
@@ -855,7 +855,7 @@ languages, Typst for the PDF), which FontThings depends on.
 ## Drawings can be enlarged
 
 A drawing in a side panel (`GlyphsOf` of Outlines and Glyph set,
-`MetricsPreview` of Line height, `Preview` of Feature tags and of Hinting) shows itself large in a Dialog: a double
+`MetricsPreview` of Line height, `Preview` of Feature tags and of TTF hinting) shows itself large in a Dialog: a double
 click on it, or the `ScreenFullIcon` button over it. In the Dialog Previous
 and Next, and the Left and Right arrows, go through what the panel can
 show (the glyphs changed; the fonts of the table), and the panel follows.
@@ -928,37 +928,33 @@ copies in memory.
   problem of a font: Check with no command opened leaves it out, and it is never "needed". Never a variable font. They
   are here and not in the Converter: an OTF stays an OTF. The option of the Converter is for the fonts it makes.
 
-## The Hinting tool
+## The TTF hinting tool
 
-`hinting.py`, `pixels.py`, the `hinting_*` methods of `api.py`, `tools/hinting`: `ttf autohint`, `otf autohint`,
-`ttf dehint`, `otf dehint`, `otf recalc-zones`, `otf recalc-stems` and `otf fix-hintmasks` in four commands, one at a
+`hinting.py`, `pixels.py`, the `hinting_*` methods of `api.py`, `tools/hinting`: `ttf autohint` and `ttf dehint`, one at a
 time as in Outlines (the one opened in the `OperationsPanel`; its name is on the button).
 
-- **Never a variable font**, in any command: ttfautohint hints the default style alone and makes no `cvar`, and
-  a CFF2 font hinted by otfautohint breaks when it is subroutinized. Their rows are grey and say so; ftcli refuses them too.
+- **Only TrueType.** The rows of the PostScript fonts are grey and say where they are hinted, and a Banner over the table opens OTF hinting. Not:
+  the PostScript fonts left out of the table without a word.
+- **Never a variable font**: ttfautohint hints the default style alone and makes no `cvar`. Their rows are grey and say so; ftcli refuses them too.
 - There is no Check button: what a command does to a font is told from what was read with the folder (`hinting.read`,
   `hinting` of the row, `effectOf` of the page).
 - The hints of ttfautohint are recognized by how their `fpgm` starts (`TTFAUTOHINT_FPGM` of `workspace.py`), as ftcli
   leaves no name in the font. Any other TrueType hints may be handmade: the row and the dialog warn. A font with only the `prep` that turns
   the smoothing on (`SMOOTH_PREP`) is not hinted.
-- The preview draws a text with FreeType (`freetype-py`), now and after the command run on a copy in memory. Of a
-  PostScript font only the glyphs of the text are hinted: a whole font takes seconds. It is asked 250 ms after the keys stop, and only the
+- The preview (`preview.tsx`, of OTF hinting too) draws a text with FreeType (`freetype-py`), now and after the command run on a copy in memory.
+  It is asked 250 ms after the keys stop, and only the
   last one asked for is made (`_hinting_try`: null for the others). Not: a drawing of the browser, which leaves the hints out on macOS.
-- otfautohint keeps the font in its classes and starts other processes: here it runs one font at a time (`_AUTOHINT`)
-  and in this process (`process_count=1`), or the app would open itself again for each on Windows and macOS.
-- Zones and stems are measured by Hint automatically when a PostScript font has none (one converted from TrueType):
-  otfautohint refuses it without. Chosen by hand, in OTF Stemhist. Not here: `FamilyBlues`, the other options of the two programs.
 - ttfautohint asks for a permission for a font with a Restricted license: a box in the dialog
   (`ignore_restrictions`); without it the font is left as it is, and the bar says how many.
 - The programs `ttfautohint` and `tx` (of cffsubr) must be in the bundle: `packaging/smoke.py` hints a font of each kind.
 
-## OTF Stemhist
+## OTF hinting
 
-The zones and the stem widths of PostScript fonts, chosen with a click on what their glyphs measure. A screen and a command
-(`otf-stemhist [FONT|FOLDER...]`) of its own (see One window); `stems.py` measures and writes, `stemhist.py` is its API,
-`StemhistApp.tsx` and `tools/stemhist` its screen.
+The hints of PostScript fonts, and the zones and the stem widths they rest on, chosen with a click on what the glyphs measure. A screen and a command
+(`otf-hinting [FONT|FOLDER...]`) of its own (see One window); `stems.py` measures and writes, `ps_hints.py` makes the hints, `stemhist.py` is its API,
+`StemhistApp.tsx` and `tools/stemhist` its screen. In the code it keeps its first name, stemhist; on the screen and in the docs never.
 
-- It knows nothing of the folder, the shared Write or the tools of FontThings. Not: a page of Hinting and a part of One Write, as
+- It knows nothing of the folder, the shared Write or the tools of FontThings. Not: a page of TTF hinting and a part of One Write, as
   it was at first.
 - It has no log: the bar says the reason of each font not written.
 - It opens with the values of the font; the measured ones are a click away (Start from) and marked △, so that nothing is
@@ -977,7 +973,7 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
   the letters that name them end is asked apart, some fonts at a time (`edges`, `use-ends.ts`): the folder opens without it.
 - Recalculate… (`stems_recalc.py`) has the options of `ftcli otf recalc-zones` and `otf recalc-stems`, on the selected fonts or on
   all; what comes out waits for Write, as one step. `test_recalculate_as_ftcli` keeps it as the command: an option changed there
-  changes here. Its button (`RecalculateButton`) is over the list, and at the right of the other bar when the list is closed, as in Compare.
+  changes here. Its button (`SeveralButton`; in Hints it is "Change hints…") is over the list, and at the right of the other bar when the list is closed, as in Compare.
   Not: a button named "Apply to" (nothing of the font shown goes to the others); a command on every font that goes away with the list.
 - Zones and stems are purple (`done-emphasis`, `done-muted`) in the drawings alone: blue is the commands, the selection and the
   current row.
@@ -986,11 +982,22 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
   Only the straight stems, as `otf recalc-stems`; "Include curved stems" is its `--report-all-stems` (`curves`).
 - What can't be written is a problem (`problems`): said next to the title, never refused on the click, as a choice goes
   through wrong states; Write refuses it (`wrong` of the state), in the dialog. Widths less than 5 units apart are only a warning.
-- The pixels are shown with the zones alone: the stem widths mostly leave those of FreeType as they are. Not: a preview
-  under the histograms, which looked as if the choice did nothing. The second drawing is "After Write" (in Hinting "After Apply"): "After"
-  alone did not say that it is a preview. Without hints the zones do nothing: there it says so, with a button that turns them on.
+- The pixels are shown with the zones and the hints, never with the stems: the stem widths mostly leave those of FreeType as they are. Not: a preview
+  under the histograms, which looked as if the choice did nothing. The second drawing is "After Write" (in TTF hinting "After Apply"): "After"
+  alone did not say that it is a preview. Without hints the zones do nothing: there it says so, with a button that chooses New hints.
 - What the drawings click is a `button` with the role of a check box and a place of its own in the keyboard (one Tab stop,
   then the arrows), not a shape of the SVG: `Tooltips` and the focus need it.
+- **All the hinting of PostScript fonts is here**, a third page next to Stems and Zones: `otf autohint`, `otf dehint`, `otf fix-hintmasks`.
+  Not: part of it in TTF hinting, where the same font was hinted in two places, at once in one and with Write in the other.
+- What Write does to the hints is `hints` of `Choice`: nothing chosen (""), a font with hints gets new ones when its zones or stems change, as
+  those it has were made for the old values, and one without stays without. Chosen (`keep`, `new`, `fix`, `remove`), it wins. `settled` takes a choice that changes
+  nothing back to the values of the font. Not: a switch "Hint the glyphs again" in Zones and Stems next to the choice in Hints.
+- New hints measure the zones and the stems where the font has none (`measured`), in sight in the other pages; otfautohint does without
+  zones, not with the one of the baseline alone. Fix leaves alone a font with nothing to join (`apply` is false): it is no write.
+- "Change hints…" (`HintsDialog`, `change_hints`) is the same choice (`HintChoices`) for several fonts, one step of Undo.
+- otfautohint keeps the font in its classes and starts other processes: here it runs one font at a time (`AUTOHINT`)
+  and in this process (`process_count=1`), or the app would open itself again for each on Windows and macOS. In the preview only the glyphs
+  of the text are hinted: a whole font takes seconds.
 - A font written by another tool keeps what was chosen, over the values it has now (`stems_state`).
 
 ## The Feature tags tool
@@ -1031,7 +1038,7 @@ and Languages are each a command with its table, panel, write dialog and step of
 
 A tool that writes over the fonts keeps their bytes, so that the write is
 one step of Undo and Redo (`history.py`, `Api._writes`): the shared Write, Check, Outlines, Glyph set,
-Feature tags, Hinting and the Converter.
+Feature tags, TTF hinting and the Converter.
 
 - The steps are the folder's, not the tool's: Undo in one of these tools
   takes back the last write, whichever made it, and the tooltip names it
@@ -1079,7 +1086,7 @@ others, and each font is opened and saved once.
   end of its footer, reads its values again when `version` changes and calls
   `refresh` after a change of its own. A new tool whose changes wait adds
   its part here and never has a Write of its own. Check,
-  Outlines, Glyph set, Feature tags and Hinting run commands at once: their Apply is not a part.
+  Outlines, Glyph set, Feature tags and TTF hinting run commands at once: their Apply is not a part.
 
 ## Work that waits
 
