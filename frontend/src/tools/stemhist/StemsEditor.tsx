@@ -106,6 +106,10 @@ export function StemsEditor(props: {
   const at = fonts.indexOf(font)
   const go = (by: number) => onFont(fonts[at + by].id)
   const pick = (next: StemsChoice) => choose({ ...next, hint: again })
+  const hintAgain = (on: boolean) => {
+    setHint(on)
+    if (data?.changed) choose({ ...data.choice, hint: on })
+  }
   const from = (values: StemsChoice | null, what: Tab | "both") => data && pick(startFrom(data.choice, values, what))
   const empty = data && !data.changed && data.now.std_h === null && data.now.std_v === null && !data.now.zones.length
   // What is wrong in the font itself is no mistake of who looks at it, and a font with nothing has a notice of its own.
@@ -167,10 +171,7 @@ export function StemsEditor(props: {
           checked={again}
           disabled={!data || busy}
           title="The hints of the glyphs were made for the old values: Write makes them again with the new ones"
-          onCheckedChange={(on) => {
-            setHint(on)
-            if (data?.changed) choose({ ...data.choice, hint: on })
-          }}
+          onCheckedChange={hintAgain}
         >
           Hint the glyphs again
         </ToggleSwitch>
@@ -197,7 +198,7 @@ export function StemsEditor(props: {
         ) : tab === "stems" ? (
           <StemsView key={font.id} {...sharedProps} curves={curves} onCurves={setCurves} />
         ) : (
-          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} looked={props.looked} onLooked={props.onLooked} />
+          <ZonesView key={font.id} {...sharedProps} font={font} fonts={fonts} onFont={onFont} version={version} sample={sample} onSample={setSample} onHint={() => hintAgain(true)} looked={props.looked} onLooked={props.onLooked} />
         )}
       </div>
       {props.children(measuring ? (whole ? "Measuring every glyph…" : "Measuring the glyphs…") : "")}

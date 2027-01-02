@@ -291,3 +291,29 @@ def test_several_fonts_recalculated_and_compared(app: App, monkeypatch: pytest.M
     go_on.set()
     expect(footer).to_contain_text("1 font to change", timeout=60_000)
     expect(italic.get_by_role("img", name="Waits for Write")).to_have_count(0)
+
+
+def test_zones_without_hints(alone: Page, fonts_folder: Path) -> None:
+    """In a font with no hints the zones change nothing: it says so, and a click makes the hints."""
+    font = TTFont(fonts_folder / REGULAR)
+    font["CFF "].cff.remove_hints()
+    plain = fonts_folder / "plain"
+    plain.mkdir()
+    font.save(plain / REGULAR)
+    alone.get_by_placeholder("Font or folder path").fill(str(plain))
+    alone.keyboard.press("Enter")
+    alone.get_by_role("button", name="Zones", exact=True).click()
+    preview = alone.get_by_role("region", name="Preview")
+    expect(preview.get_by_role("img")).to_have_count(1)
+    alone.get_by_role("button", name="Start from the measured values").click()
+    expect(preview).to_contain_text("After Write")
+    expect(preview).to_contain_text("this font has none")
+    switch = alone.get_by_role("button", name="Hint the glyphs again")
+    expect(switch).to_have_attribute("aria-pressed", "false")
+    alone.evaluate("() => new Promise(r => setTimeout(r, 150))")
+    assert not alone.evaluate(OUTSIDE)
+    preview.get_by_role("button", name="Hint the glyphs").click()
+    expect(switch).to_have_attribute("aria-pressed", "true")
+    expect(preview.get_by_role("img", name=re.compile("after write"))).to_be_visible()
+    expect(preview).not_to_contain_text("this font has none")
+    expect(preview).not_to_contain_text("The same pixels")

@@ -512,7 +512,7 @@ The commands run **one at a time**:
 | **Fix overlapping stems** | Joins the stems nearly in the same place, which make steps in the letters on Windows. PostScript only; Hint automatically does it already. |
 
 1. Open a command. The table says what it does to each font: a grey one stays as it is, a yellow triangle warns that hints of another tool go away. No command can make those again.
-2. Click a font: the panel draws a text **Now** and **After**, pixel by pixel. Type your own text and choose its size. A double click on a drawing shows all the sizes from 10 to 24 pixels together.
+2. Click a font: the panel draws a text **Now** and **After Apply**, pixel by pixel: a preview, as nothing is in the file yet. Type your own text and choose its size. A double click on a drawing shows all the sizes from 10 to 24 pixels together.
 3. The green button writes the fonts. A dialog asks whether to write over them or to save copies.
 
 **Only not hinted** shows only the fonts without hints.
@@ -602,7 +602,7 @@ A zone goes from where the flat letters end to where the round ones do: the hint
 1. Click a height in the drawing, or the name of a zone. The list on the right shows the heights around it, a line for each unit, with the glyphs that end there.
 2. Click a height in the list: out of the zones it starts one, or stretches the nearest one; in a zone it moves its nearest edge. A click on an edge takes it back. The ✕ next to the title removes the zone.
    To type a zone instead, click its two heights next to the title, or **Add zone** for a new one: type the **Lower edge** and the **Upper edge**, and press Enter.
-3. The text at the bottom shows the letters at a small size, **Now** and **After**. The button next to it shows all the sizes.
+3. The text at the bottom shows the letters at a small size, **Now** and **After Write**: a preview, as nothing is in the file yet. Without hints the zones change nothing: in a font that has none, **Hint the glyphs** makes them. The button next to it shows all the sizes.
 
 ### Before writing
 

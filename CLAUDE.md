@@ -985,7 +985,8 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
 - What can't be written is a problem (`problems`): said next to the title, never refused on the click, as a choice goes
   through wrong states; Write refuses it (`wrong` of the state), in the dialog. Widths less than 5 units apart are only a warning.
 - The pixels are shown with the zones alone: the stem widths mostly leave those of FreeType as they are. Not: a preview
-  under the histograms, which looked as if the choice did nothing.
+  under the histograms, which looked as if the choice did nothing. The second drawing is "After Write" (in Hinting "After Apply"): "After"
+  alone did not say that it is a preview. Without hints the zones do nothing: there it says so, with a button that turns them on.
 - What the drawings click is a `button` with the role of a check box and a place of its own in the keyboard (one Tab stop,
   then the arrows), not a shape of the SVG: `Tooltips` and the focus need it.
 - A font written by another tool keeps what was chosen, over the values it has now (`stems_state`).
