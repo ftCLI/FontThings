@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { AlertIcon, HashIcon, SidebarCollapseIcon, SyncIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, SidebarCollapseIcon, SyncIcon, XIcon } from "@primer/octicons-react"
 import { FontCell, FontTable, useFontTable, type FontGroup } from "@/components/font-table"
 import { GroupTitle, groupName, type FontSelection } from "@/components/font-view"
 import { Toolbar } from "@/components/toolbar"
+import { OtfHintingIcon } from "@/components/tool-icons"
 import { Button } from "@/components/ui/button"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
@@ -87,7 +88,7 @@ export function CountOf({ table }: { table: { selectedIds: number[]; all: unknow
 /** The command on several fonts, for what is in sight: measures them again, or changes their hints. In the bar of the list, in that of the font when the list is closed, in that of Compare. */
 export function SeveralButton(props: { tab: Tab; selected: number; running: boolean; onClick: () => void }) {
   const what = props.selected ? `the ${plural(props.selected, "font")} selected` : "all the fonts, or only those selected"
-  const Icon = props.tab === "hints" ? HashIcon : SyncIcon
+  const Icon = props.tab === "hints" ? OtfHintingIcon : SyncIcon
   const label = props.tab === "hints" ? "Change hints…" : "Recalculate…"
   return (
     // The icon is only for when the words don't fit, after Undo and Redo have lost theirs.

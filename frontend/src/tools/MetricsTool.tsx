@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ScreenFullIcon, SidebarCollapseIcon, UnfoldIcon, XCircleIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ScreenFullIcon, SidebarCollapseIcon, XCircleIcon } from "@primer/octicons-react"
 import { PanelHeader } from "@/components/panel-header"
 import { StepsDialog } from "@/components/steps-dialog"
 import { Banner } from "@/components/ui/banner"
@@ -27,6 +27,7 @@ import {
 } from "@/lib/api"
 import { PendingFooter, PendingUndoRedo, usePending } from "@/components/pending"
 import { Toolbar } from "@/components/toolbar"
+import { MetricsIcon } from "@/components/tool-icons"
 import { cn } from "@/lib/utils"
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -254,7 +255,7 @@ export function MetricsTool(props: { folder: Folder; onChanged: () => void; onSh
           onSort={(id) => setSortBy((s) => nextSort(s, id as SortKey))}
           commands={
             <Button variant="invisible" className="shrink-0" disabled={waiting.running} onClick={() => waiting.write("line", true)}>
-              <UnfoldIcon /> Write…
+              <MetricsIcon /> Write…
             </Button>
           }
           groups={plan ? groups.map((g) => familyGroup(g.family, g.fonts, g.fonts.filter((f) => changes(f.id)).length)) : undefined}
@@ -417,7 +418,7 @@ function MetricsPanel(props: {
                     </>
                   ) : (
                     <>
-                      <UnfoldIcon className="shrink-0 text-muted-foreground" /> Line height {percent(p.line_height_before)} → {percent(p.line_height)} of the em
+                      <MetricsIcon className="shrink-0 text-muted-foreground" /> Line height {percent(p.line_height_before)} → {percent(p.line_height)} of the em
                     </>
                   )}
                 </p>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertIcon, CheckCircleIcon, ChecklistIcon, PencilIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
+import { AlertIcon, CheckCircleIcon, ChecklistIcon, ScreenFullIcon, SidebarCollapseIcon, SyncIcon, XCircleIcon, XIcon } from "@primer/octicons-react"
 import { FontFilters, useFontGroups, useFontView } from "@/components/font-view"
 import { FontCell, FontTable, useFontTable } from "@/components/font-table"
 import { StepsDialog } from "@/components/steps-dialog"
@@ -14,6 +14,7 @@ import { MissingDialog, WriteDialog, noFontShown, type Missing } from "@/compone
 import { Banner } from "@/components/ui/banner"
 import { ReportBar, type ReportMessage } from "@/components/report-bar"
 import { Toolbar } from "@/components/toolbar"
+import { GlyphSetIcon, OutlinesIcon } from "@/components/tool-icons"
 import { api, type FontFile, type Folder, type GlyphDrawing, type GlyphDrawings, type OutlinesCommand, type OutlinesReport, type OutlinesResult, type OutlinesState } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -126,6 +127,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
   const focused = commands.find((c) => c.id === focusId) ?? null
   /** One command at a time, with no boxes: the one opened. */
   const single = props.part === "outlines"
+  const ApplyIcon = single ? OutlinesIcon : GlyphSetIcon
   const applied = commands.filter((c) => (single ? c === focused : chosenSet.has(c.id))).map((c) => c.id)
   const toCheck = single && !focused ? commands.map((c) => c.id).filter((id) => !onRequest(id)) : applied
 
@@ -268,7 +270,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
                 <ChecklistIcon /> Check {plural(selectedIds.length, "font")}
               </Button>
               <Button variant="invisible" className="shrink-0" disabled={running} onClick={apply}>
-                <PencilIcon /> {applyLabel}…
+                <ApplyIcon /> {applyLabel}…
               </Button>
             </>
           }
@@ -389,7 +391,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
         </span>
         <div className="flex-1" />
         <Button variant="primary" disabled={running} onClick={apply}>
-          <PencilIcon /> {applyLabel}…
+          <ApplyIcon /> {applyLabel}…
         </Button>
       </footer>
 

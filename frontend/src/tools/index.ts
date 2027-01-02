@@ -1,5 +1,5 @@
-import type { Icon } from "@primer/octicons-react"
-import { AppsIcon, ArrowSwitchIcon, BrowserIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, GraphIcon, HashIcon, PencilIcon, SlidersIcon, SparkleIcon, TableIcon, TypographyIcon, UnfoldIcon } from "@primer/octicons-react"
+import { ArrowSwitchIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, SlidersIcon, TableIcon, TypographyIcon } from "@primer/octicons-react"
+import { FeaturesIcon, GlyphSetIcon, MetricsIcon, OtfHintingIcon, OutlinesIcon, SpecimenIcon, TtfHintingIcon, type ToolIcon } from "@/components/tool-icons"
 
 export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "converter" | "specimen" | "files" | "recipes"
 
@@ -8,7 +8,7 @@ export type Tool = {
   title: string
   /** One line, on the start screen. */
   summary: string
-  icon: Icon
+  icon: ToolIcon
   /** Its pages, as tabs in the header; the first one opens at first. */
   pages?: { id: string; title: string }[]
   /** The ftcli commands the tool does, as the command line names them. */
@@ -19,13 +19,13 @@ export type Tool = {
 
 export type OwnToolId = "stemhist" | "variable"
 /** A tool with a screen of its own (`Root.tsx`), in the place of this page: with its fonts, its Write and its Undo. */
-export type OwnTool = { id: OwnToolId; title: string; summary: string; icon: Icon }
+export type OwnTool = { id: OwnToolId; title: string; summary: string; icon: ToolIcon }
 
 /** `own`: those with a screen of their own, listed after its tools. */
 export type Section = { title: string; tools: Tool[]; own?: OwnTool[] }
 
 export const OWN_TOOLS: OwnTool[] = [
-  { id: "stemhist", title: "OTF hinting", summary: "Zones, stems and hints of OTF fonts", icon: GraphIcon },
+  { id: "stemhist", title: "OTF hinting", summary: "Zones, stems and hints of OTF fonts", icon: OtfHintingIcon },
   { id: "variable", title: "Variable fonts", summary: "Instances, axis names, static fonts", icon: SlidersIcon },
 ]
 
@@ -79,7 +79,7 @@ export const SECTIONS: Section[] = [
         id: "metrics",
         title: "Metrics",
         summary: "Line height, heights and widths",
-        icon: UnfoldIcon,
+        icon: MetricsIcon,
         pages: [
           { id: "line", title: "Line height" },
           { id: "heights", title: "Heights and widths" },
@@ -87,12 +87,12 @@ export const SECTIONS: Section[] = [
         commands: ["fix vertical-metrics", "os2", "post"],
         ready: true,
       },
-      { id: "outlines", title: "Outlines", summary: "Contours, units per em and subroutines", icon: PencilIcon, commands: ["font", "otf check-outlines", "otf round-coordinates", "otf subr", "otf desubr", "ttf decompose", "ttf scale-upm"], ready: true },
+      { id: "outlines", title: "Outlines", summary: "Contours, units per em and subroutines", icon: OutlinesIcon, commands: ["font", "otf check-outlines", "otf round-coordinates", "otf subr", "otf desubr", "ttf decompose", "ttf scale-upm"], ready: true },
       {
         id: "glyphs",
         title: "Glyph set",
         summary: "Which glyphs, names, characters",
-        icon: AppsIcon,
+        icon: GlyphSetIcon,
         commands: ["font remove-glyphs", "font sort-glyphs", "font set-production-names", "cmap", "os2 recalc-unicode-ranges", "os2 recalc-codepage-ranges"],
         ready: true,
       },
@@ -100,7 +100,7 @@ export const SECTIONS: Section[] = [
         id: "features",
         title: "Feature tags",
         summary: "Small caps and sets, for every app",
-        icon: SparkleIcon,
+        icon: FeaturesIcon,
         pages: [
           { id: "copy", title: "Copy" },
           { id: "names", title: "Set names" },
@@ -109,14 +109,14 @@ export const SECTIONS: Section[] = [
         commands: ["gsub copy-feature"],
         ready: true,
       },
-      { id: "hinting", title: "TTF hinting", summary: "TrueType, sharper at small sizes", icon: HashIcon, commands: ["ttf autohint", "ttf dehint"], ready: true },
+      { id: "hinting", title: "TTF hinting", summary: "TrueType, sharper at small sizes", icon: TtfHintingIcon, commands: ["ttf autohint", "ttf dehint"], ready: true },
     ],
   },
   {
     title: "Export",
     tools: [
       { id: "converter", title: "Converter", summary: "OTF, TTF, web and desktop", icon: ArrowSwitchIcon, commands: ["converter ttf2otf", "converter otf2ttf"], ready: true },
-      { id: "specimen", title: "Specimen", summary: "A web page and a PDF of the family", icon: BrowserIcon, commands: ["utils build-specimen"], ready: true },
+      { id: "specimen", title: "Specimen", summary: "A web page and a PDF of the family", icon: SpecimenIcon, commands: ["utils build-specimen"], ready: true },
     ],
   },
   {
