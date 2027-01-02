@@ -1,4 +1,4 @@
-import { ArrowSwitchIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, SlidersIcon, TableIcon, TypographyIcon } from "@primer/octicons-react"
+import { ArrowSwitchIcon, ChecklistIcon, CheckCircleIcon, FileMovedIcon, IdBadgeIcon, SlidersIcon, TypographyIcon } from "@primer/octicons-react"
 import { FeaturesIcon, GlyphSetIcon, MetricsIcon, OtfHintingIcon, OutlinesIcon, SpecimenIcon, TtfHintingIcon, type ToolIcon } from "@/components/tool-icons"
 
 export type ToolId = "fonts" | "check" | "names" | "metrics" | "outlines" | "glyphs" | "features" | "hinting" | "converter" | "specimen" | "files" | "recipes"
@@ -38,7 +38,7 @@ export const SECTIONS: Section[] = [
         id: "fonts",
         title: "Fonts",
         summary: "Values, glyphs and features",
-        icon: TableIcon,
+        icon: TypographyIcon,
         pages: [
           { id: "values", title: "Values" },
           { id: "glyphs", title: "Glyphs" },
@@ -65,7 +65,7 @@ export const SECTIONS: Section[] = [
         id: "names",
         title: "Names and style",
         summary: "Names, weight, italic, license",
-        icon: TypographyIcon,
+        icon: IdBadgeIcon,
         pages: [
           { id: "names", title: "Build names" },
           { id: "rules", title: "Rules" },
