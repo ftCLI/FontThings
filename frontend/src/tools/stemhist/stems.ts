@@ -151,3 +151,13 @@ export function startFrom(choice: StemsChoice, from: StemsChoice | null, what: "
   if (what !== "stems") next.zones = from?.zones ?? []
   return next
 }
+
+/** A zone typed by hand, or one (`old`) with its edges typed again. */
+export function putZone(choice: StemsChoice, old: StemsZone | null, low: number, high: number, { glyphs, max_zone }: Measures): StemsChoice {
+  const inside = (y: number) => y >= low && y <= high
+  const tops = glyphs.filter((g) => inside(g.high)).length
+  const bottoms = glyphs.filter((g) => inside(g.low)).length
+  const base = !choice.zones.some((z) => z.kind === "baseline") && high <= 0 && low >= -max_zone
+  const kind = old?.kind ?? (base ? "baseline" : tops >= bottoms && high > 0 ? "top" : "bottom")
+  return { ...choice, zones: [...choice.zones.filter((z) => !(old && z.low === old.low && z.high === old.high)), { low, high, kind }].sort((a, b) => a.low - b.low || a.high - b.high) }
+}

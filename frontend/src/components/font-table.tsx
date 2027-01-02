@@ -15,6 +15,8 @@ export type FontColumn = {
   width: number
   /** The tooltip of the title. */
   tip?: string
+  /** At the right end of the title, for the `end` column: an option of what its cells show. */
+  option?: React.ReactNode
   /** Numbers: the title on the right, as the values. */
   numeric?: boolean
   /** It takes the room left (one column at most). */
@@ -318,6 +320,7 @@ export function FontTable<F extends { id: number }>(props: {
                   sorted={sort && props.sort?.id === c.id && (props.sort.desc ? "desc" : "asc")}
                   onSort={sort && (() => sort(c.id))}
                   resize={c.end ? undefined : widths.resize(c.id)}
+                  menu={c.option}
                 >
                   {c.title}
                 </HeaderCell>

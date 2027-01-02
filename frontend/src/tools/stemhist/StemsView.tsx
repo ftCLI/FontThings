@@ -1,10 +1,13 @@
-import { useMemo, useState, type KeyboardEvent } from "react"
+import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { PlusIcon } from "@primer/octicons-react"
+import { Button } from "@/components/ui/button"
 import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { Token } from "@/components/ui/token"
 import { cn } from "@/lib/utils"
 import { plural } from "@/tools/features/common"
 import { countWidths, NEAR, standard, stemsOf, toggleWidth, widthOf, type Way } from "./stems"
 import { GlyphStrip, Legend, markOf, Problem, useSize, type ViewProps } from "./stems-parts"
+import { WidthBox } from "./WidthBox"
 
 const WAYS = { h: "Horizontal stems", v: "Vertical stems" } as const
 type Look = { way: Way; width: number }
@@ -49,6 +52,9 @@ const mostCommon = (counts: Map<number, number>) => [...counts].sort((a, b) => b
 function Histogram(props: ViewProps & { way: Way; look: number | null; onLook: (width: number) => void; onOver: (width: number | null) => void }) {
   const { data, choice, way, disabled, look } = props
   const [box, size] = useSize()
+  const [adding, setAdding] = useState(false)
+  // Enter and Esc give the keyboard back to the button; a click elsewhere takes it there.
+  const back = useRef(false)
   const counts = useMemo(() => countWidths(data.glyphs, way), [data.glyphs, way])
   const { std, snap } = stemsOf(choice, way)
   const now = stemsOf(data.now, way)
@@ -92,6 +98,33 @@ function Histogram(props: ViewProps & { way: Way; look: number | null; onLook: (
             {w === std ? <span className="font-semibold">{w} standard</span> : w}
           </Token>
         ))}
+        {adding ? (
+          <WidthBox
+            name={`Width of the ${WAYS[way].toLowerCase()} to add`}
+            max={data.upm}
+            check={(n) => (snap.includes(n) ? `${n} is chosen already` : null)}
+            onKeys={(keys) => (back.current = keys)}
+            onCancel={() => setAdding(false)}
+            onSet={(n) => {
+              props.onLook(n)
+              props.onChoose(toggleWidth(choice, way, n))
+            }}
+          />
+        ) : (
+          <Button
+            variant="invisible"
+            className="px-2"
+            disabled={disabled}
+            autoFocus={back.current}
+            title="Type a width, also one that no stem has"
+            onClick={() => {
+              back.current = false
+              setAdding(true)
+            }}
+          >
+            <PlusIcon /> Add width
+          </Button>
+        )}
         <span className="text-muted-foreground tabular-nums">{snap.length ? `${near} of ${plural(total, "stem")} within ${NEAR} units` : "Click a bar: the first one is the standard width"}</span>
         <Problem problems={props.problems} about={way === "h" ? "horizontal" : "vertical"} />
       </div>
@@ -125,7 +158,7 @@ function Histogram(props: ViewProps & { way: Way; look: number | null; onLook: (
               >
                 <span className="absolute inset-x-0 top-6 bottom-7 flex items-end justify-center">
                   {(n > 0 || on) && (
-                    <span className={cn("relative w-[calc(100%-2px)] max-w-8 rounded-t-sm", on ? "bg-done-emphasis" : close ? "bg-done-emphasis/50" : "bg-muted-foreground/45")} style={{ height: n ? `max(2px, ${(100 * n) / most}%)` : 0 }}>
+                    <span className={cn("relative w-[calc(100%-2px)] max-w-8 rounded-t-sm", on ? "bg-done-emphasis" : close ? "bg-done-emphasis/50" : "bg-muted-foreground/45")} style={{ height: `max(2px, ${(100 * n) / most}%)` }}>
                       {on && <span className={cn("absolute bottom-full left-1/2 z-10 -translate-x-1/2 rounded-sm bg-background/80 px-0.5 tabular-nums", w === std ? "text-sm font-bold" : "text-xs")}>{w}</span>}
                     </span>
                   )}

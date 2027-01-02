@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react"
-import { ScreenFullIcon } from "@primer/octicons-react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
+import { PlusIcon, ScreenFullIcon, XIcon } from "@primer/octicons-react"
 import { FormField } from "@/components/form-field"
+import { NumberField } from "@/components/number-field"
 import { StepsDialog } from "@/components/steps-dialog"
 import { Banner } from "@/components/ui/banner"
 import { Button } from "@/components/ui/button"
@@ -10,9 +11,10 @@ import { Token } from "@/components/ui/token"
 import type { HintingPixels } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { plural } from "@/tools/features/common"
+import { EditMark } from "@/tools/info/Cell"
 import { Bitmap, DRAWN_BY, EverySize, SIZES, usePreview, type Sample } from "@/tools/hinting/preview"
-import { stemhist, type StemhistFont, type StemsGlyph, type StemsState } from "./api"
-import { clickHeight, endsOf, flatOf, heightsOf, zoneAt, zoneName, zoneText } from "./stems"
+import { stemhist, type StemhistFont, type StemsGlyph, type StemsState, type StemsZone } from "./api"
+import { clickHeight, endsOf, flatOf, heightsOf, putZone, zoneAt, zoneName, zoneText } from "./stems"
 import { GlyphStrip, Legend, markOf, Problem, useSize, type ViewProps } from "./stems-parts"
 
 /** The letters of the drawing: what ends at the baseline, the x-height, the capitals, the ascenders and the descenders. */
@@ -39,25 +41,43 @@ export function ZonesView(props: ViewProps & PreviewProps & { /** What was looke
   })
   /** The height in the middle of the list: it stays while its lines are clicked. */
   const [middle, setMiddle] = useState(focus)
-  const look = (y: number) => {
-    setFocus(y)
-    setMiddle(y)
-  }
   const zone = zoneAt(choice.zones, focus)
   const name = zone && zoneName(zone, letters)
   useEffect(() => onLooked({ height: focus, name: name ?? "" }), [focus, name, onLooked])
+  const [typed, setTyped] = useState<Typed | null>(null)
+  const look = (y: number) => {
+    setFocus(y)
+    setMiddle(y)
+    setTyped(null)
+  }
+  // After the form the keyboard goes back to the zone, or to the button that opened it.
+  const back = useRef<string | null>(null)
+  const page = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (typed || !back.current) return
+    page.current?.querySelector<HTMLElement>(back.current)?.focus()
+    back.current = null
+  }, [typed])
+  const close = (to: string) => {
+    back.current = to
+    setTyped(null)
+  }
   const click = (y: number) => {
     setFocus(y)
+    setTyped(null)
     if (!disabled) props.onChoose(clickHeight(choice, y, data))
   }
   const ends = (heights.get(focus) ?? []).map((glyph) => ({ glyph, bands: [[focus - data.upm / 200, focus + data.upm / 200]] as [number, number][] }))
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+    <div ref={page} className="flex h-full min-h-0 flex-col overflow-y-auto">
       <div className="grid min-h-80 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6 px-4 pt-2 pb-3">
         <section className="flex min-h-0 flex-col" aria-label="Zones">
           <div className="flex min-h-8 flex-wrap items-center gap-x-3">
             <h2 className="text-base font-semibold">Zones</h2>
-            {props.problems.every((p) => p.about !== "zones") && <span className="text-muted-foreground">{choice.zones.length ? `${plural(choice.zones.length, "zone")}: click a height to look at it` : "Click a height to look at it"}</span>}
+            <Button variant="invisible" className="px-2" disabled={disabled} title="Type the two edges of a new zone" data-add-zone onClick={() => setTyped({ of: null })}>
+              <PlusIcon /> Add zone
+            </Button>
+            {props.problems.every((p) => p.about !== "zones") && <span className="text-muted-foreground">{choice.zones.length ? `${plural(choice.zones.length, "zone")}: click one to look at it` : "Click a height to look at it"}</span>}
             <Problem problems={props.problems} about="zones" />
             <Legend />
           </div>
@@ -65,25 +85,109 @@ export function ZonesView(props: ViewProps & PreviewProps & { /** What was looke
         </section>
         <section className="flex min-h-0 flex-col" aria-label="Heights">
           <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 className="text-base font-semibold">{zone ? zoneName(zone, letters) : `Height ${focus}`}</h2>
-            {zone ? (
+            <h2 className="text-base font-semibold">{typed && !typed.of ? "New zone" : zone ? zoneName(zone, letters) : `Height ${focus}`}</h2>
+            {zone && !typed && (
               <Token
                 disabled={disabled}
-                title={zone.kind === "bottom" ? "OtherBlues" : "BlueValues"}
+                className="group"
+                title={`Type the two edges (${zone.kind === "bottom" ? "OtherBlues" : "BlueValues"})`}
+                onPick={() => setTyped({ of: zone })}
                 removeLabel="Remove this zone"
                 onRemove={() => props.onChoose({ ...choice, zones: choice.zones.filter((z) => z !== zone) })}
               >
-                {zoneText(zone)}
+                <span className="flex items-center gap-1.5">
+                  {zoneText(zone)}
+                  <EditMark />
+                </span>
               </Token>
-            ) : null}
+            )}
           </div>
-          <p className="truncate pb-1 text-xs text-muted-foreground">{!zone ? "Click a bar to start a zone" : zone.low === zone.high ? "Click the height where the round glyphs end" : "Click a height to move an edge"}</p>
-          <Heights data={data} zones={choice.zones} heights={heights} focus={focus} middle={middle} disabled={disabled} onMiddle={setMiddle} onFocus={setFocus} onClick={click} />
+          {typed && (
+            <Edges
+              key={typed.of ? zoneText(typed.of) : "new"}
+              typed={typed}
+              zones={choice.zones}
+              upm={data.upm}
+              disabled={disabled}
+              onCancel={() => close(typed.of ? ZONE : ADD)}
+              onSet={(low, high) => {
+                if (!typed.of || low !== typed.of.low || high !== typed.of.high) props.onChoose(putZone(choice, typed.of, low, high, data))
+                look(low)
+                close(ZONE)
+              }}
+            />
+          )}
+          <p className="truncate pb-1 text-xs text-muted-foreground">{typed ? "Or click a height" : !zone ? "Click a bar to start a zone" : zone.low === zone.high ? "Click the height where the round glyphs end" : "Click a height to move an edge"}</p>
+          <Heights data={data} zones={choice.zones} heights={heights} focus={focus} middle={middle} disabled={disabled} onMiddle={setMiddle} onFocus={(y) => (setFocus(y), setTyped(null))} onClick={click} />
         </section>
       </div>
       <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)] gap-6 border-t px-4 pt-2 pb-2">
         <GlyphStrip title={`Height ${focus}`} text={ends.length ? `${plural(ends.length, "glyph")} ${ends.length === 1 ? "ends" : "end"} here` : "no glyph ends here"} glyphs={ends} way="h" open data={data} />
         <Pixels {...props} />
+      </div>
+    </div>
+  )
+}
+
+/** The zone whose edges are typed, or a new one. */
+type Typed = { of: StemsZone | null }
+/** Where the keyboard goes after the form. */
+const ZONE = "[data-slot=token] button"
+const ADD = "[data-add-zone]"
+
+/** The two edges of a zone typed by hand: of one there is, or of a new one. What the font can't have is a problem said by the page, as for the heights clicked. */
+function Edges(props: { typed: Typed; zones: StemsZone[]; upm: number; disabled: boolean; onCancel: () => void; onSet: (low: number, high: number) => void }) {
+  const { of } = props.typed
+  const [edges, setEdges] = useState({ low: of?.low ?? null, high: of?.high ?? null })
+  const [wrong, setWrong] = useState<{ low?: string; high?: string }>({})
+  const limits = { kind: "int" as const, min: -props.upm, max: 2 * props.upm }
+  // A text that is no height: its field says why.
+  const unfinished = useRef({ low: false, high: false })
+  const set = ({ low, high }: { low: number | null; high: number | null }) => {
+    if (low === null || high === null) return setWrong({ [low === null ? "low" : "high"]: "Type a height" })
+    if (low > high) return setWrong({ high: `${low} or more` })
+    const over = props.zones.find((z) => !(of && z.low === of.low && z.high === of.high) && z.low <= high && z.high >= low)
+    if (over) return setWrong({ low: `Over the zone ${zoneText(over)}` })
+    props.onSet(low, high)
+  }
+  const field = (edge: "low" | "high") => (
+    <FormField label={edge === "low" ? "Lower edge" : "Upper edge"}>
+      <NumberField
+        autoFocus={edge === "low"}
+        limits={limits}
+        increment={1}
+        disabled={props.disabled}
+        value={edges[edge]}
+        onChange={(n) => setEdges((e) => ({ ...e, [edge]: n }))}
+        onProblem={(problem) => (unfinished.current[edge] = problem)}
+        onEnter={(n) => !unfinished.current[edge === "low" ? "high" : "low"] && set({ ...edges, [edge]: n })}
+      >
+        {wrong[edge] && (
+          <span role="alert" className="text-xs text-destructive">
+            {wrong[edge]}
+          </span>
+        )}
+      </NumberField>
+    </FormField>
+  )
+  return (
+    <div
+      role="group"
+      aria-label={of ? "Edges of the zone" : "New zone"}
+      // In a narrow window the buttons go under the fields.
+      className="@container mb-2"
+      onInput={() => setWrong({})}
+      onKeyDown={(e) => e.key === "Escape" && props.onCancel()}
+    >
+      <div className="grid grid-cols-2 items-start gap-2 @3xs:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
+        {field("low")}
+        {field("high")}
+        <Button className="@3xs:mt-6" disabled={props.disabled} onClick={() => !unfinished.current.low && !unfinished.current.high && set(edges)}>
+          {of ? "Set" : "Add"}
+        </Button>
+        <Button variant="invisible" className="justify-self-start px-2 @3xs:mt-6" aria-label="Cancel" title="Cancel (Esc)" onClick={props.onCancel}>
+          <XIcon />
+        </Button>
       </div>
     </div>
   )

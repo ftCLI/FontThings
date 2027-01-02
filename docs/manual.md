@@ -530,9 +530,9 @@ A PostScript font made from a TrueType one has no zones: Hint automatically meas
 
 ## 16. OTF Stemhist
 
-<img src="images/stemhist-stems.png" alt="OTF Stemhist: how wide the stems of the letters are, with the widths chosen in purple, and the values of every font on the left." width="800">
+<img src="images/stemhist-stems.png" alt="OTF Stemhist: how wide the stems of the letters are, with the widths chosen in purple, and the fonts on the left." width="800">
 
-*OTF Stemhist: how wide the stems of the letters are, with the widths chosen in purple, and the values of every font on the left.*
+*OTF Stemhist: how wide the stems of the letters are, with the widths chosen in purple, and the fonts on the left.*
 
 The hints of a PostScript font rest on a few values: the **stem widths**, how thick its strokes are, and the **zones**, the heights where its letters end. Hinting measures them by itself; OTF Stemhist shows what the glyphs measure, and you choose with a click.
 
@@ -547,7 +547,7 @@ The list on the left has the fonts, family by family, from the lightest: click o
 
 ### The list of the fonts
 
-Under each file are its values: in **Stems** the horizontal (H) and the vertical (V) widths, the standard ones in bold; in **Zones** the edge where the flat letters end, with the zone you are looking at in bold. **+2** says how many don't fit: drag the edge of the list to make it larger, or keep the pointer on the values to read them all. A blue dot says that the changes of a font wait for Write.
+At first the list has only the files: keep the pointer on one to read its values. **Values**, next to **File**, puts them under every file: in **Stems** the horizontal (H) and the vertical (V) widths, the standard ones in bold; in **Zones** the edge where the flat letters end, with the zone you are looking at in bold. **+2** says how many don't fit: drag the edge of the list to make it larger, or keep the pointer on the values to read them all. A blue dot says that the changes of a font wait for Write.
 
 - The button at the top left hides the list, to leave more room to the drawings: a menu with two arrows chooses the font then, and the button next to it brings the list back.
 - **Compare** shows the values of every font side by side, on the whole page: a column for each zone, with both its edges, or the widths of the stems. **Close**, or Enter, goes back to the font chosen in the table.
@@ -584,6 +584,7 @@ Two charts show how many strokes have each width: the horizontal ones (the bar o
 
 - Click a bar to choose its width, click it again to leave it out. The ✕ next to a width does the same.
 - **Include curved stems** counts the round strokes too, as the sides of o and the top of e. At first only the strokes with straight sides are measured: they say best which widths a font is drawn with. The widths marked **△** change with it.
+- **Add width** takes a width you know already, also one that no stroke has: type it and press Enter.
 - The first width is the **standard** one. Click another one, next to the title, to make it the standard.
 - The strokes within 2 units of a width chosen are light purple: choose the widths of the tallest bars, at least 5 units apart.
 
@@ -597,6 +598,7 @@ A zone goes from where the flat letters end to where the round ones do: the hint
 
 1. Click a height in the drawing, or the name of a zone. The list on the right shows the heights around it, a line for each unit, with the glyphs that end there.
 2. Click a height in the list: out of the zones it starts one, or stretches the nearest one; in a zone it moves its nearest edge. A click on an edge takes it back. The ✕ next to the title removes the zone.
+   To type a zone instead, click its two heights next to the title, or **Add zone** for a new one: type the **Lower edge** and the **Upper edge**, and press Enter.
 3. The text at the bottom shows the letters at a small size, **Now** and **After**. The button next to it shows all the sizes.
 
 ### Before writing

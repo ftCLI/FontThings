@@ -1,10 +1,11 @@
-import { useMemo, type ReactNode, type RefObject } from "react"
+import { useMemo, useState, type ReactNode, type RefObject } from "react"
 import { AlertIcon, SidebarCollapseIcon, XIcon } from "@primer/octicons-react"
 import { FontCell, FontTable, useFontTable, type FontGroup } from "@/components/font-table"
 import { GroupTitle, groupName, type FontSelection } from "@/components/font-view"
 import { Toolbar } from "@/components/toolbar"
 import { Button } from "@/components/ui/button"
 import { PanelResizer, usePanelWidth } from "@/components/ui/panel-resizer"
+import { ToggleSwitch } from "@/components/ui/toggle-switch"
 import { plural } from "@/tools/features/common"
 import type { StemhistFont, StemsZone } from "./api"
 import { columnsIn, flatOf, widthsOf, widthsIn, zoneColumns, zoneText, type EndsOf } from "./stems"
@@ -27,6 +28,7 @@ export type FontsProps = {
 
 export const LIST = { width: 360, min: 300, max: 620 }
 const WIDTH = "fontthings.stems.list-width"
+const VALUES = "fontthings.stems.list-values"
 /** What a row has besides its values: the check box, the padding, a scroll bar. */
 const BESIDE = 40 + 12 + 12 + 14
 /** The width of a zone in the list. */
@@ -44,10 +46,10 @@ export function familiesOf(fonts: StemhistFont[]): FontGroup<StemhistFont>[] {
 }
 
 /** The file of a font, with what waits for Write and what is wrong. */
-export function FileName({ font, changed, wrong }: { font: StemhistFont; changed: boolean; wrong?: string }) {
+export function FileName({ font, changed, wrong, tip }: { font: StemhistFont; changed: boolean; wrong?: string; /** What the tooltip says after the file. */ tip?: string }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate" title={font.file}>
+      <span className="truncate" title={tip ? `${font.file}\n${tip}` : font.file}>
         {font.file}
       </span>
       {changed && <span className="size-2 shrink-0 rounded-full bg-primary" role="img" aria-label="Waits for Write" title="Its changes wait for Write" />}
@@ -74,17 +76,22 @@ export function CountOf({ table }: { table: { selectedIds: number[]; all: unknow
   )
 }
 
-/** The fonts always in sight, each with all its values: its stems or the flat edge of its zones. */
+/** The fonts always in sight. Their values, the stems or the flat edge of the zones, are under each file when asked, and else in its tooltip. */
 export function FontsList(props: FontsProps & { onClose: () => void; onCompare: () => void; compare: RefObject<HTMLButtonElement | null> }) {
   const { fonts, selection, tab, ends, height } = props
   const [width, setWidth] = usePanelWidth(WIDTH, LIST)
+  const [withValues, setWithValues] = useState(() => localStorage.getItem(VALUES) === "1")
+  const showValues = (on: boolean) => {
+    localStorage.setItem(VALUES, on ? "1" : "0")
+    setWithValues(on)
+  }
   const table = useFontTable({ all: fonts, rows: fonts, selection })
   const groups = useMemo(() => familiesOf(fonts), [fonts])
   const room = width - BESIDE
   // The zones of a family are one under the other: each family has its own.
   const zones = useMemo(() => {
     const of = new Map<number, { cells: (StemsZone | undefined)[]; more: number; bold: number }>()
-    if (tab !== "zones") return of
+    if (tab !== "zones" || !withValues) return of
     for (const g of groups) {
       const all = zoneColumns(g.fonts, ends)
       const shown = columnsIn(all, Math.floor((all.length * ZONE <= room ? room : room - MORE) / ZONE))
@@ -98,7 +105,7 @@ export function FontsList(props: FontsProps & { onClose: () => void; onCompare: 
       }
     }
     return of
-  }, [groups, ends, tab, room, selection.focusId, height])
+  }, [groups, ends, tab, withValues, room, selection.focusId, height])
 
   const values = (f: StemhistFont): ReactNode => {
     const v = f.values
@@ -106,7 +113,7 @@ export function FontsList(props: FontsProps & { onClose: () => void; onCompare: 
       const mine = zones.get(f.id)
       if (!v.zones.length || !mine) return "No zones"
       return (
-        <span className="flex" title={[...v.zones].sort((a, b) => a.low - b.low).map(zoneText).join(" · ")}>
+        <span className="flex" title={inWords(v, tab)}>
           {mine.cells.map((z, i) => (
             <span key={i} className={i === mine.bold ? "font-semibold text-foreground" : undefined} style={{ width: ZONE, textAlign: "right" }}>
               {z && flatOf(z)}
@@ -145,7 +152,7 @@ export function FontsList(props: FontsProps & { onClose: () => void; onCompare: 
       <FontTable
         table={table}
         groups={groups}
-        tall
+        tall={withValues}
         titlesStay
         widthsKey="fontthings.stems.list-columns"
         columns={[
@@ -153,17 +160,18 @@ export function FontsList(props: FontsProps & { onClose: () => void; onCompare: 
             id: "file",
             width: 200,
             end: true,
-            title: (
-              <span className="flex items-center justify-between gap-2">
-                File <span className="text-xs font-normal">{tab === "zones" ? "Flat edge of each zone" : "Standard widths in bold"}</span>
-              </span>
+            title: "File",
+            option: (
+              <ToggleSwitch className="ml-auto" checked={withValues} title={tab === "zones" ? "Under each file, the flat edge of its zones" : "Under each file, its stem widths: the standard ones in bold"} onCheckedChange={showValues}>
+                Values
+              </ToggleSwitch>
             ),
           },
         ]}
         cells={(f) => (
           <FontCell header className="grid min-w-0 gap-0.5 px-3">
-            <FileName font={f} changed={props.changed.has(f.id)} wrong={props.wrong.get(f.id)} />
-            <span className="overflow-hidden text-xs whitespace-nowrap text-muted-foreground tabular-nums">{values(f)}</span>
+            <FileName font={f} changed={props.changed.has(f.id)} wrong={props.wrong.get(f.id)} tip={withValues ? undefined : inWords(f.values, tab)} />
+            {withValues && <span className="overflow-hidden text-xs whitespace-nowrap text-muted-foreground tabular-nums">{values(f)}</span>}
           </FontCell>
         )}
         empty={null}
@@ -172,11 +180,19 @@ export function FontsList(props: FontsProps & { onClose: () => void; onCompare: 
   )
 }
 
+const stemsInWords = (way: "h" | "v", all: number[]) => `${way === "h" ? "Horizontal" : "Vertical"} stems: ${all.join(", ") || "none"}`
+
+/** The values of a font, for a tooltip. */
+function inWords(v: StemhistFont["values"], tab: Tab): string {
+  if (tab === "stems") return (["h", "v"] as const).map((way) => stemsInWords(way, widthsOf(v, way))).join("\n")
+  return v.zones.length ? `Zones: ${[...v.zones].sort((a, b) => a.low - b.low).map(zoneText).join(" · ")}` : "No zones"
+}
+
 /** The widths of a font one way, the standard one in bold. */
 function Widths(props: { way: "h" | "v"; all: number[]; std: number | null; room: number }) {
   const { shown, more } = widthsIn(props.all, props.std, props.room)
   return (
-    <span className="flex gap-1.5" title={`${props.way === "h" ? "Horizontal" : "Vertical"} stems: ${props.all.join(", ") || "none"}`}>
+    <span className="flex gap-1.5" title={stemsInWords(props.way, props.all)}>
       {props.way.toUpperCase()}
       {shown.map((w) => (
         <span key={w} className={w === props.std ? "font-semibold text-foreground" : undefined}>

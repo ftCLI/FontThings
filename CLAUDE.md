@@ -960,10 +960,15 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
 - It has no log: the bar says the reason of each font not written.
 - It opens with the values of the font; the measured ones are a click away (Start from) and marked △, so that nothing is
   changed on opening.
-- The fonts are always in sight on the left (`FontsList`: `FontTable` with rows of two lines, `tall`), each with **all** its values: a
+- The fonts are always in sight on the left (`FontsList`), their names alone at first: the values of the one shown are in the page, and those of
+  a family in Compare. "Values" in the title puts them under every file (rows of two lines, `tall`), and off they are in the tooltip
+  of the file. Not: an arrow on each row, many clicks for what a click on the font shows already. There are **all** the values: a
   family has from one zone to eight, so they are tried on a font with many. What doesn't fit is counted ("+2"), the zones without a
   name first. The list closes; then the picker and its arrows come back, never both. Compare (`Compare.tsx`) is the same
   fonts on the whole page, a column per zone. Not: a list with only two values, as the first drawing of it had.
+- What is known already is typed, for the font shown alone: a width in an `EditBox` (`WidthBox.tsx`, "Add width"), also one that no
+  stem has; the two edges of a zone in one form (`Edges`), the same for a new one (`putZone`). A click on a height closes the form.
+  Not: a field for each edge, two steps of Undo for one zone.
 - The zones of several fonts are side by side by their name, and those without one by their height (`zoneColumns`). Where
   the letters that name them end is asked apart, some fonts at a time (`edges`, `use-ends.ts`): the folder opens without it.
 - Recalculate… (`stems_recalc.py`) has the options of `ftcli otf recalc-zones` and `otf recalc-stems`, on the selected fonts or on

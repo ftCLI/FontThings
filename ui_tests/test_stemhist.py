@@ -147,6 +147,65 @@ def test_chosen_with_clicks_written_and_taken_back(app: App) -> None:
     )
 
 
+def test_typed_by_hand(app: App) -> None:
+    """A width and the edges of a zone typed: what can't be is said in the field."""
+    app.row(REGULAR).get_by_role("rowheader").click()
+    app.tools.get_by_role("button", name="OTF Stemhist").click()
+    page, main, footer = app.page, app.main, app.footer
+    page.get_by_role("button", name="Stems", exact=True).click()
+    stems = main.get_by_role("region", name="Vertical stems")
+    add = stems.get_by_role("button", name="Add width")
+    add.click()
+    page.keyboard.type("84")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("alert")).to_have_text("84 is chosen already")
+    page.keyboard.press("Escape")
+    expect(add).to_be_focused()
+    expect(footer).not_to_contain_text("to change")
+    page.keyboard.press("Enter")
+    # A width no stem has, out of the chart too.
+    page.keyboard.type("240")
+    page.keyboard.press("Enter")
+    expect(stems.get_by_role("button", name="Remove 240")).to_be_visible()
+    expect(stems.get_by_role("checkbox", name="240 units, 0 stems")).to_be_checked()
+    expect(add).to_be_focused()
+
+    page.get_by_role("button", name="Zones", exact=True).click()
+    main.get_by_role("button", name="x-height 486 to 498").click()
+    main.get_by_role("button", name="486 to 498", exact=True).click()
+    form = main.get_by_role("group", name="Edges of the zone")
+    low, high = form.get_by_role("textbox").first, form.get_by_role("textbox").last
+    expect(low).to_be_focused()
+    high.fill("470")
+    high.press("Enter")
+    expect(form.get_by_role("alert")).to_have_text("486 or more")
+    high.fill("520")
+    high.press("Enter")
+    expect(form.get_by_role("alert")).to_have_text("Over the zone 518 to 530")
+    low.fill("abc")
+    high.fill("500")
+    form.get_by_role("button", name="Set").click()
+    expect(form.get_by_role("alert")).to_contain_text("Only digits")
+    low.fill("487")
+    low.press("Enter")
+    edges = main.get_by_role("button", name="487 to 500", exact=True)
+    expect(edges).to_be_focused()
+    page.get_by_role("button", name="Undo", exact=True).click()
+    expect(main.get_by_role("button", name="x-height 486 to 498")).to_be_visible()
+
+    main.get_by_role("button", name="Add zone").click()
+    form = main.get_by_role("group", name="New zone")
+    form.get_by_role("button", name="Add", exact=True).click()
+    expect(form.get_by_role("alert")).to_have_text("Type a height")
+    page.keyboard.press("Escape")
+    expect(form).to_have_count(0)
+    page.keyboard.press("Enter")
+    form.get_by_role("textbox").first.fill("430")
+    form.get_by_role("textbox").last.fill("442")
+    page.keyboard.press("Enter")
+    expect(main.get_by_role("button", name="Other zone 430 to 442")).to_be_visible()
+
+
 def test_chosen_on_the_start_screen(started: App) -> None:
     """As the other tools: a folder is opened first, and then the tool on its fonts."""
     started.api._folder_dialog = lambda: str(started.folder)
@@ -166,6 +225,9 @@ def test_several_fonts_recalculated_and_compared(app: App) -> None:
     grid = page.get_by_role("grid", name="Fonts")
     regular = grid.get_by_role("row").filter(has_text=REGULAR)
     italic = grid.get_by_role("row").filter(has_text=ITALIC)
+    # The values are under the files when asked, and it is remembered.
+    expect(regular).not_to_contain_text("V84")
+    page.get_by_role("button", name="Values", exact=True).click()
     expect(regular).to_contain_text("V84")
     # With nothing to do, or a zone typed by half, the dialog says why.
     page.get_by_role("button", name="Recalculate…").click()
