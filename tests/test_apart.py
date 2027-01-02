@@ -6,6 +6,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from multiprocessing.context import SpawnProcess
 from pathlib import Path
 
 import pytest
@@ -111,3 +112,11 @@ def test_a_fix_and_its_undo(fonts_folder: Path) -> None:
     assert before != {p.name: p.read_bytes() for p in fonts_folder.iterdir() if p.is_file()}
     api.outlines_undo()
     assert before == {p.name: p.read_bytes() for p in fonts_folder.iterdir() if p.is_file()}
+
+
+def test_one_that_just_ended_is_not_taken_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    # As on Windows, where the process can look alive for a moment after its pipe is closed.
+    monkeypatch.setattr(SpawnProcess, "is_alive", lambda self: True)
+    with pytest.raises(apart.Ended):
+        apart.run(end)
+    assert apart.run(os.getpid) != os.getpid()

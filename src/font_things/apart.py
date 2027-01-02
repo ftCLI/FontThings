@@ -80,7 +80,8 @@ class _Worker:
         there.close()
 
     def alive(self) -> bool:
-        return self._process.is_alive()
+        # One that just ended can still look alive for a moment: its pipe is closed already.
+        return not self._here.closed and self._process.is_alive()
 
     def run(self, work: Callable[..., Any], args: tuple[Any, ...]) -> tuple[bool, Any]:
         """Whether the work started, and what it gave."""
