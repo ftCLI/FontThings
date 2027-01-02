@@ -549,7 +549,7 @@ The list on the left has the fonts, family by family, from the lightest: click o
 
 At first the list has only the files: keep the pointer on one to read its values. **Values**, next to **File**, puts them under every file: in **Stems** the horizontal (H) and the vertical (V) widths, the standard ones in bold; in **Zones** the edge where the flat letters end, with the zone you are looking at in bold. **+2** says how many don't fit: drag the edge of the list to make it larger, or keep the pointer on the values to read them all. A blue dot says that the changes of a font wait for Write.
 
-The button at the top left hides the list, to leave more room to the drawings: a menu with two arrows chooses the font then, and the button next to it brings the list back.
+The button at the top left hides the list, to leave more room to the drawings: a menu with two arrows chooses the font then, and the button next to it brings the list back. **Recalculate…** goes then to the right of **Redo**; the fonts selected in the list stay selected.
 
 ### Compare the fonts
 

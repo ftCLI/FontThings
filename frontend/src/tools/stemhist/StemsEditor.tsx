@@ -12,7 +12,7 @@ import { UndoRedo } from "@/components/undo-redo"
 import { message } from "@/tools/features/common"
 import type { Sample } from "@/tools/hinting/preview"
 import { stemhist, type Stemhist, type StemhistFont, type StemsChoice, type StemsState } from "./api"
-import type { Tab } from "./FontsList"
+import { RecalculateButton, type Tab } from "./FontsList"
 import { StemsView } from "./StemsView"
 import { startFrom } from "./stems"
 import { ZonesView, type Looked } from "./ZonesView"
@@ -33,6 +33,9 @@ export function StemsEditor(props: {
   onTab: (tab: Tab) => void
   /** Shows the list of the fonts; null when it is in sight, and the fonts are chosen there. */
   onList: (() => void) | null
+  /** How many fonts are selected, and the command on them: its button is here when the list, which has it, is closed. */
+  selected: number
+  onRecalculate: () => void
   /** The height looked at in the zones. */
   looked: Looked | null
   onLooked: (looked: Looked) => void
@@ -170,13 +173,15 @@ export function StemsEditor(props: {
           className="ml-2"
           checked={again}
           disabled={!data || busy}
+          aria-label="Hint the glyphs again"
           title="The hints of the glyphs were made for the old values: Write makes them again with the new ones"
           onCheckedChange={hintAgain}
         >
-          Hint the glyphs again
+          <span>Hint<span className="fit-3:hidden"> the glyphs</span> again</span>
         </ToggleSwitch>
         <div className="flex-1" />
         <UndoRedo undo={state.undo} redo={state.redo} disabled={busy} onTravel={props.onTravel} />
+        {props.onList && <RecalculateButton selected={props.selected} running={props.running} onClick={props.onRecalculate} />}
       </Toolbar>
       {empty && (
         <Banner

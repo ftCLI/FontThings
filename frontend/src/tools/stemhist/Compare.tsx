@@ -1,11 +1,10 @@
 import { useMemo, type ReactNode } from "react"
 import { FontCell, FontTable, useFontTable, type FontColumn } from "@/components/font-table"
 import { Toolbar } from "@/components/toolbar"
-import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { cn } from "@/lib/utils"
 import type { StemhistFont } from "./api"
-import { CountOf, familiesOf, FileName, type FontsProps, type Tab } from "./FontsList"
+import { CountOf, familiesOf, FileName, RecalculateButton, type FontsProps, type Tab } from "./FontsList"
 import { widthsOf, zoneColumns, zoneText } from "./stems"
 
 const WAYS = [
@@ -85,9 +84,7 @@ export function Compare(props: FontsProps & { onTab: (tab: Tab) => void; /** Ent
         </span>
         <div className="flex-1" />
         {props.travel}
-        <Button title={table.selectedIds.length ? "Measure the selected fonts again" : "Measure all the fonts again, or only those selected"} disabled={props.running} onClick={props.onRecalculate}>
-          Recalculate…
-        </Button>
+        <RecalculateButton selected={table.selectedIds.length} running={props.running} onClick={props.onRecalculate} />
       </Toolbar>
       <div className="flex min-h-0 flex-1" aria-busy={reading}>
         {reading ? (

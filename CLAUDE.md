@@ -976,7 +976,8 @@ The zones and the stem widths of PostScript fonts, chosen with a click on what t
   the letters that name them end is asked apart, some fonts at a time (`edges`, `use-ends.ts`): the folder opens without it.
 - Recalculate… (`stems_recalc.py`) has the options of `ftcli otf recalc-zones` and `otf recalc-stems`, on the selected fonts or on
   all; what comes out waits for Write, as one step. `test_recalculate_as_ftcli` keeps it as the command: an option changed there
-  changes here. Not: a button named "Apply to" (nothing of the font shown goes to the others).
+  changes here. Its button (`RecalculateButton`) is over the list, and at the right of the other bar when the list is closed, as in Compare.
+  Not: a button named "Apply to" (nothing of the font shown goes to the others); a command on every font that goes away with the list.
 - Zones and stems are purple (`done-emphasis`, `done-muted`) in the drawings alone: blue is the commands, the selection and the
   current row.
 - The stems are those otfautohint finds; of an italic font, on the glyphs made upright (`_deslant`), and the strip leans them

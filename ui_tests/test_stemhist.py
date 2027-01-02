@@ -275,8 +275,14 @@ def test_several_fonts_recalculated_and_compared(app: App, monkeypatch: pytest.M
     expect(bar).to_contain_text("2 selected")
     assert bar.bounding_box()["height"] == height  # type: ignore[index]
     page.get_by_role("button", name="Clear the selection").click()
-    # Only the fonts selected.
+    # Only the fonts selected, also with the list closed: one button, in the other bar.
     regular.get_by_role("checkbox").click()
+    page.get_by_role("button", name="Hide the list of the fonts").click()
+    expect(grid).to_have_count(0)
+    page.get_by_role("button", name="Recalculate…").click()
+    expect(dialog.get_by_role("button", name="Recalculate 1 font")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Show the list of the fonts").click()
     page.get_by_role("button", name="Recalculate…").click()
     go_on = threading.Event()
     real = stems_recalc.recalculate

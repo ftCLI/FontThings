@@ -78,6 +78,17 @@ export function CountOf({ table }: { table: { selectedIds: number[]; all: unknow
   )
 }
 
+/** Measures the fonts again: in the bar of the list, in that of the font when the list is closed, in that of Compare. */
+export function RecalculateButton(props: { selected: number; running: boolean; onClick: () => void }) {
+  const what = props.selected ? `the ${plural(props.selected, "font")} selected` : "all the fonts, or only those selected"
+  return (
+    // The icon is only for when the words don't fit, after Undo and Redo have lost theirs.
+    <Button className="fit-2:px-2" disabled={props.running} aria-label="Recalculate…" title={`Recalculate: measure again ${what}`} onClick={props.onClick}>
+      <SyncIcon className="hidden fit-2:block" /> <span className="fit-2:hidden">Recalculate…</span>
+    </Button>
+  )
+}
+
 /** The fonts always in sight. Their values, the stems or the flat edge of the zones, are under each file when asked, and else in its tooltip. */
 export function FontsList(props: FontsProps & { onClose: () => void }) {
   const { fonts, selection, tab, ends, height } = props
@@ -144,10 +155,7 @@ export function FontsList(props: FontsProps & { onClose: () => void }) {
         </Button>
         <CountOf table={table} />
         <div className="flex-1" />
-        {/* The icon is only for when the words don't fit. */}
-        <Button className="fit-1:px-2" disabled={props.running} aria-label="Recalculate…" title={`Recalculate: measure ${table.selectedIds.length ? "the selected fonts again" : "all the fonts again, or only those selected"}`} onClick={props.onRecalculate}>
-          <SyncIcon className="hidden fit-1:block" /> <span className="fit-1:hidden">Recalculate…</span>
-        </Button>
+        <RecalculateButton selected={table.selectedIds.length} running={props.running} onClick={props.onRecalculate} />
       </Toolbar>
       <FontTable
         table={table}

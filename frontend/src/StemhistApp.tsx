@@ -306,6 +306,8 @@ export default function StemhistApp({ from }: { from?: From }) {
                     tab={tab}
                     onTab={pickTab}
                     onList={listOpen ? null : () => showList(true)}
+                    selected={selected.size}
+                    onRecalculate={list.onRecalculate}
                     looked={looked}
                     onLooked={setLooked}
                     version={version}
