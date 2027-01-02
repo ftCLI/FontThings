@@ -16,8 +16,9 @@ from typing import Any
 
 from fontTools.ttLib import TTFont
 from foundrytools_cli.lib.batch import SaveOptions
+from foundrytools_cli.lib.core.font import Font
 
-from font_things import pixels, stems, stems_recalc
+from font_things import apart, pixels, stems, stems_recalc
 from font_things.history import Step, WriteHistory
 from font_things.jobs import Job
 from font_things.saving import change_font
@@ -93,6 +94,17 @@ def read_entry(path: Path) -> Entry | None:
         return Entry(path, family or "", now, hinted, stamp, place)
 
 
+def write_font(path: Path, work: stems.Work, options: SaveOptions, stamp: bool) -> Json:
+    """Write into a font what was chosen for it, in another process (:mod:`font_things.apart`)."""
+
+    def change(font: Font) -> list[str]:
+        messages: list[str] = []
+        changed = stems.apply(font, work, messages)
+        return [*messages, "Written"] if changed else []
+
+    return change_font(path, change, options, stamp)
+
+
 class StemhistApi:
     """What the page calls. Attributes and methods with an underscore are not seen by it."""
 
@@ -116,7 +128,7 @@ class StemhistApi:
         self._close_window: Callable[[], None] | None = None
         self._quit_asked = self._quit_confirmed = False
         self._lock = threading.RLock()
-        #: Measuring and hinting use the same programs: one at a time.
+        #: The measures and the previews of the font shown: one at a time, the last one asked for.
         self._measuring = threading.Lock()
         self._fonts: list[Entry] = []
         self._skipped: list[str] = []
@@ -316,7 +328,7 @@ class StemhistApi:
             if key not in self._measured:
                 if asked != self._asked:
                     return None
-                measured = stems.measure(path, whole, curves)
+                measured = apart.run(stems.measure, path, whole, curves)
                 while len(self._measured) >= KEPT:
                     self._measured.pop(next(iter(self._measured)))
                 self._measured[key] = measured
@@ -368,8 +380,7 @@ class StemhistApi:
             def do(path: Path) -> Json:
                 waiting = before[path].choice if path in before else None
                 try:
-                    with self._measuring:
-                        found = stems_recalc.recalculate(path, waiting, asked)
+                    found = apart.run(stems_recalc.recalculate, path, waiting, asked)
                 except Exception as e:  # noqa: BLE001 - the others go on, and the page says why
                     return {"path": path, "error": str(e) or type(e).__name__}
                 return {"path": path, "found": found}
@@ -381,6 +392,7 @@ class StemhistApi:
                 do,
                 lambda job: self._recalculated(job, asked, before),
                 name=lambda p: str(p.name),
+                together=apart.TOGETHER,
             ).start()
             return self.state()
 
@@ -409,10 +421,9 @@ class StemhistApi:
 
             def do(path: Path) -> Json:
                 try:
-                    with self._measuring:
-                        work = before.get(path) or stems.read_work(path)
-                        if hints == "new" and not work.choice.zones:
-                            work = self._with_values(path, work)
+                    work = before.get(path) or stems.read_work(path)
+                    if hints == "new" and not work.choice.zones:
+                        work = self._with_values(path, work)
                 except Exception as e:  # noqa: BLE001 - the others go on, and the page says why
                     return {"path": path, "error": str(e) or type(e).__name__}
                 choice = replace(work.choice, hints=hints, fix_stems=fix_stems, tolerance=tolerance)
@@ -428,13 +439,15 @@ class StemhistApi:
                 do,
                 lambda job: self._hints_changed(job, hints, before),
                 name=lambda p: str(p.name),
+                together=apart.TOGETHER,
             ).start()
             return self.state()
 
     def _with_values(self, path: Path, work: stems.Work) -> stems.Work:
         """With the zones and the stems measured; as it is when a font has no Latin letters."""
         try:
-            return stems_recalc.recalculate(path, work.choice, stems_recalc.Options()).work
+            options = stems_recalc.Options()
+            return apart.run(stems_recalc.recalculate, path, work.choice, options).work
         except ValueError:
             return work
 
@@ -612,19 +625,12 @@ class StemhistApi:
                 out = Path(output_dir).expanduser() if output_dir else None
                 if out is not None:
                     out = out / path.parent.relative_to(folder)
-
-                def change(font: Any) -> list[str]:
-                    messages: list[str] = []
-                    changed = stems.apply(font, works[path], messages)
-                    return [*messages, "Written"] if changed else []
-
                 save = SaveOptions(output_dir=out, overwrite=True, reorder_tables=reorder_tables)
-                with self._measuring:
-                    return {
-                        "path": path,
-                        "file": path.name,
-                        **change_font(path, change, save, stamp),
-                    }
+                try:
+                    done = apart.run(write_font, path, works[path], save, stamp)
+                except apart.Ended as e:
+                    done = {"status": "failed", "messages": [str(e)]}
+                return {"path": path, "file": path.name, **done}
 
             self._report = None
             self._job = Job(
@@ -633,6 +639,7 @@ class StemhistApi:
                 do,
                 lambda job: self._written(job, output_dir, before),
                 name=lambda p: str(p.name),
+                together=apart.TOGETHER,
             ).start()
             # Under the lock, which its end waits for: the page has to be told that it runs.
             return self.state()

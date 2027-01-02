@@ -3,8 +3,16 @@ from pathlib import Path
 
 import pytest
 
+from font_things import apart
+
 FIXTURES = Path(__file__).parent / "fixtures" / "fonts"
 FONTS = ("IBMPlexSans-Bold.ttf", "SourceSans3-Regular.otf", "SourceSans3-It.otf")
+
+
+@pytest.fixture(autouse=True)
+def here(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The long work stays in the process of the tests; ``test_apart.py`` looks at the others."""
+    monkeypatch.setattr(apart, "HERE", True)
 
 
 @pytest.fixture

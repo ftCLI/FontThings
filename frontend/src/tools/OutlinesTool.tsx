@@ -217,7 +217,7 @@ export function OutlinesTool(props: { /** The commands on the contours and the u
           stop={
             state.job.kind === "check"
               ? { title: "Stop the check?", kept: "The fonts checked so far are not kept: the next check starts again from the first.", current: "", left: "", button: "Stop" }
-              : { title: "Stop applying?", kept: "The fonts already saved stay, and Undo puts them back.", current: "The one being changed is finished first.", left: "{n} are not changed.", button: "Stop" }
+              : { title: "Stop applying?", kept: "The fonts already saved stay, and Undo puts them back.", current: "Those being changed are finished first.", left: "{n} are not changed.", button: "Stop" }
           }
           onPause={(paused) => call(() => api.outlinesPause(paused))}
           onStop={() => call(api.outlinesCancel)}

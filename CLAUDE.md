@@ -1009,8 +1009,8 @@ The hints of PostScript fonts, and the zones and the stem widths they rest on, c
 - New hints measure the zones and the stems where the font has none (`measured`), in sight in the other pages; otfautohint does without
   zones, not with the one of the baseline alone. Fix leaves alone a font with nothing to join (`apply` is false): it is no write.
 - "Change hints…" (`HintsDialog`, `change_hints`) is the same choice (`HintChoices`) for several fonts, one step of Undo.
-- otfautohint keeps the font in its classes and starts other processes: here it runs one font at a time (`AUTOHINT`)
-  and in this process (`process_count=1`), or the app would open itself again for each on Windows and macOS. In the preview only the glyphs
+- otfautohint keeps the font in its classes and starts other processes: here it runs one font at a time in
+  each process (`AUTOHINT`) and starts none of its own (`process_count=1`): several fonts at once are `apart`'s. In the preview only the glyphs
   of the text are hinted: a whole font takes seconds.
 - A font written by another tool keeps what was chosen, over the values it has now (`stems_state`).
 
@@ -1129,6 +1129,23 @@ stamp of its file: a file that changed since is read again.
 `test_opening_reads_each_file_once` keeps it so. The scan takes no lock
 (`Scan`): the page asks how far it is (`opening`) and can stop it
 (`stop_opening`), and then what was open stays open.
+
+## Long work on a font
+
+Work that takes more than a moment on a font (a check, a fix, a command on the outlines, a conversion, new hints, a measure, an
+export) goes in a process of its own, with `apart.run(work, …)` of `apart.py`. In a thread of the app it slowed every call of the
+page: coming back to a page took seconds on Windows.
+
+- `work` is a function of a module, and what it takes and gives can be pickled: no closure, no `self`, no font open.
+- A `Job` on several fonts that don't depend on each other takes `together=apart.TOGETHER` (`_job` in `api.py`): three at once, the
+  results in the order of the fonts. Not where a name of a file depends on those made before (the Converter, the exports).
+- `jobs.step` reaches the progress from there too. A process that ends badly is `Ended`: the font is failed, with the reason.
+- What takes less than 0.15 s a font stays in the thread (the values, the names, Feature tags, TTF hinting). What runs while
+  something else works and looks at many files does it once (`_look_once`): each look waits for its turn.
+- In the tests the work stays in their process (`HERE`, `conftest.py`), pickled all the same; `test_apart.py`, `ui_tests` and the
+  smoke test of the bundle start the processes. A bundle has to call `freeze_support` (`packaging/launch.py`), or each process
+  would open the app again.
+- Not: a new tool with its long work in a `Job` alone.
 
 ## Docs
 

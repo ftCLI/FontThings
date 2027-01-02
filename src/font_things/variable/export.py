@@ -73,6 +73,10 @@ class Smaller:
     more: Style = Style()
 
 
+#: The name of the files of a font, and each one: its format, its extension and its bytes.
+type Made = tuple[str, list[tuple[str, str, bytes]]]
+
+
 def extension(font: TTFont) -> str:
     return ".otf" if "CFF " in font or "CFF2" in font else ".ttf"
 
@@ -148,6 +152,27 @@ def make_smaller(data: bytes, what: Smaller, changes: edit.Changes) -> tuple[TTF
     slope = leans(font) and what.family.split(" ")[-1] not in SLOPE_WORDS
     tags = ",".join(sorted(a.axisTag for a in font["fvar"].axes))
     return font, f"{postscript_part(what.family)}{'-Italic' if slope else ''}[{tags}]"
+
+
+def _files(font: TTFont, formats: list[str]) -> list[tuple[str, str, bytes]]:
+    made = []
+    for name in formats:
+        font.flavor = FLAVORS[name]
+        out = BytesIO()
+        font.save(out)
+        made.append((name, f".{name}" if FLAVORS[name] else extension(font), out.getvalue()))
+    return made
+
+
+def static_files(data: bytes, what: Static, overlaps: str, formats: list[str]) -> Made:
+    """A static font in each format, made in another process (:mod:`font_things.apart`)."""
+    return what.stem, _files(make_static(data, what, overlaps), formats)
+
+
+def smaller_files(data: bytes, what: Smaller, changes: edit.Changes, formats: list[str]) -> Made:
+    """As :func:`static_files`, of a variable font with less of its axes."""
+    font, stem = make_smaller(data, what, changes)
+    return stem, _files(font, formats)
 
 
 def _call(font: TTFont, what: Smaller) -> None:

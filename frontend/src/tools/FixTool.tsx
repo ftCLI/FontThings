@@ -267,7 +267,7 @@ export function FixTool(props: {
           stop={
             state.job.kind === "check"
               ? { title: "Stop the check?", kept: "The fonts checked so far are not kept: the next check starts again from the first.", current: "", left: "", button: "Stop" }
-              : { title: "Stop the fix?", kept: "The fonts already saved stay.", current: "The one being fixed is finished first.", left: "{n} are not fixed.", button: "Stop" }
+              : { title: "Stop the fix?", kept: "The fonts already saved stay.", current: "Those being fixed are finished first.", left: "{n} are not fixed.", button: "Stop" }
           }
           onPause={(paused) => call(() => api.fixPause(paused))}
           onStop={() => call(api.fixCancel)}
